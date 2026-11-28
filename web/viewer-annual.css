@@ -169,8 +169,8 @@ body.annual-page {
 }
 
 .annual-year-chip-count {
-  font-size: var(--text-xs);
-  opacity: .8;
+  font-size: var(--text-sm);
+  opacity: .85;
 }
 
 /* --- 筛选区 ----------------------------------------------------------- */
@@ -245,14 +245,39 @@ body.annual-page {
 .annual-table {
   width: 100%;
   border-collapse: collapse;
+  font-size: var(--text-md);
+  color: var(--table-body-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.annual-table thead th {
+  padding: .45rem .55rem;
+  border-bottom: 1px solid var(--table-divider);
+  color: var(--text-main);
+  font-size: var(--text-md);
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.annual-table tbody td {
+  padding: .4rem .55rem;
+  border-bottom: 1px solid var(--table-divider);
+  vertical-align: middle;
 }
 
 .annual-table .annual-player-link {
-  color: var(--text-main);
+  color: var(--table-body-text);
+  font-weight: 400;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: .3rem;
+}
+
+.annual-table .annual-player-link.is-winner {
+  color: var(--text-main);
+  font-weight: 700;
 }
 
 .annual-table .annual-player-link:hover,
@@ -264,7 +289,7 @@ body.annual-page {
 .annual-edition-link {
   color: var(--text-main);
   text-decoration: none;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .annual-edition-link:hover,
@@ -275,6 +300,8 @@ body.annual-page {
 
 .annual-date-cell {
   white-space: nowrap;
+  font-size: var(--text-base);
+  color: var(--table-date-text);
   font-variant-numeric: tabular-nums;
 }
 

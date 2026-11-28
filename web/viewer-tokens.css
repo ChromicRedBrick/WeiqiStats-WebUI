@@ -38,10 +38,10 @@
   --career-fourth-bg: #e8dcf4;
   --career-ongoing-bg: #d9efdb;
   --career-result-text: #24252a;
-  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-synthesis: none;
 
-  --font-ui: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
 
   --text-2xs: 0.625rem;   /* 10px：辅助标签 */
@@ -179,7 +179,12 @@ body {
   --stone-black-stroke: #000000;
   --stone-white-fill: #f8f8f4;
   --stone-white-stroke: #747474;
-  --stone-icon-border: #8a8e9a;
+  --stone-icon-border: #4a4d55;
+  --table-divider: #d2cfc7;
+  --table-body-text: #2b2e33;
+  --table-date-text: #3c3f45;
+  --elim-text: #525660;
+  --elim-strike: rgba(82, 86, 96, 0.45);
   --card-top-bg: #f4f3ef;
   --connector: #a8a59c;
   --connector-strong: #4a4d55;
@@ -254,7 +259,12 @@ body[data-theme="dark"] {
   --stone-black-stroke: #000000;
   --stone-white-fill: #f3f1e8;
   --stone-white-stroke: #8c8678;
-  --stone-icon-border: #686f80;
+  --stone-icon-border: #b4bac8;
+  --table-divider: #3d424e;
+  --table-body-text: #cfd3de;
+  --table-date-text: #b8becd;
+  --elim-text: #9ca3b4;
+  --elim-strike: rgba(156, 163, 180, 0.45);
   --card-top-bg: #272a33;
   --connector: #5b6272;
   --connector-strong: #c9cedc;

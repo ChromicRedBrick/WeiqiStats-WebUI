@@ -1931,7 +1931,7 @@ body[data-champion-path="on"]:not([data-spoiler="hidden"]) .connector-path.conne
   width: 100%;
   height: auto;
   overflow: hidden;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--table-divider);
   border-radius: var(--radius-md);
   background: var(--wood-card);
   cursor: pointer;
@@ -2068,11 +2068,12 @@ body.edit-mode .match-top-bar .match-details-btn {
 
 .player-row.winner .player-name {
   color: var(--text-main);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .player-row.loser .player-name {
-  color: var(--text-muted);
+  color: var(--table-body-text);
+  font-weight: 400;
 }
 
 .player-row.loser .country-flag {
@@ -2091,11 +2092,11 @@ body.edit-mode .match-top-bar .match-details-btn {
 
 .player-row.winner .player-outcome {
   color: var(--accent-win);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .player-row.loser .player-outcome {
-  color: var(--text-muted);
+  color: var(--table-body-text);
   font-weight: 400;
 }
 
@@ -2124,7 +2125,7 @@ body.edit-mode .match-top-bar .match-details-btn {
 
 .stone-white {
   background: var(--stone-white-fill);
-  border-color: var(--stone-white-stroke);
+  border: 1.5px solid var(--stone-icon-border);
 }
 
 .match-bottom-bar {
@@ -2956,13 +2957,19 @@ tr[data-match-id] .numbering-badge {
   white-space: nowrap;
 }
 
+.wiki-player-row.winner .wiki-name-td {
+  color: var(--text-main);
+  font-weight: 700;
+}
+
 .wiki-player-row:not(.winner) .wiki-name-td {
-  color: var(--text-secondary);
+  color: var(--table-body-text);
+  font-weight: 400;
 }
 
 .wiki-score-td {
   width: 32%;
-  color: var(--text-secondary);
+  color: var(--table-body-text);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -2982,8 +2989,14 @@ tr[data-match-id] .numbering-badge {
   white-space: nowrap;
 }
 
+.wiki-r1-player.winner {
+  color: var(--text-main);
+  font-weight: 700;
+}
+
 .wiki-r1-player:not(.winner) {
-  color: var(--text-secondary);
+  color: var(--table-body-text);
+  font-weight: 400;
 }
 
 .wiki-r1-score {
@@ -3274,22 +3287,23 @@ body[data-view-mode] .round-col.team-results {
 .team-board-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-base);
+  font-size: var(--text-md);
+  color: var(--table-body-text);
   table-layout: auto;
 }
 
 .team-board-table td,
 .team-board-table th {
   padding: 0.625rem var(--space-2);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--table-divider);
   text-align: center;
   white-space: nowrap;
 }
 
 .team-board-table th {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-weight: 400;
+  color: var(--text-main);
+  font-size: var(--text-md);
+  font-weight: 700;
 }
 
 .team-board-table tbody tr:last-child td {
@@ -3300,8 +3314,9 @@ body[data-view-mode] .round-col.team-results {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--table-body-text);
   font: inherit;
+  font-weight: 400;
   cursor: pointer;
 }
 
@@ -3321,7 +3336,7 @@ body[data-view-mode] .round-col.team-results {
   border: 0;
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 
 .team-nav, .team-round-controls, .team-pagination {
@@ -3357,17 +3372,17 @@ body[data-view-mode] .round-col.team-results {
 .team-card-record > div + div { border-left: 1px solid var(--border-color); }
 .team-card-record span { display: block; color: var(--text-muted); font-size: var(--text-xs); }
 .team-card-record strong { display: block; margin-top: var(--space-1); font-size: var(--text-md); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.team-roster-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.team-roster-table th { padding: var(--space-2); border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-weight: 400; text-align: center; white-space: nowrap; }
-.team-roster-table td { padding: var(--space-2); border-bottom: 1px solid var(--border-light); text-align: center; white-space: nowrap; }
+.team-roster-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); color: var(--table-body-text); font-variant-numeric: tabular-nums; }
+.team-roster-table th { padding: var(--space-2); border-bottom: 1px solid var(--table-divider); color: var(--text-main); font-weight: 700; text-align: center; white-space: nowrap; }
+.team-roster-table td { padding: var(--space-2); border-bottom: 1px solid var(--table-divider); text-align: center; white-space: nowrap; }
 .team-roster-table tr:last-child td { border-bottom: 0; }
 .team-roster-table th:first-child, .team-roster-table td:first-child { text-align: left; }
 .team-roster-table td:first-child { overflow-wrap: anywhere; }
-.team-roster-table .team-player { color: var(--text-secondary); }
-.team-member-role { margin-left: var(--space-1); color: var(--text-muted); font-size: var(--text-xs); }
-.team-card-note { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-light); color: var(--text-muted); font-size: var(--text-xs); }
+.team-roster-table .team-player { color: var(--table-body-text); }
+.team-member-role { margin-left: var(--space-1); color: var(--text-muted); font-size: var(--text-sm); }
+.team-card-note { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--table-divider); color: var(--text-muted); font-size: var(--text-sm); }
 .team-card-empty { padding: var(--space-4) !important; color: var(--text-muted); text-align: center; }
-.team-scope-note, .team-round-meta { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.7; }
+.team-scope-note, .team-round-meta { color: var(--text-muted); font-size: var(--text-sm); line-height: 1.7; }
 .team-table-scroll { overflow-x: auto; max-width: 100%; }
 .team-standing > .team-table-scroll { display: block; }
 .team-standing > .team-controls { flex-wrap: wrap; gap: var(--space-3); }
@@ -3402,7 +3417,7 @@ body.export-capture[data-view-mode] .round-col.team-results.nongshim-results { w
 
 /* 5.2.1 农心杯擂台对阵图（维基百科阶梯对阵 & 连胜逐局表） */
 body[data-view-mode] .round-col.team-results.nongshim-results {
-  width: min(82rem, calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 5rem));
+  width: min(82rem, calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 3.5rem));
 }
 .nongshim-bracket {
   --nongshim-th-bg: #eaecf0;
@@ -3411,15 +3426,17 @@ body[data-view-mode] .round-col.team-results.nongshim-results {
   --nongshim-champ-bg: #eef7d6;
   --nongshim-champ-border: #6b9e2b;
   --nongshim-champ-text: #275810;
-  --team-chn: #d4473f;
-  --team-chn-alt: #e67c75;
-  --team-kor: #2f6bd0;
-  --team-kor-alt: #6a96e0;
-  --team-jpn: #7a5ccc;
-  --team-jpn-alt: #a38de0;
-  --team-other: #1f9e8f;
-  --team-other-alt: #5cbeb2;
-  --team-other-2: #c77d24;
+  --nongshim-out-border: #c9c7c0;
+  --nongshim-badge-on-fill: #ffffff;
+  --team-chn: #b42318;
+  --team-chn-alt: #d4473f;
+  --team-kor: #1d4ed8;
+  --team-kor-alt: #4f7de8;
+  --team-jpn: #5b3ca8;
+  --team-jpn-alt: #8266cc;
+  --team-other: #147a6e;
+  --team-other-alt: #3ca396;
+  --team-other-2: #9c5b10;
   --team-fallback: var(--text-muted);
   --nongshim-radius: 0px;
   --nongshim-radius-sm: 0px;
@@ -3433,15 +3450,17 @@ body[data-theme="dark"] .nongshim-bracket {
   --nongshim-champ-bg: rgba(111, 211, 176, 0.14);
   --nongshim-champ-border: var(--accent-win);
   --nongshim-champ-text: var(--accent-win);
-  --team-chn: #ef6b62;
-  --team-chn-alt: #f59c95;
-  --team-kor: #5b8ef0;
-  --team-kor-alt: #8cb2f5;
-  --team-jpn: #a08bf0;
-  --team-jpn-alt: #bfb0f7;
-  --team-other: #4cc3b3;
-  --team-other-alt: #7dd8cc;
-  --team-other-2: #e39d45;
+  --nongshim-out-border: #4b5263;
+  --nongshim-badge-on-fill: #14151a;
+  --team-chn: #ff8a82;
+  --team-chn-alt: #ffb0aa;
+  --team-kor: #8ab4ff;
+  --team-kor-alt: #b3ceff;
+  --team-jpn: #c2b2ff;
+  --team-jpn-alt: #d8ceff;
+  --team-other: #68d8ca;
+  --team-other-alt: #97e6dc;
+  --team-other-2: #f0b25c;
 }
 body[data-view-mode="modern"] .nongshim-bracket {
   --nongshim-radius: var(--radius-lg);
@@ -3509,8 +3528,8 @@ body[data-view-mode="modern"] .nongshim-team-card {
   font-size: var(--text-md);
 }
 .nongshim-team-score {
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3523,8 +3542,8 @@ body[data-view-mode="modern"] .nongshim-team-card {
   align-items: center;
   padding: 0.0625rem 0.375rem;
   border-radius: var(--radius-xs);
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   line-height: 1.45;
   white-space: nowrap;
 }
@@ -3544,8 +3563,8 @@ body[data-view-mode="modern"] .nongshim-team-card {
 }
 .nongshim-carry-tag {
   background: var(--bg-tertiary);
-  color: var(--text-muted);
-  font-weight: 500;
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 .nongshim-roster-list {
   list-style: none;
@@ -3554,8 +3573,8 @@ body[data-view-mode="modern"] .nongshim-team-card {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
+  font-size: var(--text-base);
+  color: var(--table-body-text);
 }
 .nongshim-roster-item {
   display: flex;
@@ -3580,24 +3599,27 @@ body[data-view-mode="modern"] .nongshim-team-card {
 }
 .nongshim-roster-item.is-active .nongshim-roster-rec {
   color: var(--text-secondary);
-  font-weight: 600;
+  font-weight: 700;
 }
 .nongshim-roster-item.is-unplayed .nongshim-roster-player {
   color: var(--text-main);
-  font-weight: 500;
+  font-weight: 400;
 }
 .nongshim-roster-item.is-unplayed .nongshim-roster-rec {
-  color: var(--text-muted);
+  color: var(--table-date-text);
 }
 .nongshim-roster-item.is-eliminated .nongshim-roster-player {
-  color: var(--text-muted);
-  text-decoration: line-through;
+  color: var(--elim-text);
+  font-weight: 400;
+  text-decoration-line: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--elim-strike);
 }
 .nongshim-roster-item.is-eliminated .nongshim-roster-rec {
-  color: var(--text-muted);
+  color: var(--elim-text);
 }
 .nongshim-roster-rec {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3608,7 +3630,7 @@ body[data-view-mode="modern"] .nongshim-team-card {
   background: transparent;
   color: var(--text-main);
   font: inherit;
-  font-weight: 500;
+  font-weight: 400;
   text-align: left;
   cursor: pointer;
 }
@@ -3657,16 +3679,17 @@ body[data-view-mode="modern"] .nongshim-stage-head {
 .nongshim-streak-table {
   width: 100%;
   border-collapse: collapse;
-  border: 1px solid var(--border-light);
+  border: 1px solid var(--table-divider);
   background: var(--canvas-bg);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
+  color: var(--table-body-text);
   font-variant-numeric: tabular-nums;
 }
 .nongshim-ladder-table th,
 .nongshim-ladder-table td,
 .nongshim-streak-table th,
 .nongshim-streak-table td {
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--table-divider);
   padding: 0.45rem 0.625rem;
   vertical-align: middle;
 }
@@ -3680,7 +3703,8 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
 .nongshim-streak-table thead th {
   background: var(--nongshim-th-bg);
   color: var(--text-main);
-  font-weight: 600;
+  font-size: var(--text-md);
+  font-weight: 700;
   text-align: center;
   white-space: nowrap;
 }
@@ -3690,8 +3714,8 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
 }
 .nongshim-ladder-table thead th small {
   margin-top: 0.125rem;
-  color: var(--text-muted);
-  font-size: var(--text-2xs);
+  color: var(--table-date-text);
+  font-size: var(--text-sm);
   font-weight: 400;
 }
 .nongshim-ladder-table th.nongshim-ladder-corner,
@@ -3703,7 +3727,7 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
   text-align: left;
   background: var(--bg-secondary);
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 400;
 }
 .nongshim-cell-player {
   display: inline-flex;
@@ -3744,7 +3768,7 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
 }
 .nongshim-step-meta {
@@ -3753,8 +3777,8 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.25rem;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--table-body-text);
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 .nongshim-step-empty {
@@ -3762,9 +3786,10 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
 }
 .nongshim-stage-cell {
   background: var(--bg-secondary);
+  color: var(--text-main);
   text-align: center;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: 700;
 }
 .nongshim-stage-cell strong,
 .nongshim-stage-cell small {
@@ -3772,8 +3797,8 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
 }
 .nongshim-stage-cell small {
   margin-top: 0.2rem;
-  color: var(--text-muted);
-  font-size: var(--text-2xs);
+  color: var(--table-date-text);
+  font-size: var(--text-sm);
   font-weight: 400;
 }
 .nongshim-game-num,
@@ -3781,8 +3806,14 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
   text-align: center;
   white-space: nowrap;
 }
+.nongshim-game-num {
+  color: var(--text-main);
+  font-weight: 700;
+}
 .nongshim-game-date {
-  color: var(--text-secondary);
+  font-size: var(--text-base);
+  font-weight: 400;
+  color: var(--table-date-text);
 }
 .nongshim-streak-winner {
   text-align: left;
@@ -3790,6 +3821,11 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
 }
 .nongshim-streak-winner .nongshim-cell-player {
   justify-content: flex-start;
+}
+.nongshim-streak-winner .nongshim-player-btn,
+.nongshim-streak-winner .nongshim-player-name {
+  color: var(--text-main);
+  font-weight: 700;
 }
 .nongshim-cell-badges {
   display: flex;
@@ -3800,10 +3836,17 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
 }
 .nongshim-streak-winner .nongshim-streak-badge {
   background: var(--tc, var(--accent));
-  color: #fff;
+  color: var(--nongshim-badge-on-fill, #fff);
 }
 .nongshim-loser-cell {
   white-space: nowrap;
+  color: var(--table-body-text);
+  font-weight: 400;
+}
+.nongshim-loser-cell .nongshim-player-btn,
+.nongshim-loser-cell .nongshim-player-name {
+  color: var(--table-body-text);
+  font-weight: 400;
 }
 .nongshim-result-cell {
   text-align: center;
@@ -3817,8 +3860,9 @@ body[data-view-mode="modern"] .nongshim-streak-table td {
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--text-main);
+  color: var(--table-body-text);
   font: inherit;
+  font-weight: 400;
   cursor: pointer;
 }
 .nongshim-result-btn:hover {
@@ -3920,11 +3964,11 @@ body[data-view-mode="modern"] .nongshim-kpi {
 }
 .nongshim-rosters {
   grid-template-columns: repeat(var(--nongshim-team-count, 3), minmax(0, 1fr));
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   margin-bottom: 0;
 }
 .nongshim-team-card.is-lanes {
-  padding: 0.5rem 0.6rem;
+  padding: 0.48rem 0.5rem;
   border-top-width: 3px;
   border-radius: var(--nongshim-radius);
   display: flex;
@@ -3932,7 +3976,7 @@ body[data-view-mode="modern"] .nongshim-kpi {
   gap: 0.35rem;
 }
 .nongshim-team-card.is-lanes.is-team-out {
-  opacity: 0.85;
+  opacity: 1;
 }
 .nongshim-team-card.is-lanes .nongshim-team-head {
   border-bottom: 0;
@@ -3948,8 +3992,8 @@ body[data-view-mode="modern"] .nongshim-kpi {
   min-width: 0;
 }
 .nongshim-team-record {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
+  color: var(--table-body-text);
+  font-size: var(--text-sm);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -3961,8 +4005,8 @@ body[data-view-mode="modern"] .nongshim-kpi {
   border: 1px solid var(--border-color);
   background: var(--bg-tertiary);
   color: var(--text-secondary);
-  font-size: var(--text-2xs);
-  font-weight: 500;
+  font-size: var(--text-sm);
+  font-weight: 700;
   white-space: nowrap;
 }
 .nongshim-team-left {
@@ -3975,8 +4019,8 @@ body[data-view-mode="modern"] .nongshim-kpi {
 }
 .nongshim-left-label,
 .nongshim-left-total {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
 }
 .nongshim-left-num {
   font-size: 1.25rem;
@@ -3990,9 +4034,12 @@ body[data-view-mode="modern"] .nongshim-kpi {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.22rem;
+  gap: 0.18rem;
 }
-@media (min-width: 1150px) {
+@media (min-width: 1380px) {
+  .nongshim-rosters {
+    grid-template-columns: repeat(var(--nongshim-team-count, 3), minmax(min-content, 1fr));
+  }
   .nongshim-roster-pips.is-single-row {
     flex-wrap: nowrap;
   }
@@ -4000,22 +4047,26 @@ body[data-view-mode="modern"] .nongshim-kpi {
 .nongshim-roster-pip {
   display: inline-flex;
   align-items: center;
-  gap: 0.18rem;
-  padding: 0.1rem 0.3rem 0.1rem 0.18rem;
-  border: 1px solid var(--border-color);
+  gap: 0.14rem;
+  padding: 0.12rem 0.28rem 0.12rem 0.15rem;
+  border: 1px solid var(--table-divider);
   border-radius: var(--nongshim-radius-sm);
   background: var(--canvas-bg);
-  font-size: var(--text-xs);
+  font-size: var(--text-base);
   white-space: nowrap;
 }
 .nongshim-roster-pip.is-unordered {
-  padding-left: 0.35rem;
+  padding-left: 0.28rem;
 }
 body[data-view-mode="modern"] .nongshim-roster-pip {
   border-radius: var(--radius-pill);
 }
 .nongshim-roster-pip .nongshim-roster-player {
-  font-weight: 600;
+  color: var(--text-main);
+  font-weight: 400;
+}
+.nongshim-roster-pip.is-live .nongshim-roster-player {
+  font-weight: 700;
 }
 .nongshim-pip-idx {
   font-style: normal;
@@ -4025,22 +4076,27 @@ body[data-view-mode="modern"] .nongshim-roster-pip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
   color: var(--text-secondary);
 }
 body[data-view-mode="wiki"] .nongshim-pip-idx {
   border-radius: 0;
 }
 .nongshim-roster-pip.is-eliminated {
-  opacity: 0.82;
+  opacity: 1;
   border-style: dashed;
-  color: var(--text-muted);
+  border-color: var(--nongshim-out-border);
+  color: var(--elim-text);
 }
 .nongshim-roster-pip.is-eliminated .nongshim-roster-player {
-  color: var(--text-muted);
-  text-decoration: line-through;
+  color: var(--elim-text);
+  font-weight: 400;
+  text-decoration-line: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--elim-strike);
 }
 .nongshim-roster-pip.is-live {
   background: color-mix(in srgb, var(--tc) var(--nongshim-bar-mix), var(--canvas-bg));
@@ -4048,14 +4104,14 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-roster-pip.is-live .nongshim-pip-idx {
   background: var(--tc);
-  color: #fff;
+  color: var(--nongshim-badge-on-fill, #fff);
 }
 .nongshim-pip-tag {
   font-style: normal;
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   line-height: 1.3;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .nongshim-pip-tag.is-live {
   color: var(--tc);
@@ -4097,9 +4153,9 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   gap: 0.35rem;
   padding: 0 0.5rem 0 0.35rem;
   background: var(--bg-secondary);
-  border-right: 1px solid var(--border-color);
-  font-weight: 600;
-  font-size: var(--text-sm);
+  border-right: 1px solid var(--table-divider);
+  font-weight: 700;
+  font-size: var(--text-base);
   white-space: nowrap;
 }
 .nongshim-lane-accent {
@@ -4111,13 +4167,14 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-lane-stage {
   padding: 0.35rem 0.5rem;
-  border-bottom: 1px solid var(--border-color);
-  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--table-divider);
+  font-size: var(--text-base);
+  font-weight: 700;
   white-space: nowrap;
 }
 .nongshim-lane-stage span {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--table-date-text);
+  font-size: var(--text-sm);
   font-weight: 400;
 }
 .nongshim-lane-game {
@@ -4132,7 +4189,7 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   background: transparent;
   color: var(--text-main);
   font: inherit;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -4145,12 +4202,12 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .nongshim-lane-game small {
-  color: var(--text-muted);
-  font-size: var(--text-2xs);
+  color: var(--table-date-text);
+  font-size: var(--text-sm);
   font-weight: 400;
 }
 .nongshim-sgf-tag {
@@ -4159,8 +4216,8 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   border: 1px solid var(--border-color);
   border-radius: var(--nongshim-radius-sm);
   color: var(--accent);
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   line-height: 1.35;
 }
 .nongshim-lane-gap {
@@ -4197,8 +4254,8 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   background: color-mix(in srgb, var(--tc) var(--nongshim-bar-mix), var(--bg-secondary));
   color: var(--text-main);
   font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4213,7 +4270,7 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-lane-bar .nongshim-streak-badge {
   background: var(--tc);
-  color: #fff;
+  color: var(--nongshim-badge-on-fill, #fff);
   flex: none;
 }
 .nongshim-lane-bar.is-live {
@@ -4232,8 +4289,8 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   align-self: center;
   padding-left: 0.25rem;
   color: var(--tc);
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   white-space: nowrap;
 }
 .nongshim-lane-node {
@@ -4274,12 +4331,12 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   flex-direction: column;
   align-items: center;
   padding: 0.12rem 0.45rem;
-  border: 1px solid var(--border-light);
+  border: 1px solid var(--nongshim-out-border);
   border-radius: var(--nongshim-radius-sm);
   background: var(--bg-secondary);
-  color: var(--text-secondary);
+  color: var(--elim-text);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
@@ -4292,7 +4349,7 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 .nongshim-out-mark {
   color: var(--tc);
@@ -4300,9 +4357,9 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-lane-out small {
   display: block;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--tc);
-  font-weight: 600;
+  font-weight: 700;
 }
 .nongshim-lane-void {
   z-index: 3;
@@ -4312,8 +4369,8 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   border: 1px dashed var(--border-light);
   border-radius: var(--nongshim-radius-sm);
   background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 .nongshim-lane-scheduled {
@@ -4326,8 +4383,8 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
   white-space: nowrap;
   padding: 0.25rem;
 }
@@ -4338,7 +4395,7 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   gap: var(--space-3);
   padding: 0;
   color: var(--text-secondary);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 .nongshim-legend > span {
   display: inline-flex;
@@ -4350,28 +4407,29 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   padding: 0.05rem 0.35rem;
   border-radius: var(--nongshim-radius-sm);
   background: var(--team-chn);
-  color: #fff;
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  color: var(--nongshim-badge-on-fill, #fff);
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 .nongshim-detail {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
+  color: var(--table-body-text);
   font-variant-numeric: tabular-nums;
 }
 .nongshim-detail th {
   text-align: left;
-  font-weight: 600;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: var(--text-md);
+  color: var(--text-main);
   padding: 0.28rem 0.5rem;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--table-divider);
   white-space: nowrap;
 }
 .nongshim-detail td {
   padding: 0.28rem 0.5rem;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--table-divider);
   white-space: nowrap;
   vertical-align: middle;
 }
@@ -4380,11 +4438,14 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-detail-stage td {
   background: color-mix(in srgb, var(--text-main) 4%, transparent);
-  font-size: var(--text-xs);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text-main);
   padding: 0.22rem 0.5rem;
 }
 .nongshim-detail-stage span {
-  color: var(--text-muted);
+  color: var(--table-date-text);
+  font-size: var(--text-sm);
   font-weight: 400;
 }
 .nongshim-detail-row {
@@ -4399,12 +4460,14 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   background: var(--accent-soft);
 }
 .nongshim-detail-num {
-  width: 3.75rem;
-  font-weight: 600;
+  width: 4.25rem;
+  font-weight: 700;
+  color: var(--text-main);
 }
 .nongshim-detail-date {
-  width: 6.25rem;
-  color: var(--text-secondary);
+  width: 6.75rem;
+  font-size: var(--text-base);
+  color: var(--table-date-text);
 }
 .nongshim-detail-winner {
   width: 28%;
@@ -4434,36 +4497,39 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-detail-player.is-winner .nongshim-player-btn,
 .nongshim-detail-player.is-winner .nongshim-player-name {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-main);
 }
 .nongshim-detail-player.is-loser .nongshim-player-btn,
 .nongshim-detail-player.is-loser .nongshim-player-name {
-  color: var(--text-secondary);
+  color: var(--table-body-text);
   font-weight: 400;
 }
 .nongshim-detail-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.05rem 0.35rem;
+  padding: 0.05rem 0.4rem;
   border-radius: var(--nongshim-radius-sm);
-  background: color-mix(in srgb, var(--tc) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tc) 42%, transparent);
+  background: color-mix(in srgb, var(--tc) 10%, var(--canvas-bg));
   color: var(--tc);
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 .nongshim-detail-vs {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
   margin: 0 0.15rem;
 }
 .nongshim-detail-result {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  color: var(--table-body-text);
+  font-weight: 400;
 }
 .nongshim-detail-moves {
-  color: var(--text-secondary);
+  color: var(--table-body-text);
 }
 .nongshim-detail-kifu,
 .nongshim-detail .nongshim-detail-kifu-col {
@@ -4472,7 +4538,7 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 }
 .nongshim-kifu-none {
   color: var(--text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 .nongshim-kifu-btn {
   padding: 0.1rem 0.45rem;
@@ -4481,8 +4547,8 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   background: var(--canvas-bg);
   color: var(--accent);
   font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   cursor: pointer;
 }
 .nongshim-kifu-btn:hover {
@@ -4636,15 +4702,15 @@ body[data-view-mode] .round-col.league-results {
 .league-double-player + .league-double-player { border-top: 1px solid var(--border-color); }
 .league-double-player .stone-icon { width: .75rem; height: .75rem; flex-shrink: 0; }
 .league-double-win { margin-left: auto; color: var(--accent-win); font-size: var(--text-xs); }
-.league-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: center; font-variant-numeric: tabular-nums; }
-.league-table th, .league-table td { padding: var(--space-2); border-right: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); vertical-align: middle; }
-.league-table thead th { font-weight: 600; white-space: nowrap; background: var(--bg-tertiary); }
+.league-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-base); color: var(--table-body-text); text-align: center; font-variant-numeric: tabular-nums; }
+.league-table th, .league-table td { padding: var(--space-2); border-right: 1px solid var(--table-divider); border-bottom: 1px solid var(--table-divider); vertical-align: middle; }
+.league-table thead th { font-weight: 700; color: var(--text-main); white-space: nowrap; background: var(--bg-tertiary); }
 .league-table tbody th { text-align: left; background: var(--canvas-bg); }
 .league-table th:last-child, .league-table td:last-child { border-right: 0; }
 .league-table tbody tr:last-child > * { border-bottom: 0; }
 .league-table .league-sticky { position: sticky; left: 0; z-index: 2; min-width: 6rem; }
 .league-table thead .league-sticky { z-index: 3; }
-.league-player { padding: var(--space-1) 0; border: 0; color: var(--text-main); background: transparent; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.league-player { padding: var(--space-1) 0; border: 0; color: var(--text-main); background: transparent; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .league-player:hover { color: var(--accent); text-decoration: underline; }
 .league-qualified {
   display: inline-flex;
@@ -4654,8 +4720,8 @@ body[data-view-mode] .round-col.league-results {
   border: 1px solid color-mix(in srgb, var(--accent-win) 45%, transparent);
   border-radius: var(--radius-xs);
   color: var(--accent-win);
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   line-height: 1.4;
   white-space: nowrap;
   vertical-align: middle;
@@ -4670,27 +4736,27 @@ body[data-view-mode] .round-col.league-results {
   border-radius: 50%;
   background: var(--bg-tertiary);
   color: var(--text-secondary);
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
 }
 .league-control-sep { color: var(--text-muted); }
 .league-summary { min-width: 7rem; white-space: nowrap; }
-.league-summary strong { font-weight: 600; }
-.league-summary small { display: block; margin-top: var(--space-1); color: var(--text-muted); font-size: var(--text-xs); }
-.league-empty, .league-diagonal { color: var(--text-muted); font-size: var(--text-xs); }
+.league-summary strong { font-weight: 700; }
+.league-summary small { display: block; margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--text-sm); }
+.league-empty, .league-diagonal { color: var(--text-secondary); font-size: var(--text-sm); }
 .league-diagonal { background: var(--bg-tertiary); }
 .league-cell-games { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
-.league-game { display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 3.75rem; min-height: 2rem; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-xs); color: var(--text-main); background: var(--bg-secondary); font: inherit; white-space: nowrap; cursor: pointer; }
+.league-game { display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 3.75rem; min-height: 2rem; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-xs); color: var(--table-body-text); background: var(--bg-secondary); font: inherit; font-weight: 400; white-space: nowrap; cursor: pointer; }
 .league-game .stone-icon { flex-shrink: 0; width: .75rem; height: .75rem; }
 .league-result { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
 .league-round-game { display: grid; grid-template-columns: auto 1fr; min-width: 6.25rem; }
-.league-game-date { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--text-xs); }
-.league-win { color: var(--accent-win); background: color-mix(in srgb, var(--accent-win) 8%, var(--canvas-bg)); }
-.league-loss { color: var(--text-muted); }
+.league-game-date { grid-column: 1 / -1; color: var(--table-date-text); font-size: var(--text-sm); }
+.league-win { color: var(--accent-win); font-weight: 700; background: color-mix(in srgb, var(--accent-win) 8%, var(--canvas-bg)); }
+.league-loss { color: var(--table-body-text); font-weight: 400; }
 .league-draw, .league-no-result { background: var(--bg-tertiary); }
-.league-pending, .league-scheduled { color: var(--text-muted); font-size: var(--text-xs); }
+.league-pending, .league-scheduled { color: var(--text-secondary); font-size: var(--text-sm); }
 .league-game:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .league-game:focus-visible, .league-player:focus-visible, .league-table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .league-table .league-axis-active, .league-table tr.league-axis-active > * { background-color: var(--accent-soft); }
@@ -5337,7 +5403,8 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
 .matches-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
+  color: var(--table-body-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -5345,11 +5412,11 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
   position: sticky;
   top: 0;
   padding: var(--space-2);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--table-divider);
   background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
+  color: var(--text-main);
+  font-size: var(--text-md);
+  font-weight: 700;
   letter-spacing: 0.02em;
   text-align: left;
   white-space: nowrap;
@@ -5358,7 +5425,7 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
 
 .matches-table td {
   padding: var(--space-1-5) var(--space-2);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--table-divider);
   vertical-align: top;
 }
 
@@ -5387,9 +5454,15 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-main);
-  font-size: var(--text-sm);
+  color: var(--table-body-text);
+  font-size: var(--text-md);
+  font-weight: 400;
   cursor: pointer;
+}
+
+.table-player.is-winner {
+  color: var(--text-main);
+  font-weight: 700;
 }
 
 .table-player:hover {
@@ -5399,12 +5472,12 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
 .table-flag {
   margin-left: 3px;
   color: var(--text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-sm);
 }
 
 .table-muted {
   color: var(--text-muted);
-  font-size: var(--text-2xs);
+  font-size: var(--text-sm);
 }
 
 .table-status {
@@ -5412,7 +5485,8 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
   border-radius: 0.5rem;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: var(--text-2xs);
+  font-size: var(--text-sm);
+  font-weight: 700;
   white-space: nowrap;
 }
 

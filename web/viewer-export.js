@@ -429,7 +429,7 @@
       const palette = getComputedStyle(document.body);
       const background = palette.getPropertyValue('--canvas-bg').trim() || (isWiki || isDraw ? '#ffffff' : '#17191f');
       const text = palette.getPropertyValue('--text-main').trim() || (isWiki || isDraw ? '#202122' : '#eff0f5');
-      const font = '"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif';
+      const font = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
       const webHeader = headerStyle.value === 'web';
       const header = webHeader ? webpageHeader(width) : document.createElement('div');
       if (!webHeader) {
