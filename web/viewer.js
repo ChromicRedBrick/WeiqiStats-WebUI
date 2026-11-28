@@ -746,6 +746,25 @@
         btnPrelim?.classList.toggle('active', currentScope === 'prelim');
       }
 
+      function editionPeriodLabel(data, meta) {
+        const rawStart = String(data?.edition?.start_date || '').trim();
+        const rawEnd = String(data?.edition?.end_date || '').trim();
+        const edStart = M.dateKey(rawStart);
+        const edEnd = M.dateKey(rawEnd);
+        if (window.GoViewerTeam?.hasNongshimTies?.(data) && window.GoViewerTeam?.nongshimModel) {
+          const ns = window.GoViewerTeam.nongshimModel(data);
+          const gameDates = (ns.games || []).map(g => M.dateKey(g.date)).filter(Boolean).sort();
+          const minGame = gameDates[0] || '';
+          const maxGame = gameDates.at(-1) || '';
+          const start = edStart ? (minGame && minGame < edStart ? minGame : edStart) : minGame;
+          const end = edEnd ? (maxGame && maxGame > edEnd ? maxGame : edEnd) : maxGame;
+          if (start && end) return start === end ? start : `${start} ～ ${end}`;
+          if (start || end) return start || end;
+        }
+        if (rawStart) return rawEnd ? `${rawStart} ～ ${rawEnd}` : rawStart;
+        return String(meta?.year || '');
+      }
+
       // Render Banner Header
       function renderBanner(meta, data) {
         const titleEl = document.getElementById("bannerTitle");
@@ -789,9 +808,7 @@
           </button>
         `;
 
-        const periodChip = data.edition.start_date
-          ? (data.edition.end_date ? `${data.edition.start_date} ～ ${data.edition.end_date}` : data.edition.start_date)
-          : String(meta.year || '');
+        const periodChip = editionPeriodLabel(data, meta);
         const ruleChip = [data.edition.rules, data.edition.komi].filter(Boolean).map(v => esc(v)).join(' · ');
         const formatChip = M.editionFormatChip(data, meta);
         chipsEl.innerHTML = `
@@ -4293,9 +4310,7 @@ window.showPlayer = function(playerNameOrId) {
           score,
           scoreLabel,
           statusText,
-          period: data.edition.start_date
-            ? (data.edition.end_date ? `${data.edition.start_date} ～ ${data.edition.end_date}` : data.edition.start_date)
-            : String(meta.year || '—'),
+          period: editionPeriodLabel(data, meta) || '—',
           rules: [data.edition.rules, data.edition.komi, data.edition.time_limit].filter(Boolean).join(' · '),
           notice: document.getElementById('viewerNotice').textContent,
           editionId: currentEditionId,

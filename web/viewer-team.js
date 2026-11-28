@@ -199,6 +199,23 @@
     return String(match.result_detail || match.result_type || '胜').replace(/^(?:执)?[黑白](?:方)?/, '') || '胜';
   }
 
+  function formatNongshimResult(g) {
+    if (!g) return {text: '—', html: '<span>—</span>'};
+    if (!g.isDecided) {
+      const text = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : '赛果待补';
+      return {text, html: `<span>${esc(text)}</span>`};
+    }
+    const rawDetail = g.match?.result_detail || '';
+    const colorLabel = g.color === 'black' ? '黑'
+      : g.color === 'white' ? '白'
+      : (/^(?:执)?黑/.test(rawDetail) ? '黑' : /^(?:执)?白/.test(rawDetail) ? '白' : '');
+    const core = colorLabel + (g.conciseResult || '胜');
+    const moves = g.movesCount ? `${g.movesCount}手` : '';
+    const text = [core, moves].filter(Boolean).join(' · ');
+    const html = `${stoneHtml(g.color)}<span>${esc(core)}${moves ? `<span class="nongshim-detail-moves"> · ${esc(moves)}</span>` : ''}</span>`;
+    return {text, html};
+  }
+
   function assignTeamColors(teamEntries) {
     const primaryTokens = {CHN: '--team-chn', KOR: '--team-kor', JPN: '--team-jpn'};
     const regionCounts = new Map();
@@ -244,6 +261,7 @@
   /** Build a DOM-free gauntlet model for Nongshim Cup editions from recorded ties. */
   function nongshimModel(data) {
     const nonPrelim = (data.rounds || []).filter(r => !M.isPrelimRound(r));
+    const mainRoundIds = new Set(nonPrelim.map(r => r.id));
     const matchesById = new Map(nonPrelim.flatMap(r => r.matches || []).map(m => [m.id, m]));
     for (const r of data.rounds || []) {
       for (const m of r.matches || []) if (!matchesById.has(m.id)) matchesById.set(m.id, m);
@@ -460,7 +478,8 @@
       if (hasMemberOrder) rawPlayers.sort((a, b) => Number(a.member_order) - Number(b.member_order));
       return [t.id, {
         team: t, wins: 0, losses: 0, order: [], byPlayer: new Map(),
-        rosterSource, hasMemberOrder, rawPlayers
+        rosterSource, hasMemberOrder, rawPlayers, appearanceCount: 0,
+        rosterPlayers: new Map(rawPlayers.map(p => [p.id || p.name_zh, p]))
       }];
     }));
     const ensurePlayerStat = (teamId, player) => {
@@ -469,17 +488,15 @@
       const pid = player.id || player.name_zh;
       if (!pid) return null;
       if (!entry.byPlayer.has(pid)) {
-        const stat = {player, wins: 0, losses: 0, played: false, active: false, eliminatedAt: null, eliminatedBy: ''};
+        const stat = {player: entry.rosterPlayers.get(pid) || player, wins: 0, losses: 0, played: false, active: false,
+          eliminatedAt: null, eliminatedBy: '', appearanceOrder: null};
         entry.byPlayer.set(pid, stat);
         entry.order.push(stat);
       }
       return entry.byPlayer.get(pid);
     };
-    for (const entry of teamStats.values()) {
-      if (entry.hasMemberOrder) {
-        for (const p of entry.rawPlayers) ensurePlayerStat(entry.team.id, p);
-      }
-    }
+    // An ordinal is only known through the contiguous, documented games from game 1.
+    let nextAppearanceGame = 1;
     for (const g of games) {
       if (g.isDecided) {
         if (g.winnerTeam && teamStats.has(g.winnerTeam.id)) {
@@ -507,11 +524,30 @@
           if (s2) s2.played = true;
         }
       }
+      if (nextAppearanceGame === null) continue;
+      const sides = g.isDecided
+        ? [[g.winnerTeam, g.winnerPlayer], [g.loserTeam, g.loserPlayer]]
+        : [[g.team1, g.player1], [g.team2, g.player2]];
+      const hasPlayed = !g.isScheduled && (!g.isPending || g.hasSgf || g.movesCount > 0);
+      if (Number(g.tie.tie_number) !== nextAppearanceGame || !hasPlayed || !mainRoundIds.has(g.match?.round_id)
+          || !sides.every(([team, player]) => teamStats.has(team?.id) && player?.id
+            && player.name_zh && player.name_zh !== '—' && !M.isGroupedPlayerLabel(player))) {
+        nextAppearanceGame = null;
+        continue;
+      }
+      nextAppearanceGame++;
+      for (const [team, player] of sides) {
+        const entry = teamStats.get(team.id);
+        const stat = entry.byPlayer.get(player.id);
+        if (stat.appearanceOrder === null) stat.appearanceOrder = ++entry.appearanceCount;
+      }
     }
     const lastWinnerId = lastDecided?.winnerPlayer?.id;
     for (const entry of teamStats.values()) {
       for (const p of entry.rawPlayers) ensurePlayerStat(entry.team.id, p);
       delete entry.rawPlayers;
+      delete entry.rosterPlayers;
+      delete entry.appearanceCount;
       for (const stat of entry.order) {
         stat.active = stat.played && stat.losses === 0 && (stat.wins > 0 || stat.player?.id === lastWinnerId);
       }
@@ -571,7 +607,8 @@
     const statusText = model.completed
       ? `${model.stages.length} 阶段`
       : model.stages.length ? `进行中 · ${model.stages.at(-1).title}` : '进行中';
-    const metaParts = [`${model.teams.length} 队`, `${model.games.length} 局`, statusText];
+    const metaBase = `${model.teams.length} 队 · ${model.games.length} 局`;
+    const statusHtml = `<span class="nongshim-meta-status${model.completed ? '' : ' is-ongoing'}"> · ${esc(statusText)}</span>`;
     const kpis = [];
     if (!model.completed && model.activeChampion) {
       const live = model.activeChampion;
@@ -606,7 +643,7 @@
       <div class="nongshim-header">
         <div>
           <h2 class="team-view-title">擂台赛对阵图</h2>
-          <p class="nongshim-meta">${esc(metaParts.join(' · '))}</p>
+          <p class="nongshim-meta">${esc(metaBase)}${statusHtml}</p>
         </div>
         <div class="nongshim-controls team-controls" role="group" aria-label="擂台赛视图样式">${layoutControls}</div>
       </div>
@@ -615,26 +652,23 @@
   }
 
   function renderRosters({model, flag, playerBtn, rankLabels}) {
-    let anyConfirmedAnchor = false;
     let anyConfirmedOrder = false;
     const cardsHtml = model.teams.map(t => {
       const rankTag = t.team.finish_rank ? rankLabels[t.team.finish_rank] || `第${t.team.finish_rank}名` : '';
-      const unplayedCount = t.order.filter(s => !s.played).length;
-      const isChampTeam = t.team.finish_rank === 1;
-      const pipsHtml = t.order.map((stat, idx) => {
+      const pipsHtml = t.order.map(stat => {
         const isOut = stat.losses > 0;
         const isLive = !model.completed && model.activeChampion && stat.player?.id && stat.player.id === model.activeChampion.player?.id && !isOut;
-        const orderConfirmed = t.hasMemberOrder && (stat.played || (model.completed && isChampTeam && unplayedCount <= 1));
+        const orderConfirmed = stat.appearanceOrder !== null;
         if (orderConfirmed) anyConfirmedOrder = true;
         // 主将只认显式 role。未确定末位的队伍（如第4届日本）不得按 member_order 末位推断。
         const isAnchor = stat.player?.role === '主将';
-        if (isAnchor) anyConfirmedAnchor = true;
         const tip = isOut
           ? `${stat.wins}胜${stat.losses}负 · 第${stat.eliminatedAt}局负于${stat.eliminatedBy}`
           : stat.wins > 0 ? `${stat.wins}胜` : '';
         const roleTag = isLive ? '<em class="nongshim-pip-tag is-live">擂主</em>'
           : isAnchor ? '<em class="nongshim-pip-tag is-anchor">主将</em>' : '';
-        const idxBadge = orderConfirmed ? `<i class="nongshim-pip-idx">${idx + 1}</i>` : '';
+        const idxBadge = orderConfirmed
+          ? `<i class="nongshim-pip-idx" aria-label="第${stat.appearanceOrder}位出场">${stat.appearanceOrder}</i>` : '';
         return `<li class="nongshim-roster-pip${isOut ? ' is-eliminated' : isLive ? ' is-live' : ''}${orderConfirmed ? '' : ' is-unordered'}" data-nongshim-player="${esc(stat.player?.id || '')}"${tip ? ` title="${esc(tip)}"` : ''}>
           ${idxBadge}${playerBtn(stat.player, 'nongshim-roster-player')}${roleTag}
         </li>`;
@@ -649,10 +683,10 @@
           <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong><span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
           ${leftHtml}
         </div>
-        <ol class="nongshim-roster-pips">${pipsHtml || '<li class="nongshim-roster-empty">—</li>'}</ol>
+        <ol class="nongshim-roster-pips${t.order.length <= 5 ? ' is-single-row' : ''}">${pipsHtml || '<li class="nongshim-roster-empty">—</li>'}</ol>
       </div>`;
     }).join('');
-    const subText = anyConfirmedAnchor ? '主将仅在资料明确时标注；已出场按顺序排列' : anyConfirmedOrder ? '已出场按顺序排列' : '';
+    const subText = anyConfirmedOrder ? '按首次出场编号' : '';
     return `<section class="nongshim-section" aria-labelledby="nongshimRostersTitle">
       <div class="nongshim-sec-head"><h3 id="nongshimRostersTitle">各队阵容</h3>${subText ? `<span class="nongshim-sec-sub">${subText}</span>` : ''}</div>
       <div class="nongshim-teams-strip nongshim-rosters" style="--nongshim-team-count:${Math.max(1, model.teams.length)}">${cardsHtml}</div>
@@ -762,15 +796,17 @@
     }
 
     return `<section class="nongshim-section" aria-labelledby="nongshimLanesTitle">
-      <div class="nongshim-sec-head"><h3 id="nongshimLanesTitle">擂台进程</h3><span class="nongshim-sec-sub">点击局次或节点可定位明细</span></div>
-      <div class="nongshim-lanes-card">
-        <div class="team-table-scroll nongshim-lanes-scroll" role="region" aria-label="擂台进程图" tabindex="0">
-          <div class="nongshim-lanes${model.games.length > 10 ? ' is-compact' : ''}" style="grid-template-columns:${colTokens.join(' ')};grid-template-rows:auto auto repeat(${Math.max(1, model.teams.length)}, 3.5rem)">${parts.join('')}</div>
-        </div>
+      <div class="nongshim-sec-head nongshim-lanes-head">
+        <div class="nongshim-sec-title"><h3 id="nongshimLanesTitle">擂台进程</h3><span class="nongshim-sec-sub is-interactive">点击局次或节点可定位明细</span></div>
         <div class="nongshim-legend">
           <span><span class="nongshim-legend-badge">N连胜</span>守擂连胜</span>
           <span>${stoneHtml('black')}${stoneHtml('white')}胜方执色</span>
           <span>✕ 被淘汰</span>
+        </div>
+      </div>
+      <div class="nongshim-lanes-card">
+        <div class="team-table-scroll nongshim-lanes-scroll" role="region" aria-label="擂台进程图" tabindex="0">
+          <div class="nongshim-lanes${model.games.length > 10 ? ' is-compact' : ''}" style="grid-template-columns:${colTokens.join(' ')};grid-template-rows:auto auto repeat(${Math.max(1, model.teams.length)}, 3.85rem)">${parts.join('')}</div>
         </div>
       </div>
     </section>`;
@@ -780,18 +816,19 @@
     const teamById = new Map(model.teams.map(t => [t.team.id, t]));
     const rows = [];
     for (const st of model.stages) {
-      rows.push(`<tr class="nongshim-detail-stage"><td colspan="5"><strong>${esc(st.title)}</strong>${st.shortRange ? `<span> · ${esc(st.shortRange)}</span>` : ''}</td></tr>`);
+      rows.push(`<tr class="nongshim-detail-stage"><td colspan="6"><strong>${esc(st.title)}</strong>${st.shortRange ? `<span> · ${esc(st.shortRange)}</span>` : ''}</td></tr>`);
       for (const g of st.games) {
         const sel = selectedGame === g.tieNumber ? ' is-game-selected' : '';
         const dateCell = esc(g.date ? M.dateLabel(g.date) : '—');
         if (g.isScheduled) {
           const pairText = [g.team1?.name_zh, g.team2?.name_zh].filter(Boolean).join(' 对 ') || '—';
+          const res = formatNongshimResult(g);
           rows.push(`<tr class="nongshim-detail-row is-scheduled${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
             <td class="nongshim-detail-date">${dateCell}</td>
-            <td>${esc(pairText)}</td>
-            <td>待赛</td>
-            <td class="nongshim-detail-kifu"><span class="nongshim-kifu-none">无</span></td>
+            <td colspan="2">${esc(pairText)}</td>
+            <td class="nongshim-detail-res"><span class="nongshim-detail-result">${res.html}</span></td>
+            <td class="nongshim-detail-kifu nongshim-detail-kifu-col"><span class="nongshim-kifu-none">无</span></td>
           </tr>`);
           continue;
         }
@@ -801,12 +838,13 @@
           const kifu = g.hasSgf
             ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
             : '<span class="nongshim-kifu-none">无</span>';
+          const res = formatNongshimResult(g);
           rows.push(`<tr class="nongshim-detail-row is-void${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
             <td class="nongshim-detail-date">${dateCell}</td>
-            <td><span class="nongshim-detail-matchup"><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player1?.id || '')}">${p1Html}</span><span class="nongshim-detail-vs">对</span><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player2?.id || '')}">${p2Html}</span></span></td>
-            <td>${g.isNoResult ? '无胜负' : '赛果待补'}</td>
-            <td class="nongshim-detail-kifu">${kifu}</td>
+            <td colspan="2"><span class="nongshim-detail-matchup"><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player1?.id || '')}">${p1Html}</span><span class="nongshim-detail-vs">对</span><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player2?.id || '')}">${p2Html}</span></span></td>
+            <td class="nongshim-detail-res"><span class="nongshim-detail-result">${res.html}</span></td>
+            <td class="nongshim-detail-kifu nongshim-detail-kifu-col">${kifu}</td>
           </tr>`);
           continue;
         }
@@ -816,33 +854,27 @@
           ? '<span class="nongshim-champ-badge">夺冠</span>'
           : g.streak >= 2
           ? `<span class="nongshim-detail-badge">${g.streak}连胜</span>`
-          : g.endsStreak >= 2
-          ? `<span class="nongshim-detail-badge">终结${g.endsStreak}连胜</span>`
           : '';
-        const colorPrefix = g.color === 'black' ? '执黑' : g.color === 'white' ? '执白' : '';
-        const movesHtml = g.movesCount ? `<span class="nongshim-detail-moves"> · ${g.movesCount}手</span>` : '';
+        const res = formatNongshimResult(g);
         const kifuHtml = g.hasSgf
           ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
           : '<span class="nongshim-kifu-none">无</span>';
         rows.push(`<tr class="nongshim-detail-row${sel}" data-nongshim-game="${g.tieNumber}" data-match-id="${esc(g.match.id)}" style="--tc:${winColorCss}">
           <td class="nongshim-detail-num">第${g.tieNumber}局</td>
           <td class="nongshim-detail-date">${dateCell}</td>
-          <td><span class="nongshim-detail-matchup">
-            <span class="nongshim-detail-player is-winner" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">${g.winnerTeam?.region ? flag(g.winnerTeam.region) : (g.winnerPlayer?.nationality ? flag(g.winnerPlayer.nationality) : '')}${playerBtn(g.winnerPlayer)}</span>${badgeHtml}
-            <span class="nongshim-detail-vs">胜</span>
-            <span class="nongshim-detail-player is-loser" data-nongshim-player="${esc(g.loserPlayer?.id || '')}">${g.loserTeam?.region ? flag(g.loserTeam.region) : (g.loserPlayer?.nationality ? flag(g.loserPlayer.nationality) : '')}${playerBtn(g.loserPlayer)}</span>
-          </span></td>
-          <td><span class="nongshim-detail-result">${stoneHtml(g.color)}<span>${esc(colorPrefix + g.conciseResult)}</span>${movesHtml}</span></td>
-          <td class="nongshim-detail-kifu">${kifuHtml}</td>
+          <td class="nongshim-detail-winner"><span class="nongshim-detail-player is-winner" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">${g.winnerTeam?.region ? flag(g.winnerTeam.region) : (g.winnerPlayer?.nationality ? flag(g.winnerPlayer.nationality) : '')}${playerBtn(g.winnerPlayer)}</span>${badgeHtml}</td>
+          <td class="nongshim-detail-loser"><span class="nongshim-detail-player is-loser" data-nongshim-player="${esc(g.loserPlayer?.id || '')}">${g.loserTeam?.region ? flag(g.loserTeam.region) : (g.loserPlayer?.nationality ? flag(g.loserPlayer.nationality) : '')}${playerBtn(g.loserPlayer)}</span></td>
+          <td class="nongshim-detail-res"><span class="nongshim-detail-result">${res.html}</span></td>
+          <td class="nongshim-detail-kifu nongshim-detail-kifu-col">${kifuHtml}</td>
         </tr>`);
       }
     }
-    return `<section class="nongshim-section" aria-labelledby="nongshimDetailTitle">
+    return `<section class="nongshim-section nongshim-detail-section" aria-labelledby="nongshimDetailTitle">
       <div class="nongshim-sec-head"><h3 id="nongshimDetailTitle">逐局明细</h3></div>
       <div class="team-table-scroll nongshim-detail-card">
         <table class="nongshim-detail">
           <caption class="sr-only">擂台赛逐局明细</caption>
-          <thead><tr><th scope="col">局次</th><th scope="col">日期</th><th scope="col">对局</th><th scope="col">结果</th><th scope="col">棋谱</th></tr></thead>
+          <thead><tr><th scope="col">局次</th><th scope="col">日期</th><th scope="col">胜方</th><th scope="col">负方</th><th scope="col">赛果</th><th scope="col" class="nongshim-detail-kifu-col">棋谱</th></tr></thead>
           <tbody>${rows.join('')}</tbody>
         </table>
       </div>
@@ -872,18 +904,25 @@
         ${renderDetail({model, flag, playerBtn, selectedGame: state.selectedGame})}
       </section>`);
     } else {
+      const teamById = new Map(model.teams.map(t => [t.team.id, t]));
       const teamsHtml = model.teams.map(t => {
         const rankTag = t.team.finish_rank ? rankLabels[t.team.finish_rank] || `第${t.team.finish_rank}名` : '';
+        const remainText = !model.completed
+          ? (t.rosterSource === 'members' ? `剩 ${t.remaining}/${t.totalMembers}` : `淘汰 ${t.eliminatedCount}人`)
+          : '';
+        const scoreText = remainText ? `${t.wins}胜${t.losses}负 · ${remainText}` : `${t.wins}胜${t.losses}负`;
         const playersList = t.order.map(stat => {
           const rec = stat.played ? `${stat.wins}胜${stat.losses}负` : '未出场';
+          const isLive = !model.completed && model.activeChampion && stat.player?.id && stat.player.id === model.activeChampion.player?.id && stat.losses === 0;
+          const liveTag = isLive ? '<em class="nongshim-pip-tag is-live">擂主</em>' : '';
           return `<li class="nongshim-roster-item${stat.losses > 0 ? ' is-eliminated' : stat.active ? ' is-active' : !stat.played ? ' is-unplayed' : ''}" data-nongshim-player="${esc(stat.player?.id || '')}">
-            ${playerBtn(stat.player, 'nongshim-roster-player')}<span class="nongshim-roster-rec">${rec}</span>
+            <span class="nongshim-roster-main">${playerBtn(stat.player, 'nongshim-roster-player')}${liveTag}</span><span class="nongshim-roster-rec">${rec}</span>
           </li>`;
         }).join('');
-        return `<div class="nongshim-team-card${t.team.finish_rank === 1 ? ' is-champion' : ''}">
+        return `<div class="nongshim-team-card${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="--tc:${t.colorCss}">
           <div class="nongshim-team-head">
             <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
-            <span class="nongshim-team-score">${t.wins}胜 ${t.losses}负</span>
+            <span class="nongshim-team-score">${esc(scoreText)}</span>
           </div>
           <ol class="nongshim-roster-list">${playersList || '<li class="nongshim-roster-empty">—</li>'}</ol>
         </div>`;
@@ -891,27 +930,42 @@
 
       let diagramHtml = '';
       if (state.layout === 'table') {
-        const decidedGames = model.games.filter(g => g.isDecided);
+        const runByGame = new Map();
+        let currentRun = null;
+        for (const g of model.games) {
+          if (!g.isDecided) { currentRun = null; continue; }
+          if (currentRun && currentRun[0].streakId === g.streakId) currentRun.push(g);
+          else currentRun = [g];
+          runByGame.set(g, currentRun);
+        }
         const rows = model.games.map((g, idx) => {
           const stage = model.stages.find(st => st.games[0] === g);
           const stageCell = stage ? `<th scope="rowgroup" rowspan="${stage.games.length}" class="nongshim-stage-cell"><strong>${esc(stage.title)}</strong>${stage.dateRange ? `<small>${esc(stage.dateRange)}</small>` : ''}</th>` : '';
           if (!g.isDecided) {
             const p1 = g.player1, p2 = g.player2;
-            const resText = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : '赛果待补';
+            const res = formatNongshimResult(g);
             return `<tr data-nongshim-row="${idx}">
               ${stageCell}
               <td class="nongshim-game-num">第${g.tieNumber}局</td>
               <td class="nongshim-game-date">${esc(g.date ? M.dateLabel(g.date) : '—')}</td>
               <td class="nongshim-loser-cell">${p1 ? `<div class="nongshim-cell-player">${p1.nationality ? flag(p1.nationality) : ''}${playerBtn(p1)}</div>` : '—'}</td>
               <td class="nongshim-loser-cell">${p2 ? `<div class="nongshim-cell-player">${p2.nationality ? flag(p2.nationality) : ''}${playerBtn(p2)}</div>` : '—'}</td>
-              <td class="nongshim-result-cell">${g.match?.id ? `<button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}"><span>${esc(resText)}</span></button>` : esc(resText)}</td>
+              <td class="nongshim-result-cell">${g.match?.id ? `<button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}">${res.html}</button>` : esc(res.text)}</td>
             </tr>`;
           }
-          const winCell = g.streakStart ? `<td rowspan="${g.streakLength}" class="nongshim-streak-winner${g.isChampionStreak ? ' is-champion' : ''}" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">
+          const wt = g.winnerTeam ? teamById.get(g.winnerTeam.id) : null;
+          const winColorCss = wt?.colorCss || 'var(--team-fallback)';
+          const run = runByGame.get(g);
+          const isRunStart = Boolean(run && run[0] === g);
+          const runLength = run ? run.length : 1;
+          const isChampionEnd = Boolean(g.isChampionStreak && run && run.at(-1).streak === g.streakLength);
+          const streakBadge = runLength >= 2 ? `<span class="nongshim-streak-badge">${runLength}连胜</span>` : '';
+          const champBadge = isChampionEnd ? '<span class="nongshim-champ-badge">夺冠</span>' : '';
+          const winCell = isRunStart ? `<td rowspan="${runLength}" class="nongshim-streak-winner${isChampionEnd ? ' is-champion' : ''}" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}" style="--tc:${winColorCss}">
             <div class="nongshim-cell-player">${g.winnerPlayer?.nationality ? flag(g.winnerPlayer.nationality) : ''}${playerBtn(g.winnerPlayer)}</div>
-            ${g.streakLength >= 2 || g.isChampionStreak ? `<div class="nongshim-cell-badges">${g.streakLength >= 2 ? `<span class="nongshim-streak-badge">${g.streakLength}连胜</span>` : ''}${g.isChampionStreak ? `<span class="nongshim-champ-badge">夺冠</span>` : ''}</div>` : ''}
+            ${streakBadge || champBadge ? `<div class="nongshim-cell-badges">${streakBadge}${champBadge}</div>` : ''}
           </td>` : '';
-          const resParts = [g.movesCount ? `${g.movesCount}手` : '', g.match ? M.matchResult(g.match) : '—'].filter(Boolean).join(' · ');
+          const res = formatNongshimResult(g);
           return `<tr data-nongshim-row="${idx}">
             ${stageCell}
             <td class="nongshim-game-num">第${g.tieNumber}局</td>
@@ -921,13 +975,12 @@
               <div class="nongshim-cell-player">${g.loserPlayer?.nationality ? flag(g.loserPlayer.nationality) : ''}${playerBtn(g.loserPlayer)}</div>
             </td>
             <td class="nongshim-result-cell">
-              <button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局：${esc(g.winnerPlayer?.name_zh || '—')}胜${esc(g.loserPlayer?.name_zh || '—')}，${esc(resParts)}，查看详情">
-                ${stoneHtml(g.color)}<span>${esc(resParts)}</span>
+              <button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局：${esc(g.winnerPlayer?.name_zh || '—')}胜${esc(g.loserPlayer?.name_zh || '—')}，${esc(res.text)}，查看详情">
+                ${res.html}
               </button>
             </td>
           </tr>`;
         }).join('');
-        void decidedGames;
         diagramHtml = `<div class="team-table-scroll" role="region" aria-label="农心杯逐局连胜表" tabindex="0">
           <table class="nongshim-streak-table">
             <caption class="sr-only">农心杯逐局连胜对阵表</caption>
@@ -981,10 +1034,12 @@
         }).join('');
       }
 
-      const metaParts = [`${model.teams.length} 队`, `${model.games.length} 局`, model.completed ? `${model.stages.length} 阶段` : model.stages.length ? `进行中 · ${model.stages.at(-1).title}` : '进行中'];
+      const statusText = model.completed ? `${model.stages.length} 阶段` : model.stages.length ? `进行中 · ${model.stages.at(-1).title}` : '进行中';
+      const metaBase = `${model.teams.length} 队 · ${model.games.length} 局`;
+      const statusHtml = `<span class="nongshim-meta-status${model.completed ? '' : ' is-ongoing'}"> · ${esc(statusText)}</span>`;
       block.insertAdjacentHTML('beforeend', `<section class="nongshim-bracket" data-nongshim-layout="${esc(state.layout)}">
         <header class="nongshim-header">
-          <div><h2 class="team-view-title">擂台赛对阵图</h2><p class="nongshim-meta">${esc(metaParts.join(' · '))}</p></div>
+          <div><h2 class="team-view-title">擂台赛对阵图</h2><p class="nongshim-meta">${esc(metaBase)}${statusHtml}</p></div>
           <div class="nongshim-controls team-controls" role="group" aria-label="擂台赛视图样式">${layoutControls}</div>
         </header>
         <div class="nongshim-teams-strip">${teamsHtml}</div>
@@ -1267,7 +1322,7 @@
       rerender();
     });
   }
-  const api = {season, nongshimModel, hasNongshimTies, render, revealMatch};
+  const api = {season, nongshimModel, hasNongshimTies, formatNongshimResult, render, revealMatch};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerTeam = api;
 })(typeof window === 'undefined' ? globalThis : window);

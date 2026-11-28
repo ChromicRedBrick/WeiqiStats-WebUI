@@ -382,6 +382,15 @@ body[data-ui-style="traditional"] .match-card {
   box-shadow: none;
 }
 
+body[data-ui-style="traditional"] .nongshim-streak-table .nongshim-streak-badge {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tc, var(--text-main));
+  font-weight: 700;
+}
+
 /* ==========================================================================
    5. 弹窗、棋谱信息栏与等级分工作台（阶段 4，不动棋盘尺寸逻辑）
    ========================================================================== */

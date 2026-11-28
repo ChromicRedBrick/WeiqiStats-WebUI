@@ -19,6 +19,9 @@
   const exportScaleHint = document.getElementById('exportScaleHint');
   const scopeField = document.getElementById('exportScopeField');
   const scopeSelect = document.getElementById('exportScope');
+  const nongshimDetailField = document.getElementById('exportNongshimDetailField');
+  const showNongshimDetail = document.getElementById('exportShowNongshimDetail');
+  const showNongshimDetailHint = document.getElementById('exportShowNongshimDetailHint');
   const HEADER_STYLE_KEY = 'go_bracket_export_header_style_v1';
   const SCOPE_KEY = 'go_bracket_export_scope_v1';
   const ORIENTATION_KEY = 'go_bracket_export_orientation_v1';
@@ -27,6 +30,7 @@
   const SHOW_ROUND_NUMBER_KEY = 'go_bracket_export_show_round_number_v1';
   const SHOW_MATCH_NUMBER_KEY = 'go_bracket_export_show_match_number_v1';
   const SHOW_SERIES_DATES_KEY = 'go_bracket_export_show_series_dates_v1';
+  const NONGSHIM_DETAIL_KEY = 'go_bracket_export_nongshim_detail_v1';
   let busy = false;
   function updateOrientationHint() {
     if (!exportOrientation || !exportOrientationHint) return;
@@ -90,9 +94,11 @@
     const isGroupDouble = Boolean(document.querySelector('#canvas .group-double-section'));
     const isLeague = Boolean(document.querySelector('#canvas .league-results'));
     const hasKnockout = Boolean(document.querySelector('#canvas .stage-knockout, #canvas .league-knockout'));
-    return {isGroupDouble, isLeague, hasKnockout};
+    const isNongshimLanes = Boolean(document.querySelector('#canvas .nongshim-bracket[data-nongshim-layout="lanes"]'));
+    return {isGroupDouble, isLeague, hasKnockout, isNongshimLanes};
   }
   function syncScopeOptions(kinds = exportUiKinds()) {
+    if (nongshimDetailField) nongshimDetailField.hidden = !kinds.isNongshimLanes;
     if (!scopeField || !scopeSelect) return;
     scopeField.hidden = !((kinds.isGroupDouble || kinds.isLeague) && kinds.hasKnockout);
     const optAll = scopeSelect.querySelector('option[value="all"]');
@@ -121,9 +127,14 @@
     try { localStorage.setItem(SCOPE_KEY, scopeSelect.value); } catch (_) {}
   });
   updateHeaderStyle();
-  function bindToggle(checkbox, hintEl, storageKey, checkedHint, uncheckedHint) {
+  function bindToggle(checkbox, hintEl, storageKey, checkedHint, uncheckedHint, defaultChecked = false) {
     if (!checkbox) return;
-    try { checkbox.checked = localStorage.getItem(storageKey) === '1'; } catch (_) {}
+    try {
+      const saved = localStorage.getItem(storageKey);
+      checkbox.checked = saved === null ? defaultChecked : saved === '1';
+    } catch (_) {
+      checkbox.checked = defaultChecked;
+    }
     const syncHint = () => {
       if (hintEl) hintEl.textContent = checkbox.checked ? checkedHint : uncheckedHint;
     };
@@ -136,6 +147,7 @@
   bindToggle(showRoundNumber, showRoundNumberHint, SHOW_ROUND_NUMBER_KEY, '导出结果保留赛段编号。', '导出结果不显示赛段编号。');
   bindToggle(showMatchNumber, showMatchNumberHint, SHOW_MATCH_NUMBER_KEY, '导出结果保留对局编号。', '导出结果不显示对局编号。');
   bindToggle(showSeriesDates, showSeriesDatesHint, SHOW_SERIES_DATES_KEY, '导出结果在番棋符号下方显示每局日期。', '导出结果不显示番棋逐局日期。');
+  bindToggle(showNongshimDetail, showNongshimDetailHint, NONGSHIM_DETAIL_KEY, '在泳道进程图下方保留紧凑逐局明细表。', '仅导出阵容与擂台进程图，省略下方逐局明细表。', true);
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   function copyStyled(source, copy) {
     const style = getComputedStyle(source);
@@ -174,15 +186,17 @@
     } else if (source.matches('.gsl-qual-name, .gsl-match-label, .gsl-match-res')) {
       Object.assign(copy.style, {width: 'auto', whiteSpace: 'nowrap'});
     } else if (source.matches('.nongshim-teams-strip')) {
-      Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
     } else if (source.matches('.nongshim-lanes') && source.style.gridTemplateRows) {
       copy.style.gridTemplateRows = source.style.gridTemplateRows;
-    } else if (source.matches('.nongshim-team-card, .nongshim-team-head, .nongshim-team-name, .nongshim-roster-pips')) {
+    } else if (source.matches('.nongshim-bracket, .nongshim-summary, .nongshim-header, .nongshim-header > div, .nongshim-kpis, .nongshim-section, .nongshim-sec-head, .nongshim-sec-title, .nongshim-lanes-card, .nongshim-detail-card, .nongshim-stage, .nongshim-stage-head, .nongshim-legend, .nongshim-team-card, .nongshim-team-head, .nongshim-team-name, .nongshim-roster-pips')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.nongshim-kpi, .nongshim-kpi-player, .nongshim-kpi-tie, .nongshim-team-left, .nongshim-roster-pip, .nongshim-rank-badge, .nongshim-champ-badge, .nongshim-out-badge, .nongshim-streak-badge, .nongshim-detail-badge, .nongshim-kifu-btn, .nongshim-lane-tail, .nongshim-lane-void')) {
+    } else if (source.matches('.team-view-title, .nongshim-meta, .nongshim-sec-head > h3, .nongshim-sec-sub, .nongshim-stage-head > *, .nongshim-legend > span, .nongshim-kpi, .nongshim-kpi-player, .nongshim-kpi-tie, .nongshim-team-left, .nongshim-team-score, .nongshim-team-record, .nongshim-roster-pip, .nongshim-roster-rec, .nongshim-rank-badge, .nongshim-champ-badge, .nongshim-out-badge, .nongshim-streak-badge, .nongshim-detail-badge, .nongshim-kifu-btn, .nongshim-lane-tail, .nongshim-lane-void')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
-    } else if (source.matches('.nongshim-lane-stage, .nongshim-lane-game, .nongshim-lane-out, .nongshim-lane-bar')) {
+    } else if (source.matches('.nongshim-lane-stage, .nongshim-lane-game, .nongshim-lane-out')) {
       Object.assign(copy.style, {height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.nongshim-lane-bar')) {
+      Object.assign(copy.style, {minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.wiki-pname, .player-name, .player-outcome, .match-date, .match-code, .finals-badge-title, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label, .gsl-player-name')) {
       copy.style.width = 'auto';
     }
@@ -318,10 +332,13 @@
     const hideRoundNumber = !showRoundNumber?.checked;
     const hideMatchNumber = !showMatchNumber?.checked;
     const displaySeriesDates = Boolean(showSeriesDates?.checked);
+    const hideNongshimDetail = Boolean(canvas.querySelector('.nongshim-bracket[data-nongshim-layout="lanes"]'))
+      && Boolean(showNongshimDetail && !showNongshimDetail.checked);
     document.body.classList.add('export-capture');
     if (hideRoundNumber) document.body.classList.add('export-hide-round-number');
     if (hideMatchNumber) document.body.classList.add('export-hide-match-number');
     if (displaySeriesDates) document.body.classList.add('export-show-series-dates');
+    if (hideNongshimDetail) document.body.classList.add('export-hide-nongshim-detail');
     let leagueExport = null;
     let groupDoubleExport = null;
     let switchedOrient = false;
@@ -372,8 +389,14 @@
       if (document.body.dataset.finalsBadges === 'off') {
         copy.querySelectorAll('.finals-award-badge, .wiki-finals-champion').forEach(el => el.remove());
       }
-      copy.querySelectorAll('.nongshim-sgf-tag, .nongshim-detail th:nth-child(5), .nongshim-detail td:nth-child(5)').forEach(el => el.remove());
-      copy.querySelectorAll('.nongshim-detail-stage td[colspan="5"]').forEach(el => el.setAttribute('colspan', '4'));
+      if (hideNongshimDetail) copy.querySelectorAll('.nongshim-detail-section').forEach(el => el.remove());
+      copy.querySelectorAll('.nongshim-sgf-tag, .nongshim-sec-sub.is-interactive, .nongshim-meta-status.is-ongoing, .nongshim-detail .nongshim-detail-kifu-col').forEach(el => el.remove());
+      copy.querySelectorAll('.nongshim-detail').forEach(table => {
+        const colCount = table.querySelectorAll('thead th').length;
+        if (colCount > 0) {
+          table.querySelectorAll('.nongshim-detail-stage td[colspan]').forEach(td => td.setAttribute('colspan', String(colCount)));
+        }
+      });
       if (leagueWidth) {
         const copyLeague = copy.querySelector('.round-col.league-results');
         const copyFinals = copy.querySelector('.round-col.finals-wide');
@@ -442,7 +465,7 @@
     } finally {
       groupDoubleExport?.restore?.();
       leagueExport?.restore?.();
-      document.body.classList.remove('export-capture', 'export-hide-round-number', 'export-hide-match-number', 'export-show-series-dates');
+      document.body.classList.remove('export-capture', 'export-hide-round-number', 'export-hide-match-number', 'export-show-series-dates', 'export-hide-nongshim-detail');
       if (switchedOrient && window.GoViewerBracketOrientation?.setTemporary) {
         window.GoViewerBracketOrientation.setTemporary(originalOrient);
       }
@@ -475,6 +498,7 @@
     if (showRoundNumber) showRoundNumber.disabled = true;
     if (showMatchNumber) showMatchNumber.disabled = true;
     if (showSeriesDates) showSeriesDates.disabled = true;
+    if (showNongshimDetail) showNongshimDetail.disabled = true;
     if (exportOrientation) exportOrientation.disabled = true;
     if (exportScale) exportScale.disabled = true;
     if (scopeSelect) scopeSelect.disabled = true;
@@ -489,6 +513,7 @@
       if (showRoundNumber) showRoundNumber.disabled = false;
       if (showMatchNumber) showMatchNumber.disabled = false;
       if (showSeriesDates) showSeriesDates.disabled = false;
+      if (showNongshimDetail) showNongshimDetail.disabled = false;
       if (exportOrientation) exportOrientation.disabled = false;
       if (exportScale) exportScale.disabled = false;
       if (scopeSelect) scopeSelect.disabled = false;
