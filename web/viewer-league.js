@@ -316,7 +316,7 @@
     table?.addEventListener('pointerleave', () => highlight(null));
     table?.addEventListener('focusin', event => highlight(event.target));
     table?.addEventListener('focusout', event => {if (!table.contains(event.relatedTarget)) highlight(null);});
-    canvas.insertBefore(block, canvas.querySelector('.league-knockout, .prelim-view'));
+    canvas.insertBefore(block, canvas.querySelector('.league-knockout, .prelim-view, .main-list-view'));
   }
   // 导出：把全部分组按顺序纵向排列到同一列，供导出快照克隆使用。
   function renderExport(options) {

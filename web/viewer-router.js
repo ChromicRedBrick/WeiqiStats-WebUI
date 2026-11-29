@@ -4,7 +4,7 @@
 
   const VALID_MODES = ['modern', 'wiki', 'draw'];
   const VALID_ORIENTS = ['horizontal', 'vertical'];
-  const VALID_SCOPES = ['main', 'prelim', 'unclassified'];
+  const VALID_SCOPES = ['main', 'prelim', 'side_event', 'unclassified'];
   const VALID_VIEWS = ['chart', 'table'];
   const TABLE_PARAMS = ['q', 'tournament', 'filter_ed', 'round', 'round_dim', 'status', 'sgf', 'from', 'to', 'unknown', 'sort', 'page'];
 

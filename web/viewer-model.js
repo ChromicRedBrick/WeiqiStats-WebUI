@@ -237,7 +237,7 @@
     const view = edition?.edition ? edition : null;
     if (view) {
       const round = (view.rounds || []).find(item => item.id === m.round_id);
-      if (round && (isUnclassifiedRound(round) || isVagueRound(round))) return false;
+      if (round && (isUnclassifiedRound(round) || isVagueRound(round) || isSideEventRound(round))) return false;
     }
     const core = view ? view.edition : edition;
     return dateConflict(m, core, prelimIds || (view ? prelimRoundIds(view) : null));
@@ -398,7 +398,15 @@
     return matches.length > 0 && !PENDING_ROUND_NAME.test(name)
       && matches.every(m => PRELIM_ORIGIN.test(String(m.notes || '')));
   }
-  const isUnclassifiedRound = round => !isPrelimRound(round) && (
+  const SIDE_EVENT_RECORD_RE = /^赛果记录[｜|].*(?:（赛外）|\(赛外\)|特别赛|特别对局|特别棋战|特别快棋赛|特别公开赛|特别对抗赛|友谊赛|表演赛|热身赛|备战赛|元老对抗赛|希望之星|少年职业|青少年杯|大学生围棋赛)/;
+  const SIDE_EVENT_EXCLUDE_RE = /跨届待归位|待迁|轮次未定|缺口待补|待核|未载/;
+  const isSideEventRound = round => {
+    if (!round || isPrelimRound(round)) return false;
+    const name = String(round.round_name || '').trim();
+    if (!name || SIDE_EVENT_EXCLUDE_RE.test(name)) return false;
+    return SIDE_EVENT_RECORD_RE.test(name) || /^本赛元老组/.test(name);
+  };
+  const isUnclassifiedRound = round => !isPrelimRound(round) && !isSideEventRound(round) && (
     /^(?:赛果记录|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)(?:[｜|]|$)/.test(String(round.round_name || '').trim())
     || /^(?:本赛|本戦)[｜|]\d{4}-\d{1,2}-\d{1,2}$/.test(String(round.round_name || '').trim()));
   // 「循环赛｜」是部分韩国赛事沿用的赛段前缀：它也可能出现在本赛淘汰、
@@ -418,6 +426,8 @@
     return LEAGUE_STAGE_PREFIX.test(name) && !KNOCKOUT_CORE.test(core);
   };
   const isVagueRound = round => /^(?:本赛|本戦|赛果记录)[｜|]\d{4}-/.test(round?.round_name || '');
+  const PLACEHOLDER_ROUND_RE = /待核|未载|补录|未知|暂存|容器/;
+  const isSemifinalRoundName = round => /半决赛|準決賽/.test(round?.round_name || '');
   const PRELIM_REGION_ORDER = ['中国', '日本', '韩国', '中国台湾', '综合预选', '预选/复赛', '其他地区'];
   // 台湾棋战的赛段名常混用繁简（「挑戰赛」= 繁「戰」+ 简「赛」），
   // 只在判定头衔赛/决赛时归一到同一写法，避免整段被当普通淘汰轮。
@@ -1219,12 +1229,36 @@
     const hit = matches.map(m => ORIGIN_LABEL.exec(String(m.notes || ''))).find(Boolean);
     return hit ? {...round, source_round_name: name, round_name: '预选/复赛｜' + hit[1].trim()} : round;
   }
+  function combineReplayedMatches(round) {
+    const byId = new Map(round.matches.map(match => [match.id, match]));
+    const originals = new Set();
+    const replays = new Map();
+    for (const original of round.matches) {
+      if (!isNoResult(original) || original.next_match_id) continue;
+      const replayId = /(?:^|。)同日重赛为 ([\w-]+)。/.exec(original.notes || '')?.[1];
+      const replay = byId.get(replayId);
+      if (!replay?.winner?.id || replay.date !== original.date
+          || !replay.notes?.includes(`原局为 ${original.id}。`)) continue;
+      const ids = participants(original).map(player => player.id);
+      if (!ids.every(Boolean) || !ids.every(id => participants(replay).some(player => player.id === id))) continue;
+      originals.add(original.id);
+      replays.set(replay.id, {...replay, subgames: [original, replay]});
+    }
+    if (!originals.size) return round;
+    return {...round, matches: round.matches.filter(match => !originals.has(match.id)).map(match => replays.get(match.id) || match)};
+  }
   function sourceRoundsForView(data) {
-    if (isTeamCompetition(data)) return {mainRounds:(data.rounds || []).filter(r=>!isPrelimRound(r)&&!isUnclassifiedRound(r)),thirdPlaceRound:null,
-      prelimRounds:(data.rounds || []).filter(isPrelimRound).map(prelimDisplayRound),unclassifiedRounds:(data.rounds || []).filter(isUnclassifiedRound)};
-    const mainRounds = [], thirdPlaceRounds = [], prelimRounds = [], unclassifiedRounds = [];
+    if (isTeamCompetition(data)) return {mainRounds:(data.rounds || []).filter(r=>!isPrelimRound(r)&&!isSideEventRound(r)&&!isUnclassifiedRound(r)),thirdPlaceRound:null,
+      prelimRounds:(data.rounds || []).filter(isPrelimRound).map(prelimDisplayRound),
+      sideEventRounds:(data.rounds || []).filter(isSideEventRound),
+      unclassifiedRounds:(data.rounds || []).filter(isUnclassifiedRound)};
+    const mainRounds = [], thirdPlaceRounds = [], prelimRounds = [], sideEventRounds = [], unclassifiedRounds = [];
+    const hasChallengeFinal = (data.rounds || []).some(r =>
+      !isPrelimRound(r) && !isSideEventRound(r) && !isUnclassifiedRound(r)
+      && /挑戦手合|挑战赛|挑戦\s*\d+\s*番/.test(r.round_name || ''));
     for (const round of data.rounds || []) {
       if (isPrelimRound(round)) { prelimRounds.push(prelimDisplayRound(round)); continue; }
+      if (isSideEventRound(round)) { sideEventRounds.push(round); continue; }
       if (isUnclassifiedRound(round)) { unclassifiedRounds.push(round); continue; }
       if (/季军|季軍|三四名|三、四名|三位|3位|3rd/i.test(round.round_name || '')) {
         thirdPlaceRounds.push(round);
@@ -1235,8 +1269,8 @@
             matches: round.matches.filter(m => stages.includes(Number(m.bracket_code.slice(-1))))});
         }
       } else {
-        const titleEvent = ['jp_kisei','jp_meijin','jp_oza','jp_tengen','jp_gosei','jp_jyudan','jp_fhoninbo','jp_fmeijin','jp_fkisei','jp_aidu'].includes(data.tournament?.id)
-          || data.tournament?.id === 'jp_honinbo';
+        const titleEvent = ['jp_kisei','jp_meijin','jp_oza','jp_tengen','jp_gosei','jp_jyudan','jp_okan','jp_fhoninbo','jp_fmeijin','jp_fkisei','jp_aidu'].includes(data.tournament?.id)
+          || data.tournament?.id === 'jp_honinbo' || hasChallengeFinal;
         mainRounds.push(titleEvent && /^本戦(?:トーナメント)?[｜|]決勝$/.test(round.round_name || '')
           ? {...round,source_round_name:round.round_name,round_name:'本赛｜挑战者决定战'} : round);
       }
@@ -1396,9 +1430,9 @@
           series_winner_id:'shibano_toramaru', series_score:'2-1'};
       });
     }
-    return {mainRounds: arranged, thirdPlaceRound: thirdPlaceRounds.length ? {
+    return {mainRounds: arranged.map(combineReplayedMatches), thirdPlaceRound: thirdPlaceRounds.length ? {
       ...thirdPlaceRounds[0], matches: thirdPlaceRounds.flatMap(r => r.matches)
-    } : null, prelimRounds, unclassifiedRounds};
+    } : null, prelimRounds, sideEventRounds, unclassifiedRounds};
   }
   function renderedMatches(data) {
     if (isTeamCompetition(data)) return (data.rounds || []).flatMap(r=>r.matches);
@@ -1654,6 +1688,147 @@
     }
     return edges;
   }
+  function stageNodesForRounds(mainRounds, data, opts = {}) {
+    if (opts?.prelimTree) return (mainRounds || []).map(round => round.matches || []);
+    const rounds = mainRounds || [];
+    const finalRound = rounds.find(round => isFinalRound(round));
+    const finalId = finalRound?.matches?.[0]?.id;
+    return rounds.map((round, index) => {
+      if (isFinalRound(round)) {
+        const summary = finalSeries(round, data);
+        if (summary) return [summary];
+      }
+      if ((index === rounds.length - 2 || isSemifinalRoundName(round)) && index < rounds.length - 1) {
+        return aggregateSeries(round, finalId);
+      }
+      return round.matches || [];
+    });
+  }
+  function isConfirmedLadder(stages, edges) {
+    if (!Array.isArray(stages) || stages.length < 2) return false;
+    const seen = new Set();
+    for (const stage of stages) {
+      if (!Array.isArray(stage) || stage.length !== 1) return false;
+      const id = stage[0]?.id;
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+    }
+    for (let i = 0; i < stages.length - 1; i++) {
+      const srcId = stages[i][0].id;
+      const tgtId = stages[i + 1][0].id;
+      const linked = (edges || []).some(edge =>
+        edge.sourceId === srcId && edge.targetId === tgtId && (!edge.kind || ['winner', 'scheduled'].includes(edge.kind))
+      );
+      if (!linked) return false;
+    }
+    return true;
+  }
+  function hasEmptyMiddleRound(rounds) {
+    let seenEmpty = false;
+    for (const r of rounds || []) {
+      const count = (r?.matches || []).length;
+      if (count === 0) seenEmpty = true;
+      else if (seenEmpty) return true;
+    }
+    return false;
+  }
+  function hasBadMainRound(rounds) {
+    return (rounds || []).some(r => isVagueRound(r) || PLACEHOLDER_ROUND_RE.test(r?.round_name || ''));
+  }
+  function resolveBracketLayoutPlan(rounds, data, edges, layout, opts = {}) {
+    if (!rounds?.length) return {ok: false, reason: 'empty_main', plan: null};
+    if (hasBadMainRound(rounds)) return {ok: false, reason: 'vague_or_placeholder_round', plan: null};
+    if (hasEmptyMiddleRound(rounds)) return {ok: false, reason: 'empty_middle_round', plan: null};
+    const populated = rounds.filter(r => (r.matches || []).length > 0);
+    if (!populated.length) return {ok: false, reason: 'empty_main', plan: null};
+    if (populated.length === 1) {
+      if (isFinalRound(populated[0])) return {ok: true, reason: 'single_final', plan: null};
+      if (opts.allowSmallSingle && (populated[0].matches || []).length <= 4) {
+        return {ok: true, reason: 'single_small_stage', plan: null};
+      }
+      return {ok: false, reason: 'single_non_final_round', plan: null};
+    }
+    const stageNodes = stageNodesForRounds(populated, data);
+    if (!stageNodes.length || stageNodes.some(s => !s.length)) {
+      return {ok: false, reason: 'empty_stage_nodes', plan: null};
+    }
+    const bracketSize = Number(data?.edition?.bracket_size);
+    const impliedPlayers = (stageNodes[0]?.length || 0) + 2 * (stageNodes[1]?.length || 0);
+    const allowByeTargets = Number.isInteger(bracketSize) && bracketSize > 0
+      ? bracketSize === impliedPlayers
+      : Number(data?.edition?.bye_count) > 0;
+    const plan = layout?.orderKnockoutStages?.(stageNodes, edges, {allowByeTargets}) || null;
+    if (plan) return {ok: true, reason: 'ok', plan};
+    if (opts.allowLadder && isConfirmedLadder(stageNodes, edges)) {
+      return {ok: true, reason: 'confirmed_ladder', plan: null};
+    }
+    return {ok: false, reason: 'layout_incomplete', plan: null};
+  }
+  function evaluateMainBracket(data, opts = {}) {
+    const listResult = reason => ({
+      mode: 'list', canRenderBracket: false, substageList: false, useSourceRounds: true, reason, plan: null,
+    });
+    if (!data) return listResult('no_data');
+    if (isTeamCompetition(data, opts.meta)) {
+      return {mode: 'team', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'team', plan: null};
+    }
+    const sourceView = sourceRoundsForView(data);
+    const view = roundsForView(data);
+    const sourceMain = sourceView.mainRounds || [];
+    if (!sourceMain.length || sourceMain.every(r => !(r.matches || []).length)) {
+      return listResult('empty_main');
+    }
+    const layout = opts.layout || root.GoViewerLayout || (typeof require === 'function' ? require('./viewer-layout.js') : null);
+    const league = opts.league || root.GoViewerLeague || (typeof require === 'function' ? require('./viewer-league.js') : null);
+    const edges = bracketEdgesForView(data, 'wiki');
+
+    const leagues = league?.partition ? league.partition(data, view.mainRounds) : null;
+    if (leagues?.groups?.length) {
+      const rest = leagues.rest || [];
+      if (!rest.length || rest.every(r => !(r.matches || []).length)) {
+        return {mode: 'league', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'league_only', plan: null};
+      }
+      const check = resolveBracketLayoutPlan(rest, data, edges, layout, {allowSmallSingle: true, allowLadder: true});
+      if (check.ok) {
+        return {mode: 'league', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'league_' + check.reason, plan: check.plan};
+      }
+      return {mode: 'league_plus_list', canRenderBracket: true, substageList: true, useSourceRounds: false, reason: 'league_rest_' + check.reason, plan: null};
+    }
+
+    const gd = extractGroupDoubleElimination(view.mainRounds, data);
+    if (gd) {
+      const ko = gd.knockoutRounds || [];
+      const koEdges = edges.filter(e => !gd.matchIds.has(e.sourceId) && !gd.matchIds.has(e.targetId));
+      if (!ko.length || ko.every(r => !(r.matches || []).length)) {
+        return {mode: 'group_double', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'group_double_only', plan: null};
+      }
+      const check = resolveBracketLayoutPlan(ko, data, koEdges, layout, {allowSmallSingle: true, allowLadder: false});
+      if (check.ok) {
+        return {mode: 'group_double', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'group_double_' + check.reason, plan: check.plan};
+      }
+      return {mode: 'group_double_plus_list', canRenderBracket: true, substageList: true, useSourceRounds: false, reason: 'group_double_ko_' + check.reason, plan: null};
+    }
+
+    if (doubleEliminationLanes(view.mainRounds, edges)) {
+      if ((view.orphanRounds || []).length) return listResult('orphan_matches');
+      if (hasBadMainRound(sourceMain)) return listResult('vague_or_placeholder_round');
+      return {mode: 'double_elim', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'double_elim', plan: null};
+    }
+
+    if ((view.orphanRounds || []).length) return listResult('orphan_matches');
+    if (unconfirmedLinks(data).length) return listResult('unconfirmed_links');
+    if (hasBadMainRound(sourceMain)) return listResult('vague_or_placeholder_round');
+    if (hasEmptyMiddleRound(sourceMain)) return listResult('empty_middle_round');
+
+    if (data.edition?.draw_policy === 'redraw' && supportsStageDrawView(data)) {
+      const check = resolveBracketLayoutPlan(sourceMain, data, edges, layout, {allowSmallSingle: false, allowLadder: false});
+      return {mode: 'draw', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'draw', plan: check.plan};
+    }
+
+    const check = resolveBracketLayoutPlan(sourceMain, data, edges, layout, {allowSmallSingle: false, allowLadder: false});
+    if (!check.ok) return listResult(check.reason);
+    return {mode: 'bracket', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: check.reason, plan: check.plan};
+  }
   function supportsStageDrawView(data) {
     if (!data || isTeamCompetition(data) || isMixedEliminationDraw(data)) return false;
     const rawMain = sourceRoundsForView(data).mainRounds || [];
@@ -1894,8 +2069,8 @@
     return `<div class="profile-native-name"><span>原文姓名（${escape(language)}）：</span><strong>${escape(value)}</strong>${pending && p.name_native ? ' <span class="profile-name-note">（待核）</span>' : ''}${link}${spelling}${note}</div>`;
   }
   const api = {escape, raw, html, samePlayer, participants, formatRank, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionLabel, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
-    isPrelimRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName,
-    aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
+    isPrelimRound, isSideEventRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName,
+    aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, evaluateMainBracket, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
     matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
     matchStatus, statusLabel, STATUS_LABELS, hydrateSnapshot};

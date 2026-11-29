@@ -135,6 +135,186 @@
     return {stages: [orderedR0, ...suffix], hasByeFirstRound: true, r0Slots, byeCompact};
   }
 
+  function orderMultiStageByeHead(stages, edges, options = {}) {
+    if (!Array.isArray(stages) || stages.length < 4) return null;
+    for (let mergeIdx = 2; mergeIdx <= stages.length - 2; mergeIdx++) {
+      let shapeOk = true;
+      for (let i = 0; i < mergeIdx; i++) {
+        if (!stages[i]?.length) { shapeOk = false; break; }
+        const seen = new Set();
+        for (const node of stages[i]) {
+          if (!node?.id || seen.has(node.id)) { shapeOk = false; break; }
+          seen.add(node.id);
+        }
+        if (!shapeOk) break;
+        if (i < mergeIdx - 1 && stages[i].length !== stages[i + 1].length * 2) {
+          shapeOk = false; break;
+        }
+      }
+      if (!shapeOk) continue;
+
+      const suffix = orderBinaryStages(stages.slice(mergeIdx), edges);
+      if (!suffix) continue;
+
+      const mergePrev = stages[mergeIdx - 1];
+      const mergePrevIds = new Set(mergePrev.map(node => node.id));
+      const suffixHeadIds = new Set(suffix[0].map(node => node.id));
+      const successor = new Map();
+      const feeders = new Map();
+      let edgeOk = true;
+      for (const edge of edges) {
+        if (!mergePrevIds.has(edge.sourceId) || !suffixHeadIds.has(edge.targetId)) continue;
+        if (edge.kind && !['winner', 'scheduled'].includes(edge.kind)) { edgeOk = false; break; }
+        if (successor.has(edge.sourceId) && successor.get(edge.sourceId) !== edge.targetId) { edgeOk = false; break; }
+        successor.set(edge.sourceId, edge.targetId);
+        if (!feeders.has(edge.targetId)) feeders.set(edge.targetId, new Set());
+        feeders.get(edge.targetId).add(edge.sourceId);
+      }
+      if (!edgeOk || successor.size !== mergePrev.length) continue;
+      if (feeders.size !== suffix[0].length && !options.allowByeTargets) continue;
+      if ([...feeders.values()].some(set => set.size > 2)) continue;
+
+      const slotsByStage = Array.from({length: mergeIdx}, () => new Map());
+      const orderedPrefix = Array.from({length: mergeIdx}, () => []);
+      const prevOrigOrder = new Map(mergePrev.map((node, index) => [node.id, index]));
+      const prevById = new Map(mergePrev.map(node => [node.id, node]));
+      for (let targetIndex = 0; targetIndex < suffix[0].length; targetIndex++) {
+        const target = suffix[0][targetIndex];
+        const sourceIds = feeders.get(target.id);
+        if (!sourceIds || !sourceIds.size) continue;
+        const slots = [
+          target.black_player?.id || target.black_player_id || target.participant_1?.id || target.participant_1_id,
+          target.white_player?.id || target.white_player_id || target.participant_2?.id || target.participant_2_id,
+        ];
+        const rank = node => {
+          const winner = node.winner?.id || node.winner_id;
+          const slot = winner ? slots.indexOf(winner) : -1;
+          return slot < 0 ? 2 : slot;
+        };
+        const group = [...sourceIds].map(id => prevById.get(id)).sort((a, b) =>
+          rank(a) - rank(b) || prevOrigOrder.get(a.id) - prevOrigOrder.get(b.id));
+        orderedPrefix[mergeIdx - 1].push(...group);
+        if (group.length === 2) {
+          slotsByStage[mergeIdx - 1].set(group[0].id, targetIndex * 2);
+          slotsByStage[mergeIdx - 1].set(group[1].id, targetIndex * 2 + 1);
+        } else {
+          const slotRank = rank(group[0]);
+          slotsByStage[mergeIdx - 1].set(group[0].id, targetIndex * 2 + (slotRank === 1 ? 1 : 0));
+        }
+      }
+      if (orderedPrefix[mergeIdx - 1].length !== mergePrev.length) continue;
+
+      let prefixOk = true;
+      for (let i = mergeIdx - 2; i >= 0; i--) {
+        const curIds = new Set(stages[i].map(node => node.id));
+        const nextIds = new Set(orderedPrefix[i + 1].map(node => node.id));
+        const stepSucc = new Map();
+        const stepFeed = new Map();
+        for (const edge of edges) {
+          if (!curIds.has(edge.sourceId) || !nextIds.has(edge.targetId)) continue;
+          if (edge.kind && !['winner', 'scheduled'].includes(edge.kind)) { prefixOk = false; break; }
+          if (stepSucc.has(edge.sourceId) && stepSucc.get(edge.sourceId) !== edge.targetId) { prefixOk = false; break; }
+          stepSucc.set(edge.sourceId, edge.targetId);
+          if (!stepFeed.has(edge.targetId)) stepFeed.set(edge.targetId, new Set());
+          stepFeed.get(edge.targetId).add(edge.sourceId);
+        }
+        if (!prefixOk || stepSucc.size !== stages[i].length) { prefixOk = false; break; }
+        const curOrigOrder = new Map(stages[i].map((node, index) => [node.id, index]));
+        const curById = new Map(stages[i].map(node => [node.id, node]));
+        for (const target of orderedPrefix[i + 1]) {
+          const sourceIds = stepFeed.get(target.id);
+          if (!sourceIds || sourceIds.size !== 2) { prefixOk = false; break; }
+          const parentSlot = slotsByStage[i + 1].get(target.id) ?? 0;
+          const slots = [
+            target.black_player?.id || target.black_player_id || target.participant_1?.id || target.participant_1_id,
+            target.white_player?.id || target.white_player_id || target.participant_2?.id || target.participant_2_id,
+          ];
+          const rank = node => {
+            const winner = node.winner?.id || node.winner_id;
+            const slot = winner ? slots.indexOf(winner) : -1;
+            return slot < 0 ? 2 : slot;
+          };
+          const pair = [...sourceIds].map(id => curById.get(id)).sort((a, b) =>
+            rank(a) - rank(b) || curOrigOrder.get(a.id) - curOrigOrder.get(b.id));
+          orderedPrefix[i].push(pair[0], pair[1]);
+          slotsByStage[i].set(pair[0].id, parentSlot * 2);
+          slotsByStage[i].set(pair[1].id, parentSlot * 2 + 1);
+        }
+        if (!prefixOk) break;
+      }
+      if (!prefixOk) continue;
+
+      return {
+        stages: [...orderedPrefix, ...suffix],
+        hasByeFirstRound: false,
+        r0Slots: null,
+        byeCompact: false,
+        mergeIdx,
+        stageSlots: slotsByStage,
+      };
+    }
+    return null;
+  }
+
+  function orderCrossRelayStages(stages, edges) {
+    if (!Array.isArray(stages) || stages.length < 3) return null;
+    for (let relayIdx = 1; relayIdx < stages.length - 1; relayIdx++) {
+      if (stages[relayIdx]?.length !== 2 || stages[relayIdx + 1]?.length !== 2) continue;
+      const srcIds = new Set(stages[relayIdx].map(node => node.id));
+      const tgtIds = new Set(stages[relayIdx + 1].map(node => node.id));
+      if (srcIds.size !== 2 || tgtIds.size !== 2 || srcIds.has(undefined) || tgtIds.has(undefined)) continue;
+
+      const relayEdges = edges.filter(edge => srcIds.has(edge.sourceId) && tgtIds.has(edge.targetId));
+      if (relayEdges.length !== 4) continue;
+      const winBySrc = new Map();
+      const loseBySrc = new Map();
+      const winCountByTgt = new Map();
+      const loseCountByTgt = new Map();
+      let validRelay = true;
+      for (const edge of relayEdges) {
+        if (edge.kind === 'winner') {
+          if (winBySrc.has(edge.sourceId)) { validRelay = false; break; }
+          winBySrc.set(edge.sourceId, edge.targetId);
+          winCountByTgt.set(edge.targetId, (winCountByTgt.get(edge.targetId) || 0) + 1);
+        } else if (edge.kind === 'loser') {
+          if (loseBySrc.has(edge.sourceId)) { validRelay = false; break; }
+          loseBySrc.set(edge.sourceId, edge.targetId);
+          loseCountByTgt.set(edge.targetId, (loseCountByTgt.get(edge.targetId) || 0) + 1);
+        } else {
+          validRelay = false; break;
+        }
+      }
+      if (!validRelay || winBySrc.size !== 2 || loseBySrc.size !== 2) continue;
+      if ([...srcIds].some(id => winBySrc.get(id) === loseBySrc.get(id))) continue;
+      if ([...tgtIds].some(id => winCountByTgt.get(id) !== 1 || loseCountByTgt.get(id) !== 1)) continue;
+
+      const prefix = stages.slice(0, relayIdx + 1);
+      const prefixIds = new Set(prefix.flat().map(node => node.id));
+      const prefixEdges = edges.filter(edge => prefixIds.has(edge.sourceId) && prefixIds.has(edge.targetId));
+      let orderedPrefix = orderBinaryStages(prefix, prefixEdges);
+      if (!orderedPrefix) continue;
+
+      const suffix = stages.slice(relayIdx + 1);
+      const suffixIds = new Set(suffix.flat().map(node => node.id));
+      const suffixEdges = edges.filter(edge => suffixIds.has(edge.sourceId) && suffixIds.has(edge.targetId));
+      const orderedSuffix = suffix.length === 1 ? [suffix[0].slice()] : orderBinaryStages(suffix, suffixEdges);
+      if (!orderedSuffix) continue;
+
+      if (winBySrc.get(orderedPrefix[relayIdx][0].id) !== orderedSuffix[0][0].id) {
+        orderedPrefix = orderedPrefix.map(stage => [...stage.slice(stage.length / 2), ...stage.slice(0, stage.length / 2)]);
+      }
+
+      return {
+        stages: [...orderedPrefix, ...orderedSuffix],
+        hasByeFirstRound: false,
+        r0Slots: null,
+        byeCompact: false,
+        crossRelayIndex: relayIdx,
+      };
+    }
+    return null;
+  }
+
   // Order a confirmed single-elimination knockout bracket. Full 2-to-1 trees
   // use orderBinaryStages directly; brackets whose only non-2-to-1 step is a
   // bye-populated opening round still order R1..Final as a binary tree and
@@ -154,6 +334,10 @@
     const byeHead = orderByeHead(head, edges, options);
     if (byeHead) return {stages: [...byeHead.stages, ...tail], hasByeFirstRound: true,
       r0Slots: byeHead.r0Slots, byeCompact: byeHead.byeCompact};
+    const multiBye = orderMultiStageByeHead(head, edges, options);
+    if (multiBye) return {...multiBye, stages: [...multiBye.stages, ...tail]};
+    const crossRelay = orderCrossRelayStages(head, edges);
+    if (crossRelay) return {...crossRelay, stages: [...crossRelay.stages, ...tail]};
     return null;
   }
 
@@ -201,6 +385,88 @@
     return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
   }
 
+  function arrangeMultiStageBye(stages, stageSlots, mergeIdx, gap = 28, axis = 'vertical') {
+    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
+    const posKey = axis === 'horizontal' ? 'left' : 'top';
+    const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
+    const baseSizes = (stages[0] || []).map(extent);
+    const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
+    const pitch = slotExtent + gap;
+    const placements = [];
+
+    for (let i = 0; i < mergeIdx; i++) {
+      const span = 1 << i;
+      const slotMap = stageSlots[i] || new Map();
+      placements.push((stages[i] || []).map(node => {
+        const s = slotMap.get(node.id) ?? 0;
+        const e = extent(node);
+        const center = (s * span + (span - 1) / 2) * pitch + slotExtent / 2;
+        return {...node, [posKey]: center - e / 2, center};
+      }));
+    }
+
+    const mergeSpan = 1 << mergeIdx;
+    placements.push((stages[mergeIdx] || []).map((node, j) => {
+      const e = extent(node);
+      const center = (j * mergeSpan + (mergeSpan - 1) / 2) * pitch + slotExtent / 2;
+      return {...node, [posKey]: center - e / 2, center};
+    }));
+
+    for (let i = mergeIdx + 1; i < stages.length; i++) {
+      const prev = placements[i - 1];
+      placements.push(stages[i].map((node, j) => {
+        const e = extent(node);
+        const center = stages[i].length === prev.length ? prev[j].center
+          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
+          : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
+        return {...node, [posKey]: center - e / 2, center};
+      }));
+    }
+
+    const all = placements.flat();
+    const minPos = Math.min(0, ...all.map(p => p[posKey]));
+    if (minPos < 0) {
+      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
+    }
+    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
+    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+  }
+
+  function arrangeCrossRelay(stages, _crossRelayIndex, gap = 28, axis = 'vertical') {
+    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
+    const posKey = axis === 'horizontal' ? 'left' : 'top';
+    const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
+    const baseSizes = (stages[0] || []).map(extent);
+    const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
+    const pitch = slotExtent + gap;
+    const placements = [];
+
+    placements.push((stages[0] || []).map((node, j) => {
+      const e = extent(node);
+      const pos = j * pitch + (slotExtent - e) / 2;
+      return {...node, [posKey]: pos, center: pos + e / 2};
+    }));
+
+    for (let i = 1; i < stages.length; i++) {
+      const prev = placements[i - 1];
+      placements.push(stages[i].map((node, j) => {
+        const e = extent(node);
+        const center = stages[i].length === prev.length ? prev[j].center
+          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
+          : prev[2 * j] ? prev[2 * j].center : j * pitch + slotExtent / 2;
+        return {...node, [posKey]: center - e / 2, center};
+      }));
+    }
+
+    const all = placements.flat();
+    const minPos = Math.min(0, ...all.map(p => p[posKey]));
+    if (minPos < 0) {
+      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
+    }
+    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
+    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+  }
+
   // 首轮每场只送一名棋手进入第二轮、且第二轮有些对局双方都轮空时（20 人本赛），
   // 轮空位不占独立槽位：把首轮对局与它晋级的第二轮对局放在同一条轴线上，
   // 连线是一条直短线，整个签表仍保持第二轮 8 局的紧凑高度。
@@ -233,6 +499,88 @@
         const center = stages[i].length === prev.length ? prev[j].center
           : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
           : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
+        return {...node, [posKey]: center - e / 2, center};
+      }));
+    }
+
+    const all = placements.flat();
+    const minPos = Math.min(0, ...all.map(p => p[posKey]));
+    if (minPos < 0) {
+      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
+    }
+    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
+    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+  }
+
+  function arrangeMultiStageBye(stages, stageSlots, mergeIdx, gap = 28, axis = 'vertical') {
+    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
+    const posKey = axis === 'horizontal' ? 'left' : 'top';
+    const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
+    const baseSizes = (stages[0] || []).map(extent);
+    const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
+    const pitch = slotExtent + gap;
+    const placements = [];
+
+    for (let i = 0; i < mergeIdx; i++) {
+      const span = 1 << i;
+      const slotMap = stageSlots[i] || new Map();
+      placements.push((stages[i] || []).map(node => {
+        const s = slotMap.get(node.id) ?? 0;
+        const e = extent(node);
+        const center = (s * span + (span - 1) / 2) * pitch + slotExtent / 2;
+        return {...node, [posKey]: center - e / 2, center};
+      }));
+    }
+
+    const mergeSpan = 1 << mergeIdx;
+    placements.push((stages[mergeIdx] || []).map((node, j) => {
+      const e = extent(node);
+      const center = (j * mergeSpan + (mergeSpan - 1) / 2) * pitch + slotExtent / 2;
+      return {...node, [posKey]: center - e / 2, center};
+    }));
+
+    for (let i = mergeIdx + 1; i < stages.length; i++) {
+      const prev = placements[i - 1];
+      placements.push(stages[i].map((node, j) => {
+        const e = extent(node);
+        const center = stages[i].length === prev.length ? prev[j].center
+          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
+          : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
+        return {...node, [posKey]: center - e / 2, center};
+      }));
+    }
+
+    const all = placements.flat();
+    const minPos = Math.min(0, ...all.map(p => p[posKey]));
+    if (minPos < 0) {
+      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
+    }
+    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
+    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+  }
+
+  function arrangeCrossRelay(stages, _crossRelayIndex, gap = 28, axis = 'vertical') {
+    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
+    const posKey = axis === 'horizontal' ? 'left' : 'top';
+    const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
+    const baseSizes = (stages[0] || []).map(extent);
+    const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
+    const pitch = slotExtent + gap;
+    const placements = [];
+
+    placements.push((stages[0] || []).map((node, j) => {
+      const e = extent(node);
+      const pos = j * pitch + (slotExtent - e) / 2;
+      return {...node, [posKey]: pos, center: pos + e / 2};
+    }));
+
+    for (let i = 1; i < stages.length; i++) {
+      const prev = placements[i - 1];
+      placements.push(stages[i].map((node, j) => {
+        const e = extent(node);
+        const center = stages[i].length === prev.length ? prev[j].center
+          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
+          : prev[2 * j] ? prev[2 * j].center : j * pitch + slotExtent / 2;
         return {...node, [posKey]: center - e / 2, center};
       }));
     }
@@ -377,6 +725,6 @@
   function centerWikiStagesHorizontal(stages, gap = 24, padding = 8) {
     return centerWikiStagesAxis(stages, gap, padding, 'horizontal');
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={arrange, arrangeAxis, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
-  else root.GoViewerLayout={arrange, arrangeAxis, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  if (typeof module !== 'undefined' && module.exports) module.exports={arrange, arrangeAxis, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  else root.GoViewerLayout={arrange, arrangeAxis, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
 })(typeof window==='undefined' ? globalThis : window);

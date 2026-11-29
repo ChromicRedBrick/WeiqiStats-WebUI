@@ -7871,7 +7871,8 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
    预选赛面板（scope=prelim）：按地区分组的赛程赛果列表；
    与正赛对阵图互斥展示，不参与连线/缩放画布逻辑。
    ============================================================ */
-.prelim-view {
+.prelim-view,
+.main-list-view {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -7880,7 +7881,14 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   margin: 0 auto;
 }
 
-.prelim-intro {
+.main-list-view.is-substage {
+  width: 100%;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.prelim-intro,
+.main-list-intro {
   padding: var(--space-2-5) var(--space-3);
   border: 1px dashed var(--border-color);
   border-radius: var(--radius);
@@ -7916,7 +7924,8 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   font-size: var(--text-xs);
 }
 
-.prelim-round {
+.prelim-round,
+.main-list-round {
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
   background: var(--surface-card);
@@ -7924,7 +7933,8 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   overflow-y: hidden;
 }
 
-.prelim-round-head {
+.prelim-round-head,
+.main-list-round-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -7934,7 +7944,8 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   border-bottom: 1px solid var(--border-color);
 }
 
-.prelim-round-head h4 {
+.prelim-round-head h4,
+.main-list-round-head h4 {
   margin: 0;
   color: var(--text-main);
   font-size: var(--text-sm);
@@ -7942,20 +7953,24 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   cursor: pointer;
 }
 
-.prelim-round-head h4:hover { color: var(--accent); }
+.prelim-round-head h4:hover,
+.main-list-round-head h4:hover { color: var(--accent); }
 
-.prelim-round-meta {
+.prelim-round-meta,
+.main-list-round-meta {
   color: var(--text-muted);
   font-size: var(--text-2xs);
   white-space: nowrap;
 }
 
-.prelim-matches {
+.prelim-matches,
+.main-list-matches {
   display: flex;
   flex-direction: column;
 }
 
-.prelim-match {
+.prelim-match,
+.main-list-match {
   display: grid;
   /* 日期 | 胜方 | 执色 | 胜法 | 负方 | 执色，与正赛对局行“棋手|执色|胜法”同序 */
   grid-template-columns: 6.5rem minmax(7rem, 9rem) 1.75rem minmax(4.75rem, 1fr) minmax(7rem, 9rem) 1.75rem;
@@ -7964,19 +7979,32 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   padding: var(--space-1-5) var(--space-3);
   border-bottom: 1px solid var(--border-color);
   cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease;
 }
 
-.prelim-match:last-child { border-bottom: none; }
-.prelim-match:hover { background: var(--selected-bg); }
-.prelim-match:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.prelim-match:last-child,
+.main-list-match:last-child { border-bottom: none; }
+.prelim-match:hover,
+.main-list-match:hover { background: var(--selected-bg); }
+.prelim-match:focus-visible,
+.main-list-match:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.prelim-match-date {
+.main-list-match.highlight {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.main-list-match.dimmed {
+  opacity: 0.42;
+}
+
+.prelim-match-date,
+.main-list-match-date {
   color: var(--text-muted);
   font-size: var(--text-2xs);
   white-space: nowrap;
 }
 
-.prelim-player {
+.prelim-player,
+.main-list-player {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -7992,19 +8020,25 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   cursor: pointer;
 }
 
-.prelim-player-name {
+.prelim-player-name,
+.main-list-player-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.prelim-player:hover { color: var(--accent); text-decoration: underline; }
+.prelim-player:hover,
+.main-list-player:hover { color: var(--accent); text-decoration: underline; }
 
-.prelim-player.is-winner { color: var(--text-main); font-weight: 700; }
-.prelim-player.is-empty { color: var(--text-muted); cursor: default; }
-.prelim-player.is-empty:hover { color: var(--text-muted); text-decoration: none; }
+.prelim-player.is-winner,
+.main-list-player.is-winner { color: var(--text-main); font-weight: 700; }
+.prelim-player.is-empty,
+.main-list-player.is-empty { color: var(--text-muted); cursor: default; }
+.prelim-player.is-empty:hover,
+.main-list-player.is-empty:hover { color: var(--text-muted); text-decoration: none; }
 
-.prelim-color {
+.prelim-color,
+.main-list-color {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8015,7 +8049,8 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
   line-height: 1;
 }
 
-.prelim-method {
+.prelim-method,
+.main-list-method {
   overflow: hidden;
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -8025,19 +8060,35 @@ body.export-capture.export-show-series-dates #canvas .series-outcome-date {
 }
 
 @media (max-width: 64rem) {
-  .prelim-match {
+  .prelim-match,
+  .main-list-match {
     grid-template-columns: 5.5rem minmax(6rem, 8rem) 1.5rem minmax(4.5rem, 1fr) minmax(6rem, 8rem) 1.5rem;
   }
 }
 
 @media (max-width: 48rem) {
-  .prelim-match {
+  .bracket-canvas[data-main-list="true"] {
+    width: 100%;
+    min-width: 0;
+    padding: var(--space-3) var(--space-2) 4.5rem;
+    box-sizing: border-box;
+  }
+  .prelim-match,
+  .main-list-match {
     grid-template-columns: minmax(0, 1fr) 1.25rem 4.25rem minmax(0, 1fr) 1.25rem;
     gap: var(--space-1) var(--space-2);
     padding: var(--space-2) var(--space-3);
   }
-  .prelim-match-date { grid-column: 1 / -1; }
-  .prelim-view { padding: var(--space-2); }
+  .prelim-match-date,
+  .main-list-match-date { grid-column: 1 / -1; }
+  .prelim-view,
+  .main-list-view {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: var(--space-2);
+  }
+  .main-list-view.is-substage { padding: 0; }
 }
 
 /* ============================================================
@@ -8680,6 +8731,7 @@ body[data-spoiler="hidden"] :is(
   .wiki-score-td, .wiki-r1-score, .player-outcome, .match-status-pill, .series-outcomes,
   .series-game-winner, .series-game-result, .finals-score, .finals-champion, .finals-award-badge,
   .draw-winner-result, .gsl-match-res, .gsl-adv-tag, .gsl-win-tag, .gsl-qualifiers, .gsl-card-extras,
+  .main-list-match:not(.spoiler-revealed) .main-list-method,
   #matchesTableBody tr:not(.spoiler-revealed) td:nth-child(6),
   .h2h-games-table tr:not(.spoiler-revealed) td:is([data-label="胜者"], [data-label="赛果"]),
   .player-games-result .table-status, .player-games-detail, .player-games-summary,
@@ -8779,7 +8831,8 @@ body[data-spoiler="hidden"] .wiki-r1-row:not(.spoiler-revealed) .wiki-r1-player.
 body[data-spoiler="hidden"] .gsl-match:not(.spoiler-revealed) .gsl-player-row.is-winner .gsl-player-name,
 body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) .player-row.winner .player-name,
 body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) .player-row.loser .player-name,
-body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player-slip.is-winner {
+body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player-slip.is-winner,
+body[data-spoiler="hidden"] .main-list-match:not(.spoiler-revealed) .main-list-player.is-winner {
   color: var(--text-secondary) !important;
   font-weight: 400 !important;
 }
@@ -9861,7 +9914,7 @@ body[data-view-mode="wiki"] .drop-ref-badge {
     margin-inline: auto;
   }
 
-  html[data-ui-width] body:not(.export-capture) .prelim-view {
+  html[data-ui-width] body:not(.export-capture) :is(.prelim-view, .main-list-view:not(.is-substage)) {
     width: min(max(44rem, var(--ui-content-vw)), calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 5rem));
     max-width: none;
   }

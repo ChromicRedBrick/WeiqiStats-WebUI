@@ -396,10 +396,12 @@
         {section: 'nav', id: 'roster', label: '查看本届参赛名单', meta: '本届已登记棋手与规模', icon: 'users', keywords: '参赛 名单 棋手 roster players', run: () => click('btnEditionRoster')},
         {section: 'nav', id: 'entry', label: '新增比赛', meta: '分步录入，草稿不进入正式目录', icon: 'edit', keywords: '新增 比赛 录入 entry', run: () => click('btnEntry'), element: 'btnEntry'},
         {section: 'view', id: 'table', label: tableOpen() ? '返回对阵图' : '打开对局表格', meta: tableOpen() ? '关闭表格筛选与列表' : '按赛事、届次、轮次筛选对局', icon: tableOpen() ? 'bracket' : 'table', keywords: '对局 表格 列表 table bracket', run: () => click(tableOpen() ? 'btnViewChart' : 'btnViewTable')},
-        {section: 'view', id: 'presentation', label: isWiki() ? '切换为卡片式对阵' : '切换为紧凑表格式对阵', meta: `当前：${isDraw() ? '抽签展板式' : isWiki() ? '紧凑表格式' : '卡片式'}`, icon: 'bracket', keywords: '卡片 紧凑 呈现 布局 modern wiki', run: () => click(isWiki() ? 'btnViewModern' : 'btnViewWiki')},
+        ...(!document.getElementById('btnViewWiki')?.closest('.view-toggle-group')?.hidden && !document.getElementById('btnViewWiki')?.hidden
+          ? [{section: 'view', id: 'presentation', label: isWiki() ? '切换为卡片式对阵' : '切换为紧凑表格式对阵', meta: `当前：${isDraw() ? '抽签展板式' : isWiki() ? '紧凑表格式' : '卡片式'}`, icon: 'bracket', keywords: '卡片 紧凑 呈现 布局 modern wiki', run: () => click(isWiki() ? 'btnViewModern' : 'btnViewWiki')}]
+          : []),
         ...(!document.getElementById('btnViewDraw')?.hidden && !isDraw() ? [{section: 'view', id: 'presentation-draw', label: '切换为抽签展板式对阵', meta: '按比赛日与原始签位自下而上展示', icon: 'bracket', keywords: '抽签 展板 签位 draw', run: () => click('btnViewDraw')}] : []),
         ...(!document.getElementById('orientationToggleGroup')?.hidden ? [{section: 'view', id: 'orientation', label: isVertical() ? '切换为横版对阵' : '切换为竖版对阵', meta: `当前：${isVertical() ? '竖版（自上而下）' : '横版（自左向右）'}`, icon: 'bracket', keywords: '横版 竖版 方向 orientation horizontal vertical', run: () => click(isVertical() ? 'btnOrientHorizontal' : 'btnOrientVertical')}] : []),
-        {section: 'view', id: 'export', label: '导出对阵图', meta: '导出 PNG 或 SVG', icon: 'download', keywords: '导出 图片 svg png export', run: () => click('btnExportBracket')},
+        ...(!document.getElementById('btnExportBracket')?.hidden ? [{section: 'view', id: 'export', label: '导出对阵图', meta: '导出 PNG 或 SVG', icon: 'download', keywords: '导出 图片 svg png export', run: () => click('btnExportBracket')}] : []),
         {section: 'view', id: 'sidebar-toggle', label: window.GoViewerSidebar?.isCollapsed?.() ? '展开赛事目录' : '收起赛事目录', meta: `${isMac ? '⌘B' : 'Ctrl+B'} · 切换左侧列表显示`, icon: 'sidebar', keywords: '侧栏 目录 折叠 收起 展开 sidebar collapse', run: () => window.GoViewerSidebar?.toggle?.()},
         {section: 'view', id: 'theme-light', label: '切换为浅色外观', meta: themePref() === 'light' ? '当前' : '暖灰浅色', icon: 'sun', keywords: '浅色 主题 外观 theme light', run: () => window.GoViewerTheme?.setPreference('light')},
         {section: 'view', id: 'theme-dark', label: '切换为深色外观', meta: themePref() === 'dark' ? '当前' : '分层炭灰', icon: 'moon', keywords: '深色 主题 外观 theme dark', run: () => window.GoViewerTheme?.setPreference('dark')},
@@ -919,7 +921,7 @@
       const maskedHost = el.closest(
         '.career-matrix td, .wiki-r1-score, .wiki-score-td, .wiki-match-table, .match-card, .finals-container, ' +
         '.draw-winner-box, .player-recent-form, .h2h-recent-form, .player-games-result, .annual-result-cell, ' +
-        '#matchesTableBody td:nth-child(6), .h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), .podium-box, .sgf-result-value'
+        '.main-list-match, #matchesTableBody td:nth-child(6), .h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), .podium-box, .sgf-result-value'
       );
       if (!maskedHost) return;
       if (maskedHost.classList.contains('wiki-match-table') || maskedHost.classList.contains('match-card')) {
@@ -1014,12 +1016,12 @@
       const score = source.closest(
         '.wiki-score-td, .wiki-r1-score, .player-outcome, .match-status-pill, .series-outcomes, ' +
         '.series-game-winner, .series-game-result, .finals-score, .finals-champion, .draw-winner-result, ' +
-        '#matchesTableBody td:nth-child(6), .annual-result-cell, ' +
+        '.main-list-method, #matchesTableBody td:nth-child(6), .annual-result-cell, ' +
         '.h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), ' +
         '.sgf-result-value, .sgf-meta-result, .sgf-result-comparison'
       );
       const target = score
-        ? score.closest('.wiki-match-table, .wiki-r1-row, .match-card, .series-game-row, .finals-container, .wiki-finals-node, .draw-winner-box, tr[data-table-match], tr[data-annual-match], .h2h-games-table tr, .sgf-head-main, .sgf-meta-grid') || score
+        ? score.closest('.wiki-match-table, .wiki-r1-row, .match-card, .series-game-row, .finals-container, .wiki-finals-node, .draw-winner-box, .main-list-match, tr[data-table-match], tr[data-annual-match], .h2h-games-table tr, .sgf-head-main, .sgf-meta-grid') || score
         : source.closest('.player-games-result, .player-games-summary, #playerCareerStats [data-kpi], #playerCareerTitles, #playerCareerAnalytics, .h2h-bar, .h2h-figures, .h2h-rate, .h2h-tally, .h2h-colors');
       if (!target || control) return;
       event.preventDefault();

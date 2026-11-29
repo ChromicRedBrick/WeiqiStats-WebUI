@@ -69,7 +69,7 @@
       const initialRouteOrient = initialRoute ? initialRoute.orient : urlParams.get("orient");
       let currentOrientation = ["horizontal", "vertical"].includes(initialRouteOrient || storedOrientation) ? (initialRouteOrient || storedOrientation) : "horizontal";
       // 赛段范围：正赛（默认） / 预选赛，按资料中的阶段和地区分组展示。
-      let currentScope = initialRoute ? initialRoute.scope : (['prelim','unclassified'].includes(urlParams.get('scope')) ? urlParams.get('scope') : 'main');
+      let currentScope = initialRoute ? initialRoute.scope : (['prelim','side_event','unclassified'].includes(urlParams.get('scope')) ? urlParams.get('scope') : 'main');
       let prelimViewMode = 'tree';
       let activePrelimGroupKey = '';
       let routeView = initialRoute ? initialRoute.view : (urlParams.get('view') === 'table' ? 'table' : 'chart');
@@ -418,7 +418,8 @@
         clearHighlight();
         // 预选赛视图只在含预选轮次的届次生效；其余届次自动回到正赛
         if (currentScope === 'prelim' && !M.prelimGroups(allData[edId]).length) currentScope = 'main';
-        if (currentScope === 'unclassified' && !M.roundsForView(allData[edId]).unclassifiedRounds.length) currentScope = 'main';
+        if (currentScope === 'side_event' && !(M.sourceRoundsForView(allData[edId]).sideEventRounds || []).length) currentScope = 'main';
+        if (currentScope === 'unclassified' && !effectiveUnclassifiedRounds(allData[edId]).length) currentScope = 'main';
         syncViewModeButtons(allData[edId]);
 
         const data = allData[edId];
@@ -453,21 +454,34 @@
 
       function syncViewModeButtons(data) {
         const meta = indexList.find(x => x.id === (data?.edition?.id || currentEditionId)) || {};
+        const eligibility = data ? mainBracketState(data) : null;
+        const isMainListOnly = Boolean(data && currentScope === 'main' && eligibility?.mode === 'list');
+        const isDrawOnly = Boolean(data && currentScope === 'main' && eligibility?.mode === 'draw' && !eligibility?.plan);
+        const isSideEventScope = currentScope === 'side_event';
+        const isUnclassifiedScope = currentScope === 'unclassified';
         const canDraw = Boolean(data && currentScope === 'main' && M.supportsStageDrawView(data));
         const btnDraw = document.getElementById('btnViewDraw');
-        if (btnDraw) btnDraw.hidden = !canDraw;
-        if (!canDraw && currentViewMode === 'draw') {
-          currentViewMode = lastStandardViewMode;
-        }
         const btnModern = document.getElementById("btnViewModern");
         const btnWiki = document.getElementById("btnViewWiki");
+        const presentationGroup = btnWiki?.closest('.view-toggle-group');
+        if (presentationGroup) presentationGroup.hidden = isMainListOnly || isSideEventScope;
+        if (btnDraw) btnDraw.hidden = !canDraw || isMainListOnly || isSideEventScope;
+        if (isDrawOnly) {
+          currentViewMode = 'draw';
+        } else if (!canDraw && currentViewMode === 'draw') {
+          currentViewMode = lastStandardViewMode;
+        }
         if (btnModern && btnWiki) {
+          btnModern.hidden = isDrawOnly;
+          btnWiki.hidden = isDrawOnly;
           btnModern.classList.toggle("active", currentViewMode === "modern");
           btnWiki.classList.toggle("active", currentViewMode === "wiki");
         }
         if (btnDraw) {
           btnDraw.classList.toggle("active", currentViewMode === "draw");
         }
+        const btnExport = document.getElementById('btnExportBracket');
+        if (btnExport) btnExport.hidden = isMainListOnly || isSideEventScope || isUnclassifiedScope;
         const mainEl = document.getElementById("mainView");
         if (mainEl) {
           mainEl.dataset.viewMode = currentViewMode;
@@ -496,8 +510,8 @@
             isPureLeague = leagues.groups.length > 0 && leagues.rest.length === 0;
           }
           const prelimTreeActive = Boolean(data && currentScope === 'prelim' && prelimViewMode === 'tree' && resolvePrelimTreeState(data).hasTrees);
-          const hasTrackingBracket = Boolean(data) && (currentScope === 'main' || prelimTreeActive) && !isTeam && !isPureLeague;
-          const hideTreeTools = !hasTrackingBracket || currentViewMode === 'draw';
+          const hasTrackingBracket = Boolean(data) && (currentScope === 'main' || isSideEventScope || prelimTreeActive) && !isTeam && !isPureLeague;
+          const hideTreeTools = !hasTrackingBracket || currentViewMode === 'draw' || isMainListOnly || isSideEventScope || isDrawOnly;
           if (orientGroup) orientGroup.hidden = hideTreeTools;
           if (champBtn) champBtn.hidden = hideTreeTools || prelimTreeActive;
           if (hoverTrackBtn) hoverTrackBtn.hidden = !hasTrackingBracket;
@@ -533,7 +547,10 @@
       function applyViewMode(mode, options) {
         const opts = options || {};
         const data = allData[currentEditionId];
-        if (mode === 'draw' && (!data || currentScope !== 'main' || !M.supportsStageDrawView(data))) {
+        const eligibility = data && currentScope === 'main' ? mainBracketState(data) : null;
+        if (eligibility?.mode === 'draw' && !eligibility.plan) {
+          mode = 'draw';
+        } else if (mode === 'draw' && (!data || currentScope !== 'main' || !M.supportsStageDrawView(data))) {
           mode = lastStandardViewMode;
         }
         currentViewMode = mode;
@@ -647,7 +664,8 @@
 
       function frameCurrentView() {
         const data = allData[currentEditionId];
-        const isStaticBoard = M.isTeamCompetition(data) || canvas.querySelector('.league-results');
+        const isStaticBoard = M.isTeamCompetition(data) || canvas.querySelector('.league-results')
+          || canvas.dataset.mainList === 'true' || Boolean(canvas.querySelector('.prelim-view'));
         canvas.style.zoom = '1';
         if (isStaticBoard) {
           zoomLevel = 1;
@@ -691,12 +709,25 @@
         return {...treeState, activeGroup, leagues, nonLeagueData};
       }
 
+      function mainBracketState(data) {
+        if (!data) return {mode: 'list', canRenderBracket: false, substageList: false, useSourceRounds: true, reason: 'no_data', plan: null};
+        const meta = indexList.find(x => x.id === (data?.edition?.id || currentEditionId)) || null;
+        return M.evaluateMainBracket(data, {layout: window.GoViewerLayout, league: window.GoViewerLeague, meta});
+      }
+      function effectiveMainView(data) {
+        return mainBracketState(data).useSourceRounds ? M.sourceRoundsForView(data) : M.roundsForView(data);
+      }
+      function effectiveUnclassifiedRounds(data) {
+        return effectiveMainView(data).unclassifiedRounds || [];
+      }
+
       function scopeRounds(data) {
         if (currentScope === 'prelim') {
           return (data.rounds || []).filter(r => M.isPrelimRound(r));
         }
-        if (currentScope === 'unclassified') return M.roundsForView(data).unclassifiedRounds;
-        return (data.rounds || []).filter(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r));
+        if (currentScope === 'side_event') return M.sourceRoundsForView(data).sideEventRounds || [];
+        if (currentScope === 'unclassified') return effectiveUnclassifiedRounds(data);
+        return (data.rounds || []).filter(r => !M.isPrelimRound(r) && !M.isSideEventRound(r) && !M.isUnclassifiedRound(r));
       }
       function scopeSummary(data) {
         const rounds = scopeRounds(data);
@@ -710,12 +741,13 @@
           const groups = M.prelimGroups(data);
           return `预选赛 ${groups.length} 组 · ${rounds.length} 轮 · ${decided} 局已录赛果`;
         }
+        if (currentScope === 'side_event') return `附设赛 ${rounds.length} 轮 · ${decided} 局已录赛果`;
         if (currentScope === 'unclassified') return `赛段待核 · ${decided} 局已录赛果`;
         if (M.isTeamCompetition(data)) {
           const recorded = rounds.filter(r => r.matches.length);
           return `${recorded.length} 个已录赛段 · ${decided} 局已录赛果`;
         }
-        const view=M.roundsForView(data);
+        const view = effectiveMainView(data);
         const leagues = window.GoViewerLeague?.partition?.(data, view.mainRounds);
         // 分组双败等小组赛不按“轮”称呼：组数与淘汰轮次分开报。
         if (leagues?.groups.length && leagues.groups.every(group => group.kind === 'group')) {
@@ -728,7 +760,15 @@
         if (!group) return;
         const groups = M.prelimGroups(data);
         const hasPrelim = groups.length > 0;
-        const unclassified = M.roundsForView(data).unclassifiedRounds;
+        const sideEvents = M.sourceRoundsForView(data).sideEventRounds || [];
+        const btnSide = document.getElementById('btnScopeSideEvent');
+        if (currentScope === 'side_event' && !sideEvents.length) currentScope = 'main';
+        if (btnSide) {
+          btnSide.hidden = !sideEvents.length;
+          btnSide.innerHTML = `附设赛<small> ${sideEvents.reduce((n, r) => n + r.matches.length, 0)}局</small>`;
+          btnSide.classList.toggle('active', currentScope === 'side_event');
+        }
+        const unclassified = effectiveUnclassifiedRounds(data);
         const btnUnknown = document.getElementById('btnScopeUnclassified');
         if (currentScope === 'unclassified' && !unclassified.length) currentScope = 'main';
         if (btnUnknown) {
@@ -737,7 +777,7 @@
           btnUnknown.classList.toggle('active', currentScope === 'unclassified');
         }
         if (currentScope === 'prelim' && !hasPrelim) currentScope = 'main';
-        group.hidden = !hasPrelim && !unclassified.length;
+        group.hidden = !hasPrelim && !sideEvents.length && !unclassified.length;
         const games = groups.reduce((n, g) => n + g.games, 0);
         const btnPrelim = document.getElementById('btnScopePrelim');
         if (btnPrelim) btnPrelim.hidden = !hasPrelim;
@@ -785,15 +825,17 @@
         const rawMatches = scopeRounds(data).flatMap(r => r.matches);
         const hasLeagues = window.GoViewerLeague.partition(data, scopeRounds(data)).groups.length > 0;
         const prelimRoundIds = M.prelimRoundIds(data);
-        const conflicts = currentScope === 'prelim' ? 0 : rawMatches.filter(m => M.dateConflict(m, data.edition, prelimRoundIds)).length;
+        const conflicts = (currentScope === 'prelim' || currentScope === 'side_event') ? 0 : rawMatches.filter(m => M.dateConflict(m, data.edition, prelimRoundIds)).length;
         const unknownColors = rawMatches.filter(m => m.winner_id && !m.black_player_id && !m.white_player_id).length;
         const pendingGames = rawMatches.filter(m => M.matchStatus(m) === 'pending'
           && !['draw', 'bye'].includes(window.GoViewerLeague.outcome(m, M.participants(m)[0]).kind)).length;
         const scheduledGames = rawMatches.filter(m => M.matchStatus(m) === 'scheduled').length;
         const missingDates = rawMatches.filter(m => !String(m.date || '').trim()).length;
         const hasTeamTies = data.team_competition?.ties?.length > 0;
-        const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : ''];
-        document.querySelector('.board-legend').style.display=M.isTeamCompetition(data, meta) ? 'none' : '';
+        const isMainListOnly = currentScope === 'main' && mainBracketState(data).mode === 'list';
+        const isSideEventScope = currentScope === 'side_event';
+        const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : ''];
+        document.querySelector('.board-legend').style.display=(M.isTeamCompetition(data, meta) || isMainListOnly || isSideEventScope) ? 'none' : '';
         if (scheduledGames) messages.push(`${scheduledGames} 局待赛。`);
         if (pendingGames) messages.push(`${pendingGames} 局赛果待补。`);
         if (conflicts) messages.push(`${conflicts} 条对局日期冲突，待核。`);
@@ -954,6 +996,10 @@
       function requestDraw() {
         cancelAnimationFrame(drawFrame);
         drawFrame = requestAnimationFrame(() => {
+          if (canvas.dataset.mainList === 'true') {
+            if (activeHighlightPlayer) highlightPlayer(activeHighlightPlayer);
+            return;
+          }
           fitPlayerNames();
           if (currentViewMode === 'wiki') centerWikiMatches();
           if (currentViewMode !== 'draw') alignSingleFeederStages();
@@ -974,13 +1020,14 @@
       }
 
       function renderCurrentBracket(data) {
-        canvas.querySelectorAll('.league-results, .league-knockout, .draw-board, .group-double-section, .stage-bridge, .stage-knockout, .double-lane-divider').forEach(el => el.remove());
+        canvas.querySelectorAll('.league-results, .league-knockout, .draw-board, .group-double-section, .stage-bridge, .stage-knockout, .double-lane-divider, .main-list-view').forEach(el => el.remove());
         delete canvas.dataset.league;
         delete canvas.dataset.groupDouble;
         delete canvas.dataset.binaryTree;
         delete canvas.dataset.doubleElimination;
         delete canvas.dataset.prelimTree;
         delete canvas.dataset.bracketOrientation;
+        delete canvas.dataset.mainList;
         activeGroupDouble = null;
         document.body.dataset.competitionView = M.isTeamCompetition(data, indexList.find(e => e.id === currentEditionId)) ? 'team' : 'bracket';
         const updateLoserToggle = () => {
@@ -1021,6 +1068,23 @@
           renderRoundNav();
           return;
         }
+        if (currentScope === 'side_event') {
+          currentEdges = [];
+          canvas.dataset.mainList = 'true';
+          svg.innerHTML = '';
+          svg.removeAttribute('width'); svg.removeAttribute('height');
+          svg.style.width = '0px'; svg.style.height = '0px';
+          const sideRounds = (M.sourceRoundsForView(data).sideEventRounds || []).map(r => ({
+            ...r,
+            round_name: String(r.round_name || '').replace(/^赛果记录[｜|]\s*/, '') || r.round_name,
+          }));
+          renderMainMatchList(data, {mainRounds: sideRounds, thirdPlaceRound: null}, {scopeLabel: '附设赛'});
+          syncViewModeButtons(data);
+          updateLoserToggle();
+          renderRoundNav();
+          window.GoNumbering?.decorate?.(canvas);
+          return;
+        }
         if (currentScope === 'unclassified') {
           currentEdges = [];
           svg.innerHTML = '';
@@ -1044,61 +1108,99 @@
         if (M.isTeamCompetition(data, indexList.find(e => e.id === currentEditionId))) {
           renderTeamResults(data);
         } else {
-          const view = extractRoundsData(data), leagues = window.GoViewerLeague.partition(data, view.mainRounds);
-          const groupDouble = !leagues.groups.length && M.extractGroupDoubleElimination
-            ? M.extractGroupDoubleElimination(leagues.rest, data)
-            : null;
-          const knockoutView = groupDouble
-            ? {...view, mainRounds: groupDouble.knockoutRounds}
-            : {...view, mainRounds: leagues.rest};
-          const leagueIds = new Set(leagues.leagueRounds.flatMap(r => r.matches.map(m => m.id)));
-          if (leagues.groups.length) currentEdges = currentEdges.filter(e => !leagueIds.has(e.sourceId) && !leagueIds.has(e.targetId));
-          if (groupDouble) {
-            activeGroupDouble = groupDouble;
-            canvas.dataset.groupDouble = 'true';
-            currentEdges = currentEdges.filter(e => !groupDouble.matchIds.has(e.sourceId) && !groupDouble.matchIds.has(e.targetId));
-          }
-          const renderOpts = groupDouble ? {originMap: groupDouble.qualifierOriginMap} : {};
-          if (currentViewMode === 'draw' && M.supportsStageDrawView(data)) {
-            renderDrawBoardBracket(data, knockoutView);
+          const eligibility = mainBracketState(data);
+          if (eligibility.mode === 'list') {
+            currentEdges = [];
+            canvas.dataset.mainList = 'true';
+            renderMainMatchList(data, M.sourceRoundsForView(data));
           } else {
-            canvas.dataset.bracketOrientation = currentOrientation;
-            if (currentViewMode === 'wiki') renderWikiBracket(data, knockoutView, leagues.groups.length > 0, renderOpts);
-            else renderModernBracket(data, knockoutView, leagues.groups.length > 0, renderOpts);
-          }
-          if (groupDouble) {
-            const columns = [...canvas.querySelectorAll('.round-col')];
-            let bridge = null;
-            let knockout = null;
-            if (columns.length) {
-              knockout = document.createElement('section');
-              knockout.className = 'stage-knockout';
-              knockout.setAttribute('aria-label', '单败淘汰赛');
-              knockout.append(...columns);
-              canvas.appendChild(knockout);
-              const firstKoName = M.roundDisplayName(groupDouble.knockoutRounds[0]) || '淘汰赛';
-              bridge = document.createElement('div');
-              bridge.className = 'stage-bridge';
-              bridge.innerHTML = `<span class="stage-bridge-label">${esc(firstKoName)} · ${groupDouble.groups.length} 组前两名晋级</span>`;
+            const view = extractRoundsData(data), leagues = window.GoViewerLeague.partition(data, view.mainRounds);
+            if (eligibility.mode === 'league_plus_list') {
+              canvas.dataset.mainList = 'substage';
+              const leagueIds = new Set(leagues.leagueRounds.flatMap(r => r.matches.map(m => m.id)));
+              currentEdges = currentEdges.filter(e => !leagueIds.has(e.sourceId) && !leagueIds.has(e.targetId));
+              renderMainMatchList(data, {mainRounds: leagues.rest, thirdPlaceRound: view.thirdPlaceRound}, {substage: true});
+              renderLeagues(data, leagues.groups);
+            } else {
+              const groupDouble = !leagues.groups.length && M.extractGroupDoubleElimination
+                ? M.extractGroupDoubleElimination(leagues.rest, data)
+                : null;
+              if (eligibility.mode === 'group_double_plus_list' && groupDouble) {
+                activeGroupDouble = groupDouble;
+                canvas.dataset.groupDouble = 'true';
+                canvas.dataset.mainList = 'substage';
+                currentEdges = currentEdges.filter(e => !groupDouble.matchIds.has(e.sourceId) && !groupDouble.matchIds.has(e.targetId));
+                renderMainMatchList(data, {mainRounds: groupDouble.knockoutRounds, thirdPlaceRound: view.thirdPlaceRound}, {substage: true});
+                window.GoViewerGroupDouble?.render({
+                  stage: groupDouble,
+                  canvas,
+                  flag: getFlagSvg,
+                  showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
+                  showPlayer: id => window.showPlayer(id),
+                  highlightPlayer,
+                  onToggleCollapse: () => requestDraw(),
+                });
+                const listEl = canvas.querySelector('.main-list-view');
+                const groupEl = canvas.querySelector('.group-double-section');
+                if (groupEl && listEl && (groupEl.compareDocumentPosition(listEl) & Node.DOCUMENT_POSITION_PRECEDING)) {
+                  canvas.appendChild(listEl);
+                }
+              } else {
+                const knockoutView = groupDouble
+                  ? {...view, mainRounds: groupDouble.knockoutRounds}
+                  : {...view, mainRounds: leagues.rest};
+                const leagueIds = new Set(leagues.leagueRounds.flatMap(r => r.matches.map(m => m.id)));
+                if (leagues.groups.length) currentEdges = currentEdges.filter(e => !leagueIds.has(e.sourceId) && !leagueIds.has(e.targetId));
+                if (groupDouble) {
+                  activeGroupDouble = groupDouble;
+                  canvas.dataset.groupDouble = 'true';
+                  currentEdges = currentEdges.filter(e => !groupDouble.matchIds.has(e.sourceId) && !groupDouble.matchIds.has(e.targetId));
+                }
+                const renderOpts = groupDouble ? {originMap: groupDouble.qualifierOriginMap} : {};
+                const forceDrawBoard = eligibility.mode === 'draw' && !eligibility.plan && M.supportsStageDrawView(data);
+                if ((currentViewMode === 'draw' && M.supportsStageDrawView(data)) || forceDrawBoard) {
+                  renderDrawBoardBracket(data, knockoutView);
+                } else {
+                  canvas.dataset.bracketOrientation = currentOrientation;
+                  if (currentViewMode === 'wiki') renderWikiBracket(data, knockoutView, leagues.groups.length > 0, renderOpts);
+                  else renderModernBracket(data, knockoutView, leagues.groups.length > 0, renderOpts);
+                }
+                if (groupDouble) {
+                  const columns = [...canvas.querySelectorAll('.round-col')];
+                  let bridge = null;
+                  let knockout = null;
+                  if (columns.length) {
+                    knockout = document.createElement('section');
+                    knockout.className = 'stage-knockout';
+                    knockout.setAttribute('aria-label', '单败淘汰赛');
+                    knockout.append(...columns);
+                    canvas.appendChild(knockout);
+                    const firstKoName = M.roundDisplayName(groupDouble.knockoutRounds[0]) || '淘汰赛';
+                    bridge = document.createElement('div');
+                    bridge.className = 'stage-bridge';
+                    bridge.innerHTML = `<span class="stage-bridge-label">${esc(firstKoName)} · ${groupDouble.groups.length} 组前两名晋级</span>`;
+                  }
+                  window.GoViewerGroupDouble?.render({
+                    stage: groupDouble,
+                    canvas,
+                    flag: getFlagSvg,
+                    showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
+                    showPlayer: id => window.showPlayer(id),
+                    highlightPlayer,
+                    onToggleCollapse: () => requestDraw(),
+                  });
+                  if (bridge && knockout) canvas.insertBefore(bridge, knockout);
+                } else if (leagues.groups.length) {
+                  const columns = [...canvas.querySelectorAll('.round-col')];
+                  if (columns.length) {
+                    const knockout = document.createElement('section'); knockout.className = 'league-knockout';
+                    knockout.setAttribute('aria-label', '淘汰赛与名次赛');
+                    knockout.append(...columns); canvas.appendChild(knockout);
+                  }
+                  renderLeagues(data, leagues.groups);
+                }
+              }
             }
-            window.GoViewerGroupDouble?.render({
-              stage: groupDouble,
-              canvas,
-              flag: getFlagSvg,
-              showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
-              showPlayer: id => window.showPlayer(id),
-              highlightPlayer,
-              onToggleCollapse: () => requestDraw(),
-            });
-            if (bridge && knockout) canvas.insertBefore(bridge, knockout);
-          } else if (leagues.groups.length) {
-            const columns = [...canvas.querySelectorAll('.round-col')];
-            if (columns.length) {
-              const knockout = document.createElement('section'); knockout.className = 'league-knockout';
-              knockout.setAttribute('aria-label', '淘汰赛与名次赛');
-              knockout.append(...columns); canvas.appendChild(knockout);
-            }
-            renderLeagues(data, leagues.groups);
           }
         }
         updateLoserToggle();
@@ -1180,7 +1282,7 @@
           const groupTitle = groupSection.querySelector('.group-double-title');
           if (groupTitle) targets.push({section: groupSection, label: groupTitle});
         }
-        for (const section of canvas.querySelectorAll('.round-col, .draw-stage-row, .prelim-round')) {
+        for (const section of canvas.querySelectorAll('.round-col, .draw-stage-row, .prelim-round, .main-list-round')) {
           const group = section.classList.contains('prelim-round')
             ? section.closest('.prelim-region[data-group]') : null;
           if (group) {
@@ -1190,7 +1292,7 @@
             if (heading) targets.push({section: group, label: heading});
             continue;
           }
-          const label = section.querySelector('.wiki-round-pill, .round-title, .draw-plaque-round, .prelim-round-head h4');
+          const label = section.querySelector('.wiki-round-pill, .round-title, .draw-plaque-round, .prelim-round-head h4, .main-list-round-head h4');
           if (label) targets.push({section, label});
         }
         nav.replaceChildren();
@@ -1292,9 +1394,9 @@
         </section>`;
       }
       function renderPrelimPanel(data) {
-        canvas.querySelectorAll('.round-col, .prelim-view, .team-results').forEach(el => el.remove());
+        canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view, .team-results').forEach(el => el.remove());
         const unknown = currentScope === 'unclassified';
-        const rs = M.roundsForView(data).unclassifiedRounds;
+        const rs = effectiveUnclassifiedRounds(data);
         const groups = unknown ? [{region:'赛段待核',rounds:rs,games:rs.reduce((n,r)=>n+r.matches.length,0)}] : M.prelimGroups(data);
         if (!groups.length) return;
         const wrap = document.createElement('div');
@@ -1313,6 +1415,89 @@
         wrap.querySelectorAll('.prelim-match').forEach(el => {
           const open = () => {
             const match = (data.rounds || []).flatMap(r => r.matches).find(x => x.id === el.dataset.matchId);
+            if (match) showMatchDetails(match);
+          };
+          el.onclick = open;
+          el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } };
+        });
+      }
+
+      function mainListMatchRow(m) {
+        const parts = M.participants(m);
+        const winId = m.winner?.id || m.winner_id || m.series_winner_id || '';
+        const winIndex = winId ? parts.findIndex(p => p.id === winId) : -1;
+        const winner = winIndex >= 0 ? parts[winIndex] : (m.winner?.id ? m.winner : (parts[0] || {}));
+        let loser = winIndex >= 0 ? parts[winIndex === 0 ? 1 : 0] : null;
+        if (!loser) loser = parts.find(p => p !== winner && (p.id || p.name_zh)) || {};
+        const winnerColor = winId
+          ? (m.black_player_id === winId ? 'black' : m.white_player_id === winId ? 'white' : '')
+          : (m.black_player_id ? 'black' : '');
+        const loserColor = winnerColor === 'black' ? (m.white_player_id ? 'white' : '')
+          : winnerColor === 'white' ? (m.black_player_id ? 'black' : '') : '';
+        const method = m.series_score ? String(m.series_score) : (winId ? (M.winnerLabel(m) || '胜') : M.matchResult(m));
+        const rawDate = m.date || m.subgames?.[0]?.date || '';
+        const date = rawDate ? esc(M.dateLabel(rawDate)) : '<span class="is-empty">—</span>';
+        const playerCell = (p, won) => {
+          if (!p.id && !p.name_zh) return '<span class="main-list-player is-empty">—</span>';
+          const name = p.name_zh || p.id;
+          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="main-list-player-name" title="${esc(name)}">${esc(name)}</span>`;
+          return p.id
+            ? `<button type="button" class="main-list-player${won ? ' is-winner' : ''}" data-player-id="${esc(p.id)}" data-player-name="${esc(name)}">${label}</button>`
+            : `<span class="main-list-player${won ? ' is-winner' : ''}" data-player-name="${esc(name)}">${label}</span>`;
+        };
+        const colorCell = color => color
+          ? `<span class="main-list-color" title="执${color === 'black' ? '黑' : '白'}" aria-label="执${color === 'black' ? '黑' : '白'}"><i class="stone-icon stone-${color}" aria-hidden="true"></i></span>`
+          : '<span class="main-list-color is-empty" aria-hidden="true"><span>—</span></span>';
+        const noColor = !winnerColor && !loserColor;
+        return `<div class="main-list-match${noColor ? ' main-list-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-object-table="matches" data-object-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
+          <span class="main-list-match-date">${date}</span>
+          ${playerCell(winner, true)}
+          ${colorCell(winnerColor)}
+          <span class="main-list-method" title="${esc(method)}">${esc(method)}</span>
+          ${playerCell(loser, false)}
+          ${colorCell(loserColor)}
+        </div>`;
+      }
+      function renderMainMatchList(data, roundsView, opts = {}) {
+        const selector = opts.substage ? '.main-list-view' : '.round-col, .prelim-view, .main-list-view, .team-results';
+        canvas.querySelectorAll(selector).forEach(el => el.remove());
+        const rounds = [...(roundsView?.mainRounds || []), ...(roundsView?.thirdPlaceRound ? [roundsView.thirdPlaceRound] : [])]
+          .filter(r => (r?.matches || []).length);
+        if (!rounds.length) return;
+        const totalGames = rounds.reduce((sum, r) => sum + (r.matches || []).length, 0);
+        const scopePrefix = opts.scopeLabel || '本赛';
+        const intro = opts.substage
+          ? `淘汰与附加赛段 · 共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`
+          : `${scopePrefix}共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`;
+        const wrap = document.createElement('div');
+        wrap.className = 'main-list-view' + (opts.substage ? ' is-substage' : '');
+        wrap.innerHTML = `<div class="main-list-intro">${intro}</div>` + rounds.map(round => {
+          const title = M.roundDisplayName(round) || round.round_name || '本赛';
+          const dateSpan = roundDateRangeText(round);
+          const meta = dateSpan ? `${esc(dateSpan)} · ${round.matches.length}局` : `${round.matches.length}局`;
+          const editAttrs = round.source_rounds
+            ? ''
+            : `data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0" title="编辑赛段资料"`;
+          return `<section class="main-list-round" data-round-order="${esc(round.round_order ?? '')}">
+            <header class="main-list-round-head">
+              <h4 ${editAttrs}>${esc(title)}</h4>
+              <span class="main-list-round-meta">${meta}</span>
+            </header>
+            <div class="main-list-matches">${round.matches.map(m => mainListMatchRow(m)).join('')}</div>
+          </section>`;
+        }).join('');
+        canvas.appendChild(wrap);
+        wrap.querySelectorAll('[data-player-id]').forEach(el => {
+          el.onmouseenter = () => { if (el.dataset.playerName) highlightPlayer(el.dataset.playerName); };
+          el.onclick = event => {
+            event.stopPropagation();
+            if (el.dataset.playerId) window.showPlayer(el.dataset.playerId);
+          };
+        });
+        wrap.querySelectorAll('.main-list-match').forEach(el => {
+          const open = () => {
+            const match = rounds.flatMap(r => r.matches || []).find(x => x.id === el.dataset.matchId)
+              || (data.rounds || []).flatMap(r => r.matches || []).find(x => x.id === el.dataset.matchId);
             if (match) showMatchDetails(match);
           };
           el.onclick = open;
@@ -1754,6 +1939,8 @@
           const layout = doubleLanes ? window.GoViewerLayout.arrangeDoubleElimination(stages, doubleLanes, currentEdges, 18, 'horizontal', doubleBlocks)
             : plan?.byeCompact ? window.GoViewerLayout.arrangeByeHeadCompact(stages, plan.r0Slots, 18, 'horizontal')
             : plan?.hasByeFirstRound ? window.GoViewerLayout.arrangeBinaryWithByes(stages, plan.r0Slots, 18, 'horizontal')
+            : plan?.stageSlots ? window.GoViewerLayout.arrangeMultiStageBye(stages, plan.stageSlots, plan.mergeIdx, 18, 'horizontal')
+            : plan?.crossRelayIndex != null ? window.GoViewerLayout.arrangeCrossRelay(stages, plan.crossRelayIndex, 18, 'horizontal')
             : window.GoViewerLayout.arrangeAxis(stages, currentEdges, 18, preserveOrder, 'horizontal');
           layout.stages.forEach((nodes, idx) => {
             let rowHeight = 0;
@@ -1779,6 +1966,8 @@
           const layout = doubleLanes ? window.GoViewerLayout.arrangeDoubleElimination(stages, doubleLanes, currentEdges, 24, 'vertical', doubleBlocks)
             : plan?.byeCompact ? window.GoViewerLayout.arrangeByeHeadCompact(stages, plan.r0Slots, 24, 'vertical')
             : plan?.hasByeFirstRound ? window.GoViewerLayout.arrangeBinaryWithByes(stages, plan.r0Slots, 24, 'vertical')
+            : plan?.stageSlots ? window.GoViewerLayout.arrangeMultiStageBye(stages, plan.stageSlots, plan.mergeIdx, 24, 'vertical')
+            : plan?.crossRelayIndex != null ? window.GoViewerLayout.arrangeCrossRelay(stages, plan.crossRelayIndex, 24, 'vertical')
             : window.GoViewerLayout.arrange(stages, currentEdges, 24, preserveOrder);
           layout.stages.forEach(nodes => nodes.forEach(node => node.element.style.top = node.top + 'px'));
           let height = layout.height;
@@ -1932,6 +2121,8 @@
           baseMatchCount = roundsMatches[1]?.length || 8;
         } else if (plan?.hasByeFirstRound) {
           baseMatchCount = byeCompact ? (roundsMatches[1]?.length || 4) : (roundsMatches[1]?.length || 4) * 2;
+        } else if (plan?.stageSlots) {
+          baseMatchCount = (roundsMatches[plan.mergeIdx]?.length || 4) * (1 << plan.mergeIdx);
         } else if (roundsMatches.length > 0) {
           const r0Len = roundsMatches[0].length;
           const r1Len = roundsMatches[1]?.length || 0;
@@ -2000,6 +2191,20 @@
             for (let j = 0; j < matches.length; j++) {
               // 紧凑轮空只有一轮来源：第二轮逐局占一个槽位；双来源轮空每场占两个槽位。
               const c = startOffset + (byeCompact ? j : 2 * j + 0.5) * pitch + matchSize / 2;
+              positions.push({ offset: c - matchSize / 2, center: c });
+            }
+          } else if (plan?.stageSlots && rIndex < plan.mergeIdx) {
+            const span = 1 << rIndex;
+            const slotMap = plan.stageSlots[rIndex] || new Map();
+            matches.forEach(m => {
+              const s = slotMap.get(m.id) ?? 0;
+              const c = startOffset + (s * span + (span - 1) / 2) * pitch + matchSize / 2;
+              positions.push({ offset: c - matchSize / 2, center: c });
+            });
+          } else if (plan?.stageSlots && rIndex === plan.mergeIdx) {
+            const span = 1 << plan.mergeIdx;
+            for (let j = 0; j < matches.length; j++) {
+              const c = startOffset + (j * span + (span - 1) / 2) * pitch + matchSize / 2;
               positions.push({ offset: c - matchSize / 2, center: c });
             }
           } else if (is1to1Feeder && rIndex === 0) {
@@ -3282,6 +3487,11 @@
         } else {
           highlightModernPlayer(playerName);
         }
+        canvas.querySelectorAll('.main-list-match').forEach(row => {
+          const hit = row.querySelector(`[data-player-name="${CSS.escape(playerName)}"]`);
+          row.classList.toggle('highlight', Boolean(hit));
+          row.classList.toggle('dimmed', !hit);
+        });
         if (activeGroupDouble) window.GoViewerGroupDouble?.highlightPlayer?.(canvas, playerName);
       }
 
@@ -3392,6 +3602,9 @@
         } else {
           clearModernHighlight();
         }
+        canvas.querySelectorAll('.main-list-match').forEach(row => {
+          row.classList.remove('highlight', 'dimmed');
+        });
         window.GoViewerGroupDouble?.clearHighlight?.(canvas);
       }
 

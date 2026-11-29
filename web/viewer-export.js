@@ -521,6 +521,9 @@
     }
   }
   document.getElementById('btnExportBracket').onclick = () => {
+    const exportBtn = document.getElementById('btnExportBracket');
+    const canvas = document.getElementById('canvas');
+    if (exportBtn?.hidden || (canvas?.dataset.mainList === 'true' && !canvas.querySelector('.round-col, .draw-board'))) return;
     window.GoViewerTable?.hide();
     const kinds = exportUiKinds();
     syncScopeOptions(kinds);

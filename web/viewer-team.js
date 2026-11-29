@@ -1170,7 +1170,7 @@
       || (state.view === 'teams' && !hasTeamDetail)) state.view = 'overview';
     if (!s.rounds.some(r => r.id === state.round)) state.round = s.rounds[0]?.id || '';
     const roundIndex = s.rounds.findIndex(r => r.id === state.round), round = s.rounds[roundIndex];
-    canvas.querySelectorAll('.round-col, .prelim-view').forEach(el => el.remove());
+    canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view').forEach(el => el.remove());
     const block = document.createElement('section'); block.className = 'round-col team-results';
     block.dataset.teamView = state.view;
     const rerender = () => {render(options); onDraw();};
