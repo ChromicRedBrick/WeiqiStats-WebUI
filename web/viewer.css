@@ -3266,16 +3266,24 @@ body[data-view-mode] .round-col.team-results {
   z-index: 1;
 }
 
-.team-standing {
-  padding: 1.125rem;
+.team-standing,
+.team-player-stats,
+.team-round-directory {
+  margin-top: var(--space-5);
+  padding: 1rem 1.125rem;
   border: 1px solid var(--border-color);
-  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
 }
 
 .team-standing h3,
+.team-player-stats h3,
+.team-round-directory h3,
 .team-round h3 {
   margin: 0 0 var(--space-3);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-main);
 }
 
 .team-standing > div {
@@ -3284,7 +3292,7 @@ body[data-view-mode] .round-col.team-results {
   gap: var(--space-6);
 }
 
-.team-standing span {
+.team-standing > div span {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
@@ -3392,14 +3400,34 @@ body[data-view-mode] .round-col.team-results {
   background: var(--accent-soft);
 }
 
-.team-view-title { margin: 0 0 var(--space-4); font-size: var(--text-xl); }
-.team-season-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3); }
-.team-season-stats > div { padding: var(--space-4); border: 1px solid var(--border-color); background: var(--bg-secondary); }
+.team-view-title { margin: 0 0 var(--space-3); font-size: var(--text-xl); }
+.team-season-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr)); gap: var(--space-2-5); }
+.team-season-stats > div { padding: 0.625rem 0.75rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.team-season-stats > div.is-zero { background: transparent; border-color: var(--border-light); }
 .team-season-stats span { display: block; color: var(--text-muted); font-size: var(--text-xs); }
-.team-season-stats strong { display: block; margin-top: var(--space-2); font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
-.team-directory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; gap: var(--space-4); margin-top: var(--space-3); }
-.team-card { min-width: 0; border: 1px solid var(--border-color); background: var(--card-bg); }
-.team-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-color); background: var(--bg-secondary); }
+.team-season-stats strong { display: block; margin-top: 0.25rem; font-size: var(--text-lg); line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--text-main); }
+.team-season-stats > div.is-zero strong { color: var(--text-muted); font-weight: 500; }
+
+.team-name-zh { font-weight: 600; color: var(--text-main); }
+.team-name-native { color: var(--text-muted); font-size: 0.88em; font-weight: 400; }
+.team-rank-cell { width: 3.25rem; text-align: center; }
+.team-rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.35rem; border-radius: 999px; font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.team-rank-badge.is-top-1 { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.team-rank-badge.is-top-2,
+.team-rank-badge.is-top-3 { background: var(--bg-tertiary); color: var(--text-main); }
+
+.team-board-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); color: var(--table-body-text); font-variant-numeric: tabular-nums; }
+.team-board-table thead th { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--table-divider); background: var(--bg-secondary); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; text-align: left; white-space: nowrap; }
+.team-board-table td { padding: 0.5625rem 0.75rem; border-bottom: 1px solid var(--table-divider); vertical-align: middle; }
+.team-board-table tbody tr:last-child td { border-bottom: 0; }
+.team-board-table tbody tr:hover td { background: var(--bg-secondary); }
+.team-board-table td.is-zero,
+.team-roster-table td.is-zero { color: var(--text-muted); opacity: 0.55; }
+
+.team-directory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; gap: var(--space-4); margin-top: var(--space-3); }
+.team-card { min-width: 0; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--card-bg); overflow: hidden; }
+.team-card.is-champion { border-color: var(--accent); }
+.team-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-color); background: var(--bg-secondary); }
 .team-card-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .team-card-name h3 { margin: 0; font-size: var(--text-md); line-height: 1.45; overflow-wrap: anywhere; }
 .team-card-flag { display: inline-flex; flex-shrink: 0; }
@@ -3407,18 +3435,22 @@ body[data-view-mode] .round-col.team-results {
 .team-card-honor span { display: block; color: var(--text-muted); font-size: var(--text-xs); }
 .team-card-honor strong { display: block; color: var(--accent); font-size: var(--text-md); line-height: 1.4; }
 .team-card-record { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--border-color); }
-.team-card-record > div { min-width: 0; padding: var(--space-2) var(--space-3); }
+.team-card-record > div { min-width: 0; padding: 0.5rem 0.75rem; }
 .team-card-record > div + div { border-left: 1px solid var(--border-color); }
 .team-card-record span { display: block; color: var(--text-muted); font-size: var(--text-xs); }
-.team-card-record strong { display: block; margin-top: var(--space-1); font-size: var(--text-md); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.team-roster-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); color: var(--table-body-text); font-variant-numeric: tabular-nums; }
-.team-roster-table th { padding: var(--space-2); border-bottom: 1px solid var(--table-divider); color: var(--text-main); font-weight: 700; text-align: center; white-space: nowrap; }
-.team-roster-table td { padding: var(--space-2); border-bottom: 1px solid var(--table-divider); text-align: center; white-space: nowrap; }
+.team-card-record strong { display: block; margin-top: 0.125rem; font-size: var(--text-md); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.team-roster-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); color: var(--table-body-text); font-variant-numeric: tabular-nums; }
+.team-roster-table th { padding: 0.4375rem 0.5rem; border-bottom: 1px solid var(--table-divider); background: var(--bg-secondary); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; text-align: center; white-space: nowrap; }
+.team-roster-table td { padding: 0.4375rem 0.5rem; border-bottom: 1px solid var(--table-divider); text-align: center; white-space: nowrap; }
+.team-roster-table tbody tr:hover td { background: var(--bg-secondary); }
 .team-roster-table tr:last-child td { border-bottom: 0; }
-.team-roster-table th:first-child, .team-roster-table td:first-child { text-align: left; }
-.team-roster-table td:first-child { overflow-wrap: anywhere; }
-.team-roster-table .team-player { color: var(--table-body-text); }
-.team-member-role { margin-left: var(--space-1); color: var(--text-muted); font-size: var(--text-sm); }
+.team-roster-table th:first-child, .team-roster-table td:first-child { text-align: left; padding-left: 0.75rem; }
+.team-roster-table td:first-child { white-space: normal; }
+.team-member-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; }
+.team-roster-table .team-player { color: var(--table-body-text); font-weight: 500; }
+.team-member-role { display: inline-flex; align-items: center; padding: 0.0625rem 0.35rem; border-radius: var(--radius-xs); background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--text-2xs); line-height: 1.45; white-space: nowrap; }
+.team-member-role.is-foreign { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.team-member-role.is-futures { background: transparent; border: 1px solid var(--border-light); color: var(--text-muted); }
 .team-card-note { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--table-divider); color: var(--text-muted); font-size: var(--text-sm); }
 .team-card-empty { padding: var(--space-4) !important; color: var(--text-muted); text-align: center; }
 .team-scope-note, .team-round-meta { color: var(--text-muted); font-size: var(--text-sm); line-height: 1.7; }

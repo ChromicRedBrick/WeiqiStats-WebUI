@@ -4507,8 +4507,13 @@ window.showPlayer = function(playerNameOrId) {
         const data = allData[currentEditionId], meta = indexList.find(e => e.id === currentEditionId);
         if (!data || !meta) return null;
         const ongoing = M.editionOngoing(meta);
-        let champion = data.team_competition?.champion?.name_zh || data.champion?.name_zh || (ongoing ? '' : '—');
-        let runner = data.team_competition?.runner_up?.name_zh || data.runner_up?.name_zh || (ongoing ? '' : '—');
+        const teamTitleName = t => {
+          const zh = String(t?.name_zh || '').trim();
+          const native = String(t?.name_native || '').trim();
+          return zh && native && native !== zh ? `${zh}（${native}）` : zh;
+        };
+        let champion = teamTitleName(data.team_competition?.champion) || data.champion?.name_zh || (ongoing ? '' : '—');
+        let runner = teamTitleName(data.team_competition?.runner_up) || data.runner_up?.name_zh || (ongoing ? '' : '—');
         let score = data.edition.finals_score || (ongoing ? '' : '—');
         let scoreLabel = data.team_competition && data.edition.edition_number != null && data.edition.edition_number < 3 ? '团体总局分' : '决赛总比分';
         let statusText = !champion && ongoing ? '进行中' : '';
