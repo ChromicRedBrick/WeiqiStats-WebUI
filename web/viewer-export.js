@@ -243,10 +243,10 @@
     // widths/heights from the screen must not clip a long title or time limit.
     Object.assign(header.style, {display: 'block', width: width + 'px', minWidth: '0', maxWidth: 'none',
       height: 'auto', minHeight: '0', maxHeight: 'none', margin: '0', overflow: 'visible', boxSizing: 'border-box', flex: 'none'});
-    for (const box of header.querySelectorAll('.banner-main, .banner-head, .banner-head-text, .banner-chips, h2, .banner-edit-title, .banner-edit-title > span')) {
+    for (const box of header.querySelectorAll('.banner-main, .banner-head, .banner-head-text, .banner-chips, .banner-meta-row, h2, .banner-edit-title, .banner-edit-title > span')) {
       Object.assign(box.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
     }
-    for (const chip of header.querySelectorAll('.chip')) {
+    for (const chip of header.querySelectorAll('.chip, .banner-meta-item')) {
       Object.assign(chip.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%',
         whiteSpace: 'normal', flexShrink: '1', boxSizing: 'border-box'});
     }
@@ -318,6 +318,49 @@
       }
     };
     return {restore, knockoutOnly};
+  }
+  function exportViewTag(canvas, context, {isDraw, knockoutOnly}) {
+    const teamBlock = canvas.querySelector('.team-results');
+    if (teamBlock) {
+      const teamView = teamBlock.dataset.teamView || '';
+      if (teamView === 'overview') return '赛季总览';
+      if (teamView === 'teams') return '队伍总览';
+      if (teamView === 'schedule') return '待赛赛程';
+      if (teamView === 'round') {
+        const roundTitle = teamBlock.querySelector('.team-round .team-view-title')?.textContent?.trim();
+        return roundTitle || '逐轮赛果';
+      }
+      if (teamView === 'bracket') {
+        const layout = teamBlock.dataset.nongshimLayout || '';
+        if (layout === 'lanes') return '擂台进程图';
+        if (layout === 'table') return '逐局连胜表';
+        if (layout === 'ladder') return '阶梯对阵';
+        return '擂台赛对阵图';
+      }
+    }
+    const scope = context.scope || 'main';
+    if (scope === 'prelim') {
+      const activeGroup = canvas.querySelector('.prelim-group-tab.is-active, .prelim-group-select option:checked')?.textContent?.trim()
+        || String(context.prelimGroup || '').trim();
+      const cleanGroup = activeGroup && !/^全部(?:预选)?$/.test(activeGroup)
+        ? activeGroup.replace(/（\d+局）$|\(\d+局\)$/, '').trim()
+        : '';
+      return cleanGroup ? `预选赛_${cleanGroup}` : '预选赛';
+    }
+    if (scope === 'side_event') return '附赛';
+    if (scope === 'unclassified') return '未归类赛段';
+    if (isDraw) return '签位图';
+    if (knockoutOnly) return '淘汰赛对阵图';
+    if (canvas.querySelector('.group-double-section')) {
+      return canvas.querySelector('.league-knockout, .round-col:not(.group-double-section)') ? '小组双败与淘汰赛' : '小组双败淘汰';
+    }
+    if (canvas.querySelector('.league-results')) {
+      if (canvas.querySelector('.league-knockout')) return '循环赛与淘汰赛';
+      const heading = canvas.querySelector('.league-header h2')?.textContent?.trim();
+      return heading || '循环赛战绩';
+    }
+    if (canvas.querySelector('.main-list-view')) return '对局列表';
+    return '对阵图';
   }
   async function snapshot() {
     let context = window.getBracketExportContext();
@@ -425,7 +468,8 @@
       copy.querySelectorAll('.gsl-card-svg').forEach(el => el.setAttribute('xmlns', 'http://www.w3.org/2000/svg'));
       const isWiki = context.mode === 'wiki';
       const knockoutOnly = Boolean(leagueExport?.knockoutOnly || groupDoubleExport?.knockoutOnly);
-      const modeTag = (isDraw ? '抽签展板式' : (isWiki ? '维基版' : '现代版') + (context.orientation === 'vertical' ? '_竖版' : '')) + (knockoutOnly ? '_淘汰赛' : '');
+      const viewTag = exportViewTag(canvas, context, {isDraw, knockoutOnly});
+      const modeTag = isDraw ? '抽签展板式' : (isWiki ? '维基版' : '现代版') + (context.orientation === 'vertical' ? '_竖版' : '');
       const palette = getComputedStyle(document.body);
       const background = palette.getPropertyValue('--canvas-bg').trim() || (isWiki || isDraw ? '#ffffff' : '#17191f');
       const text = palette.getPropertyValue('--text-main').trim() || (isWiki || isDraw ? '#202122' : '#eff0f5');
@@ -460,7 +504,14 @@
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalHeight}" viewBox="0 0 ${width} ${totalHeight}">
         <title>${escape(context.title)}</title><rect width="100%" height="100%" fill="${background}"/>
         <foreignObject x="0" y="0" width="${width}" height="${totalHeight}">${serialized}</foreignObject></svg>`;
-      const filename = `${context.year}_${context.shortName}_${context.editionNumber != null ? `第${context.editionNumber}届_` : ''}${modeTag}_${webHeader ? '网页版标题_' : ''}对阵图`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+      const filename = [
+        context.year,
+        context.shortName,
+        context.editionNumber != null ? `第${context.editionNumber}届` : '',
+        viewTag,
+        modeTag,
+        webHeader ? '网页版标题' : '',
+      ].filter(Boolean).join('_').replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, '_');
       return {svg, width, height: totalHeight, filename};
     } finally {
       groupDoubleExport?.restore?.();

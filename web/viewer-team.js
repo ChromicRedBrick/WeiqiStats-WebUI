@@ -1219,7 +1219,7 @@
         if (!r || roundPhase(r) !== state.standingPhase) return null;
         return Number(/第(\d+)轮/.exec(r.round_name)?.[1] || r.round_order);
       };
-      const winsLabel = data.tournament.id === 'kb' ? '场胜数' : '场分';
+      const winsLabel = data.tournament.id === 'kb' && Number(data.edition.year) <= 2025 ? '场胜数' : '场分';
       const rows = latest.length ? latest.slice().sort((a, b) => a.rank - b.rank).map(r => {
         const drawsFromTies = s.ties.filter(t => {
           const n = afterRound(t);
@@ -1252,8 +1252,15 @@
       for (const tie of groups) {
         const open = state.expanded.has(tie.id), article = document.createElement('article');
         article.className = 'team-tie'; article.dataset.tieId = tie.id;
-        const note = s.isDraw(tie) ? '和棋' : tie.score_1 === tie.score_2 && tie.winner_team_id
-          ? `${data.tournament.id === 'cwql' ? '主将胜' : '胜方'}：${teamName(tie.winner_team_id)}` : '';
+        const isScheduledTie = !tie.winner_team_id && (
+          !(tie.boards?.length)
+          || tie.boards.every(b => {
+            const g = s.matches.get(b.id);
+            return g && M.matchStatus(g) === 'scheduled';
+          })
+        );
+        const note = isScheduledTie ? '待赛' : s.isDraw(tie) ? '和棋' : tie.score_1 === tie.score_2 && tie.winner_team_id
+          ? `${(data.tournament.id === 'cwql' || (data.tournament.id === 'kb' && Number(data.edition.year) >= 2026)) ? '主将胜' : '胜方'}：${teamName(tie.winner_team_id)}` : '';
         if (!open) {
           const marks = (tie.boards || []).map(b => {
             const g = s.matches.get(b.id), status = g ? M.matchStatus(g) : 'pending';
@@ -1269,16 +1276,19 @@
               : symbol;
             return `<span class="series-outcome" data-symbol="${esc(symbol)}" title="${esc(label)}" aria-label="${esc(label)}">${markHtml}</span>`;
           }).join('');
-          article.innerHTML = `<div class="team-tie-summary">${[tie.team_1_id, tie.team_2_id].map((id, i) => `<div class="team-tie-player${tie.winner_team_id === id ? ' team-winner' : ''}"><span>${teamFlag(id)}${esc(teamName(id))}</span><strong>${tie[i ? 'score_2' : 'score_1'] ?? '—'}</strong></div>`).join('')}<div class="team-tie-footer"><span class="series-outcomes" aria-label="逐台赛果，以上方队伍为准">${marks}</span></div></div>`;
+          article.innerHTML = `<div class="team-tie-summary">${[tie.team_1_id, tie.team_2_id].map((id, i) => `<div class="team-tie-player${tie.winner_team_id === id ? ' team-winner' : ''}"><span>${teamFlag(id)}${esc(teamName(id))}</span><strong>${isScheduledTie ? '—' : (tie[i ? 'score_2' : 'score_1'] ?? '—')}</strong></div>`).join('')}<div class="team-tie-footer"><span class="series-outcomes" aria-label="逐台赛果，以上方队伍为准">${marks}</span></div></div>`;
         } else {
-          article.innerHTML = `<h3 class="team-tie-title">${esc(teamName(tie.team_1_id))} ／ ${esc(teamName(tie.team_2_id))}</h3>`;
+          article.innerHTML = `<div class="team-tie-head"><h3 class="team-tie-title">${esc(teamName(tie.team_1_id))} ／ ${esc(teamName(tie.team_2_id))}</h3>${note ? `<span class="team-tie-status">${esc(note)}</span>` : ''}</div>`;
+          if (!(tie.boards || []).length) {
+            article.insertAdjacentHTML('beforeend', '<p class="team-tie-note">具体台次对阵待公布。</p>');
+          }
           for (const board of tie.boards || []) {
             const game = s.matches.get(board.id);
             if (game) appendGame(article, game, `第${board.board_number}台`);
             else article.insertAdjacentHTML('beforeend', `<p>第${board.board_number}台：暂无对局资料</p>`);
           }
         }
-        if (note) article.insertAdjacentHTML('beforeend', `<p class="team-tie-note">${esc(note)}</p>`);
+        if (note && !open) article.insertAdjacentHTML('beforeend', `<p class="team-tie-note">${esc(note)}</p>`);
         const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'series-toggle team-controls';
         toggle.textContent = open ? '收起' : '展开'; toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', `${open ? '收起' : '展开'}${teamName(tie.team_1_id)}对${teamName(tie.team_2_id)}逐台比赛`);

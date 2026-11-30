@@ -853,14 +853,35 @@
         const periodChip = editionPeriodLabel(data, meta);
         const ruleChip = [data.edition.rules, data.edition.komi].filter(Boolean).map(v => esc(v)).join(' · ');
         const formatChip = M.editionFormatChip(data, meta);
+        const sponsorTitle = String(data.edition.sponsor_title || '').trim();
+        const sponsorHistory = String(data.tournament.sponsor_history || '').trim();
+        const tournName = String(data.tournament.name_zh || '').trim();
+        const sponsorLabel = sponsorTitle
+          ? (tournName && sponsorTitle.length > tournName.length && sponsorTitle.endsWith(tournName)
+            ? `冠名：${sponsorTitle.slice(0, -tournName.length)}`
+            : sponsorTitle)
+          : '';
+        const sponsorTooltip = [
+          sponsorTitle && sponsorLabel !== sponsorTitle ? `当届题名：${sponsorTitle}` : '',
+          sponsorHistory ? `赞助题名变化：${sponsorHistory}` : '',
+        ].filter(Boolean).join('；');
+        const joinMeta = items => items.filter(Boolean).join('<span class="banner-meta-sep" aria-hidden="true">·</span>');
+        const primaryItems = [
+          sponsorLabel ? `<span class="banner-meta-item banner-meta-sponsor"${sponsorTooltip ? ` title="${esc(sponsorTooltip)}"` : ''}>${esc(sponsorLabel)}</span>` : '',
+          periodChip ? `<span class="banner-meta-item">${esc(periodChip)}</span>` : '',
+          formatChip ? `<span class="banner-meta-item">${esc(formatChip)}</span>` : '',
+        ];
+        const ruleItems = [
+          ruleChip ? `<span class="banner-meta-item">${ruleChip}</span>` : '',
+          data.edition.time_limit ? `<span class="banner-meta-item">${esc(data.edition.time_limit)}</span>` : '',
+        ];
         chipsEl.innerHTML = `
-          <span class="chip">${M.categoryLabel(data)}</span>
-          ${periodChip ? `<span class="chip">${esc(periodChip)}</span>` : ''}
-          ${ruleChip ? `<span class="chip">${ruleChip}</span>` : ''}
-          ${data.edition.time_limit ? `<span class="chip">${esc(data.edition.time_limit)}</span>` : ''}
-          ${formatChip ? `<span class="chip">${esc(formatChip)}</span>` : ''}
+          <div class="banner-meta-row banner-meta-primary">
+            ${joinMeta(primaryItems)}
+            <button class="chip chip-action" id="editionReviewBtn" type="button">来源与核查</button>
+          </div>
+          ${ruleItems.some(Boolean) ? `<div class="banner-meta-row banner-meta-rules">${joinMeta(ruleItems)}</div>` : ''}
           ${data.edition.notes ? `<span class="chip chip-note">${esc(data.edition.notes)}</span>` : ''}
-          <button class="chip chip-action" id="editionReviewBtn" type="button">来源与核查</button>
         `;
         const editionReview = document.getElementById('editionReviewBtn');
         if (editionReview) editionReview.onclick = () => window.GoViewerReview?.open('editions', data.edition.id, '本届来源与核查');
@@ -4517,6 +4538,9 @@ window.showPlayer = function(playerNameOrId) {
           }
         }
         return {mode: currentViewMode, orientation: currentOrientation, zoom: zoomLevel, year: meta.year, shortName: meta.tournament_short, editionNumber: meta.edition_number,
+          scope: currentScope,
+          prelimGroup: currentScope === 'prelim' ? (activePrelimGroupKey || '') : '',
+          prelimView: currentScope === 'prelim' ? prelimViewMode : '',
           title: M.editionTitle(data.edition, meta),
           champion,
           runner,

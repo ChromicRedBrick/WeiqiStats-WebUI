@@ -1669,8 +1669,47 @@ body[data-content-view="table"] .bracket-rounds { display: none; }
 
 .banner-chips {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.banner-meta-row {
+  display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1-5);
+  align-items: center;
+  gap: 0.125rem 0.4375rem;
+  max-width: 100%;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.banner-meta-primary {
+  color: var(--text-secondary);
+}
+
+.banner-meta-sponsor {
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.banner-meta-rules {
+  color: var(--text-muted);
+}
+
+.banner-meta-item {
+  overflow-wrap: anywhere;
+}
+
+.banner-meta-sep {
+  color: var(--text-muted);
+  opacity: 0.65;
+  user-select: none;
+}
+
+.banner-meta-primary .chip-action {
+  margin-left: 0.25rem;
+  padding: 0.125rem 0.4375rem;
 }
 
 .banner-podium {
@@ -3401,7 +3440,10 @@ body[data-view-mode] .round-col.team-results {
 .team-tie-player.team-winner { font-weight: 700; background: var(--accent-soft); }
 .team-tie-footer { padding: var(--space-2); }
 .team-tie > .series-toggle { display: block; margin: var(--space-2) 0 0 auto; }
+.team-tie-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .team-tie-title { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.6; }
+.team-tie-head .team-tie-title { margin: 0; }
+.team-tie-status { flex: none; font-size: var(--text-xs); color: var(--text-muted); }
 .team-tie-note { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-muted); }
 .team-game { min-width: 0; margin-bottom: var(--space-4); }
 .team-game > .wiki-match-table, .team-game > .match-card { position: relative; top: auto !important; width: 100%; }
