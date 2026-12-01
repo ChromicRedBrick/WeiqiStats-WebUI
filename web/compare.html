@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="standalone-document">
+<head>
+  <script>window.GO_STATS_DATA_MODE = "public";</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多棋手对比 · 国际围棋赛事档案</title>
+  <script src="data/export_flags.js"></script>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="viewer-tokens.css">
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="viewer-compare.css">
+  <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-style-traditional.css">
+</head>
+<body class="compare-page" data-standalone-page="compare">
+  <script src="viewer-theme-boot.js"></script>
+
+  <nav class="subpage-bar compare-nav" aria-label="多棋手对比导航">
+    <span class="compare-nav-title">多棋手对比</span>
+    <a href="players.html">人物档案</a>
+    <div class="compare-export-actions" id="compareExportActions" hidden>
+      <button type="button" class="btn btn-sm" id="btnCompareCopyMd">复制 Markdown</button>
+      <button type="button" class="btn btn-sm" id="btnCompareExportCsv">导出 CSV</button>
+      <button type="button" class="btn btn-sm" id="btnCompareExportPng">导出长图 PNG</button>
+    </div>
+  </nav>
+
+  <main class="compare-main" id="compareMain">
+    <section class="compare-card compare-controls" aria-label="对比棋手与口径设置">
+      <div class="compare-picker-row">
+        <div class="compare-search-wrap">
+          <input type="search" id="comparePlayerSearch" class="compare-search-input" placeholder="输入姓名添加棋手（支持 2–12 人）" autocomplete="off" aria-label="搜索并添加对比棋手">
+          <div id="compareSearchResults" class="compare-search-results" hidden></div>
+        </div>
+        <div class="compare-filter-controls">
+          <label>年份
+            <select id="compareYearSelect" aria-label="统计年份">
+              <option value="">全部年份</option>
+            </select>
+          </label>
+          <label>快捷组合
+            <select id="comparePreset">
+              <option value="">自选棋手</option>
+              <option value="women">中日韩女子棋手</option>
+              <option value="china">中国棋手</option>
+              <option value="korea">韩国棋手</option>
+              <option value="china-korea">中韩五人</option>
+            </select>
+          </label>
+          <div class="compare-scope-group" id="compareScopeGroup" role="group" aria-label="对局范围口径">
+            <button type="button" class="btn btn-sm is-active" data-scope="all" aria-pressed="true">全部对局</button>
+            <button type="button" class="btn btn-sm" data-scope="internal" aria-pressed="false">仅群内互战</button>
+            <button type="button" class="btn btn-sm" data-scope="external" aria-pressed="false">仅群外对局</button>
+          </div>
+          <label class="compare-strict-label" title="仅计个人赛，世界大赛采用本站公认世界大赛范围">
+            <input type="checkbox" id="compareStrictToggle" checked>
+            <span>严格口径</span>
+          </label>
+          <button type="button" class="btn btn-sm" id="compareClearPlayers">清空棋手</button>
+        </div>
+      </div>
+      <div class="compare-filter-controls compare-dates" role="group" aria-label="自定义日期区间">
+        <label>起始日期 <input type="text" id="compareFrom" maxlength="10" placeholder="YYYY-MM-DD"></label>
+        <label>截止日期 <input type="text" id="compareTo" maxlength="10" placeholder="YYYY-MM-DD"></label>
+      </div>
+      <div class="compare-section-hint" id="comparePresetStatus" role="status" hidden></div>
+      <div class="compare-chips" id="compareSelectedChips" aria-label="已选对比棋手"></div>
+    </section>
+
+    <p class="compare-status" id="compareStatus" role="status" aria-live="polite">请添加至少 2 位棋手开始对比。</p>
+
+    <div id="compareBody" hidden>
+      <section class="compare-card compare-summary-strip" id="compareSummaryStrip" aria-label="统计口径与去重汇总"></section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpLeadersTitle">
+        <h2 id="cmpLeadersTitle">单项指标之最</h2>
+        <div class="compare-leaders-grid" id="compareLeadersGrid"></div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpOverviewTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpOverviewTitle">总览梯队排行</h2>
+          <label class="compare-report-control">对手等级分
+            <select id="compareRatingSystem">
+              <option value="goratings">GoRatings WHR</option>
+              <option value="china">中国等级分</option>
+              <option value="korea">韩国等级分</option>
+            </select>
+          </label>
+        </div>
+        <p class="compare-section-hint" id="compareRatingNote"></p>
+        <div class="compare-table-scroll">
+          <table class="matches-table compare-table" id="compareOverviewTable">
+            <thead>
+              <tr>
+                <th>棋手</th>
+                <th class="col-num is-sortable" data-sort="total">已完成对局</th>
+                <th class="col-num is-sortable" data-sort="wins">胜</th>
+                <th class="col-num is-sortable" data-sort="losses">负</th>
+                <th class="col-num is-sortable" data-sort="win_rate">胜率</th>
+                <th class="col-num is-sortable" data-sort="max_win_streak">最长连胜</th>
+                <th class="col-num is-sortable" data-sort="max_loss_streak">最长连败</th>
+                <th class="col-num is-sortable" data-sort="avg_rating">对手均分</th>
+                <th class="col-num">对前 20</th>
+                <th class="col-num">对前 50</th>
+                <th class="col-num is-sortable" data-sort="world_rate">世界大赛</th>
+              </tr>
+            </thead>
+            <tbody id="compareOverviewBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpSandboxTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpSandboxTitle">赛事结构与排除测算</h2>
+          <div class="compare-report-control">
+            <label><input type="checkbox" id="compareExcludePrelim"> 排除预选赛</label>
+            <button type="button" class="btn btn-sm" id="btnCompareResetExclude" hidden>清除排除</button>
+          </div>
+        </div>
+        <p class="compare-section-hint">赛事清单随日期和口径更新。关闭严格口径可测算团体赛。</p>
+        <div class="compare-report-control" id="compareExcludeControls">
+          <label>查找赛事 <input type="search" id="compareEventSearch" autocomplete="off"></label>
+          <div id="compareExcludeChips" class="compare-exclude-list" role="group" aria-label="临时排除赛事"></div>
+        </div>
+        <div class="compare-table-scroll" id="compareTierWrap"></div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpColorTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpColorTitle">黑白执色分化（哑铃对比）</h2>
+          <span class="compare-section-hint">黑点为执黑胜率，空心白点为执白胜率</span>
+        </div>
+        <div class="compare-dumbbell-list" id="compareDumbbellList"></div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpHeatmapTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpHeatmapTitle">1–12 月状态热力矩阵</h2>
+          <div class="compare-heat-legend" aria-label="月度胜率色阶">
+            <span class="heat-t1">&lt;30%</span>
+            <span class="heat-t2">30–49%</span>
+            <span class="heat-t3">50–59%</span>
+            <span class="heat-t4">60–74%</span>
+            <span class="heat-t5">75–89%</span>
+            <span class="heat-t6">90%+</span>
+          </div>
+        </div>
+        <p class="compare-section-hint" id="compareHeatmapHint" hidden>跨年区间按同月份汇总，点击查看该月份的已完成对局。</p>
+        <div class="compare-table-scroll" id="compareHeatmapWrap"></div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpRegionTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpRegionTitle">跨地区外战与国籍分组</h2>
+          <span class="compare-section-hint">战绩按对手地区统计，主战场按国内赛事的所属地区统计。</span>
+        </div>
+        <div class="compare-table-scroll" id="compareRegionWrap"></div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpGroupsTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpGroupsTitle">阵营对比</h2>
+          <label class="compare-report-control">分组方式
+            <select id="compareGroupMode">
+              <option value="nationality">按国籍</option>
+              <option value="generation">按世代</option>
+              <option value="custom">自定义</option>
+            </select>
+          </label>
+        </div>
+        <div id="compareCustomGroups" class="compare-custom-groups compare-report-control" hidden></div>
+        <p class="compare-section-hint" id="compareGroupBasis"></p>
+        <div class="compare-nat-groups" id="compareNatGroups"></div>
+        <div class="compare-table-scroll" id="compareGroupDuels"></div>
+      </section>
+
+      <section class="compare-card" data-export-module aria-labelledby="cmpMatrixTitle">
+        <div class="compare-section-head">
+          <h2 id="cmpMatrixTitle">N×N 群体内部交锋矩阵</h2>
+          <span class="compare-section-hint">行对列视角（如 2-1 表示行棋手胜 2 局、负 1 局），点击单元格直达对手交锋页</span>
+        </div>
+        <div class="compare-table-scroll" id="compareMatrixWrap"></div>
+      </section>
+      <footer class="compare-card compare-section-hint" id="compareFootnote"></footer>
+    </div>
+  </main>
+
+  <dialog class="compare-dialog" id="compareExportDialog" aria-labelledby="compareExportTitle">
+    <form method="dialog">
+      <h2 id="compareExportTitle">导出长图</h2>
+      <fieldset>
+        <legend>选择模块</legend>
+        <div id="compareExportModules"></div>
+      </fieldset>
+      <button type="submit" class="btn btn-sm">取消</button>
+      <button type="button" class="btn btn-sm" id="btnCompareSavePng">下载 PNG</button>
+    </form>
+  </dialog>
+  <dialog class="compare-dialog" id="compareMarkdownDialog" aria-labelledby="compareMarkdownTitle">
+    <form method="dialog">
+      <h2 id="compareMarkdownTitle">手动复制 Markdown</h2>
+      <textarea id="compareMarkdownText" aria-label="Markdown 汇总表" rows="12" readonly></textarea>
+      <button type="submit" class="btn btn-sm">关闭</button>
+    </form>
+  </dialog>
+  <noscript><p class="compare-status">本页需要启用 JavaScript 才能加载多棋手对比工作台。</p></noscript>
+
+  <script src="viewer-flags.js"></script>
+  <script src="viewer-theme.js"></script>
+  <script src="viewer-data-client.js"></script>
+  <script src="viewer-model.js"></script>
+  <script src="viewer-shell.js"></script>
+  <script src="viewer-export.js"></script>
+  <script src="viewer-compare-export.js"></script>
+  <script src="viewer-compare.js"></script>
+</body>
+</html>

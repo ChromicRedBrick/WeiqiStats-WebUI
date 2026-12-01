@@ -233,11 +233,12 @@
     renderYearHeading();
   }
 
-  function playerCellHtml(player) {
+  function playerCellHtml(player, isWinner = false) {
     if (!player || !player.id) return '<span class="table-muted">—</span>';
     const flagHtml = player.nationality ? flags.html(player.nationality) : '';
     const href = `player.html?id=${encodeURIComponent(player.id)}`;
-    return `<a class="annual-player-link" href="${href}">${flagHtml}${E(player.name_zh || player.id)}</a>`;
+    const cls = isWinner ? 'annual-player-link is-winner' : 'annual-player-link';
+    return `<a class="${cls}" href="${href}">${flagHtml}${E(player.name_zh || player.id)}</a>`;
   }
 
   function editionCellHtml(item) {
@@ -285,12 +286,15 @@
         const sgfHref = `${locateHref}&tab=sgf`;
         const p1 = players[0];
         const p2 = players[1];
+        const winnerId = M.winnerId(item);
+        const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
+        const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
         return `<tr data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}">
           <td class="annual-date-cell" data-label="日期">${E(dateText)}</td>
           <td data-label="赛事／届次">${editionCellHtml(item)}</td>
           <td data-label="轮次">${E(roundText)}</td>
-          <td data-label="黑方">${playerCellHtml(p1)}${item.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-          <td data-label="白方">${playerCellHtml(p2)}${item.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
+          <td data-label="黑方">${playerCellHtml(p1, p1Win)}${item.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
+          <td data-label="白方">${playerCellHtml(p2, p2Win)}${item.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
           <td class="annual-result-cell" data-label="赛果">${E(resultText)}</td>
           <td data-label="状态"><span class="table-status table-status-${E(status)}">${E(statusText)}</span></td>
           <td class="table-actions" data-label="操作">

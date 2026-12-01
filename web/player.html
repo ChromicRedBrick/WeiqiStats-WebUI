@@ -21,6 +21,10 @@
     <a id="playerCareerNav" href="#career" data-section-link="career">生涯战绩</a>
     <a id="playerGamesNav" href="#games" data-section-link="playerGamesSection">历史对局</a>
     <a id="playerH2hNav" href="#h2h" data-section-link="playerH2hSection">对手交锋</a>
+    <div class="player-nav-switcher">
+      <input type="search" id="playerNavQuickSearch" class="player-nav-quick-input" placeholder="切换棋手（按 / 搜索）" aria-label="快速切换棋手" autocomplete="off">
+      <div id="playerNavQuickResults" class="player-nav-quick-results" role="listbox" aria-label="棋手快速切换候选" hidden></div>
+    </div>
   </nav>
   <main class="player-page-main" id="playerProfile" aria-live="polite"></main>
   <script defer src="viewer-data-client.js"></script>

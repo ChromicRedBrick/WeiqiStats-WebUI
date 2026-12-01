@@ -8999,6 +8999,7 @@ body[data-spoiler="hidden"] :is(
   #playerCareerStats [data-kpi="titles"] strong, #playerCareerStats [data-kpi="runners"] strong,
   #playerCareerStats [data-kpi="record"] strong, #playerCareerTitles, #playerCareerAnalytics,
   .recent-form-streak, .podium-box:not(.spoiler-revealed) :is(.podium-name, .podium-label),
+  .player-h2h-record, .player-h2h-diff, .player-h2h-nr, .player-h2h-bar,
   .edition-item-sub, .catalog-recent-meta,
   .h2h-bar, .h2h-figures, .h2h-rate, .h2h-tally, .h2h-colors,
   .sgf-result-value, .sgf-meta-result, .sgf-result-comparison
@@ -9029,7 +9030,7 @@ body[data-spoiler="hidden"] :is(
   .h2h-games-table tr:not(.spoiler-revealed) td:is([data-label="胜者"], [data-label="赛果"]),
   .podium-box:not(.spoiler-revealed) :is(.podium-name, .podium-label),
   .h2h-bar, .h2h-figures, .h2h-colors, #playerCareerTitles, #playerCareerAnalytics,
-  .edition-item-sub, .catalog-recent-meta, .sgf-result-comparison
+  .player-h2h-bar, .edition-item-sub, .catalog-recent-meta, .sgf-result-comparison
 ):not(.spoiler-revealed, .spoiler-revealed *) * {
   color: transparent !important;
   background: transparent !important;
@@ -9056,7 +9057,8 @@ body[data-spoiler="hidden"] :is(.player-recent-form, .h2h-recent-form):not(.spoi
 }
 
 /* 3) 棋手世赛/国内成绩表矩阵：彻底抹除金银铜与进行中色块、斜体与文字，单击格子揭示后再点跳转 */
-body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-result {
+body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-result,
+body[data-spoiler="hidden"] .career-matrix td.career-sum-col:not(.spoiler-revealed) {
   background: var(--spoiler-mask-bg) !important;
   color: transparent !important;
   font-weight: 400 !important;
@@ -9067,11 +9069,13 @@ body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-res
   user-select: none;
 }
 
-body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-result:hover {
+body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-result:hover,
+body[data-spoiler="hidden"] .career-matrix td.career-sum-col:not(.spoiler-revealed):hover {
   background: var(--spoiler-mask-hover) !important;
 }
 
-body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-result * {
+body[data-spoiler="hidden"] .career-matrix td:not(.spoiler-revealed) .career-result *,
+body[data-spoiler="hidden"] .career-matrix td.career-sum-col:not(.spoiler-revealed) * {
   color: transparent !important;
   opacity: 0 !important;
 }
@@ -9098,6 +9102,14 @@ body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player
 body[data-spoiler="hidden"] .main-list-match:not(.spoiler-revealed) .main-list-player.is-winner {
   color: var(--text-secondary) !important;
   font-weight: 400 !important;
+}
+
+body[data-spoiler="hidden"] #matchesTableBody tr:not(.spoiler-revealed) .table-player.is-winner {
+  font-weight: 400 !important;
+}
+
+body[data-spoiler="hidden"] #matchesTableBody tr:not(.spoiler-revealed) .table-player.is-winner:not(:hover):not(:focus-visible) {
+  color: var(--table-body-text) !important;
 }
 
 body[data-spoiler="hidden"] .wiki-match-table:not(.spoiler-revealed) .wiki-player-row.is-loser .country-flag,

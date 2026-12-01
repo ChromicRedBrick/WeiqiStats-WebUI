@@ -17,11 +17,13 @@
     ['stage', 'stage', 'all'], ['competition', 'competition', 'all'],
     ['a_color', 'color', 'all'], ['from', 'from', ''], ['to', 'to', ''],
     ['result', 'result', 'all'],
+    ['exclude', 'exclude', ''], ['exclude_prelim', 'excludePrelim', ''],
   ];
   const state = {
     a: '', b: '', view: 'games', category: 'all', tournament: '', stage: 'all',
     competition: 'all', strict: false, color: 'all', from: '', to: '', unknown: true,
     result: 'all', sgf: false, page: 1, size: DEFAULT_SIZE,
+    exclude: '', excludePrelim: '',
   };
   const dom = {};
   let requestToken = 0;
@@ -158,6 +160,7 @@
       strict: state.strict,
       a_color: state.color, date_from: state.from, date_to: state.to,
       include_unknown_date: state.unknown, result_status: state.result,
+      exclude_tournaments: state.exclude, exclude_prelim: state.excludePrelim,
       only_with_sgf: state.sgf, page: state.page, page_size: state.size,
     };
   }
@@ -525,6 +528,10 @@
       : '结果与“仅看有棋谱”只筛选下方记录，不改变概览。';
     const notes = [];
     if (seriesView) notes.push('当前为系列赛页签：执色、赛段、单局结果筛选已停用。');
+    if (state.exclude || state.excludePrelim) {
+      const count = state.exclude ? state.exclude.split(',').length : 0;
+      notes.push(`对比筛选已排除${[count ? `${count} 项赛事` : '', state.excludePrelim ? '预选赛' : ''].filter(Boolean).join('和')}。`);
+    }
     dom.filterNote.textContent = notes.join(' ');
     dom.filterNote.hidden = !notes.length;
     const presetBar = document.getElementById('h2hQuickPresets');
@@ -532,7 +539,7 @@
       const recent3yFrom = String(new Date().getFullYear() - 2);
       const isAll = state.category === 'all' && !state.tournament && state.stage === 'all'
         && state.competition === 'all' && !state.strict && state.color === 'all' && !state.from && !state.to
-        && state.unknown && state.result === 'all' && !state.sgf;
+        && state.unknown && state.result === 'all' && !state.sgf && !state.exclude && !state.excludePrelim;
       presetBar.querySelectorAll('[data-h2h-preset]').forEach(btn => {
         const key = btn.dataset.h2hPreset;
         const active = key === 'all' ? isAll
@@ -891,7 +898,7 @@
         if (key === 'all') {
           Object.assign(state, {
             category: 'all', tournament: '', stage: 'all', competition: 'all', strict: false, color: 'all',
-            from: '', to: '', unknown: true, result: 'all', sgf: false, page: 1,
+            from: '', to: '', unknown: true, result: 'all', sgf: false, page: 1, exclude: '', excludePrelim: '',
           });
         } else if (key === 'world') {
           state.tournament = '';
@@ -916,7 +923,7 @@
     dom.reset.addEventListener('click', () => {
       Object.assign(state, {
         category: 'all', tournament: '', stage: 'all', competition: 'all', strict: false, color: 'all',
-        from: '', to: '', unknown: true, result: 'all', sgf: false, page: 1,
+        from: '', to: '', unknown: true, result: 'all', sgf: false, page: 1, exclude: '', excludePrelim: '',
       });
       writeUrl(true);
       load();

@@ -171,6 +171,7 @@
   // 公开模式下把已确认同口径的只读路径映射到 /api/v1/，避免逐文件改路径；
   // 未确认口径的旧接口（如棋谱编辑、历史、草稿）保持原样，由服务端 404 拒绝。
   const LEGACY_PATHS = {
+    '/api/player-compare': '/api/v1/player-compare',
     '/api/head-to-head': '/api/v1/head-to-head',
     '/api/head-to-head/players': '/api/v1/head-to-head/players',
     '/api/head-to-head/opponents': '/api/v1/head-to-head/opponents',
@@ -487,6 +488,7 @@
       return request('/players', {q: term, page_size: limit || 20});
     },
     headToHead(params) { return request('/head-to-head', params); },
+    playerCompare(params, options) { return request('/player-compare', params, options); },
     opponents(params, options) {
       return cachedQuery('opp:' + query(params),
         () => request('/head-to-head/opponents', params, options), options);
@@ -647,6 +649,7 @@
         () => requestPageData('/api/ratings/player-archive', params, options), options);
     },
     searchPlayers(q, limit) { return requestPageData('/api/head-to-head/players', {q, limit}); },
+    playerCompare(params, options) { return requestPageData('/api/player-compare', params, options); },
     version() {
       return this.bootstrap().then(payload => ({
         data_version: payload.data_version || 'local',
@@ -694,7 +697,13 @@
     playerGames: (id, filters, options) => backend.playerGames(id, filters, options),
     opponents: (params, options) => backend.opponents ? backend.opponents(params, options) : Promise.resolve({items: []}),
     searchPlayers: (term, limit) => backend.searchPlayers(term, limit),
+    searchComparePlayers(term, limit, options) {
+      const params = {q: term, limit};
+      return PUBLIC ? request('/head-to-head/players', params, options)
+        : requestPageData('/api/head-to-head/players', params, options);
+    },
     headToHead: params => backend.headToHead(params),
+    playerCompare: (params, options) => backend.playerCompare(params, options),
     ratingArchive: (params, options) => backend.ratingArchive(params, options),
     prefetchPlayer(id) {
       if (!id) return;

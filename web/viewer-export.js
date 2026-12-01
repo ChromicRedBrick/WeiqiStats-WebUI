@@ -1,5 +1,27 @@
 /* Self-contained bracket snapshots, including file:// use. */
 (function () {
+  function copyElementStyle(source, copy, requireFlag = false) {
+    const style = getComputedStyle(source);
+    for (const key of style) {
+      // Avoid logical/physical property duplicates overriding the export's crop offsets.
+      if (/^(margin|padding|border|inset)-(block|inline)|^(min-|max-)?(block|inline)-size$/.test(key)) continue;
+      copy.style.setProperty(key, style.getPropertyValue(key));
+    }
+    copy.style.transition = 'none'; copy.style.animation = 'none'; copy.style.caretColor = 'transparent';
+    for (const attr of [...copy.attributes]) if (/^on/i.test(attr.name) || attr.name === 'id' || attr.name.startsWith('data-')) copy.removeAttribute(attr.name);
+    if (style.position === 'sticky') copy.style.position = 'static';
+    if (source.tagName === 'IMG') {
+      const embedded = window.GO_EXPORT_FLAGS?.[source.getAttribute('src')];
+      if (embedded) {
+        copy.setAttribute('src', embedded);
+        copy.removeAttribute('srcset');
+      } else if (requireFlag) {
+        throw new Error('旗帜导出资料缺失，请确认 data/export_flags.js 已加载。');
+      }
+    }
+  }
+  window.GoViewerExportStyle = {copyElementStyle};
+  if (!document.getElementById('exportDialog')) return;
   const escape = window.GoViewerModel.escape;
   const dialog = document.getElementById('exportDialog'), status = document.getElementById('exportStatus');
   const pngButton = document.getElementById('btnExportPng'), svgButton = document.getElementById('btnExportSvg');
@@ -150,24 +172,11 @@
   bindToggle(showNongshimDetail, showNongshimDetailHint, NONGSHIM_DETAIL_KEY, '在泳道进程图下方保留紧凑逐局明细表。', '仅导出阵容与擂台进程图，省略下方逐局明细表。', true);
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   function copyStyled(source, copy) {
-    const style = getComputedStyle(source);
     if (source.hasAttribute('data-numbering-title')) {
       const showNumber = source.dataset.objectTable === 'rounds' ? showRoundNumber?.checked : showMatchNumber?.checked;
       window.GoNumbering?.applyTitle(source, copy, showNumber);
     }
-    for (const key of style) {
-      // Avoid logical/physical property duplicates overriding the export's crop offsets.
-      if (/^(margin|padding|border|inset)-(block|inline)|^(min-|max-)?(block|inline)-size$/.test(key)) continue;
-      copy.style.setProperty(key, style.getPropertyValue(key));
-    }
-    copy.style.transition = 'none'; copy.style.animation = 'none'; copy.style.caretColor = 'transparent';
-    for (const attr of [...copy.attributes]) if (/^on/i.test(attr.name) || attr.name === 'id' || attr.name.startsWith('data-')) copy.removeAttribute(attr.name);
-    if (style.position === 'sticky') copy.style.position = 'static';
-    if (source.tagName === 'IMG') {
-      const embedded = window.GO_EXPORT_FLAGS?.[source.getAttribute('src')];
-      if (!embedded) throw new Error('旗帜导出资料缺失，请确认 data/export_flags.js 已加载。');
-      copy.setAttribute('src', embedded); copy.removeAttribute('srcset');
-    }
+    copyElementStyle(source, copy, true);
     if (source.matches('.wiki-details-caption, .series-details, .series-actions, .match-card .match-details-btn, .draw-unit-actions, .team-controls, .team-nav, .team-results [data-team-action], .league-controls, .edit-only, .group-double-toggle')) copy.style.display = 'none';
     if (source.matches('.result-badge')) copy.textContent = source.textContent.replace(/ · 详情$/, '');
     // “出线”等文字徽标按内容自适应：导出环境字体度量不同，固定宽高会挤到文字换行溢出框外。

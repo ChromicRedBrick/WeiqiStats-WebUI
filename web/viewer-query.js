@@ -168,9 +168,9 @@
     return list.slice().sort(cmp);
   }
   function flag(nat) { return nat ? window.GoViewerFlags.html(nat) : ''; }
-  function playerCell(p) {
+  function playerCell(p, isWinner = false) {
     if (!p?.id) return '<span class="table-muted">待定</span>';
-    return `<button type="button" class="table-player" data-table-player="${E(p.id)}">${flag(p.nationality)}${E(p.name_zh || p.id)}</button>`;
+    return `<button type="button" class="table-player${isWinner ? ' is-winner' : ''}" data-table-player="${E(p.id)}">${flag(p.nationality)}${E(p.name_zh || p.id)}</button>`;
   }
   function render() {
     if (active && !restoringFilters) window.dispatchEvent(new Event('go:table-filters-changed'));
@@ -255,12 +255,17 @@
     $('matchesTableBody').innerHTML = slice.map(row => {
       const m = row.match;
       const hasSgf = Boolean(m.has_sgf || m.sgf?.present);
+      const p1 = row.players[0];
+      const p2 = row.players[1];
+      const winnerId = M.winnerId(m);
+      const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
+      const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
       return `<tr data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
         <td>${E(row.meta.tournament_short)} ${E(M.editionLabel(row.meta))}<br><span class="table-muted">${row.meta.year}</span></td>
         <td>${E(row.roundName)}</td>
         <td>${E(row.code)}</td>
-        <td>${playerCell(row.players[0])}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-        <td>${playerCell(row.players[1])}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
+        <td>${playerCell(p1, p1Win)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
+        <td>${playerCell(p2, p2Win)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
         <td>${E(row.result)}</td>
         <td>${E(M.dateLabel(m.date))}</td>
         <td><span class="table-status table-status-${E(row.status)}">${E(statusLabel(row.status))}</span></td>

@@ -31,6 +31,27 @@
     item.category || item.tournament?.category || 'world'] || '其他国际比赛';
   const WORLD_BOUNDARY_TOURNAMENTS = new Set(['world_cmc', 'world_masters', 'bw_t_b947b606eb']);
   const WORLD_TEAM_TOURNAMENTS = new Set(['nongshim', 'jinro', 'sbs_world', 'jinlongcheng_team']);
+  const COMPILATION_TOURNAMENTS = new Set([
+    'bw_t_0e7ad4534b', // 其他地区小型赛事汇编
+    'bw_t_2c500a2c1d', // 韩国小型赛事汇编
+    'bw_t_4d690fce7b', // 中国小型赛事汇编
+    'bw_t_d4dcc7baac', // 日本小型赛事汇编
+    'cwql_related',    // 围甲热身与周边赛事汇编
+  ]);
+  const isCompilationTournament = (item = {}, data = null) => {
+    if (item?.isCompilation) return true;
+    const rawTid = item?.tournament_id ?? item?.tournamentId ?? data?.tournament?.id ?? item?.id ?? '';
+    const tid = String(rawTid).trim();
+    if (tid && COMPILATION_TOURNAMENTS.has(tid)) return true;
+    return [
+      item?.tournament,
+      item?.tournament_name,
+      item?.tournament_short,
+      item?.name,
+      data?.tournament?.name_zh,
+      data?.tournament?.short_name,
+    ].some(text => String(text || '').includes('汇编'));
+  };
   const TEAM_TOURNAMENTS = new Set(['cwql', 'cwbl', 'cwcl', 'cwwl', 'cwwbl', 'kb',
     'kr_wleague', 'kr_senior', 'kr_futures', 'kr_challenge', 'kr_ggauction','kr_rookie_league','kr_olleh_giga','kr_queen_team','csk_cup']);
   const isTeamCompetition = (data, meta = {}) => !!data?.team_competition || meta?.competition_type === 'team'
@@ -98,6 +119,9 @@
     : m.winner?.id || m.winner_id || m.match_status === 'decided' ? 'decided'
     : m.match_status === 'scheduled' ? 'scheduled' : 'pending';
   const statusLabel = m => STATUS_LABELS[matchStatus(m)];
+  const winnerId = m => (!m || matchStatus(m) !== 'decided')
+    ? ''
+    : (m.winner?.id || m.winner_id || m.series_winner_id || '');
   const hasResult = m => matchStatus(m) !== 'pending' && matchStatus(m) !== 'scheduled';
   const matchResult = m => matchStatus(m) === 'no_result' ? '无胜负'
     : matchStatus(m) === 'scheduled' ? '待赛'
@@ -2080,8 +2104,8 @@
     isPrelimRound, isSideEventRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, evaluateMainBracket, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
-    matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
-    matchStatus, statusLabel, STATUS_LABELS, hydrateSnapshot};
+    matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
+    matchStatus, statusLabel, STATUS_LABELS, winnerId, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerModel = api;
 })(typeof window === 'undefined' ? globalThis : window);

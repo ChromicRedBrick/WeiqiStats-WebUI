@@ -319,6 +319,14 @@ body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-resu
   background: var(--spoiler-mask-hover, color-mix(in srgb, var(--accent) 22%, var(--bg-secondary))) !important;
 }
 
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner {
+  font-weight: 400 !important;
+}
+
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner:not(:hover):not(:focus-visible) {
+  color: var(--table-body-text) !important;
+}
+
 @media (max-width: 760px) {
   .annual-main {
     padding: 1rem .85rem 3rem;

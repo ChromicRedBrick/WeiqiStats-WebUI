@@ -468,6 +468,16 @@ body[data-ui-style="traditional"] .ui-skeleton {
   border-radius: var(--radius-sm);
 }
 
+body[data-ui-style="traditional"] :is(.player-h2h-ratings-btn, .player-h2h-diff, .player-h2h-min-wrap select) {
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] :is(.player-nav-quick-input, .player-nav-quick-results, .player-title-group, .title-year-link) {
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
 /* ==========================================================================
    6. 窄屏响应式保护（保留 760px 卡片化表格布局）
    ========================================================================== */
