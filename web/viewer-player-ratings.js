@@ -23,6 +23,7 @@
     page: 'rating_page',
     size: 'rating_size',
     excluded: 'rating_excluded',
+    inactive: 'rating_inactive',
     metric: 'rating_metric'
   };
 
@@ -137,6 +138,7 @@
       page: Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1,
       pageSize: PAGE_SIZES.includes(rawSize) ? rawSize : DEFAULT_PAGE_SIZE,
       includeExcluded: ['1', 'true'].includes(String(params.get(URL_KEYS.excluded) || '').toLowerCase()),
+      includeInactive: params.get(URL_KEYS.inactive) === '1',
       metric: rawMetric === 'rank' ? 'rank' : 'rating'
     };
   }
@@ -176,6 +178,7 @@
       page: initialUrl.page,
       pageSize: initialUrl.pageSize,
       includeExcluded: initialUrl.includeExcluded,
+      includeInactive: initialUrl.includeInactive,
       metric: initialUrl.metric,
       showAllLabels: readAllLabelsPref(),
       detailsOpen: initialUrl.page > 1 || initialUrl.includeExcluded,
@@ -268,6 +271,7 @@
       url.searchParams.set('tab', 'trend');
       const system = state.system || (payload && payload.selected_system && payload.selected_system.id) || '';
       if (system) url.searchParams.set('system', system);
+      if (system === 'china' && state.includeInactive) url.searchParams.set('include_inactive', '1');
       const name = workspacePlayerName(payload);
       if (name) url.searchParams.set('players', name);
       return 'ratings.html' + url.search;
@@ -311,6 +315,7 @@
       state.page = urlState.page;
       state.pageSize = urlState.pageSize;
       state.includeExcluded = urlState.includeExcluded;
+      state.includeInactive = urlState.includeInactive;
       state.metric = urlState.metric || 'rating';
       state.preset = null;
       if (urlState.page > 1 || urlState.includeExcluded) state.detailsOpen = true;
@@ -333,6 +338,7 @@
       setOrDelete(URL_KEYS.page, state.page > 1 ? state.page : '');
       setOrDelete(URL_KEYS.size, state.pageSize !== DEFAULT_PAGE_SIZE ? state.pageSize : '');
       setOrDelete(URL_KEYS.excluded, state.includeExcluded ? '1' : '');
+      setOrDelete(URL_KEYS.inactive, state.includeInactive ? '1' : '');
       setOrDelete(URL_KEYS.metric, state.metric === 'rank' ? 'rank' : '');
       try {
         if (mode === 'push') history.pushState({playerRatings: true}, '', url.href);
@@ -348,6 +354,7 @@
       if (state.page > 1) params.page = String(state.page);
       if (state.pageSize !== DEFAULT_PAGE_SIZE) params.page_size = String(state.pageSize);
       if (state.includeExcluded) params.include_excluded = '1';
+      if (state.includeInactive) params.include_inactive = '1';
       if (itemsOnly) params.fields = 'items';
       return params;
     }
@@ -503,7 +510,8 @@
         || ('pageSize' in patch && patch.pageSize !== state.pageSize)
         || ('includeExcluded' in patch && patch.includeExcluded !== state.includeExcluded);
       const metricChanged = 'metric' in patch && patch.metric !== state.metric;
-      if (!systemChanged && !rangeChanged && !pageChanged && !metricChanged) {
+      const activityChanged = 'includeInactive' in patch && patch.includeInactive !== state.includeInactive;
+      if (!systemChanged && !rangeChanged && !pageChanged && !metricChanged && !activityChanged) {
         return;
       }
       if ('system' in patch) state.system = patch.system;
@@ -513,9 +521,10 @@
       if ('page' in patch) state.page = patch.page;
       if ('pageSize' in patch) state.pageSize = patch.pageSize;
       if ('includeExcluded' in patch) state.includeExcluded = patch.includeExcluded;
+      if ('includeInactive' in patch) state.includeInactive = patch.includeInactive;
       if ('metric' in patch) state.metric = patch.metric;
       writeUrl(opts.push ? 'push' : 'replace');
-      const itemsOnly = !systemChanged && !rangeChanged && pageChanged && Boolean(state.payload && state.payload.status === 'ok');
+      const itemsOnly = !systemChanged && !rangeChanged && !activityChanged && pageChanged && Boolean(state.payload && state.payload.status === 'ok');
       fetchArchive({itemsOnly});
     }
 
@@ -566,6 +575,14 @@
         </div>`;
     }
 
+    function inactiveFilterHtml(payload) {
+      return payload.selected_system?.id === 'china' ? `
+        <label class="player-ratings-include">
+          <input type="checkbox" data-include-inactive ${state.includeInactive ? 'checked' : ''}>
+          显示不活跃棋手
+        </label>` : '';
+    }
+
     function candidateHintHtml(payload) {
       if (window.GoStatsDataClient && window.GoStatsDataClient.isPublic) return '';
       const identity = payload.identity || {};
@@ -600,6 +617,7 @@
           return `该棋手在${systemName}体系没有已审核的关联${linked ? `（已关联：${linked}）` : ''}。`;
         }
         case 'no_records':
+          if (selected.id === 'china' && !state.includeInactive) return '当前筛选下暂无等级分记录。';
           return `在${systemName}体系中尚未收录该棋手的等级分记录。`;
         default:
           return identity.link_state_label || '暂无等级分档案。';
@@ -616,6 +634,7 @@
       const showRetry = status === 'unavailable';
       body.innerHTML = `
         ${tabsHtml(payload)}
+        ${inactiveFilterHtml(payload)}
         <div class="player-ratings-notice" data-ratings-message="${esc(status)}" role="status">
           <p>${esc(message)}</p>
           ${candidateHintHtml(payload)}
@@ -675,7 +694,7 @@
       const peakTitle = peakList.join('、');
       const bestTitle = bestList.join('、');
       const tieDetails = (list, count) => list && count > 1
-        ? `<details class="player-ratings-tie"><summary>并列 ${count} 次</summary><p>${list.map(esc).join('、')}</p></details>`
+        ? `<details class="player-ratings-tie" data-expand-entry><summary>并列 ${count} 次</summary><p>${list.map(esc).join('、')}</p></details>`
         : '';
       return `
         <div class="player-ratings-summary" aria-label="等级分摘要">
@@ -729,10 +748,13 @@
       } else {
         detailLines.push(`最近记录：${fmtMonthKey(player.latest_month)}；有效 ${all.valid_rating_records || 0} 条（${player.month_count || 0} 个月）。`);
         if (isNum(system.latest_month) && isNum(player.latest_month) && player.latest_month < system.latest_month) {
-          detailLines.push(`最新榜单未收录此人；最近记录为 ${fmtMonthKey(player.latest_month)}。`);
+          const latestState = (payload.series || []).find(item => item.month_key === system.latest_month)?.state;
+          if (latestState === 'inactive') detailLines.push('该棋手在最新一期被标为不活跃。');
+          else if (latestState === 'player_missing') detailLines.push('最新榜单未收录此人。');
         }
         if (scopeRange.from_display && scopeRange.to_display) {
-          detailLines.push(`所选区间 ${scopeRange.from_display}—${scopeRange.to_display}：有效 ${scope.valid_months || 0} 个月，缺榜 ${scope.system_missing_months || 0}，未收录 ${scope.player_missing_months || 0}，无效 ${scope.invalid_rating_months || 0}，冲突 ${scope.conflict_months || 0}。`);
+          const inactive = scope.inactive_months ? `，不活跃 ${scope.inactive_months}` : '';
+          detailLines.push(`所选区间 ${scopeRange.from_display}—${scopeRange.to_display}：有效 ${scope.valid_months || 0} 个月，缺榜 ${scope.system_missing_months || 0}，未收录 ${scope.player_missing_months || 0}，无效 ${scope.invalid_rating_months || 0}，冲突 ${scope.conflict_months || 0}${inactive}。`);
         }
       }
       if ((all.invalid_rating_records || 0) + (all.conflict_records || 0) > 0) {
@@ -749,7 +771,7 @@
         <div class="player-ratings-coverage-bar" data-ratings-coverage>
           <span class="player-ratings-coverage-line">${esc(headline)}</span>
           ${warn}
-          <details class="player-ratings-coverage-more" data-ratings-coverage-details>
+          <details class="player-ratings-coverage-more" data-ratings-coverage-details data-expand-entry>
             <summary>数据说明</summary>
             <div class="player-ratings-coverage-detail">${detailLines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
           </details>
@@ -809,13 +831,17 @@
         </div>`;
     }
 
+    function rankCaption(payload) {
+      return payload.selected_system.id === 'korea' ? '公布排名' : '榜单排名';
+    }
+
     function chartSectionHtml(payload) {
       const isDateSystem = payload.selected_system && (payload.selected_system.time_scale === 'date' || payload.selected_system.id === 'goratings');
       const metric = state.metric === 'rank' ? 'rank' : 'rating';
       const ratingLabel = isDateSystem ? 'WHR 估值' : '分值';
       const rankLabel = '排名';
       const chartAria = metric === 'rank'
-        ? (isDateSystem ? '榜单排名走势' : '公布排名走势')
+        ? `${rankCaption(payload)}走势`
         : (isDateSystem ? 'WHR 估值走势' : '公示分走势');
       return `
         <div class="player-ratings-chart-panel" data-ratings-charts>
@@ -877,7 +903,7 @@
           <td class="player-ratings-num">${esc(rankChange && rankChange.label ? rankChange.label : '—')}</td>
           <td>${statusChips.length ? statusChips.join('') : '—'}</td>
           <td>
-            <details class="player-ratings-source">
+            <details class="player-ratings-source" data-expand-entry>
               <summary>追溯</summary>
               <dl>
                 <div><dt>记录</dt><dd>#${esc(source.entry_id)} · ${esc(source.snapshot_id)}（第 ${esc(source.snapshot_revision)} 版）</dd></div>
@@ -908,7 +934,7 @@
             <thead><tr>
               <th scope="col">${isDateSystem ? '日期' : '月份'}</th>
               <th scope="col">${isDateSystem ? 'WHR 估值' : '公示分'}</th>
-              <th scope="col">${isDateSystem ? '榜单排名' : '公布排名'}</th>
+              <th scope="col">${rankCaption(payload)}</th>
               <th scope="col" title="${esc(deltaBasisLabel)}">分值变化</th>
               <th scope="col" title="${esc(deltaBasisLabel)}">名次变化</th>
               <th scope="col">状态</th>
@@ -958,6 +984,15 @@
       }
     }
 
+    function ensureTableRendered(details) {
+      if (state.tableRendered) return;
+      const container = details.querySelector('[data-ratings-table-container]');
+      if (!container) return;
+      container.innerHTML = tableInnerHtml(state.payload);
+      state.tableRendered = true;
+      bindTableInteractions(state.payload);
+    }
+
     function renderArchive(payload) {
       const isDateSystem = payload.selected_system && (payload.selected_system.time_scale === 'date' || payload.selected_system.id === 'goratings');
       const total = (payload.pagination || {}).total || 0;
@@ -965,11 +1000,12 @@
       state.tableRendered = false;
       body.innerHTML = `
         ${tabsHtml(payload)}
+        ${inactiveFilterHtml(payload)}
         ${summaryCards(payload)}
         ${coverageHtml(payload)}
         ${rangeHtml(payload)}
         ${chartSectionHtml(payload)}
-        <details class="player-ratings-table-disclosure" data-ratings-details ${state.detailsOpen ? 'open' : ''}>
+        <details class="player-ratings-table-disclosure" data-ratings-details data-expand-entry ${state.detailsOpen ? 'open' : ''}>
           <summary>历史明细（${total} 条）</summary>
           <div class="player-ratings-table-container" data-ratings-table-container>
             ${state.detailsOpen ? tableInnerHtml(payload) : ''}
@@ -984,15 +1020,9 @@
       const detailsEl = body.querySelector('[data-ratings-details]');
       detailsEl?.addEventListener('toggle', () => {
         state.detailsOpen = detailsEl.open;
-        if (detailsEl.open && !state.tableRendered) {
-          const containerEl = detailsEl.querySelector('[data-ratings-table-container]');
-          if (containerEl) {
-            containerEl.innerHTML = tableInnerHtml(state.payload);
-            state.tableRendered = true;
-            bindTableInteractions(state.payload);
-          }
-        }
+        if (detailsEl.open) ensureTableRendered(detailsEl);
       });
+      detailsEl?.addEventListener('go:expand-all', () => ensureTableRendered(detailsEl));
 
       bindTabs();
       bindRange(payload);
@@ -1027,14 +1057,7 @@
       if (!details.open) {
         details.open = true;
         state.detailsOpen = true;
-        if (!state.tableRendered) {
-          const containerEl = details.querySelector('[data-ratings-table-container]');
-          if (containerEl) {
-            containerEl.innerHTML = tableInnerHtml(state.payload);
-            state.tableRendered = true;
-            bindTableInteractions(state.payload);
-          }
-        }
+        ensureTableRendered(details);
       }
       const key = info.date || fmtMonthKey(info.month_key);
       const matchRow = body.querySelector(`[data-ratings-rows] tr[data-month="${CSS.escape(key)}"]`);
@@ -1138,13 +1161,13 @@
         hideTitle: true,
         idPrefix: isRank ? `${uid}Rank` : `${uid}Score`,
         chartTitle: isRank
-          ? (isDateSystem ? `${name} · 榜单排名走势` : `${name} · 公布排名走势`)
+          ? `${name} · ${rankCaption(payload)}走势`
           : (isDateSystem ? `${name} · WHR 估值走势` : `${name} · 公示分走势`),
         axisLabel: isRank
-          ? (isDateSystem ? '榜单排名' : '公布排名')
+          ? rankCaption(payload)
           : (isDateSystem ? 'WHR 等级分' : '公示分'),
         emptyText: isRank
-          ? (isDateSystem ? '所选范围内未进入年度或实时榜单排名。' : '所选范围内没有可用的公布排名记录。')
+          ? (isDateSystem ? '所选范围内未进入年度或实时榜单排名。' : '所选范围内暂无排名记录。')
           : (isDateSystem ? '所选范围内没有 WHR 估值记录。' : '所选范围内没有有效公示分记录。'),
         annotations: chartAnnotations,
         onPointClick: handlePointClick
@@ -1266,6 +1289,9 @@
     }
 
     function bindTabs() {
+      body.querySelector('[data-include-inactive]')?.addEventListener('change', event => {
+        navigate({includeInactive: event.target.checked, page: 1}, {push: false});
+      });
       body.querySelectorAll('[data-system]').forEach(button => {
         button.addEventListener('click', () => {
           const systemId = button.dataset.system;
@@ -1332,7 +1358,8 @@
       const next = readUrlState();
       const changed = next.system !== state.system || next.from !== state.from || next.to !== state.to
         || next.page !== state.page || next.pageSize !== state.pageSize
-        || next.includeExcluded !== state.includeExcluded || next.metric !== state.metric;
+        || next.includeExcluded !== state.includeExcluded || next.includeInactive !== state.includeInactive
+        || next.metric !== state.metric;
       if (!changed) return;
       applyUrlState(next);
       fetchArchive();

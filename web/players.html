@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="standalone-document">
+<head>
+  <script>window.GO_STATS_DATA_MODE = "public";</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>人物档案 · 国际围棋赛事档案</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="viewer-tokens.css">
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="viewer-players.css">
+  <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-style-traditional.css">
+</head>
+<body class="players-page" data-standalone-page="players">
+  <script src="viewer-theme-boot.js"></script>
+
+  <div class="subpage-bar players-page-nav">
+    <div class="players-page-nav-left">
+      <h1 class="players-page-title">人物档案</h1>
+      <span class="players-header-count" id="playersHeaderCount" role="status" aria-live="polite">加载中…</span>
+    </div>
+
+  </div>
+
+  <main class="players-main" id="playersMain">
+    <div class="players-status-bar" id="playersStatusBar" hidden>
+      <p class="players-status-text" id="playersStatusText" role="status" aria-live="polite"></p>
+      <button type="button" class="btn btn-sm" id="playersRetryBtn" hidden>重试加载</button>
+    </div>
+
+    <section class="players-toolbar-card" aria-label="人物检索与筛选">
+      <div class="players-toolbar-row players-toolbar-row--primary">
+        <div class="players-search-box">
+          <svg class="players-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/>
+            <path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <input type="search" id="playersSearch" class="players-search-input"
+                 placeholder="搜索姓名、原文名、罗马音或别名（按 / 聚焦）"
+                 aria-label="搜索人物档案" autocomplete="off">
+          <button type="button" class="players-search-clear" id="playersSearchClear"
+                  aria-label="清空搜索词" hidden>×</button>
+        </div>
+
+        <div class="players-toolbar-controls">
+          <label class="players-select-field">
+            <span class="players-select-label">排序</span>
+            <select id="playersSort" aria-label="排序方式">
+              <option value="default">默认排序</option>
+              <option value="name_asc">姓名 A–Z</option>
+              <option value="birth_desc">出生年份（新→旧）</option>
+              <option value="birth_asc">出生年份（旧→新）</option>
+
+            </select>
+          </label>
+          <label class="players-select-field">
+            <span class="players-select-label">每页</span>
+            <select id="playersPageSize" aria-label="每页显示条数">
+              <option value="50">50 条</option>
+              <option value="100">100 条</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="players-toolbar-row players-toolbar-row--filters">
+        <div class="players-country-pills" id="playersCountryPills" role="group" aria-label="地区快捷筛选">
+          <button type="button" class="players-pill is-active" data-country="">全部</button>
+          <button type="button" class="players-pill" data-country="CHN">中国</button>
+          <button type="button" class="players-pill" data-country="KOR">韩国</button>
+          <button type="button" class="players-pill" data-country="JPN">日本</button>
+          <button type="button" class="players-pill" data-country="TPE">中华台北</button>
+          <button type="button" class="players-pill" data-country="OTHER">其他地区</button>
+        </div>
+
+        <div class="players-filter-selects">
+          <select id="playersCountrySelect" class="players-filter-select" aria-label="按地区筛选">
+            <option value="">全部地区</option>
+          </select>
+          <select id="playersKiinSelect" class="players-filter-select" aria-label="按所属棋院筛选">
+            <option value="">全部棋院</option>
+          </select>
+
+          <button type="button" class="btn btn-sm players-reset-btn" id="playersResetBtn" hidden>重置筛选</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="players-summary-bar">
+      <span class="players-range-summary" id="playersRangeSummary" role="status" aria-live="polite"></span>
+      <span class="players-kbd-hint" aria-hidden="true">/ 搜索 · ↑↓ 选择 · Enter 打开</span>
+    </div>
+
+    <div class="players-table-wrap" id="playersTableWrap">
+      <table class="players-table" id="playersTable" aria-label="人物档案列表">
+        <thead>
+          <tr>
+            <th scope="col" class="players-col-country">地区</th>
+            <th scope="col" class="players-col-name">姓名</th>
+            <th scope="col" class="players-col-kiin">所属棋院</th>
+            <th scope="col" class="players-col-rank">默认段位</th>
+            <th scope="col" class="players-col-birth">出生日期</th>
+
+            <th scope="col" class="players-col-action"><span class="sr-only">操作</span></th>
+          </tr>
+        </thead>
+        <tbody id="playersTbody"></tbody>
+      </table>
+
+      <div class="players-empty" id="playersEmpty" hidden>
+        <p class="players-empty-text" id="playersEmptyText">没有找到匹配的人物档案。</p>
+        <button type="button" class="btn btn-sm" id="playersEmptyResetBtn" hidden>重置筛选</button>
+      </div>
+    </div>
+
+    <nav class="players-pagination" id="playersPagination" aria-label="分页导航" hidden></nav>
+  </main>
+
+
+
+  <noscript><p class="players-noscript">本页需要启用 JavaScript 才能加载人物档案。</p></noscript>
+
+  <script defer src="viewer-data-client.js"></script>
+  <script defer src="viewer-model.js"></script>
+  <script defer src="viewer-flags.js"></script>
+  <script defer src="viewer-theme.js"></script>
+  <script defer src="viewer-shell.js"></script>
+  <script defer src="viewer-players.js"></script>
+</body>
+</html>

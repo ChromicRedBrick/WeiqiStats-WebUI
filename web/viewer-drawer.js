@@ -228,7 +228,7 @@ function show(playerNameOrId) {
   drawerStatusMessage = '';
   drawerStatusIsError = false;
   drawerBody.innerHTML = `
-    ${pInfo?.id ? `<div class="drawer-top-links"><a class="btn player-full-profile-link" href="player.html?id=${encodeURIComponent(pInfo.id)}">查看完整战绩 →</a><a class="btn player-h2h-link" href="head-to-head.html?a=${encodeURIComponent(pInfo.id)}">对手交锋</a></div>` : ''}
+    ${pInfo?.id ? `<div class="drawer-top-links"><a class="btn player-full-profile-link" href="player.html?id=${encodeURIComponent(pInfo.id)}">查看完整战绩 →</a><a class="btn player-h2h-link" href="player-opponents.html?id=${encodeURIComponent(pInfo.id)}">历史交锋</a></div>` : ''}
     ${pInfo?.id && window.GoViewerEditor?.enabled() ? '<div class="inline-editor-shell"><div id="playerInlineEditor" class="player-inline-editor"></div><div class="inline-editor-actions"><button class="btn btn-gold" type="button" data-inline-save id="playerInlineSave">保存棋手档案</button><span class="editor-help">修改档案不会影响已收录赛事的历史快照。</span></div></div>' : ''}
     <div class="stat-card stat-card--center">
       <div class="drawer-kiin-label">所属代表棋院</div>

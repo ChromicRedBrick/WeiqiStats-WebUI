@@ -42,7 +42,7 @@
     <nav class="global-nav" id="globalNav" aria-label="全局导航">
       <button class="nav-link is-active" id="btnNavTournaments" type="button" aria-current="page">赛事资料</button>
       <a class="nav-link" id="btnNavAnnual" href="annual.html">年度对局</a>
-      <button class="nav-link" id="btnPeople" type="button">人物档案</button>
+      <a class="nav-link" id="btnPeople" href="players.html">人物档案</a>
       <button class="nav-link" id="btnRatings" type="button">等级分</button>
       <button class="nav-link" id="btnReview" type="button">待核工作区</button>
       <button class="nav-link edit-only" id="btnHistory" type="button">修改历史</button>
@@ -173,6 +173,7 @@
             <button class="view-toggle-btn" id="btnViewTable" data-content="table" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14h16M10 5v14"/></svg>对局表格</button>
             <span class="segment-indicator" aria-hidden="true"></span>
           </div>
+          <button class="btn view-tool-btn" id="btnExpandAll" type="button" data-expand-all hidden>展开全部</button>
           <button class="btn workspace-more-toggle" id="workspaceMoreToggle" type="button" aria-controls="workspaceMore" aria-expanded="false">更多</button>
           <div class="workspace-more" id="workspaceMore">
           <span class="toolbar-divider" aria-hidden="true"></span>
@@ -190,7 +191,7 @@
           <button class="btn view-tool-btn is-active" id="btnChampionPath" type="button" aria-pressed="true" title="突出显示本届冠军的晋级连线">冠军路线</button>
           <button class="btn view-tool-btn" id="btnHoverTrack" type="button" aria-pressed="false" title="悬停棋手时高亮晋级路线" hidden>悬停追踪</button>
           <details class="display-settings-menu" id="displaySettingsMenu">
-            <summary class="btn view-tool-btn display-settings-trigger" id="btnDisplaySettings" title="调整番棋标记与冠亚标签显示">显示设置</summary>
+            <summary class="btn view-tool-btn display-settings-trigger" id="btnDisplaySettings">显示设置</summary>
             <div class="display-settings-panel" role="group" aria-label="显示设置">
               <label class="display-setting-field" for="settingSeriesMarkStyle">
                 <span>番棋逐局标记</span>
@@ -202,6 +203,10 @@
               <label class="display-setting-check" for="settingShowFinalsBadges">
                 <input type="checkbox" id="settingShowFinalsBadges" checked>
                 <span>显示冠亚标签</span>
+              </label>
+              <label class="display-setting-check" for="settingShowRecordNumbers">
+                <input type="checkbox" id="settingShowRecordNumbers">
+                <span>显示业务编号</span>
               </label>
             </div>
           </details>
@@ -259,7 +264,7 @@
             <button class="btn btn-small highlight-status-clear" id="btnHighlightStatusClear" type="button">清除高亮 ×</button>
           </div>
         </div>
-        <div class="bracket-canvas" id="canvas"><svg class="svg-connectors" id="svgConnectors"></svg></div>
+        <div class="bracket-canvas" id="canvas" data-expand-batch><svg class="svg-connectors" id="svgConnectors"></svg></div>
         <div class="bracket-toolbar" aria-label="对阵图视角">
           <button class="tool-btn" id="btnZoomOut" title="缩小" aria-label="缩小" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6m2 5 5 5"/></svg></button>
           <button class="tool-btn tool-btn--reset" id="btnResetZoom" title="恢复100%并回到左上角" type="button">100%</button>
@@ -484,6 +489,7 @@
     <div class="modal-header">
       <h3 id="ratingsTitle">等级分工作区</h3>
       <div class="ratings-dialog-header-actions">
+        <button class="btn btn-sm" id="btnExpandAllRatings" type="button" data-expand-all hidden>展开全部</button>
         <a class="btn btn-sm ratings-open-page-link" id="btnRatingsOpenPage" href="ratings.html" target="_blank" rel="noopener noreferrer" title="在新页面打开"><svg class="ratings-btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg> 在新页面打开</a>
         <button class="close-btn" id="ratingsClose" type="button" aria-label="关闭等级分工作区">×</button>
       </div>
@@ -494,16 +500,6 @@
     <div class="editor-footer">
       <button class="btn" id="ratingsFooterClose" type="button">关闭</button>
     </div>
-  </dialog>
-  <dialog id="peopleDialog" class="people-dialog" aria-labelledby="peopleTitle">
-    <div class="modal-header"><h3 id="peopleTitle">人物档案</h3><button class="close-btn" id="peopleClose" type="button" aria-label="关闭人物档案">×</button></div>
-    <div class="people-toolbar">
-      <input id="peopleSearch" type="search" placeholder="搜索姓名或别名" aria-label="搜索人物档案" autocomplete="off">
-      <button class="btn edit-only" id="peopleCreate" type="button">新建人物</button>
-      <span id="peopleCount" class="table-count" role="status" aria-live="polite"></span>
-    </div>
-    <div class="people-list" id="peopleList"></div>
-    <div class="editor-footer"><button class="btn" id="peopleFooterClose" type="button">关闭</button></div>
   </dialog>
   <dialog id="playerCreateDialog" class="player-create-dialog" aria-labelledby="playerCreateTitle">
     <form id="playerCreateForm">

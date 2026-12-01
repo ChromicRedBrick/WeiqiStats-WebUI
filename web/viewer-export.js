@@ -151,6 +151,10 @@
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   function copyStyled(source, copy) {
     const style = getComputedStyle(source);
+    if (source.hasAttribute('data-numbering-title')) {
+      const showNumber = source.dataset.objectTable === 'rounds' ? showRoundNumber?.checked : showMatchNumber?.checked;
+      window.GoNumbering?.applyTitle(source, copy, showNumber);
+    }
     for (const key of style) {
       // Avoid logical/physical property duplicates overriding the export's crop offsets.
       if (/^(margin|padding|border|inset)-(block|inline)|^(min-|max-)?(block|inline)-size$/.test(key)) continue;

@@ -484,6 +484,12 @@ textarea:focus {
   white-space: nowrap;
 }
 
+a.nav-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .nav-link:hover {
   background: var(--surface-sunken);
   color: var(--text-main);
@@ -2917,8 +2923,7 @@ body[data-view-mode="wiki"] .round-col.wiki-col-finals {
   border: 1px dashed var(--border-light);
 }
 
-.wiki-r1-row .numbering-badge,
-tr[data-match-id] .numbering-badge {
+:where(.wiki-r1-row, tr[data-match-id]) .numbering-badge {
   max-width: 7.5em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2940,6 +2945,8 @@ tr[data-match-id] .numbering-badge {
   color: var(--text-muted);
   background: transparent;
 }
+
+body:not([data-show-record-numbers], .export-capture) .numbering-badge { display: none; }
 
 .wiki-date-label {
   min-height: 1.125rem;
@@ -3418,6 +3425,7 @@ body[data-view-mode] .round-col.team-results {
 
 .team-board-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); color: var(--table-body-text); font-variant-numeric: tabular-nums; }
 .team-board-table thead th { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--table-divider); background: var(--bg-secondary); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; text-align: left; white-space: nowrap; }
+.team-results[data-team-view="overview"] .team-board-table thead th { text-align: center; }
 .team-board-table td { padding: 0.5625rem 0.75rem; border-bottom: 1px solid var(--table-divider); vertical-align: middle; }
 .team-board-table tbody tr:last-child td { border-bottom: 0; }
 .team-board-table tbody tr:hover td { background: var(--bg-secondary); }
@@ -3464,6 +3472,7 @@ body[data-view-mode] .round-col.team-results {
 .team-round-controls label { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .team-round-select { min-width: 0; max-width: min(28rem, 70vw); padding: var(--space-2); border: 1px solid var(--border-color); color: var(--text-main); background: var(--bg-primary); }
 .team-ties-grid, .team-games-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); align-items: start; gap: var(--space-4); }
+.team-ties-grid:has(.team-lineup) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
 .team-ties-grid .team-tie { min-width: 0; margin: 0; padding: var(--space-3); }
 .team-tie-summary { border: 1px solid var(--border-light); }
 .team-tie-player { display: flex; align-items: center; justify-content: space-between; min-height: 2rem; border-bottom: 1px solid var(--border-light); }
@@ -3472,10 +3481,59 @@ body[data-view-mode] .round-col.team-results {
 .team-tie-player.team-winner { font-weight: 700; background: var(--accent-soft); }
 .team-tie-footer { padding: var(--space-2); }
 .team-tie > .series-toggle { display: block; margin: var(--space-2) 0 0 auto; }
-.team-tie-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); }
-.team-tie-title { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.6; }
-.team-tie-head .team-tie-title { margin: 0; }
-.team-tie-status { flex: none; font-size: var(--text-xs); color: var(--text-muted); }
+.team-lineup-meta { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+.team-lineup {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border: 1px solid var(--border-light);
+  color: var(--table-body-text);
+  font-size: var(--text-sm);
+}
+.team-lineup :is(th, td) {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--table-divider);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.team-lineup thead th {
+  background: var(--bg-secondary);
+  color: var(--text-main);
+}
+.team-lineup-board { width: 4.4rem; }
+.team-lineup-result-head { width: 23%; }
+.team-lineup-team, .team-lineup-player, .team-lineup-result-head, .team-lineup-result {
+  border-left: 1px solid var(--border-light);
+}
+.team-lineup .team-lineup-detail {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+}
+.team-lineup-detail:hover, .team-lineup-detail:focus-visible { text-decoration: underline; }
+.team-lineup-date { display: block; color: var(--text-muted); font-size: var(--text-2xs); font-weight: 400; }
+.team-lineup-game .numbering-badge {
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  margin: var(--space-1) 0 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.team-lineup-player .team-player { text-align: left; overflow-wrap: anywhere; }
+.team-lineup-player .country-flag { margin-right: var(--space-1); }
+.team-lineup-stone { display: inline-flex; margin-left: var(--space-1); vertical-align: middle; }
+.team-lineup-stone .stone-icon { width: .75rem; height: .75rem; }
+.team-lineup-result { color: var(--text-secondary); }
+body:not([data-spoiler="hidden"]) .team-lineup-player.is-winner,
+.team-lineup-game.spoiler-revealed .team-lineup-player.is-winner { background: var(--accent-soft); }
+body:not([data-spoiler="hidden"]) .team-lineup-player.is-winner .team-player,
+.team-lineup-game.spoiler-revealed .team-lineup-player.is-winner .team-player { font-weight: 700; }
+.edit-mode .team-lineup-edit.edit-only { display: table-row; }
+.team-lineup-edit td { text-align: right; }
 .team-tie-note { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-muted); }
 .team-game { min-width: 0; margin-bottom: var(--space-4); }
 .team-game > .wiki-match-table, .team-game > .match-card { position: relative; top: auto !important; width: 100%; }
@@ -3488,6 +3546,11 @@ body[data-competition-view="team"] .bracket-toolbar { display: none; }
 body.export-capture[data-view-mode] .round-col.team-results { width: max(60rem, calc(100vw - 24rem)); min-width: 60rem; }
 body.export-capture[data-view-mode] .round-col.team-results.nongshim-results { width: max-content; min-width: 64rem; }
 .export-capture #canvas .team-table-scroll { overflow: visible; max-width: none; }
+/* 静态图无法横向滚动，名单需在卡片内完整展示。 */
+.export-capture #canvas .team-directory-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+.export-capture #canvas .team-roster-table td:first-child { white-space: normal; }
 
 /* 5.2.1 农心杯擂台对阵图（维基百科阶梯对阵 & 连胜逐局表） */
 body[data-view-mode] .round-col.team-results.nongshim-results {
@@ -6102,76 +6165,6 @@ body.export-capture[data-view-mode] .round-col.league-results { width: max-conte
   font-size: var(--text-xs);
 }
 
-/* 5.8 人物档案 */
-.people-dialog {
-  width: min(73.75rem, calc(100vw - 1.5rem));
-  max-height: var(--dialog-max-block);
-}
-
-.people-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-.people-toolbar {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-5);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.people-toolbar input {
-  flex: 1 1 15rem;
-  min-width: 0;
-  padding: 0.5625rem var(--space-2-5);
-}
-
-.people-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: var(--space-2-5) var(--space-5) 1.125rem;
-  overflow-y: auto;
-}
-
-.people-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  gap: var(--space-2-5);
-  align-items: center;
-  padding: 0.5625rem var(--space-2-5);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.people-name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-main);
-  font: inherit;
-  text-align: left;
-}
-
-.people-name small {
-  color: var(--text-muted);
-  font-size: var(--text-2xs);
-}
-
-.people-meta {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.people-actions {
-  display: flex;
-  gap: var(--space-1-5);
-}
-
 .roster-dialog {
   width: min(42.5rem, calc(100vw - 1.5rem));
   max-height: 85vh;
@@ -7091,13 +7084,8 @@ tr.batch-row-dirty {
     grid-template-columns: 1fr;
   }
 
-  .entry-team-row,
-  .people-item {
+  .entry-team-row {
     grid-template-columns: 1fr;
-  }
-
-  .people-item {
-    gap: var(--space-1);
   }
 
   .entry-dialog {
@@ -7434,13 +7422,6 @@ tr.batch-row-dirty {
     min-height: 2.375rem;
   }
 
-  .people-toolbar {
-    flex-wrap: wrap;
-  }
-
-  .people-toolbar input {
-    flex-basis: 100%;
-  }
 
   .review-workspace {
     grid-template-rows: minmax(0, 0.42fr) minmax(0, 0.58fr);
@@ -7606,8 +7587,7 @@ tr.batch-row-dirty {
   .drawer-header,
   .modal-body,
   .drawer-body,
-  .editor-content,
-  .people-list {
+  .editor-content {
     padding: var(--space-4);
   }
 
@@ -8647,12 +8627,6 @@ html.standalone-document { height: auto; min-height: 100%; overflow: auto; }
   scrollbar-width: none;
 }
 
-.app-header--standalone .global-nav .nav-link {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-
 .app-header--standalone .header-actions {
   margin-inline-start: auto;
 }
@@ -8802,7 +8776,7 @@ body[data-spoiler="hidden"] {
 
 /* 1) 各类赛果、比分、胜负徽章、汇总统计：不透明中性色块遮蔽，点击单局/区块可单独揭示 */
 body[data-spoiler="hidden"] :is(
-  .wiki-score-td, .wiki-r1-score, .player-outcome, .match-status-pill, .series-outcomes,
+  .wiki-score-td, .wiki-r1-score, .team-lineup-result, .player-outcome, .match-status-pill, .series-outcomes,
   .series-game-winner, .series-game-result, .finals-score, .finals-champion, .finals-award-badge,
   .draw-winner-result, .gsl-match-res, .gsl-adv-tag, .gsl-win-tag, .gsl-qualifiers, .gsl-card-extras,
   .main-list-match:not(.spoiler-revealed) .main-list-method,
@@ -8827,7 +8801,7 @@ body[data-spoiler="hidden"] :is(
 }
 
 body[data-spoiler="hidden"] :is(
-  .wiki-score-td, .wiki-r1-score, .finals-score,
+  .wiki-score-td, .wiki-r1-score, .team-lineup-result, .finals-score,
   #matchesTableBody tr:not(.spoiler-revealed) td:nth-child(6),
   .h2h-games-table tr:not(.spoiler-revealed) td:is([data-label="胜者"], [data-label="赛果"]),
   .podium-box:not(.spoiler-revealed) :is(.podium-name, .podium-label),
@@ -9978,7 +9952,7 @@ body[data-view-mode="wiki"] .drop-ref-badge {
 }
 
 @media (min-width: 761px) {
-  html[data-ui-width] body :is(.annual-main, .h2h-main, .player-page-main, .ratings-page-main) {
+  html[data-ui-width] body :is(.annual-main, .h2h-main, .player-page-main, .players-main, .ratings-page-main) {
     max-width: min(100%, max(48rem, var(--ui-content-width)));
   }
 

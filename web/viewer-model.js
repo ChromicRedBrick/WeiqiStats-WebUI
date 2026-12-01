@@ -360,10 +360,12 @@
     });
   }
   // 导入的对局把来源编号写进 bracket_code（SRC-<来源编号>）用于溯源，它不是给人看的编排名；
-  // 决赛逐局卡片按顺序显示“第N局”（与手工补录的“第7局”一致），其余编号原样保留。
+  // 逐局卡片使用签表中的明确局号，缺少局号时按展示顺序补充。
   const INTERNAL_BRACKET_CODE = /^SRC-/i;
   function seriesGameLabel(game, index) {
     const code = String(game?.bracket_code || '').trim();
+    const numberedGame = /^(?:SF|FINAL)-\d+-G0*([1-9]\d*)$/i.exec(code);
+    if (numberedGame) return '第' + numberedGame[1] + '局';
     return !code || INTERNAL_BRACKET_CODE.test(code) ? `第${index + 1}局` : code;
   }
   const PRELIM_STAGE_PREFIX = /^预选(?:赛)?(?:[\/／]复赛)?[｜|]/;
@@ -1434,11 +1436,16 @@
       ...thirdPlaceRounds[0], matches: thirdPlaceRounds.flatMap(r => r.matches)
     } : null, prelimRounds, sideEventRounds, unclassifiedRounds};
   }
+  function bracketSeriesRounds(rounds) {
+    const lastPopulated = rounds.findLast(round => round.matches.length);
+    const final = lastPopulated && isFinalRound(lastPopulated) ? lastPopulated : rounds.at(-1);
+    return {penultimate: rounds[rounds.indexOf(final) - 1], final};
+  }
   function renderedMatches(data) {
     if (isTeamCompetition(data)) return (data.rounds || []).flatMap(r=>r.matches);
     const {mainRounds} = roundsForView(data);
     const knockout = mainRounds.filter(r => !isLeagueRound(r));
-    const penultimate = knockout.at(-2), final = knockout.at(-1);
+    const {penultimate, final} = bracketSeriesRounds(knockout);
     return mainRounds.flatMap(r => r === penultimate
       ? aggregateSeries(r, final?.matches[0]?.id) : r.matches);
   }
@@ -1450,7 +1457,7 @@
     // Each Ryusei block qualifies by longest streak and final survivor.
     const mainRounds = view.mainRounds.filter(r => !isRyuseiLadderRound(data, r));
     const knockout = mainRounds.filter(r => !isLeagueRound(r));
-    const penultimate = knockout.at(-2), final = knockout.at(-1);
+    const {penultimate, final} = bracketSeriesRounds(knockout);
     const rounds = mainRounds.map(r => r === penultimate
       ? aggregateSeries(r, final?.matches[0]?.id) : r.matches);
     const nodes = rounds.flat(), byId = new Map();
@@ -1585,8 +1592,9 @@
       || /三人争夺|三人爭奪|首轮败者|首輪敗者/.test((data.edition?.finals_type || '') + (data.edition?.notes || ''))
       || ['tianfu', 'cjk_ryusei', 'international_ryusei', 'world_meijin'].includes(data.tournament?.id);
     if (excluded || rounds.length < 2) return {...view, orphanRounds: []};
-    const nodes = rounds.flatMap((r, i) => i === rounds.length - 2
-      ? aggregateSeries(r, rounds.at(-1)?.matches[0]?.id) : r.matches);
+    const {penultimate, final} = bracketSeriesRounds(rounds);
+    const nodes = rounds.flatMap(r => r === penultimate
+      ? aggregateSeries(r, final?.matches[0]?.id) : r.matches);
     if (!nodes.some(m => participants(m).some(p => p.id))) return {...view, orphanRounds: []};
     const byId = new Map();
     nodes.forEach(m => {byId.set(m.id, m); (m.subgames || []).forEach(g => byId.set(g.id, m));});
@@ -2058,7 +2066,7 @@
   }
   function nativeNameHtml(p = {}) {
     const language = p.name_native_language || '语言待核';
-    const pending = !p.name_native || /待核/.test(p.name_native_status || '待核');
+    const pending = Boolean(p.name_native_status && /待核/.test(p.name_native_status));
     const value = p.name_native || '待核';
     const source = String(p.name_native_source || '');
     const link = /^https?:\/\/[^\s]+$/.test(source)

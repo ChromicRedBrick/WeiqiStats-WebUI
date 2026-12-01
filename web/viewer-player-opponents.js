@@ -1,0 +1,179 @@
+(function () {
+  'use strict';
+
+  const E = window.GoViewerModel.escape;
+  const flags = window.GoViewerFlags;
+  const client = window.GoStatsDataClient;
+  const $ = id => document.getElementById('opponents' + id);
+  const url = new URL(location.href);
+  const id = url.searchParams.get('id')?.trim();
+  const pageSize = 25;
+  const minCompleted = 5;
+  const formatNumber = new Intl.NumberFormat('zh-CN');
+  const formatPercent = new Intl.NumberFormat('zh-CN', {style: 'percent', maximumFractionDigits: 1});
+  const formatRate = value => value == null ? '—' : formatPercent.format(value);
+  const normalize = value => String(value || '').normalize('NFKC').toLowerCase();
+  const recent = (a, b) => (b.last_date || '').localeCompare(a.last_date || '');
+  const byCompleted = (a, b) => b.completed - a.completed || b.total - a.total || b.summary_only - a.summary_only;
+  const sorts = {
+    total: byCompleted,
+    wins: (a, b) => b.a_wins - a.a_wins,
+    losses: (a, b) => b.b_wins - a.b_wins,
+    winrate: (a, b) => (b.a_win_rate ?? -1) - (a.a_win_rate ?? -1),
+    recent,
+  };
+  const outcomes = [
+    ['no_result', '无胜负'], ['other_results', '和棋等'], ['scheduled', '待赛'],
+    ['pending', '赛果待补'], ['review', '统计待核'],
+  ];
+  let playerId = id;
+  let items = [];
+  let showAll = url.searchParams.get('all') === '1';
+  let pendingAll = showAll;
+  let page = Math.max(1, Number.parseInt(url.searchParams.get('page'), 10) || 1);
+  const search = $('Search');
+  const sort = $('Sort');
+  const all = $('All');
+  all.checked = showAll;
+  search.value = url.searchParams.get('q') || '';
+  if (Object.hasOwn(sorts, url.searchParams.get('sort'))) sort.value = url.searchParams.get('sort');
+
+  function playerName(player) {
+    return player.name_zh || player.name_native || player.romanized || player.id;
+  }
+
+  function syncUrl() {
+    const params = new URLSearchParams({id: playerId});
+    if (showAll) params.set('all', '1');
+    if (search.value.trim()) params.set('q', search.value.trim());
+    if (sort.value !== 'total') params.set('sort', sort.value);
+    if (page > 1) params.set('page', page);
+    url.search = params;
+    history.replaceState(null, '', url);
+  }
+
+  function pairLink(opponent, view) {
+    const params = new URLSearchParams({a: playerId, b: opponent.id});
+    if (view === 'series') params.set('view', 'series');
+    return E('head-to-head.html?' + params);
+  }
+
+  function opponentRow(opponent) {
+    const name = E(playerName(opponent));
+    const identity = opponent.known ? `<a href="${pairLink(opponent, opponent.total ? 'games' : 'series')}">${name}</a>` : name;
+    const notes = outcomes.filter(([key]) => opponent[key]).map(([key, label]) =>
+      `<span>${label} ${formatNumber.format(opponent[key])}</span>`);
+    if (opponent.summary_only) {
+      const text = `仅有系列赛摘要 ${formatNumber.format(opponent.summary_only)}`;
+      notes.push(opponent.known ? `<span><a href="${pairLink(opponent, 'series')}">${text}</a></span>` : `<span>${text}</span>`);
+    }
+    return `<tr>
+      <th scope="row"><div class="opponents-name">
+        ${opponent.nationality ? flags.html(opponent.nationality) : ''}
+        <div>${identity}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
+      </div></th>
+      <td>${formatNumber.format(opponent.completed)}</td>
+      <td>${formatNumber.format(opponent.total)}</td>
+      <td>${formatNumber.format(opponent.a_wins)}</td>
+      <td>${formatNumber.format(opponent.b_wins)}</td>
+      <td>${formatRate(opponent.a_win_rate)}</td>
+      <td class="opponents-outcomes">${notes.join('') || '—'}</td>
+      <td>${E(opponent.last_date_label || '—')}</td>
+    </tr>`;
+  }
+
+  function renderList() {
+    const term = normalize(search.value.trim());
+    const filtered = items.filter(item => !term || item.searchText.includes(term));
+    filtered.sort((a, b) => sorts[sort.value](a, b) || byCompleted(a, b)
+      || playerName(a).localeCompare(playerName(b), 'zh-CN') || a.id.localeCompare(b.id));
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    page = Math.min(page, pages);
+    const offset = (page - 1) * pageSize;
+    const rows = filtered.slice(offset, offset + pageSize);
+    $('TableWrap').hidden = !rows.length;
+    $('Rows').innerHTML = rows.map(opponentRow).join('');
+    $('Range').textContent = rows.length
+      ? `第 ${formatNumber.format(offset + 1)}–${formatNumber.format(offset + rows.length)} 位，共 ${formatNumber.format(filtered.length)} 位对手`
+      : term ? '没有匹配的对手。' : showAll ? '暂无交锋记录。' : '暂无符合条件的对手。';
+    $('Pager').hidden = pages <= 1;
+    $('Prev').disabled = page <= 1;
+    $('Next').disabled = page >= pages;
+    $('Page').textContent = `第 ${page} / ${pages} 页`;
+    syncUrl();
+  }
+
+  function renderOverview(player) {
+    const name = playerName(player);
+    const title = `${name}的历史交锋`;
+    $('Title').innerHTML = `${player.nationality ? flags.html(player.nationality) : ''}<span>${E(title)}</span>`;
+    document.title = `${title} · 国际围棋赛事档案`;
+    let wins = 0, losses = 0, completed = 0;
+    for (const item of items) {
+      wins += item.a_wins;
+      losses += item.b_wins;
+      completed += item.completed;
+    }
+    const figures = [
+      ['交锋对手', formatNumber.format(items.length)], ['已完成单局', formatNumber.format(completed)],
+      ['胜', formatNumber.format(wins)], ['负', formatNumber.format(losses)],
+      ['胜率', formatRate(wins + losses ? wins / (wins + losses) : null)],
+    ];
+    $('Overview').innerHTML = figures.map(([label, value]) => `<li><strong>${value}</strong><span>${label}</span></li>`).join('');
+    $('Scope').textContent = `${showAll ? '全部对手' : `已完成至少 ${minCompleted} 局的对手`} · 胜率按有胜负的单局计算。`;
+  }
+
+  async function load(loadAll = showAll) {
+    const status = $('Status');
+    const retry = $('Retry');
+    if (!id) {
+      status.textContent = '请从人物档案打开历史交锋。';
+      return;
+    }
+    status.hidden = false;
+    status.dataset.tone = 'loading';
+    status.textContent = '正在读取历史交锋…';
+    retry.hidden = true;
+    all.disabled = true;
+    pendingAll = loadAll;
+    try {
+      const payload = await client.opponents({player_id: playerId, all: 1,
+        min_completed: loadAll ? undefined : minCompleted});
+      if (payload && payload.limit !== null && !client.isPublic) {
+        status.dataset.tone = 'error';
+        status.textContent = '请重启查看器后查看历史交锋。';
+        retry.hidden = false;
+        return;
+      }
+      playerId = payload.player.id;
+      const profile = $('Profile');
+      profile.href = `player.html?id=${encodeURIComponent(playerId)}#h2h`;
+      profile.hidden = false;
+      items = payload.items.map(item => ({...item, searchText: [item.id, item.name_zh,
+        item.name_native, item.romanized, ...(item.aliases || [])].map(normalize).join('\n')}));
+      if (showAll !== loadAll) page = 1;
+      all.checked = showAll = loadAll;
+      search.disabled = sort.disabled = !items.length;
+      renderOverview(payload.player);
+      $('Content').hidden = false;
+      renderList();
+      status.hidden = true;
+    } catch (error) {
+      all.checked = showAll;
+      status.dataset.tone = 'error';
+      status.textContent = error.status === 404 ? '找不到这名棋手。' : '历史交锋加载失败，请重试。';
+      retry.hidden = error.status === 404;
+    } finally {
+      all.disabled = false;
+    }
+  }
+
+  for (const [control, event] of [[search, 'input'], [sort, 'change']]) {
+    control.addEventListener(event, () => { page = 1; renderList(); });
+  }
+  $('Prev').addEventListener('click', () => { page -= 1; renderList(); });
+  $('Next').addEventListener('click', () => { page += 1; renderList(); });
+  all.addEventListener('change', () => load(all.checked));
+  $('Retry').addEventListener('click', () => load(pendingAll));
+  load();
+}());

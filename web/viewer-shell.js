@@ -380,6 +380,7 @@
       if (standalone) return [
         {section: 'nav', label: '赛事档案', icon: 'calendar', keywords: '赛事 目录', run: () => { location.href = 'index.html'; }},
         {section: 'nav', label: '年度对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
+        {section: 'nav', label: '人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
         {section: 'nav', label: '对手交锋', icon: 'person', keywords: '对手 交锋', run: () => { location.href = 'head-to-head.html'; }},
         {section: 'nav', label: '等级分', icon: 'trophy', keywords: '等级分 榜单', run: () => { location.href = 'ratings.html'; }},
         ...themeCommands,
@@ -388,7 +389,7 @@
       ];
       const definitions = [
         {section: 'nav', id: 'annual', label: '打开年度对局', meta: '按年份倒序浏览历史对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
-        {section: 'nav', id: 'people', label: '打开人物档案', meta: '搜索、查看与新建人物', icon: 'person', keywords: '人物 棋手 档案 people player', run: () => click('btnPeople')},
+        {section: 'nav', id: 'people', label: '打开人物档案', meta: '检索、筛选与管理人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
         {section: 'nav', id: 'ratings', label: '打开等级分工作区', meta: '榜单、对比与走势', icon: 'trophy', keywords: '等级分 榜单 排名 对比 走势 ratings ranking', run: () => click('btnRatings')},
         {section: 'nav', id: 'review', label: '打开待核工作区', meta: '连续核查、记录结论与撤销', icon: 'review', keywords: '待核 核查 问题 review issue', run: () => click('btnReview')},
         {section: 'nav', id: 'history', label: '打开修改历史', meta: '按届次、对局与日期筛选', icon: 'history', keywords: '修改 历史 撤销 history undo', run: () => click('btnHistory'), element: 'btnHistory'},
@@ -727,12 +728,12 @@
     const navItems = [
       {key: 'tournaments', label: '赛事资料', href: 'index.html'},
       {key: 'annual', label: '年度对局', href: 'annual.html'},
-      {key: 'player', label: '人物档案', href: 'index.html#people'},
+      {key: 'players', label: '人物档案', href: 'players.html'},
       {key: 'ratings', label: '等级分', href: 'ratings.html'},
       {key: 'h2h', label: '对手交锋', href: 'head-to-head.html'}
     ];
     const navHtml = navItems.map(item => {
-      const isCurrent = item.key === active;
+      const isCurrent = item.key === active || (item.key === 'players' && active === 'player');
       return `<a class="nav-link${isCurrent ? ' is-active' : ''}" href="${item.href}"${isCurrent ? ' aria-current="page"' : ''}>${item.label}</a>`;
     }).join('');
     const settingsMenuHtml = `
@@ -779,6 +780,7 @@
           <kbd class="command-trigger-kbd">${shortcutLabel}</kbd>
         </button>
         <button type="button" class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" aria-pressed="false" title="开启后隐藏胜负赛果，点击单局可单独揭示">防剧透</button>
+        <button type="button" class="btn btn-sm" id="btnExpandAll" data-expand-all hidden>展开全部</button>
         ${settingsMenuHtml}
       </div>`;
     document.body.insertBefore(header, document.body.firstChild);
@@ -808,6 +810,57 @@
 
   if (document.body?.dataset.standalonePage) {
     mountStandaloneHeader();
+  }
+
+  function initExpandAll(button) {
+    const content = button.closest('dialog') || document.querySelector('main');
+    if (!content) return;
+    if (content.id) button.setAttribute('aria-controls', content.id);
+    const isVisible = entry => {
+      const control = entry.matches('details') ? entry.querySelector('summary') : entry;
+      return control?.getClientRects().length && getComputedStyle(control).visibility === 'visible'
+        && !entry.parentElement.closest('details:not([open])');
+    };
+    const entries = () => [...content.querySelectorAll('[data-expand-entry]')].filter(isVisible);
+    const isClosed = entry => entry.matches('details:not([open]), [aria-expanded="false"]:not(:disabled)');
+    const openDetails = scope => {
+      for (const details of scope.querySelectorAll('details[data-expand-entry]:not([open])')) {
+        if (details.open || !isVisible(details)) continue;
+        details.open = true;
+        details.dispatchEvent(new Event('go:expand-all'));
+        openDetails(details);
+      }
+    };
+    const sync = () => {
+      const visible = entries();
+      button.toggleAttribute('hidden', visible.length === 0);
+      button.disabled = !visible.some(isClosed);
+    };
+    let frame = 0;
+    const scheduleSync = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {frame = 0; sync();});
+    };
+    new MutationObserver(scheduleSync).observe(content, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded', 'open', 'hidden']
+    });
+    window.addEventListener('resize', scheduleSync);
+    button.addEventListener('click', () => {
+      const batches = new Map();
+      for (const entry of entries().filter(isClosed)) {
+        if (entry.matches('details')) continue;
+        const batch = entry.closest('[data-expand-batch]');
+        if (!batch) { entry.click(); continue; }
+        if (!batches.has(batch)) batches.set(batch, []);
+        batches.get(batch).push(entry);
+      }
+      for (const [batch, controls] of batches) {
+        batch.dispatchEvent(new CustomEvent('go:expand-all', {detail: controls}));
+      }
+      openDetails(content);
+      sync();
+    });
+    sync();
   }
 
   /* ---------------------------------------------------------
@@ -1014,14 +1067,14 @@
       // 6) 其他普通赛果、列表行与统计汇总块
       const control = source.closest('a, button, input, select');
       const score = source.closest(
-        '.wiki-score-td, .wiki-r1-score, .player-outcome, .match-status-pill, .series-outcomes, ' +
+        '.wiki-score-td, .wiki-r1-score, .team-lineup-result, .player-outcome, .match-status-pill, .series-outcomes, ' +
         '.series-game-winner, .series-game-result, .finals-score, .finals-champion, .draw-winner-result, ' +
         '.main-list-method, #matchesTableBody td:nth-child(6), .annual-result-cell, ' +
         '.h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), ' +
         '.sgf-result-value, .sgf-meta-result, .sgf-result-comparison'
       );
       const target = score
-        ? score.closest('.wiki-match-table, .wiki-r1-row, .match-card, .series-game-row, .finals-container, .wiki-finals-node, .draw-winner-box, .main-list-match, tr[data-table-match], tr[data-annual-match], .h2h-games-table tr, .sgf-head-main, .sgf-meta-grid') || score
+        ? score.closest('.wiki-match-table, .wiki-r1-row, .team-lineup-game, .match-card, .series-game-row, .finals-container, .wiki-finals-node, .draw-winner-box, .main-list-match, tr[data-table-match], tr[data-annual-match], .h2h-games-table tr, .sgf-head-main, .sgf-meta-grid') || score
         : source.closest('.player-games-result, .player-games-summary, #playerCareerStats [data-kpi], #playerCareerTitles, #playerCareerAnalytics, .h2h-bar, .h2h-figures, .h2h-rate, .h2h-tally, .h2h-colors');
       if (!target || control) return;
       event.preventDefault();
@@ -1033,6 +1086,7 @@
 
   function init() {
     initUiSettingsMenu();
+    document.querySelectorAll('[data-expand-all]').forEach(initExpandAll);
     initSidebar();
     initSpoiler();
     initCommands();

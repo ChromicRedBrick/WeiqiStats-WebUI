@@ -206,7 +206,7 @@
           <h3 class="group-double-title">${esc(stage.title)}</h3>
           <span class="group-double-meta">${esc(metaParts.join(' · '))}</span>
         </div>
-        <button type="button" class="btn btn-small group-double-toggle" aria-expanded="true">收起小组赛</button>
+        <button type="button" class="btn btn-small group-double-toggle" data-expand-entry aria-expanded="true">收起小组赛</button>
       </header>
       <div class="gsl-grid" data-group-count="${stage.groups.length}">
         ${stage.groups.map(g => renderGroupCard(g, flagHtml)).join('')}

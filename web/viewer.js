@@ -1540,7 +1540,7 @@
         return /半决赛|準決賽/.test(round.round_name || '');
       }
 
-      const seriesKey = m => `${currentEditionId}:${m.id}`;
+      const seriesKey = id => `${currentEditionId}:${id}`;
       function seriesMarks(m) {
         const outcomes = M.seriesOutcomes(m);
         const mark = symbol => {
@@ -1615,16 +1615,17 @@
       }
       function seriesControls(host, m, wiki = false, horizontal = false) {
         const actions = host.querySelector('.series-actions');
-        const open = expandedSeries.has(seriesKey(m));
+        const open = expandedSeries.has(seriesKey(m.id));
         if (m.subgames?.length) {
           const toggle = document.createElement('button');
           toggle.type = 'button'; toggle.className = 'series-toggle';
+          toggle.setAttribute('data-expand-entry', '');
           toggle.textContent = open ? '收起' : '展开';
           toggle.setAttribute('aria-expanded', String(open));
           toggle.setAttribute('aria-label', `${open ? '收起' : '展开'}逐局比赛`);
           toggle.onclick = event => {
             event.stopPropagation();
-            if (open) expandedSeries.delete(seriesKey(m)); else expandedSeries.add(seriesKey(m));
+            if (open) expandedSeries.delete(seriesKey(m.id)); else expandedSeries.add(seriesKey(m.id));
             renderCurrentBracket(allData[currentEditionId]); requestDraw();
             [...canvas.querySelectorAll('.series-toggle')].find(b => b.closest('[data-series-id]')?.dataset.seriesId === m.id)?.focus({preventScroll: true});
           };
@@ -1642,7 +1643,7 @@
         const node = document.createElement('div');
         node.className = 'series-node'; node.dataset.seriesId = m.id;
         node.style.top = top + 'px';
-        const open = expandedSeries.has(seriesKey(m)) && Boolean(m.subgames?.length);
+        const open = expandedSeries.has(seriesKey(m.id)) && Boolean(m.subgames?.length);
         if (open) {
           node.classList.add('is-series-expanded');
           if (wiki) {
@@ -2312,7 +2313,7 @@
           col.className = `round-col ${isR1Compact ? 'wiki-col-r1-compact' : ''}${isFinalRound ? ' wiki-col-finals' : ''}`;
           col.dataset.roundOrder = round.round_order;
           const finalSummary = isFinalRound ? M.finalSeries(round, data) : null;
-          const horizontalFinal = Boolean(leagueMode && mainRounds.length === 1 && finalSummary && expandedSeries.has(seriesKey(finalSummary)));
+          const horizontalFinal = Boolean(leagueMode && mainRounds.length === 1 && finalSummary && expandedSeries.has(seriesKey(finalSummary.id)));
           if (horizontalFinal) col.classList.add('finals-wide');
 
           const cleanTitle = M.roundDisplayName(round) || `第${rIndex + 1}轮`;
@@ -3868,6 +3869,16 @@ window.showPlayer = function(playerNameOrId) {
         }
       }
       function setupEventListeners() {
+        canvas.addEventListener('go:expand-all', event => {
+          const series = event.detail.map(control => control.closest('[data-series-id]')).filter(Boolean);
+          if (!series.length) {
+            event.detail.forEach(control => control.click());
+            return;
+          }
+          for (const node of series) expandedSeries.add(seriesKey(node.dataset.seriesId));
+          renderCurrentBracket(allData[currentEditionId]);
+          requestDraw();
+        });
         document.getElementById('openEditionCatalog').onclick = () => setMobileCatalog(true);
         document.getElementById('closeEditionCatalog').onclick = () => setMobileCatalog(false);
         document.getElementById('catalogBackdrop').onclick = () => setMobileCatalog(false);

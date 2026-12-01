@@ -26,6 +26,7 @@ const presetFlag = (nat) => {
 let currentTab = 'ranking';
 let currentSystem = 'china';
 let currentMonth = null;
+let includeInactive = false;
 let systemsList = [];
 let rankingPage = 1;
 let rankingLimit = 50;
@@ -65,13 +66,15 @@ function readRatingsUrlState() {
   const align = params.get('align') === 'union' ? 'union' : 'weekly';
   const view = params.get('view') === 'table' ? 'table' : 'chart';
   const edit = params.get('edit') === '1';
-  return { tab, system, month, base, target, cat, cview, players, mode, align, view, edit };
+  return { tab, system, month, base, target, cat, cview, players, mode, align, view, edit,
+    includeInactive: params.get('include_inactive') === '1' };
 }
 
 function buildStandaloneUrl() {
   const url = new URL('ratings.html', window.location.href);
   url.searchParams.set('tab', currentTab || 'ranking');
   if (currentSystem) url.searchParams.set('system', currentSystem);
+  if (currentSystem === 'china' && includeInactive) url.searchParams.set('include_inactive', '1');
   if (currentTab === 'ranking' && currentMonth) {
     url.searchParams.set('month', String(currentMonth));
   }
@@ -134,6 +137,7 @@ function buildPlayerProfileHref(playerId) {
   if (!id) return '';
   const params = new URLSearchParams();
   params.set('id', id);
+  if (currentSystem === 'china' && includeInactive) params.set('rating_inactive', '1');
   const back = workspaceBackHref();
   if (back) params.set('back', back);
   return `player.html?${params.toString()}`;
@@ -180,13 +184,31 @@ function setRatingsStatus(message, isError = false) {
 }
 
 function formatDiff(diff, isRank) {
-  if (diff === null || diff === undefined) return '<span class="diff-none">-</span>';
+  if (diff === null || diff === undefined || diff === '') return '<span class="diff-none">—</span>';
   const val = Number(diff);
   if (Math.abs(val) < 1e-6) return '<span class="diff-equal">0</span>';
   if (val > 0) {
     return `<span class="diff-up">↑ ${isRank ? val : val.toFixed(1)}</span>`;
   }
   return `<span class="diff-down">↓ ${isRank ? Math.abs(val) : Math.abs(val).toFixed(1)}</span>`;
+}
+
+function inactiveFilterHtml() {
+  return `<label class="ratings-checkbox-label" ${currentSystem !== 'china' ? 'hidden' : ''}>
+    <input type="checkbox" id="chkIncludeInactive" ${includeInactive ? 'checked' : ''}> 显示不活跃棋手
+  </label>`;
+}
+
+function bindInactiveFilter(refresh) {
+  document.getElementById('chkIncludeInactive').onchange = event => {
+    includeInactive = event.target.checked;
+    syncWorkspaceUrlState();
+    refresh();
+  };
+}
+
+function inactiveFilterParam() {
+  return currentSystem === 'china' && includeInactive ? '&include_inactive=1' : '';
 }
 
 async function apiGet(path) {
@@ -331,6 +353,7 @@ async function renderRankingView() {
         <label class="ratings-checkbox-label">
           <input type="checkbox" id="chkValidOnly" checked> 仅看有效分
         </label>
+        ${inactiveFilterHtml()}
         <button class="btn btn-sm" id="btnExportCurrentMonthCsv" type="button" title="导出当前体系该期次等级分 CSV 表">${chartIcon('download')} 导出 CSV</button>
       </div>
       <div class="ratings-ranking-actions">
@@ -400,6 +423,10 @@ async function renderRankingView() {
     rankingPage = 1;
     fetchAndDisplayRanking();
   };
+  bindInactiveFilter(() => {
+    rankingPage = 1;
+    fetchAndDisplayRanking();
+  });
 
   await fetchAndDisplayRanking();
 }
@@ -436,7 +463,7 @@ async function fetchAndDisplayRanking() {
   tableWrap.innerHTML = '<div class="ratings-loading">正在读取榜单…</div>';
 
   try {
-    let url = `/api/ratings/snapshot?system=${encodeURIComponent(currentSystem)}&month=${currentMonth}&page=${rankingPage}&limit=${rankingLimit}&valid_only=${validOnly}`;
+    let url = `/api/ratings/snapshot?system=${encodeURIComponent(currentSystem)}&month=${currentMonth}&page=${rankingPage}&limit=${rankingLimit}&valid_only=${validOnly}${inactiveFilterParam()}`;
     if (searchVal) url += `&search=${encodeURIComponent(searchVal)}`;
 
     const data = await apiGet(url);
@@ -446,7 +473,8 @@ async function fetchAndDisplayRanking() {
     if (summaryBadge && snap) {
       const notes = snap.integrity_notes ? ` · <span class="badge-warn">${esc(snap.integrity_notes)}</span>` : '';
       const unitLabel = currentSystem === 'goratings' ? '本期收录' : '本月收录';
-      summaryBadge.innerHTML = `${unitLabel} <strong>${snap.summary?.total_entries || data.total_entries}</strong> 人（有效 <strong>${snap.summary?.valid_entries || data.total_entries}</strong> 人）${notes}`;
+      const hidden = data.inactive_hidden ? ` · 已隐藏 <strong>${data.inactive_hidden}</strong> 位不活跃棋手` : '';
+      summaryBadge.innerHTML = `${unitLabel} <strong>${snap.summary?.total_entries ?? data.total_entries}</strong> 人（有效 <strong>${snap.summary?.valid_entries ?? data.total_entries}</strong> 人）${hidden}${notes}`;
     }
 
     if (!data.entries || data.entries.length === 0) {
@@ -582,6 +610,7 @@ async function renderCompareView() {
             <option value="excluded" ${urlCat === 'excluded' ? 'selected' : ''}>排除记录</option>
           </select>
         </label>
+        ${inactiveFilterHtml()}
         <button class="btn btn-gold" id="btnRunCompare" type="button">执行对比</button>
       </div>
       <div class="view-toggle-group ratings-view-toggle-auto">
@@ -623,6 +652,7 @@ async function renderCompareView() {
     runComparison();
   };
   compareButton.onclick = refresh;
+  bindInactiveFilter(refresh);
   document.getElementById('selCompareCategory').onchange = refresh;
   baseSelect.onchange = refresh;
   targetSelect.onchange = refresh;
@@ -725,7 +755,7 @@ async function runComparison() {
   setBusy(true);
   setPanelStatus(status, '正在计算对比…');
   try {
-    const data = await apiGet(`/api/ratings/compare?system=${encodeURIComponent(currentSystem)}&base=${baseVal}&target=${targetVal}`);
+    const data = await apiGet(`/api/ratings/compare?system=${encodeURIComponent(currentSystem)}&base=${baseVal}&target=${targetVal}${inactiveFilterParam()}`);
     if (!isCurrent()) return;
     setPanelStatus(status);
     const s = data.summary;
@@ -891,6 +921,7 @@ async function renderTrendView(targetPlayer = '') {
             ${systems.map(s => `<option value="${esc(s.id)}" ${s.id === currentSystem ? 'selected' : ''}>${esc(s.display_name)}</option>`).join('')}
           </select>
         </label>
+        ${inactiveFilterHtml()}
         <form id="trendPlayerForm" class="ratings-player-search">
           <label class="ratings-search-label" for="txtTrendPlayer">添加棋手</label>
           <input type="search" id="txtTrendPlayer" class="ratings-input" placeholder="姓名或英文名" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="trendPlayerOptions" aria-expanded="false">
@@ -1038,6 +1069,7 @@ async function renderTrendView(targetPlayer = '') {
     syncWorkspaceUrlState();
     runPlayerTrend();
   };
+  bindInactiveFilter(runPlayerTrend);
   const addPlayers = (pickedName) => {
     const names = splitTrendPlayerNames(searchInput.value);
     if (pickedName) names[names.length ? names.length - 1 : 0] = pickedName;
@@ -1563,6 +1595,8 @@ async function runPlayerTrend() {
     savePreset.disabled = busy || !currentChartData || currentChartData.system_id !== currentSystem;
   };
   currentSystem = sysSelect.value;
+  const inactiveFilter = document.getElementById('chkIncludeInactive').parentElement;
+  inactiveFilter.hidden = currentSystem !== 'china';
   const playerList = [...currentTrendPlayers];
   syncWorkspaceUrlState();
   if (!playerList.length) {
@@ -1589,7 +1623,7 @@ async function runPlayerTrend() {
     if (playerList.length > 1) {
       // 多人查询模式
       const alignParam = currentSystem === 'goratings' ? `&align=${encodeURIComponent(goratingsDiffAlign)}` : '';
-      const data = await apiGet(`/api/ratings/multi-history?system=${encodeURIComponent(currentSystem)}&players=${encodeURIComponent(playerList.join(','))}${alignParam}`);
+      const data = await apiGet(`/api/ratings/multi-history?system=${encodeURIComponent(currentSystem)}&players=${encodeURIComponent(playerList.join(','))}${alignParam}${inactiveFilterParam()}`);
       if (!isCurrent()) return;
       chartData = data;
       pillsWrap.replaceChildren();
@@ -1607,11 +1641,12 @@ async function runPlayerTrend() {
       }
     } else {
       // 单人查询模式
-      const data = await apiGet(`/api/ratings/history?system=${encodeURIComponent(currentSystem)}&player=${encodeURIComponent(playerList[0])}`);
+      const data = await apiGet(`/api/ratings/history?system=${encodeURIComponent(currentSystem)}&player=${encodeURIComponent(playerList[0])}${inactiveFilterParam()}`);
       if (!isCurrent()) return;
       if (data.auto_switched && data.system_id && data.system_id !== currentSystem) {
         currentSystem = data.system_id;
         if (sysSelect) sysSelect.value = data.system_id;
+        inactiveFilter.hidden = currentSystem !== 'china';
         const unit = data.system_id === 'goratings' ? '个对局日' : '个月';
         if (noticeWrap) {
           noticeWrap.innerHTML = `
@@ -1675,7 +1710,7 @@ async function runPlayerTrend() {
           annual_snapshots: data.annual_snapshots || [],
           available_systems: data.available_systems
         }],
-        months: (data.history || []).map(h => ({
+        months: data.months || (data.history || []).map(h => ({
           month_key: h.month_key,
           month_str: h.date || h.month_str,
           date: h.date || null
@@ -2605,7 +2640,7 @@ async function fetchAndDisplayCandidates() {
         const ids = c.conflict_ids || [];
         actionHtml = `
           <div class="candidate-conflict-group">
-            ${ids.length ? `<details class="candidate-conflict-details">
+            ${ids.length ? `<details class="candidate-conflict-details" data-expand-entry>
               <summary>查看 ${ids.length} 个冲突档案</summary>
               ${c.notes ? `<p>${esc(c.notes)}</p>` : ''}
               <ul>${ids.map(id => `<li data-profile-id="${esc(id)}"><a href="${esc(buildPlayerProfileHref(id))}" target="_blank" rel="noopener">${esc(id)}</a><small></small></li>`).join('')}</ul>
@@ -3000,6 +3035,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
     currentViewType = state.view;
     compareViewMode = state.cview;
+    includeInactive = state.includeInactive;
 
     const validTabs = ['ranking', 'compare', 'trend', 'import', 'candidates', 'batches'];
     const isEdit = Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());

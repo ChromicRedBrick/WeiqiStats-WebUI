@@ -115,16 +115,17 @@
     try {
       history[push ? 'pushState' : 'replaceState'](null, '', url);
     } catch (_) { /* 本地文件协议下忽略 */ }
+    syncPlayerLinks();
+  }
+
+  function syncPlayerLinks() {
+    const id = state.a || state.b;
     const backPlayer = $('h2hBackPlayer');
-    if (backPlayer) {
-      const targetId = state.a || state.b;
-      if (targetId) {
-        backPlayer.href = 'player.html?id=' + encodeURIComponent(targetId);
-        backPlayer.hidden = false;
-      } else {
-        backPlayer.hidden = true;
-      }
-    }
+    const allOpponents = $('h2hAllOpponents');
+    backPlayer.hidden = allOpponents.hidden = !id;
+    if (!id) return;
+    backPlayer.href = 'player.html?id=' + encodeURIComponent(id);
+    allOpponents.href = 'player-opponents.html?id=' + encodeURIComponent(id);
   }
 
   // -------------------------------------------------------------------------
@@ -772,16 +773,7 @@
       lastPayload = null;
       renderPlayers(null);
       showBody(false);
-      const backPlayer = $('h2hBackPlayer');
-      if (backPlayer) {
-        const targetId = state.a || state.b;
-        if (targetId) {
-          backPlayer.href = 'player.html?id=' + encodeURIComponent(targetId);
-          backPlayer.hidden = false;
-        } else {
-          backPlayer.hidden = true;
-        }
-      }
+      syncPlayerLinks();
       setStatus(state.a || state.b ? '已固定一名棋手，请选择另一名棋手后查看双方交锋。'
         : '选择两名棋手后查看双方交锋；也可以从棋手资料页进入。', 'info');
       return;

@@ -367,6 +367,10 @@
   color: var(--text-muted);
 }
 
+.ratings-filter-group label[hidden] {
+  display: none;
+}
+
 .ratings-filter-group select,
 .ratings-filter-group input[type="search"] {
   padding: 0.35rem 0.65rem;

@@ -1,0 +1,79 @@
+.player-opponents-page [hidden] { display: none; }
+
+.opponents-title {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 0;
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.opponents-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.opponents-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  margin-bottom: .75rem;
+}
+
+.opponents-controls label { display: flex; align-items: center; gap: .5rem; }
+.opponents-controls label:first-child { flex: 1 1 16rem; }
+.opponents-controls input[type="search"] { width: 100%; min-width: 0; }
+.opponents-controls :is(input[type="search"], select) {
+  padding: .48rem .65rem;
+  color: var(--text-main);
+  background: var(--surface-input);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+.opponents-all { cursor: pointer; white-space: nowrap; }
+.opponents-all input { accent-color: var(--accent); }
+
+.opponents-range { margin: .5rem 0; }
+.opponents-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.opponents-table {
+  width: 100%;
+  min-width: 43rem;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.opponents-table :is(th, td) { padding: .6rem .75rem; }
+.opponents-table thead { background: var(--bg-tertiary); color: var(--text-secondary); }
+.opponents-table tbody tr { border-top: 1px solid var(--border-color); }
+.opponents-table tbody tr:hover { background: var(--bg-tertiary); }
+.opponents-table :is(th, td):nth-child(n+2):nth-child(-n+6) { text-align: right; white-space: nowrap; }
+.opponents-table :is(th, td):last-child { white-space: nowrap; }
+.opponents-table tbody th { font-weight: 600; }
+.opponents-table a { color: var(--accent); text-underline-offset: .18em; }
+.opponents-name { display: flex; align-items: center; gap: .45rem; }
+.opponents-name small { display: block; color: var(--text-muted); font-weight: 400; }
+.opponents-outcomes { color: var(--text-secondary); font-size: var(--text-sm); }
+.opponents-outcomes span { display: inline-block; margin-right: .5rem; }
+
+@media (max-width: 600px) {
+  .opponents-table :is(th, td) { padding: .55rem .6rem; }
+  .opponents-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+  }
+  .opponents-table thead th:first-child { background: var(--bg-tertiary); }
+}

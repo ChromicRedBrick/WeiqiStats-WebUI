@@ -27,20 +27,48 @@
   }
 
   function season(data) {
-    const rounds = (data.rounds || []).filter(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && !isScheduledRound(r));
+    const sourceRounds = data.rounds || [];
+    let rounds = sourceRounds.filter(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && !isScheduledRound(r));
+    const schedule = sourceRounds.filter(isScheduledRound);
+    const roundIds = new Set(rounds.map(r => r.id));
+    const ties = (data.team_competition?.ties || []).filter(t => roundIds.has(t.round_id));
+    const assigned = new Set(ties.flatMap(t => (t.boards || []).map(b => b.id)));
+    if (data.tournament?.id === 'kb') {
+      // The confirmed team round can differ from the match's source round.
+      // Group the display by the confirmed fixture while keeping both record IDs.
+      const teamRoundIds = new Set(ties.map(t => t.round_id));
+      const displayRound = new Map(ties.flatMap(t => (t.boards || []).map(b => [b.id, t.round_id])));
+      const moved = new Map();
+      for (const round of sourceRounds) {
+        for (const game of round.matches || []) {
+          const target = displayRound.get(game.id);
+          if (!target || target === round.id) continue;
+          if (!moved.has(target)) moved.set(target, []);
+          moved.get(target).push(game);
+        }
+      }
+      if (moved.size) {
+        rounds = rounds.map(round => ({
+          ...round,
+          matches: [
+            ...(round.matches || []).filter(game => !assigned.has(game.id) || displayRound.get(game.id) === round.id),
+            ...(moved.get(round.id) || [])
+          ]
+        })).filter(round => teamRoundIds.has(round.id) || round.matches.length > 0);
+        rounds.sort((a, b) => Number(teamRoundIds.has(b.id)) - Number(teamRoundIds.has(a.id)));
+      }
+    }
     if (data.tournament?.id === 'cwql') rounds.sort((a,b) => Number(isDateArchive(a)) - Number(isDateArchive(b)));
-    const schedule = (data.rounds || []).filter(isScheduledRound);
     const games = rounds.flatMap(r => r.matches || []);
     const matches = new Map(games.map(g => [g.id, g]));
     const teams = data.team_competition?.teams || [];
-    const ties = (data.team_competition?.ties || []).filter(t => rounds.some(r => r.id === t.round_id));
-    const assigned = new Set(ties.flatMap(t => (t.boards || []).map(b => b.id)));
     const useVerifiedBoards = data.tournament?.id === 'cwql' && assigned.size > 0;
     const counts = {decided: 0, no_result: 0, scheduled: 0, pending: 0, sgf: 0};
     const players = new Map();
     for (const game of games) {
       const status = M.matchStatus(game), winner = game.winner?.id || game.winner_id;
       counts[status]++; if (game.sgf?.present) counts.sgf++;
+      if (status === 'scheduled') continue;
       const pair = M.participants(game), validWinner = pair.some(p => p.id && p.id === winner);
       if (pair.some(M.isGroupedPlayerLabel) || (useVerifiedBoards && !assigned.has(game.id))) continue;
       for (const p of pair.filter((p, i) => p.id && pair.findIndex(q => q.id === p.id) === i)) {
@@ -74,9 +102,13 @@
         boardWins: 0, boardLosses: 0, players: rows});
     }
     for (const tie of ties) {
-      // Future ties may be listed before boards or a winner exist; they are
-      // not part of the team record yet.
-      if (!(tie.boards?.length) && !tie.winner_team_id) continue;
+      // Future ties (no boards or only scheduled placeholder boards) are not
+      // part of team/player records until games actually take place.
+      const hasPlayedBoard = (tie.boards || []).some(b => {
+        const g = matches.get(b.id);
+        return !g || M.matchStatus(g) !== 'scheduled';
+      });
+      if (!tie.winner_team_id && !hasPlayedBoard) continue;
       const first = teamRecords.get(tie.team_1_id), second = teamRecords.get(tie.team_2_id);
       if (first) {
         first.ties++;
@@ -104,6 +136,7 @@
       for (const board of tie.boards || []) {
         const game = matches.get(board.id);
         const status = game ? M.matchStatus(game) : 'pending';
+        if (status === 'scheduled') continue;
         const winner = game ? (game.winner?.id || game.winner_id || '') : '';
         const sides = [
           [tie.team_1_id, board.team_1_player_id, board.team_2_player_id],
@@ -1154,7 +1187,7 @@
         const role = row.player.role
           ? `<span class="team-member-role${row.player.role === '外援' ? ' is-foreign' : row.player.role.includes('未来') ? ' is-futures' : ''}">${esc(row.player.role)}</span>` : '';
         const numCell = v => `<td class="${v ? '' : 'is-zero'}">${v}</td>`;
-        return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${numCell(row.noResult)}${numCell(row.pending)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
+        return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${numCell(row.noResult)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
       }).join('');
       return `<article class="team-card${rank === 1 ? ' is-champion' : ''}" data-team-id="${esc(team.id)}">
         <header class="team-card-header">
@@ -1163,10 +1196,9 @@
         </header>
         <div class="team-card-record">${stats.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
         <div class="team-table-scroll"><table class="team-roster-table">
-          <thead><tr><th scope="col">成员</th><th scope="col">对局</th><th scope="col">胜</th><th scope="col">负</th><th scope="col">无胜负</th><th scope="col">待定</th><th scope="col">胜率</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="7" class="team-card-empty">暂无成员资料。</td></tr>'}</tbody>
+          <thead><tr><th scope="col">成员</th><th scope="col">对局</th><th scope="col">胜</th><th scope="col">负</th><th scope="col">无胜负</th><th scope="col">胜率</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6" class="team-card-empty">暂无成员资料。</td></tr>'}</tbody>
         </table></div>
-        ${record.unresolved ? `<p class="team-card-note">另有 ${record.unresolved} 场未有胜方记录，未计入场胜平负。</p>` : ''}
       </article>`;
     }).join('');
     const notes = [];
@@ -1301,18 +1333,11 @@
           }).join('');
           article.innerHTML = `<div class="team-tie-summary">${[tie.team_1_id, tie.team_2_id].map((id, i) => `<div class="team-tie-player${tie.winner_team_id === id ? ' team-winner' : ''}"><span>${teamFlag(id)}${esc(teamName(id))}</span><strong>${isScheduledTie ? '—' : (tie[i ? 'score_2' : 'score_1'] ?? '—')}</strong></div>`).join('')}<div class="team-tie-footer"><span class="series-outcomes" aria-label="逐台赛果，以上方队伍为准">${marks}</span></div></div>`;
         } else {
-          article.innerHTML = `<div class="team-tie-head"><h3 class="team-tie-title">${esc(teamName(tie.team_1_id))} ／ ${esc(teamName(tie.team_2_id))}</h3>${note ? `<span class="team-tie-status">${esc(note)}</span>` : ''}</div>`;
-          if (!(tie.boards || []).length) {
-            article.insertAdjacentHTML('beforeend', '<p class="team-tie-note">具体台次对阵待公布。</p>');
-          }
-          for (const board of tie.boards || []) {
-            const game = s.matches.get(board.id);
-            if (game) appendGame(article, game, `第${board.board_number}台`);
-            else article.insertAdjacentHTML('beforeend', `<p>第${board.board_number}台：暂无对局资料</p>`);
-          }
+          appendLineup(article, tie, note, isScheduledTie);
         }
         if (note && !open) article.insertAdjacentHTML('beforeend', `<p class="team-tie-note">${esc(note)}</p>`);
         const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'series-toggle team-controls';
+        toggle.setAttribute('data-expand-entry', '');
         toggle.textContent = open ? '收起' : '展开'; toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', `${open ? '收起' : '展开'}${teamName(tie.team_1_id)}对${teamName(tie.team_2_id)}逐台比赛`);
         toggle.onclick = () => {if (open) state.expanded.delete(tie.id); else state.expanded.add(tie.id); rerender();};
@@ -1323,6 +1348,9 @@
         section.innerHTML = `<h3>${groups.length ? '其他对局' : '本轮对局'}</h3><p class="team-scope-note">${groups.length ? '未归入团体场次的对局。' : '按轮次展示各局赛果。'}</p>`;
         if (groups.length && !state.loose) {
           section.insertAdjacentHTML('beforeend', button('loose', `查看 ${loose.length} 局`));
+          const control = section.querySelector('[data-team-action="loose"]');
+          control.setAttribute('data-expand-entry', '');
+          control.setAttribute('aria-expanded', 'false');
         } else {
           const page = Math.min(state.gamePage, Math.max(0, Math.ceil(loose.length / PAGE_SIZE) - 1)); state.gamePage = page;
           const games = document.createElement('div'); games.className = 'team-games-grid';
@@ -1331,10 +1359,78 @@
         }
         block.append(section);
       }
+      block.setAttribute('data-expand-batch', '');
+      block.addEventListener('go:expand-all', event => {
+        for (const control of event.detail) {
+          const tie = control.closest('[data-tie-id]');
+          if (tie) state.expanded.add(tie.dataset.tieId);
+          else if (control.dataset.teamAction === 'loose') state.loose = true;
+        }
+        rerender();
+      });
     } else block.insertAdjacentHTML('beforeend', '<p>暂无轮次资料。</p>');
-    function appendGame(parent, game, label) {
+    function appendLineup(article, tie, note, isScheduledTie) {
+      const boards = tie.boards || [];
+      const names = [teamName(tie.team_1_id), teamName(tie.team_2_id)];
+      const firstDate = s.matches.get(boards[0]?.id)?.date;
+      const sharedDate = firstDate && boards.every(board => s.matches.get(board.id)?.date === firstDate)
+        ? M.dateLabel(firstDate) : '';
+      const context = [sharedDate, note].filter(Boolean).join(' · ');
+      const showResult = !isScheduledTie;
+      const columnCount = showResult ? 4 : 3;
+      article.setAttribute('aria-label', `${names[0]} 对 ${names[1]}`);
+      article.innerHTML = `${context ? `<p class="team-lineup-meta">${esc(context)}</p>` : ''}
+        <table class="team-lineup"><thead><tr><th scope="col" class="team-lineup-board">台次</th>
+        ${names.map(name => `<th scope="col" class="team-lineup-team">${esc(name)}</th>`).join('')}
+        ${showResult ? '<th scope="col" class="team-lineup-result-head">赛果</th>' : ''}</tr></thead><tbody></tbody></table>`;
+      const rows = article.querySelector('tbody');
+      if (!boards.length) {
+        rows.innerHTML = `<tr><td colspan="${columnCount}">对阵待公布</td></tr>`;
+        return;
+      }
+      for (const board of boards) {
+        const label = `第${board.board_number}台`;
+        const match = s.matches.get(board.id);
+        const row = rows.appendChild(document.createElement('tr'));
+        if (!match) {
+          row.innerHTML = `<th scope="row">${esc(label)}</th><td colspan="${columnCount - 1}">暂无对局资料</td>`;
+          continue;
+        }
+        const players = M.participants(match);
+        const [first, second] = [board.team_1_player_id, board.team_2_player_id]
+          .map(id => id && players.find(player => player.id === id));
+        if (!first || !second || first === second) {
+          const cell = row.insertCell();
+          cell.colSpan = columnCount;
+          appendGame(cell, match, `${label} · 队属未明`, !sharedDate);
+          continue;
+        }
+        const game = M.singleGamePresentation(match);
+        const status = M.matchStatus(game);
+        const winner = status === 'decided' ? game.winner?.id || game.winner_id : null;
+        const winnerName = winner && players.find(player => player.id === winner)?.name_zh;
+        const result = M.matchResult(game);
+        const date = !sharedDate && game.date ? M.dateLabel(game.date) : '';
+        const playerCell = player => {
+          const color = game.black_player_id === player.id ? 'black' : game.white_player_id === player.id ? 'white' : '';
+          const stone = color ? `<span class="team-lineup-stone" role="img" aria-label="执${color === 'black' ? '黑' : '白'}">${stoneHtml(color)}</span>` : '';
+          return `<td class="team-lineup-player${winner === player.id ? ' is-winner' : ''}"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player.nationality)}${esc(player.name_zh || '—')}</button>${stone}</td>`;
+        };
+        row.className = 'team-lineup-game';
+        row.dataset.matchId = row.dataset.objectId = match.id;
+        row.dataset.objectTable = 'matches';
+        row.innerHTML = `<th scope="row"><button type="button" class="match-details-btn team-lineup-detail" aria-label="查看${esc(label)}对局详情">${esc(label)}</button>
+          ${date ? `<time class="team-lineup-date">${esc(date)}</time>` : ''}</th>
+          ${playerCell(first)}${playerCell(second)}
+          ${showResult ? `<td class="team-lineup-result">${esc(result === '—' && winnerName ? `${winnerName}胜` : result)}</td>` : ''}`;
+        row.querySelector('.team-lineup-detail').onclick = () => showMatch(match);
+        const quickEdit = root.GoViewerEditor?.quick(game);
+        if (quickEdit) rows.insertAdjacentHTML('beforeend', `<tr class="team-lineup-edit edit-only"><td colspan="${columnCount}">${quickEdit}</td></tr>`);
+      }
+    }
+    function appendGame(parent, game, label, showDate = true) {
       const wrapper = document.createElement('div'); wrapper.className = 'team-game';
-      wrapper.innerHTML = `<div class="wiki-game-heading"><span>${esc(label)}</span><span>${esc(M.dateLabel(game.date))}</span></div>`;
+      wrapper.innerHTML = `<div class="wiki-game-heading"><span>${esc(label)}</span>${showDate ? `<span>${esc(M.dateLabel(game.date))}</span>` : ''}</div>`;
       wrapper.append(mode === 'wiki' ? wikiGame(game, 0, {singleGame: true}) : modernGame(game, false, false, true));
       if (M.matchStatus(game) !== 'decided') wrapper.insertAdjacentHTML('beforeend', `<p class="team-game-status">${esc(M.matchResult(game))}</p>`);
       parent.append(wrapper);

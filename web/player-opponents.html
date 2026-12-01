@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="standalone-document">
+<head>
+  <script>window.GO_STATS_DATA_MODE = "public";</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>历史交锋 · 国际围棋赛事档案</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="viewer-tokens.css">
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="viewer-h2h.css">
+  <link rel="stylesheet" href="viewer-player-opponents.css">
+  <link rel="stylesheet" href="viewer-style-traditional.css">
+</head>
+<body class="h2h-page player-opponents-page" data-standalone-page="h2h">
+  <script src="viewer-theme-boot.js"></script>
+
+  <nav class="subpage-bar h2h-nav" aria-label="历史交锋导航">
+    <span class="h2h-nav-title">历史交锋</span>
+    <a id="opponentsProfile" href="player.html" hidden>← 返回人物档案</a>
+  </nav>
+
+  <main class="h2h-main">
+    <p id="opponentsStatus" class="h2h-status" role="status">正在读取历史交锋…</p>
+    <button type="button" class="btn" id="opponentsRetry" hidden>重试</button>
+
+    <div id="opponentsContent" hidden>
+      <section class="h2h-card" aria-labelledby="opponentsTitle">
+        <h1 id="opponentsTitle" class="opponents-title"></h1>
+        <ul id="opponentsOverview" class="h2h-figures"></ul>
+        <p class="opponents-note" id="opponentsScope"></p>
+      </section>
+
+      <section class="h2h-card" aria-labelledby="opponentsListTitle">
+        <h2 id="opponentsListTitle">交锋对手</h2>
+        <div class="opponents-controls">
+          <label>
+            <span class="sr-only">搜索对手</span>
+            <input type="search" id="opponentsSearch" placeholder="搜索对手姓名或别名" autocomplete="off">
+          </label>
+          <label>
+            <span>排序</span>
+            <select id="opponentsSort">
+              <option value="total">完成局数最多</option>
+              <option value="wins">胜局最多</option>
+              <option value="losses">负局最多</option>
+              <option value="winrate">胜率最高</option>
+              <option value="recent">最近对局</option>
+            </select>
+          </label>
+          <label class="opponents-all">
+            <input type="checkbox" id="opponentsAll">加载全部对手
+          </label>
+        </div>
+        <p id="opponentsRange" class="opponents-note opponents-range" role="status"></p>
+        <div id="opponentsTableWrap" class="opponents-table-wrap" role="region" aria-label="对手交锋统计表" tabindex="0" hidden>
+          <table class="opponents-table" aria-label="对手交锋统计">
+            <thead>
+              <tr>
+                <th scope="col">对手</th>
+                <th scope="col">已完成</th>
+                <th scope="col">对局记录</th>
+                <th scope="col">胜</th>
+                <th scope="col">负</th>
+                <th scope="col">胜率</th>
+                <th scope="col">其他结果与记录</th>
+                <th scope="col">最近对局</th>
+              </tr>
+            </thead>
+            <tbody id="opponentsRows"></tbody>
+          </table>
+        </div>
+        <nav id="opponentsPager" class="h2h-pager" aria-label="交锋对手分页" hidden>
+          <button type="button" class="btn" id="opponentsPrev">上一页</button>
+          <span id="opponentsPage"></span>
+          <button type="button" class="btn" id="opponentsNext">下一页</button>
+        </nav>
+      </section>
+    </div>
+    <noscript><p class="h2h-status">请启用 JavaScript 查看历史交锋。</p></noscript>
+  </main>
+
+  <script defer src="viewer-data-client.js"></script>
+  <script defer src="viewer-model.js"></script>
+  <script defer src="viewer-flags.js"></script>
+  <script defer src="viewer-theme.js"></script>
+  <script defer src="viewer-shell.js"></script>
+  <script defer src="viewer-player-opponents.js"></script>
+</body>
+</html>

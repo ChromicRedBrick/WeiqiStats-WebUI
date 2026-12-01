@@ -421,6 +421,16 @@ body[data-ui-style="traditional"] .ratings-table-container {
   border-radius: var(--radius-md);
 }
 
+body[data-ui-style="traditional"] .players-toolbar-card,
+body[data-ui-style="traditional"] .players-table-wrap {
+  border-radius: var(--radius-sm, 4px);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] .players-table tbody tr:nth-child(even):not(:hover, .is-kbd-active) {
+  background: var(--bg-secondary);
+}
+
 /* ==========================================================================
    6. 窄屏响应式保护（保留 760px 卡片化表格布局）
    ========================================================================== */
