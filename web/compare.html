@@ -69,6 +69,9 @@
     </section>
 
     <p class="compare-status" id="compareStatus" role="status" aria-live="polite">请添加至少 2 位棋手开始对比。</p>
+    <div id="compareLegacyActions" hidden>
+      <button type="button" class="btn btn-sm" id="compareLegacyReset">使用基础对比</button>
+    </div>
 
     <div id="compareBody" hidden>
       <section class="compare-card compare-summary-strip" id="compareSummaryStrip" aria-label="统计口径与去重汇总"></section>
@@ -81,7 +84,7 @@
       <section class="compare-card" data-export-module aria-labelledby="cmpOverviewTitle">
         <div class="compare-section-head">
           <h2 id="cmpOverviewTitle">总览梯队排行</h2>
-          <label class="compare-report-control">对手等级分
+          <label class="compare-report-control" data-compare-advanced>对手等级分
             <select id="compareRatingSystem">
               <option value="goratings">GoRatings WHR</option>
               <option value="china">中国等级分</option>
@@ -89,7 +92,7 @@
             </select>
           </label>
         </div>
-        <p class="compare-section-hint" id="compareRatingNote"></p>
+        <p class="compare-section-hint" id="compareRatingNote" data-compare-advanced></p>
         <div class="compare-table-scroll">
           <table class="matches-table compare-table" id="compareOverviewTable">
             <thead>
@@ -101,9 +104,9 @@
                 <th class="col-num is-sortable" data-sort="win_rate">胜率</th>
                 <th class="col-num is-sortable" data-sort="max_win_streak">最长连胜</th>
                 <th class="col-num is-sortable" data-sort="max_loss_streak">最长连败</th>
-                <th class="col-num is-sortable" data-sort="avg_rating">对手均分</th>
-                <th class="col-num">对前 20</th>
-                <th class="col-num">对前 50</th>
+                <th class="col-num is-sortable" data-sort="avg_rating" data-compare-advanced>对手均分</th>
+                <th class="col-num" data-compare-advanced>对前 20</th>
+                <th class="col-num" data-compare-advanced>对前 50</th>
                 <th class="col-num is-sortable" data-sort="world_rate">世界大赛</th>
               </tr>
             </thead>
@@ -112,7 +115,7 @@
         </div>
       </section>
 
-      <section class="compare-card" data-export-module aria-labelledby="cmpSandboxTitle">
+      <section class="compare-card" data-export-module data-compare-advanced aria-labelledby="cmpSandboxTitle">
         <div class="compare-section-head">
           <h2 id="cmpSandboxTitle">赛事结构与排除测算</h2>
           <div class="compare-report-control">
@@ -121,10 +124,13 @@
           </div>
         </div>
         <p class="compare-section-hint">赛事清单随日期和口径更新。关闭严格口径可测算团体赛。</p>
-        <div class="compare-report-control" id="compareExcludeControls">
-          <label>查找赛事 <input type="search" id="compareEventSearch" autocomplete="off"></label>
-          <div id="compareExcludeChips" class="compare-exclude-list" role="group" aria-label="临时排除赛事"></div>
-        </div>
+        <details class="compare-report-control compare-exclude-details" id="compareExcludeControls">
+          <summary id="compareExcludeSummary">按赛事临时排除</summary>
+          <div class="compare-exclude-body">
+            <label class="compare-exclude-search">查找赛事 <input type="search" id="compareEventSearch" autocomplete="off" placeholder="输入赛事名筛选"></label>
+            <div id="compareExcludeChips" class="compare-exclude-list" role="group" aria-label="临时排除赛事"></div>
+          </div>
+        </details>
         <div class="compare-table-scroll" id="compareTierWrap"></div>
       </section>
 
@@ -141,13 +147,14 @@
           <h2 id="cmpHeatmapTitle">1–12 月状态热力矩阵</h2>
           <div class="compare-heat-legend" aria-label="月度胜率色阶">
             <span class="heat-t1">&lt;30%</span>
-            <span class="heat-t2">30–49%</span>
-            <span class="heat-t3">50–59%</span>
-            <span class="heat-t4">60–74%</span>
-            <span class="heat-t5">75–89%</span>
+            <span class="heat-t2">30–&lt;50%</span>
+            <span class="heat-t3">50–&lt;60%</span>
+            <span class="heat-t4">60–&lt;75%</span>
+            <span class="heat-t5">75–&lt;90%</span>
             <span class="heat-t6">90%+</span>
           </div>
         </div>
+        <p class="compare-section-hint">描边标出至少 3 局有胜负的月份中，个人胜率最高的月份。</p>
         <p class="compare-section-hint" id="compareHeatmapHint" hidden>跨年区间按同月份汇总，点击查看该月份的已完成对局。</p>
         <div class="compare-table-scroll" id="compareHeatmapWrap"></div>
       </section>
@@ -160,7 +167,7 @@
         <div class="compare-table-scroll" id="compareRegionWrap"></div>
       </section>
 
-      <section class="compare-card" data-export-module aria-labelledby="cmpGroupsTitle">
+      <section class="compare-card" data-export-module data-compare-advanced aria-labelledby="cmpGroupsTitle">
         <div class="compare-section-head">
           <h2 id="cmpGroupsTitle">阵营对比</h2>
           <label class="compare-report-control">分组方式
@@ -184,7 +191,7 @@
         </div>
         <div class="compare-table-scroll" id="compareMatrixWrap"></div>
       </section>
-      <footer class="compare-card compare-section-hint" id="compareFootnote"></footer>
+      <footer class="compare-card compare-section-hint" id="compareFootnote" data-compare-advanced></footer>
     </div>
   </main>
 

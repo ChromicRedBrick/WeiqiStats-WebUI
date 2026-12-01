@@ -111,6 +111,7 @@
       const message = payload && payload.error ? payload.error : 'HTTP ' + response.status;
       const failure = new Error(message);
       failure.status = response.status;
+      failure.code = payload?.code;
       throw failure;
     }
     noteVersion(payload);
@@ -524,6 +525,7 @@
       const message = payload && payload.error ? payload.error : 'HTTP ' + response.status;
       const failure = new Error(message);
       failure.status = response.status;
+      failure.code = payload?.code;
       throw failure;
     }
     noteVersion(payload);

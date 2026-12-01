@@ -2327,6 +2327,12 @@
     const ratingsPairHref = activePlayer.name_zh && item.name_zh
       ? `ratings.html?tab=trend&system=${ratingSys}&players=${encodeURIComponent(`${activePlayer.name_zh},${item.name_zh}`)}`
       : '';
+    const footHtml = (item.last_date || ratingsPairHref)
+      ? `<div class="player-h2h-foot">
+          ${item.last_date ? `<small class="player-h2h-date">${E(item.last_date)}</small>` : '<span></span>'}
+          ${ratingsPairHref ? `<a class="player-h2h-ratings-btn" href="${ratingsPairHref}" target="_blank" rel="noopener noreferrer" title="在等级分工作区对比两人走势">走势 ↗</a>` : ''}
+        </div>`
+      : '';
     return `<li class="player-h2h-item"><a class="player-h2h-row-link" href="${h2hLink(item.id)}" data-opponent="${E(item.id)}">
       ${window.GoViewerFlags.html(item.nationality)}
       <span class="player-h2h-name">${E(item.name_zh)}</span>
@@ -2334,8 +2340,7 @@
       <span class="player-h2h-diff ${diffCls}" title="净胜差">${diffText}</span>
       ${item.no_result ? `<span class="player-h2h-nr">无胜负 ${item.no_result}</span>` : ''}
       <span class="player-h2h-bar" aria-hidden="true"><span style="width:${winPct}%"></span></span>
-      ${item.last_date ? `<small>${E(item.last_date)}</small>` : ''}
-    </a>${ratingsPairHref ? `<a class="player-h2h-ratings-btn" href="${ratingsPairHref}" target="_blank" rel="noopener noreferrer" title="在等级分工作区对比两人走势">走势</a>` : ''}</li>`;
+    </a>${footHtml}</li>`;
   }
 
   function renderOpponentsList() {

@@ -38,16 +38,67 @@ body.compare-page {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
 }
+.compare-exclude-details {
+  display: block;
+  margin: 0.45rem 0 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+.compare-exclude-details > summary {
+  cursor: pointer;
+  padding: 0.45rem 0.75rem;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.compare-exclude-details > summary::-webkit-details-marker { display: none; }
+.compare-exclude-details > summary::after {
+  content: '▾';
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+.compare-exclude-details[open] > summary {
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+.compare-exclude-details[open] > summary::after { transform: rotate(180deg); }
+.compare-exclude-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+}
+.compare-exclude-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
 .compare-exclude-list {
   flex-basis: 100%;
-  max-height: 12rem;
+  max-height: 11rem;
   overflow: auto;
-  margin-bottom: .65rem;
 }
 .compare-exclude-list label, .compare-custom-groups label {
-  padding: .25rem .4rem;
+  padding: .22rem .45rem;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.compare-exclude-list label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .compare-exclude-list small, #compareOverviewBody small { color: var(--text-muted); }
 .compare-dialog {
@@ -292,7 +343,7 @@ body.compare-page {
 
 .compare-leaders-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
   gap: 0.65rem;
 }
 
@@ -380,16 +431,46 @@ body.compare-page {
 .compare-dumbbell-list {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.5rem;
+}
+
+.dumbbell-axis-row,
+.dumbbell-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(10rem, 1fr) 14.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dumbbell-axis-row {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  margin-bottom: 0.1rem;
+}
+
+.dumbbell-axis {
+  position: relative;
+  height: 1rem;
+}
+
+.dumbbell-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.dumbbell-tick:first-child { transform: translateX(0); }
+.dumbbell-tick:last-child { transform: translateX(-100%); }
+.dumbbell-tick.is-mid { color: var(--text-secondary); font-weight: 600; }
+
+.dumbbell-axis-label {
+  text-align: right;
 }
 
 .dumbbell-row {
-  display: grid;
-  grid-template-columns: 7.5rem minmax(10rem, 1fr) 12rem;
-  align-items: center;
-  gap: 0.75rem;
   font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
 }
 
 .dumbbell-name {
@@ -404,10 +485,19 @@ body.compare-page {
 
 .dumbbell-track {
   position: relative;
-  height: 1.35rem;
+  height: 1.4rem;
   border-radius: var(--radius-sm);
-  background: linear-gradient(to right, transparent 49.5%, var(--border-color) 49.5%, var(--border-color) 50.5%, transparent 50.5%), var(--bg-primary);
+  background: var(--bg-primary);
   border: 1px solid var(--border-color);
+}
+
+.dumbbell-midline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-light);
+  pointer-events: none;
 }
 
 .dumbbell-span {
@@ -416,7 +506,7 @@ body.compare-page {
   height: 3px;
   transform: translateY(-50%);
   background: var(--accent);
-  opacity: 0.55;
+  opacity: 0.6;
 }
 
 .dumbbell-dot {
@@ -439,10 +529,23 @@ body.compare-page {
 }
 
 .dumbbell-meta {
-  text-align: right;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.5rem;
   font-size: var(--text-xs);
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.dumbbell-diff {
+  min-width: 5.2rem;
+  text-align: right;
+  color: var(--text-main);
+}
+
+.dumbbell-diff.is-wide {
+  color: var(--accent);
 }
 
 /* 1–12 月热力图 6 档色阶 */
@@ -486,11 +589,31 @@ body.compare-page {
 
 .heat-cell-link,
 .nxn-cell-link {
-  display: block;
-  padding: 0.2rem 0.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.05rem;
+  padding: 0.22rem 0.3rem;
   border-radius: var(--radius-xs);
   color: inherit;
   text-decoration: none;
+  line-height: 1.2;
+}
+
+.heat-cell-wl {
+  font-variant-numeric: tabular-nums;
+}
+
+.heat-cell-pct {
+  font-size: var(--text-2xs);
+  opacity: 0.78;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.heat-cell-link.is-peak {
+  box-shadow: inset 0 0 0 1.5px var(--award);
 }
 
 .heat-cell-link:hover,
@@ -551,11 +674,20 @@ body.compare-page {
 }
 
 @media (max-width: 760px) {
-  .dumbbell-row {
-    grid-template-columns: 1fr;
+  .dumbbell-axis-row:not(.compare-export-frame *),
+  .dumbbell-row:not(.compare-export-frame *) {
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.3rem;
   }
-  .dumbbell-meta {
+  .dumbbell-axis-row:not(.compare-export-frame *) > :first-child,
+  .dumbbell-axis-label:not(.compare-export-frame *) {
+    display: none;
+  }
+  .dumbbell-meta:not(.compare-export-frame *) {
+    justify-content: flex-start;
+  }
+  .dumbbell-diff:not(.compare-export-frame *) {
+    min-width: 0;
     text-align: left;
   }
 }

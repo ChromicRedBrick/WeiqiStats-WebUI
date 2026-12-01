@@ -7,6 +7,8 @@
   const flagHtml = nat => (nat && window.GoViewerFlags?.html ? window.GoViewerFlags.html(nat) : '');
   const TIERS = {world: '世界大赛', women_world: '女子世界大赛', league: '本土联赛',
     mixed: '混合／男子赛', other: '其他赛事'};
+  const HEAT_TIER_UPPER = {t1: 30, t2: 50, t3: 60, t4: 75, t5: 90};
+  const MIN_PEAK_DECIDED = 3;
   const GROUP_LABELS = {nationality: '按国籍', generation: '按世代', custom: '自定义'};
   const PRESETS = {
     women: [
@@ -101,6 +103,13 @@
     el.hidden = !msg;
   }
 
+  function showOlderService({blocked = false, clearDates = false} = {}) {
+    $('compareLegacyActions').hidden = !blocked;
+    $('compareLegacyReset').dataset.clearDates = String(clearDates);
+    const update = client.isPublic ? '公开服务更新后可使用完整对比。' : '重启本地查看器后可使用完整对比。';
+    setStatus((blocked ? '当前服务无法应用所选筛选。' : '当前服务支持基础对比。') + update, blocked);
+  }
+
   function setPresetStatus(message) {
     const status = $('comparePresetStatus');
     status.textContent = message;
@@ -152,12 +161,12 @@
     return `${bucket.wins}胜${bucket.losses}负${extra ? `，另${extra}局` : ''} · ${fmtPct(bucket.win_rate)}${showShare ? ` · 占 ${fmtPct(bucket.share)}` : ''}`;
   }
 
-  function renderOverviewTable(players) {
+  function renderOverviewTable(players, advanced) {
     const tbody = $('compareOverviewBody');
     if (!tbody) return;
     const valOf = (p, key) => {
       if (key === 'world_rate') return p.by_category?.world_all?.win_rate ?? -1;
-      if (key === 'avg_rating') return p.opponent_strength.avg_rating ?? -1;
+      if (key === 'avg_rating') return p.opponent_strength?.avg_rating ?? -1;
       const v = p.overall?.[key];
       return v == null ? -1 : v;
     };
@@ -179,9 +188,9 @@
         <td class="col-num"><span class="compare-rate-bar"><span class="compare-rate-track"><span class="compare-rate-fill" style="width:${pct}%"></span></span><strong>${fmtPct(ov.win_rate)}</strong></span></td>
         <td class="col-num">${ov.max_win_streak || '—'}</td>
         <td class="col-num">${ov.max_loss_streak || '—'}</td>
-        <td class="col-num">${strength.avg_rating == null ? '—' : `${strength.avg_rating.toFixed(1)} <small>${strength.matched_games}/${strength.total_games} 局</small>`}</td>
+        ${advanced ? `<td class="col-num">${strength.avg_rating == null ? '—' : `${strength.avg_rating.toFixed(1)} <small>${strength.matched_games}/${strength.total_games} 局</small>`}</td>
         <td class="col-num">${recordText(strength.vs_top20)}</td>
-        <td class="col-num">${recordText(strength.vs_top50)}</td>
+        <td class="col-num">${recordText(strength.vs_top50)}</td>` : ''}
         <td class="col-num">${E(wrText)}</td>
       </tr>`;
     }).join('');
@@ -203,25 +212,62 @@
       const db = b.by_color?.white_minus_black_pp;
       return Math.abs(db ?? -1) - Math.abs(da ?? -1);
     });
-    wrap.innerHTML = ordered.map(p => {
+    const rates = [];
+    for (const p of ordered) {
+      if (p.by_color?.black?.win_rate != null) rates.push(p.by_color.black.win_rate * 100);
+      if (p.by_color?.white?.win_rate != null) rates.push(p.by_color.white.win_rate * 100);
+    }
+    let axisMin = 0;
+    let axisMax = 100;
+    if (rates.length) {
+      axisMin = Math.max(0, Math.floor((Math.min(...rates) - 6) / 10) * 10);
+      axisMax = Math.min(100, Math.ceil((Math.max(...rates) + 6) / 10) * 10);
+      if (axisMax - axisMin < 20) {
+        axisMin = Math.max(0, axisMin - 10);
+        axisMax = Math.min(100, axisMax + 10);
+      }
+    }
+    const span = Math.max(1, axisMax - axisMin);
+    const toPos = pct => ((pct - axisMin) / span) * 100;
+    const step = span <= 40 ? 10 : 20;
+    const ticks = [];
+    for (let v = axisMin; v <= axisMax; v += step) ticks.push(v);
+    if (ticks[ticks.length - 1] !== axisMax) ticks.push(axisMax);
+    const hasMid50 = axisMin < 50 && axisMax > 50;
+    const mid50Pos = hasMid50 ? toPos(50) : null;
+    const axisHtml = `<div class="dumbbell-axis-row" aria-hidden="true">
+      <span></span>
+      <div class="dumbbell-axis">${ticks.map(v =>
+        `<span class="dumbbell-tick${v === 50 ? ' is-mid' : ''}" style="left:${toPos(v).toFixed(1)}%">${v}%</span>`
+      ).join('')}</div>
+      <span class="dumbbell-axis-label">黑 / 白 / 差值</span>
+    </div>`;
+    const rowsHtml = ordered.map(p => {
       const b = p.by_color?.black || {};
       const w = p.by_color?.white || {};
       const bPct = b.win_rate != null ? (b.win_rate * 100) : null;
       const wPct = w.win_rate != null ? (w.win_rate * 100) : null;
+      const bPos = bPct != null ? toPos(bPct) : null;
+      const wPos = wPct != null ? toPos(wPct) : null;
       const diff = p.by_color?.white_minus_black_pp;
-      const spanHtml = (bPct != null && wPct != null)
-        ? `<span class="dumbbell-span" style="left:${Math.min(bPct, wPct).toFixed(1)}%;width:${Math.abs(wPct - bPct).toFixed(1)}%"></span>` : '';
-      const diffStr = diff == null ? '—' : `白-黑 ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}pp`;
+      const spanHtml = (bPos != null && wPos != null)
+        ? `<span class="dumbbell-span" style="left:${Math.min(bPos, wPos).toFixed(1)}%;width:${Math.abs(wPos - bPos).toFixed(1)}%"></span>` : '';
+      const midLineHtml = mid50Pos != null
+        ? `<span class="dumbbell-midline" style="left:${mid50Pos.toFixed(1)}%"></span>` : '';
+      const diffStr = diff == null ? '—' : `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}pp`;
+      const diffCls = diff != null && Math.abs(diff) >= 5 ? ' is-wide' : '';
       return `<div class="dumbbell-row">
         <span class="dumbbell-name">${flagHtml(p.nationality)}${E(p.name_zh)}</span>
         <div class="dumbbell-track" title="执黑 ${fmtPct(b.win_rate)} / 执白 ${fmtPct(w.win_rate)}">
+          ${midLineHtml}
           ${spanHtml}
-          ${bPct != null ? `<span class="dumbbell-dot dumbbell-dot--black" style="left:${bPct.toFixed(1)}%"></span>` : ''}
-          ${wPct != null ? `<span class="dumbbell-dot dumbbell-dot--white" style="left:${wPct.toFixed(1)}%"></span>` : ''}
+          ${bPos != null ? `<span class="dumbbell-dot dumbbell-dot--black" style="left:${bPos.toFixed(1)}%"></span>` : ''}
+          ${wPos != null ? `<span class="dumbbell-dot dumbbell-dot--white" style="left:${wPos.toFixed(1)}%"></span>` : ''}
         </div>
-        <span class="dumbbell-meta">黑 ${fmtPct(b.win_rate)} · 白 ${fmtPct(w.win_rate)} · <strong>${E(diffStr)}</strong></span>
+        <span class="dumbbell-meta"><span class="dumbbell-meta-pair">黑 ${fmtPct(b.win_rate)} · 白 ${fmtPct(w.win_rate)}</span><strong class="dumbbell-diff${diffCls}">白-黑 ${E(diffStr)}</strong></span>
       </div>`;
     }).join('');
+    wrap.innerHTML = axisHtml + rowsHtml;
   }
 
   function dateBounds(query) {
@@ -230,6 +276,17 @@
 
   function renderSandbox(data) {
     const wrap = $('compareExcludeChips');
+    const summary = $('compareExcludeSummary');
+    const details = $('compareExcludeControls');
+    const totalCount = data.tournaments.length;
+    const excludedCount = data.tournaments.filter(event => event.excluded).length;
+    const outsideCount = state.exclusions.length - excludedCount;
+    if (summary) {
+      const count = excludedCount ? `已排除 ${excludedCount} / ${totalCount} 项` : `共 ${totalCount} 项`;
+      const outside = outsideCount > 0 ? `，另有 ${outsideCount} 项排除在当前范围外` : '';
+      summary.textContent = `按赛事临时排除（${count}${outside}）`;
+    }
+    if (details && excludedCount > 0) details.open = true;
     const needle = $('compareEventSearch').value.trim().toLowerCase();
     const matching = data.tournaments.filter(event =>
       `${event.name} ${event.id}`.toLowerCase().includes(needle));
@@ -239,19 +296,34 @@
   }
 
   function renderTiers(data) {
-    const head = '<th>棋手</th>' + Object.values(TIERS).map(label => `<th>${label}</th>`).join('')
-      + '<th>胜率变化</th><th>名次变化</th>';
+    const tierEntries = Object.entries(TIERS);
+    const activeTiers = tierEntries.filter(([tier]) =>
+      data.players.some(player => (player.by_tier?.[tier]?.total || 0) > 0));
+    const visibleTiers = activeTiers.length ? activeTiers : tierEntries;
+    const hasExclusion = state.exclusions.length > 0 || state.excludePrelim;
+    const head = '<th>棋手</th>' + visibleTiers.map(([, label]) => `<th>${label}</th>`).join('')
+      + (hasExclusion ? '<th>胜率变化</th><th>名次变化</th>' : '');
     const signed = (value, decimals) => `${value > 0 ? '+' : ''}${value.toFixed(decimals)}`;
     const rows = data.players.map(player => {
       const o = player.overall;
       const rate = o.win_rate_delta_pp == null ? '' : ` (${signed(o.win_rate_delta_pp, 1)}pp)`;
       const rank = o.rank_delta ? ` (${o.rank_delta > 0 ? '升' : '降'}${Math.abs(o.rank_delta)}位)` : '';
-      return `<tr><td>${E(player.name_zh)}</td>${Object.keys(TIERS).map(tier =>
-        `<td>${recordText(player.by_tier[tier], true)}</td>`).join('')}
-        <td>${fmtPct(o.baseline_win_rate)} → ${fmtPct(o.win_rate)}${rate}</td>
-        <td>${o.baseline_rank ?? '—'} → ${o.rank ?? '—'}${rank}</td></tr>`;
+      const deltaCols = hasExclusion
+        ? `<td>${fmtPct(o.baseline_win_rate)} → ${fmtPct(o.win_rate)}${rate}</td>
+           <td>${o.baseline_rank ?? '—'} → ${o.rank ?? '—'}${rank}</td>`
+        : '';
+      return `<tr><td>${E(player.name_zh)}</td>${visibleTiers.map(([tier]) =>
+        `<td>${recordText(player.by_tier[tier], true)}</td>`).join('')}${deltaCols}</tr>`;
     }).join('');
     $('compareTierWrap').innerHTML = `<table class="matches-table compare-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function heatRateText(month) {
+    if (month.win_rate == null) return '';
+    const pct = month.win_rate * 100;
+    const rounded = pct.toFixed(1);
+    const upper = HEAT_TIER_UPPER[month.tier];
+    return `${upper != null && Number(rounded) >= upper ? pct.toFixed(2) : rounded}%`;
   }
 
   function renderHeatmap(players, query) {
@@ -261,7 +333,10 @@
     const head = `<tr><th>棋手</th>${months.map(m => `<th>${m}月</th>`).join('')}</tr>`;
     const {from, to} = dateBounds(query);
     $('compareHeatmapHint').hidden = Boolean(query.year || (from && to && String(from).slice(0, 4) === String(to).slice(0, 4)));
-    const body = players.map(p => `<tr>
+    const body = players.map(p => {
+      const eligible = p.by_month.filter(m => m.decided >= MIN_PEAK_DECIDED && m.win_rate != null);
+      const peakRate = eligible.length ? Math.max(...eligible.map(m => m.win_rate)) : null;
+      return `<tr>
       <td>${flagHtml(p.nationality)} ${E(p.name_zh)}</td>
       ${p.by_month.map(m => {
         if (!m.total) return '<td><span class="compare-section-hint">—</span></td>';
@@ -272,9 +347,12 @@
           games_exclude: query.exclude_tournaments.join(','),
           games_exclude_prelim: query.exclude_prelim ? '1' : '',
         }, '#games');
-        return `<td><a class="heat-cell-link heat-${E(m.tier)}" href="${href}" title="${E(p.name_zh)} ${m.month}月：${m.wins}胜${m.losses}负，共${m.total}局">${m.wins}-${m.losses}</a></td>`;
+        const isPeak = m.decided >= MIN_PEAK_DECIDED && peakRate != null && m.win_rate === peakRate;
+        const pctText = heatRateText(m);
+        return `<td><a class="heat-cell-link heat-${E(m.tier)}${isPeak ? ' is-peak' : ''}" href="${href}" title="${E(p.name_zh)} ${m.month}月：${m.wins}胜${m.losses}负${pctText ? `（${pctText}）` : ''}，共${m.total}局${isPeak ? ' · 个人最佳月份' : ''}"><span class="heat-cell-wl">${m.wins}-${m.losses}</span>${pctText ? `<span class="heat-cell-pct">${pctText}</span>` : ''}</a></td>`;
       }).join('')}
-    </tr>`).join('');
+    </tr>`;
+    }).join('');
     wrap.innerHTML = `<table class="matches-table compare-heat-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   }
 
@@ -282,7 +360,8 @@
     const wrap = $('compareRegionWrap');
     const codes = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台北'};
     if (wrap) {
-      const head = `<tr><th>棋手</th>${Object.values(codes).map(label => `<th class="col-num">对${label}</th>`).join('')}<th>主战场</th></tr>`;
+      const hasMainArena = players.some(p => p.main_arena && codes[p.main_arena.code]);
+      const head = `<tr><th>棋手</th>${Object.values(codes).map(label => `<th class="col-num">对${label}</th>`).join('')}${hasMainArena ? '<th>主战场</th>' : ''}</tr>`;
       const body = players.map(p => {
         const arena = p.main_arena;
         const region = arena && codes[arena.code];
@@ -292,7 +371,7 @@
           const b = p.by_country?.[code];
           return `<td class="col-num">${b && b.decided ? `${b.wins}-${b.losses} (${fmtPct(b.win_rate)})` : '—'}</td>`;
         }).join('')}
-        <td>${region ? `<span class="arena-warn-badge">${region}国内赛事 ${arena.games}/${arena.total} 局</span>` : '—'}</td>
+        ${hasMainArena ? `<td>${region ? `<span class="arena-warn-badge">${region}国内赛事 ${arena.games}/${arena.total} 局</span>` : '—'}</td>` : ''}
       </tr>`;
       }).join('');
       wrap.innerHTML = `<table class="matches-table compare-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
@@ -394,7 +473,6 @@
   }
 
   function renderPayload(data) {
-    lastPayload = data;
     const byId = new Map(data.players.map(p => [p.id, p]));
     state.players = data.query.players.map(id => byId.get(id));
     state.year = data.query.year ? String(data.query.year) : '';
@@ -431,26 +509,32 @@
       </div>
     `).join('') || '<span class="compare-section-hint">当前筛选区间暂无有效样本。</span>';
 
-    renderOverviewTable(data.players || []);
-    $('compareRatingNote').textContent = data.rating_reference.label;
-    $('btnCompareResetExclude').hidden = !state.exclusions.length && !state.excludePrelim;
-    renderSandbox(data);
-    renderTiers(data);
+    document.querySelectorAll('[data-compare-advanced]').forEach(element => { element.hidden = !data.advanced; });
+    renderOverviewTable(data.players, data.advanced);
+    if (data.advanced) {
+      $('compareRatingNote').textContent = data.rating_reference.label;
+      $('btnCompareResetExclude').hidden = !state.exclusions.length && !state.excludePrelim;
+      renderSandbox(data);
+      renderTiers(data);
+      renderGroups(data, true);
+    }
     renderDumbbells(data.players || []);
     renderHeatmap(data.players, data.query);
     renderRegions(data.players || []);
-    renderGroups(data, true);
     renderMatrix(data.players, data.matrix, data.query);
 
     $('compareBody').hidden = false;
-    $('compareExportActions').hidden = false;
-    setStatus('');
+    $('compareExportActions').hidden = !data.advanced;
+    lastPayload = data;
+    if (data.advanced) setStatus('');
+    else showOlderService();
   }
 
   async function runCompare() {
     const tok = ++reqToken;
     compareController?.abort();
     lastPayload = null;
+    $('compareLegacyActions').hidden = true;
     $('compareExportActions').hidden = true;
     if ($('compareExportDialog').open) $('compareExportDialog').close();
     if ($('compareMarkdownDialog').open) $('compareMarkdownDialog').close();
@@ -461,22 +545,45 @@
     }
     compareController = new AbortController();
     setStatus('正在读取对比数据…');
+    const params = {
+      players: state.players.map(p => p.id).join(','),
+      year: state.year,
+      from: state.from,
+      to: state.to,
+      strict: state.strict ? '1' : '0',
+      scope: state.scope,
+      exclude_tournaments: state.exclusions.join(','),
+      exclude_prelim: state.excludePrelim ? '1' : '',
+      rating_system: state.ratingSystem === 'goratings' ? '' : state.ratingSystem,
+    };
+    const advancedFilters = params.exclude_tournaments || params.exclude_prelim || params.rating_system;
+    const datesRequested = Boolean(params.from || params.to);
     try {
-      const payload = await client.playerCompare({
-        players: state.players.map(p => p.id).join(','),
-        year: state.year || undefined,
-        from: state.from || undefined,
-        to: state.to || undefined,
-        strict: state.strict ? '1' : '0',
-        scope: state.scope,
-        exclude_tournaments: state.exclusions.join(','),
-        exclude_prelim: state.excludePrelim ? '1' : '',
-        rating_system: state.ratingSystem,
-      }, {controller: compareController});
+      const payload = await client.playerCompare(params, {controller: compareController});
       if (tok !== reqToken) return;
-      renderPayload(payload);
+      const query = payload?.query;
+      if (!Array.isArray(query?.players) || !Array.isArray(payload.players)) {
+        setStatus('对比数据格式有误，请刷新后重试。', true);
+        return;
+      }
+      const advanced = Array.isArray(query.exclude_tournaments) && Array.isArray(payload.tournaments)
+        && typeof payload.rating_reference?.label === 'string' && typeof payload.footnote === 'string'
+        && payload.players.every(player => player.opponent_strength && player.by_tier);
+      const unsupportedDates = datesRequested && (query.from !== params.from.trim() || query.to !== params.to.trim());
+      if (unsupportedDates || (advancedFilters && !advanced)) {
+        showOlderService({blocked: true, clearDates: unsupportedDates});
+        return;
+      }
+      renderPayload({...payload, advanced, query: {...query,
+        from: query.from ?? '', to: query.to ?? '',
+        exclude_tournaments: advanced ? query.exclude_tournaments : [],
+      }});
     } catch (err) {
       if (tok !== reqToken || err?.name === 'AbortError') return;
+      if (err?.code === 'unknown_parameter' && (advancedFilters || datesRequested)) {
+        showOlderService({blocked: true, clearDates: datesRequested});
+        return;
+      }
       setStatus(err?.message || '对比数据加载失败。', true);
     }
   }
@@ -614,6 +721,15 @@
     };
 
     const refreshReport = () => { syncUrl(); runCompare(); };
+    $('compareLegacyReset').addEventListener('click', event => {
+      state.exclusions = [];
+      state.excludePrelim = $('compareExcludePrelim').checked = false;
+      state.ratingSystem = $('compareRatingSystem').value = 'goratings';
+      if (event.currentTarget.dataset.clearDates === 'true') {
+        state.from = state.to = $('compareFrom').value = $('compareTo').value = '';
+      }
+      refreshReport();
+    });
     $('compareRatingSystem').addEventListener('change', event => {
       state.ratingSystem = event.target.value;
       refreshReport();
@@ -623,7 +739,7 @@
       refreshReport();
     });
     $('compareEventSearch').addEventListener('input', () => {
-      if (lastPayload) renderSandbox(lastPayload);
+      if (lastPayload?.advanced) renderSandbox(lastPayload);
     });
     $('compareExcludeChips').addEventListener('change', event => {
       const id = event.target.dataset.excludeId;
@@ -639,11 +755,11 @@
     $('compareGroupMode').addEventListener('change', event => {
       state.groupMode = event.target.value;
       syncUrl();
-      if (lastPayload) renderGroups(lastPayload, true);
+      if (lastPayload?.advanced) renderGroups(lastPayload, true);
     });
     $('compareCustomGroups').addEventListener('change', event => {
       const id = event.target.dataset.groupPlayer;
-      if (!id || !lastPayload) return;
+      if (!id || !lastPayload?.advanced) return;
       const name = event.target.value = event.target.value.trim();
       if (name) state.assignments.set(id, name);
       else state.assignments.delete(id);
@@ -651,7 +767,7 @@
       renderGroups(lastPayload);
     });
     window.GoCompareExport.bind({
-      current: () => lastPayload && {data: lastPayload, groups: groupReport(lastPayload),
+      current: () => lastPayload?.advanced && {data: lastPayload, groups: groupReport(lastPayload),
         tiers: TIERS, footnote: $('compareFootnote').textContent},
       setStatus,
     });
@@ -661,7 +777,7 @@
         const key = th.dataset.sort;
         if (state.sortKey === key) state.sortDir *= -1;
         else { state.sortKey = key; state.sortDir = -1; }
-        if (lastPayload) renderOverviewTable(lastPayload.players || []);
+        if (lastPayload) renderOverviewTable(lastPayload.players, lastPayload.advanced);
       };
     });
   }
