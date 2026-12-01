@@ -40,7 +40,7 @@
   }
   syncById();
   const PAGE_SIZE = 100;
-  let rows = [], page = 0, active = false, editionSynced = false, dirty = true, lastSourceKey = '';
+  let rows = [], page = 0, active = false, editionSynced = false, dirty = true, lastSourceKey = '', tableScopeMode = 'edition';
   const dataClient = window.GoStatsDataClient || null;
   const publicMode = !!(dataClient && dataClient.isPublic);
   const lazyMode = !!(dataClient && (dataClient.isLazy || dataClient.isPublic));
@@ -463,6 +463,40 @@
     const container = $('tableView').closest('.app-container');
     history.replaceState({...history.state, tableScroll: [scroll.scrollTop, scroll.scrollLeft, container.scrollTop]}, '');
   }
+  function isEditModeActive() {
+    return Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
+  }
+  function applyTableScopeMode(mode) {
+    if (mode === 'global' || mode === 'edition') tableScopeMode = mode;
+    const effective = isEditModeActive() ? 'global' : tableScopeMode;
+    const tv = $('tableView');
+    if (tv) tv.dataset.tableScope = effective;
+    const sortSel = $('tableSort');
+    if (sortSel) {
+      const hideEditionSort = effective === 'edition';
+      for (const opt of sortSel.options) {
+        if (opt.value === 'edition_desc' || opt.value === 'edition_asc') opt.hidden = hideEditionSort;
+      }
+      if (hideEditionSort && (sortSel.value === 'edition_desc' || sortSel.value === 'edition_asc')) {
+        sortSel.value = 'date_desc';
+      }
+    }
+    return effective;
+  }
+  function syncToCurrentEdition() {
+    syncById();
+    ensureCatalogOptions();
+    const urlEdition = new URLSearchParams(location.search).get('ed') || window.GoViewerNavigate?.currentEdition?.();
+    const targetMeta = urlEdition && (byId.get(urlEdition) || editionMetaFromData(urlEdition, allData[urlEdition]));
+    if (urlEdition && (allData[urlEdition] || targetMeta)) {
+      if (targetMeta?.tournament_id) ensureTournamentOption(targetMeta.tournament_id, targetMeta.tournament_short || targetMeta.tournament_name);
+      $('tableTournament').value = targetMeta?.tournament_id || '';
+      populateEditions();
+      $('tableEdition').value = urlEdition;
+      populateRounds();
+      populateRoundDims();
+    }
+  }
   function show(options = {}) {
     active = true;
     document.getElementById('viewport').hidden = true;
@@ -473,6 +507,8 @@
     }
     restoringFilters = Boolean(options.fromRoute);
     const filters = options.route?.table;
+    const wantGlobal = Boolean(options.globalQuery || (filters && !filters.filter_ed));
+    const effectiveScope = applyTableScopeMode(wantGlobal ? 'global' : 'edition');
     if (filters) {
       $('tableTournament').value = filters.tournament;
       populateEditions();
@@ -498,18 +534,8 @@
       $('tableSgfOnly').checked = filters.sgf === '1';
       $('tableDateUnknown').checked = filters.unknown !== '0';
       editionSynced = true;
-    } else if (!editionSynced) {
-      syncById();
-      ensureCatalogOptions();
-      const urlEdition = new URLSearchParams(location.search).get('ed') || window.GoViewerNavigate?.currentEdition?.();
-      const targetMeta = urlEdition && (byId.get(urlEdition) || editionMetaFromData(urlEdition, allData[urlEdition]));
-      if (urlEdition && (allData[urlEdition] || targetMeta)) {
-        if (targetMeta?.tournament_id) ensureTournamentOption(targetMeta.tournament_id, targetMeta.tournament_short || targetMeta.tournament_name);
-        $('tableTournament').value = targetMeta?.tournament_id || '';
-        populateEditions();
-        $('tableEdition').value = urlEdition;
-        populateRounds();
-      }
+    } else if (!editionSynced || effectiveScope === 'edition') {
+      syncToCurrentEdition();
       editionSynced = true;
     }
     restoreScroll = options.fromRoute ? history.state?.tableScroll : null;
@@ -595,10 +621,12 @@
     return index >= 0;
   }
   function openQuery(query) {
-    show();
+    show({globalQuery: true});
     $('tableTournament').value = ''; populateEditions();
     $('tableEdition').value = ''; populateRounds();
-    $('tableRound').value = ''; $('tableStatus').value = '';
+    $('tableRound').value = '';
+    if ($('tableRoundDim')) $('tableRoundDim').value = '';
+    $('tableStatus').value = '';
     $('tablePlayer').value = query || '';
     page = 0; render();
   }
@@ -632,8 +660,12 @@
     let timer = 0;
     $('tablePlayer').oninput = () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; render(); }, 180); };
     $('tableReset').onclick = () => {
-      $('tableTournament').value = ''; populateEditions();
-      $('tableEdition').value = ''; populateRounds();
+      if ($('tableView')?.dataset.tableScope !== 'edition') {
+        $('tableTournament').value = ''; populateEditions();
+        $('tableEdition').value = ''; populateRounds();
+      } else {
+        syncToCurrentEdition();
+      }
       $('tableRound').value = ''; if ($('tableRoundDim')) $('tableRoundDim').value = ''; $('tablePlayer').value = '';
       $('tableStatus').value = ''; $('tableSort').value = 'date_desc';
       if ($('tableDateFrom')) $('tableDateFrom').value = '';
@@ -714,8 +746,24 @@
       event.preventDefault();
       if (window.GoViewerEditor?.enabled()) window.GoViewerEditor.open('matches', row.dataset.tableMatch);
     };
+    const editModeObserver = new MutationObserver(() => {
+      if (!active) return;
+      const prevScope = $('tableView')?.dataset.tableScope;
+      const prevSort = $('tableSort')?.value;
+      const nextScope = applyTableScopeMode();
+      if (nextScope === 'edition' && prevScope === 'global') {
+        syncToCurrentEdition();
+        page = 0;
+        render();
+      } else if (nextScope !== prevScope || $('tableSort')?.value !== prevSort) {
+        page = 0;
+        render();
+      }
+    });
+    editModeObserver.observe(document.body, {attributes: true, attributeFilter: ['class']});
     window.addEventListener('go:edition-changed', event => {
       if (!active || window.__goViewerRefreshing || event.detail?.keepTable) return;
+      applyTableScopeMode('edition');
       const editionId = event.detail?.id;
       syncById();
       const meta = byId.get(editionId) || editionMetaFromData(editionId, allData[editionId]);
@@ -725,6 +773,7 @@
       populateEditions();
       $('tableEdition').value = editionId;
       populateRounds();
+      populateRoundDims();
       page = 0; render();
     });
     window.addEventListener('go:scope-changed', () => {

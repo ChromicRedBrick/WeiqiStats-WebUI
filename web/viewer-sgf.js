@@ -252,7 +252,14 @@ const find = window.GoViewerSgfFind;
   }
 
   function skeleton() {
-    panel.innerHTML = `<div class="sgf-empty"><p>加载中…</p></div>`;
+    panel.innerHTML = `<div class="sgf-empty" role="status" aria-busy="true">
+      <div class="ui-skeleton ui-skeleton-board"></div>
+      <div class="ui-skeleton-stack">
+        <span class="ui-skeleton ui-skeleton-line is-wide"></span>
+        <span class="ui-skeleton ui-skeleton-line is-short"></span>
+      </div>
+      <p class="sgf-loading-label">加载中…</p>
+    </div>`;
   }
 
   async function load(id, version = null, notice = '') {

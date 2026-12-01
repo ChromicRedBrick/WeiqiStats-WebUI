@@ -14,9 +14,6 @@ body.annual-page {
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem 1.25rem;
-  padding: .9rem clamp(1rem, 4vw, 4rem);
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary);
 }
 
 .annual-nav-title {
@@ -164,7 +161,7 @@ body.annual-page {
 .annual-year-chip.is-active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 

@@ -164,6 +164,8 @@
     let view = 'home'; // 'home' | 'tournament' | 'all' | 'search'
     let prevView = 'home';
     let editingFeatured = false;
+    let ongoingExpanded = false;
+    const ONGOING_COLLAPSE_LIMIT = 4;
     let featuredData = (boot && boot.featured) || null;
     let totalTournaments = featuredData ? Number(featuredData.total_tournaments || 0) : 0;
     let totalEditions = featuredData ? Number(featuredData.total_editions || 0) : 0;
@@ -466,7 +468,18 @@
       if (ongoingGroup.hidden) return;
       ongoingCount.textContent = String(ongoing.length);
       const activeId = getCurrentEditionId?.();
-      const markup = ongoing.map(item => {
+      const activeIndex = activeId ? ongoing.findIndex(item => item.id === activeId) : -1;
+      const hasOverflow = ongoing.length > ONGOING_COLLAPSE_LIMIT;
+      let visible = ongoing;
+      if (hasOverflow && !ongoingExpanded) {
+        visible = ongoing.slice(0, ONGOING_COLLAPSE_LIMIT);
+        if (activeIndex >= ONGOING_COLLAPSE_LIMIT) {
+          visible.push(ongoing[activeIndex]);
+        }
+      }
+      const hiddenCount = ongoing.length - visible.length;
+      const showToggle = hasOverflow && (ongoingExpanded || hiddenCount > 0);
+      const chipsMarkup = visible.map(item => {
         const active = item.id === activeId;
         const name = `${item.tournament_short || item.tournament_name} ${M.editionLabel(item)}`;
         return `<button type="button" class="ongoing-edition-chip${active ? ' active' : ''}"
@@ -474,9 +487,15 @@
           <span class="ongoing-chip-dot" aria-hidden="true"></span><span class="ongoing-chip-name">${esc(name)}</span>
         </button>`;
       }).join('');
+      const toggleMarkup = showToggle
+        ? `<button type="button" class="ongoing-more-btn" data-ongoing-toggle="1" aria-expanded="${ongoingExpanded}">${ongoingExpanded ? '收起' : `展开其余 ${hiddenCount} 项`}</button>`
+        : '';
+      const focusedToggle = ongoingList.contains(document.activeElement) && document.activeElement.dataset.ongoingToggle === '1';
       const focused = ongoingList.contains(document.activeElement) ? document.activeElement.dataset.ongoingId : null;
-      ongoingList.innerHTML = markup;
-      if (focused) {
+      ongoingList.innerHTML = chipsMarkup + toggleMarkup;
+      if (focusedToggle) {
+        ongoingList.querySelector('[data-ongoing-toggle]')?.focus({preventScroll: true});
+      } else if (focused) {
         const button = Array.from(ongoingList.children).find(item => item.dataset.ongoingId === focused);
         button?.focus({preventScroll: true});
       }
@@ -972,6 +991,12 @@
       initFilterButtons();
 
       ongoingList?.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-ongoing-toggle]');
+        if (toggle) {
+          ongoingExpanded = !ongoingExpanded;
+          renderOngoingGroup();
+          return;
+        }
         const button = event.target.closest('[data-ongoing-id]');
         if (button) onSelectEdition?.(button.dataset.ongoingId, {fromCatalog: true, closeMobile: true});
       });

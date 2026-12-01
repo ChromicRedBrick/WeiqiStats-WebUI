@@ -4,7 +4,7 @@
  */
 
 body.player-profile-page { height: auto; min-height: 100%; overflow: visible; display: block; }
-.player-page-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; padding: 1rem clamp(1rem, 4vw, 4rem); border-bottom: 1px solid var(--border-color); background: var(--bg-secondary); }
+.player-page-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; }
 .player-page-nav a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
 .player-page-nav span { flex: 1 1 auto; min-width: 0; color: var(--text-muted); }
 .player-page-main { max-width: 1500px; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 4rem) 4rem; }
@@ -223,7 +223,7 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
   color: var(--text-main);
   font-size: var(--text-sm);
 }
-.player-games-check { cursor: pointer; color: var(--text-main) !important; user-select: none; }
+.player-games-toolbar label.player-games-check { cursor: pointer; color: var(--text-main); user-select: none; }
 .sr-only {
   position: absolute;
   width: 1px;
@@ -797,7 +797,7 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .career-annual-legend i { display: inline-block; width: .65rem; height: .65rem; margin-right: .25rem; vertical-align: middle; border-radius: 2px; }
 .swatch-win { background: var(--accent); }
 .swatch-loss { background: var(--danger-fill); opacity: .62; }
-.swatch-rate { background: var(--research-fill); height: 2px !important; }
+.career-annual-legend i.swatch-rate, .swatch-rate { background: var(--research-fill); height: 2px; }
 .career-annual-scroll { overflow-x: auto; }
 .career-annual-svg { display: block; max-width: 100%; height: auto; }
 .career-annual-svg.is-fluid { width: 100%; min-width: 520px; }
@@ -838,7 +838,7 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .career-annual-tooltip-row strong { color: var(--text-main); font-weight: 600; }
 .career-annual-tooltip-label { display: inline-flex; align-items: center; gap: .32rem; }
 .career-annual-tooltip-label i { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; }
-.career-annual-tooltip-label .swatch-rate { height: 2px !important; }
+.career-annual-tooltip-label i.swatch-rate { height: 2px; }
 .career-year-detail {
   margin-top: .85rem; padding: .9rem 1rem;
   border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-primary);
@@ -933,7 +933,7 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .career-winbar > span { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
 
 .career-matrix-wrap { position: relative; }
-.career-matrix .is-col-hover { background-color: var(--accent-soft) !important; }
+.career-matrix :is(thead th, tbody td).is-col-hover { background-color: var(--accent-soft); }
 .career-matrix-tooltip {
   position: absolute; z-index: 10; max-width: 16rem; padding: .55rem .7rem;
   border: 1px solid var(--border-color); border-radius: var(--radius-sm);
@@ -1221,46 +1221,4 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
     color: var(--text-muted);
     font-size: var(--text-xs);
   }
-}
-
-/* 业务编号徽标（RECORD_NUMBERING_SPEC.md P4）：编号或“编号待核”提示。 */
-.numbering-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-size: 11px;
-  line-height: 16px;
-  color: #3d4a5c;
-  background: rgba(90, 120, 170, .12);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  white-space: nowrap;
-}
-.numbering-badge.numbering-pending {
-  color: #8a5a12;
-  background: rgba(200, 150, 40, .16);
-  font-family: inherit;
-}
-.wiki-r1-row .numbering-badge,
-tr[data-match-id] .numbering-badge {
-  max-width: 7.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-}
-.numbering-badge.numbering-round {
-  display: block;
-  margin: 2px 0 0;
-  max-width: none;
-  font-size: 10px;
-  line-height: 14px;
-  color: #5a6b85;
-  background: none;
-  padding: 0;
-  overflow-wrap: anywhere;
-}
-.numbering-badge.numbering-temp {
-  color: #6b7280;
-  background: rgba(110, 120, 140, .10);
-  border: 1px dashed rgba(110, 120, 140, .45);
 }

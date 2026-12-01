@@ -881,7 +881,7 @@
             <button class="chip chip-action" id="editionReviewBtn" type="button">来源与核查</button>
           </div>
           ${ruleItems.some(Boolean) ? `<div class="banner-meta-row banner-meta-rules">${joinMeta(ruleItems)}</div>` : ''}
-          ${data.edition.notes ? `<span class="chip chip-note">${esc(data.edition.notes)}</span>` : ''}
+          ${data.edition.notes ? `<span class="chip chip-note" title="${esc(data.edition.notes)}">${esc(data.edition.notes)}</span>` : ''}
         `;
         const editionReview = document.getElementById('editionReviewBtn');
         if (editionReview) editionReview.onclick = () => window.GoViewerReview?.open('editions', data.edition.id, '本届来源与核查');
@@ -910,7 +910,7 @@
               const rank = entry.team.finish_rank;
               return `
                 <div class="podium-box">
-                  <div class="podium-icon">0${rank}</div>
+                  <div class="podium-icon podium-icon--rank-${rank}">0${rank}</div>
                   <div>
                     <div class="podium-label">${rankTitles[rank - 1]}（${entry.wins}胜${entry.losses}负）</div>
                     <div class="podium-name">
@@ -925,7 +925,7 @@
         } else {
           podiumEl.innerHTML = `
             <div class="podium-box">
-              <div class="podium-icon">01</div>
+              <div class="podium-icon podium-icon--rank-1">01</div>
               <div>
                 <div class="podium-label">${M.isWorld(data) ? '世界冠军' : '本届冠军'}</div>
                 <div class="podium-name${data.champion.id ? ' is-clickable' : ''}" onclick="${data.champion.id ? `window.showPlayer('${data.champion.id}')` : ''}">
@@ -935,7 +935,7 @@
               </div>
             </div>
             <div class="podium-box">
-              <div class="podium-icon">02</div>
+              <div class="podium-icon podium-icon--rank-2">02</div>
               <div>
                 <div class="podium-label">亚军${meta.finals_score ? ' (' + esc(meta.finals_score) + ')' : ''}</div>
                 <div class="podium-name${data.runner_up.id ? ' is-clickable' : ''}" onclick="${data.runner_up.id ? `window.showPlayer('${data.runner_up.id}')` : ''}">
@@ -2544,7 +2544,7 @@
                 </td>
                 ${advStoneTd}
                 <td class="wiki-r1-score wiki-col-res ${isDecided ? 'winner-score' : ''}" title="${esc(resultRaw)}">${esc(resultText)}</td>
-                <td class="wiki-r1-player wiki-col-p2 wiki-r1-opponent" data-player-name="${esc(oppName)}" data-player-id="${esc(opponent.id || '')}">
+                <td class="wiki-r1-player wiki-col-p2 wiki-r1-opponent${isDecided ? ' is-loser' : ''}" data-player-name="${esc(oppName)}" data-player-id="${esc(opponent.id || '')}">
                   ${getFlagSvg(oppNat)}<span class="wiki-pname">${esc(oppName)}</span>${originBadgeHtml(opponent, originMap)}
                 </td>
                 ${oppStoneTd}
@@ -2660,7 +2660,7 @@
               <td class="wiki-r1-score wiki-col-res ${isDecided ? 'winner-score' : ''}" title="${esc(resultRaw)}">
                 ${esc(resultText)}
               </td>
-              <td class="wiki-r1-player wiki-col-p2 wiki-r1-opponent" data-player-name="${esc(oppName)}" data-player-id="${esc(opp.id || '')}">
+              <td class="wiki-r1-player wiki-col-p2 wiki-r1-opponent${isDecided ? ' is-loser' : ''}" data-player-name="${esc(oppName)}" data-player-id="${esc(opp.id || '')}">
                 ${getFlagSvg(oppNat)}<span class="wiki-pname">${esc(oppName)}</span>${originBadgeHtml(opp, originMap)}
               </td>
               ${oppStoneTd}
@@ -2747,13 +2747,14 @@
         const p1Src = !p1Score ? dropSrcBadgeHtml(m.id, p1, isP1Win, isSeries, detailOptions.dropRefs) : '';
         const p2Src = !p2Score ? dropSrcBadgeHtml(m.id, p2, isP2Win, isSeries, detailOptions.dropRefs) : '';
         const showOpts = {singleGame: Boolean(detailOptions.singleGame)};
+        const isDecided = isP1Win || isP2Win;
 
         table.innerHTML = `
-          <tr class="wiki-player-row ${isP1Win ? 'winner' : ''}" data-player-name="${esc(p1Name)}" data-player-id="${esc(p1.id || '')}">
+          <tr class="wiki-player-row ${isP1Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p1Name)}" data-player-id="${esc(p1.id || '')}">
             <td class="wiki-name-td">${p1.id ? getFlagSvg(p1Nat) : ''}<span class="wiki-pname">${esc(p1Name)}</span>${p1Origin}${p1Dst}</td>
             <td class="wiki-score-td ${isP1Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p1Src || esc(p1Score)}</td>${stoneBox(m,p1,'td')}
           </tr>
-          <tr class="wiki-player-row ${isP2Win ? 'winner' : ''}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
+          <tr class="wiki-player-row ${isP2Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
             <td class="wiki-name-td">${p2.id ? getFlagSvg(p2Nat) : ''}<span class="wiki-pname">${esc(p2Name)}</span>${p2Origin}${p2Dst}</td>
             <td class="wiki-score-td ${isP2Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p2Src || esc(p2Score)}</td>${stoneBox(m,p2,'td')}
           </tr>
@@ -2802,17 +2803,18 @@
 
         const isP1Win = M.samePlayer(winner, p1);
         const isP2Win = M.samePlayer(winner, p2);
+        const isDecided = isP1Win || isP2Win;
 
         const dateStr = m.date ? ` <span style="font-size:10px;font-weight:normal;color:var(--text-muted);">(${esc(m.date)})</span>` : '';
 
         container.innerHTML = `
           <div class="wiki-third-title">三四名决赛${dateStr}</div>
           <table class="wiki-match-table wiki-third-table" id="wiki-match-${m.id}" data-match-id="${m.id}" data-next-id="" data-object-table="matches" data-object-id="${m.id}">
-            <tr class="wiki-player-row ${isP1Win ? 'winner' : ''}" data-player-name="${esc(p1Name)}" data-player-id="${esc(p1.id || '')}">
+            <tr class="wiki-player-row ${isP1Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p1Name)}" data-player-id="${esc(p1.id || '')}">
               <td class="wiki-name-td">${getFlagSvg(p1Nat)}<span class="wiki-pname">${esc(p1Name)}</span></td>
               <td class="wiki-score-td ${isP1Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${esc(isP1Win ? M.winnerLabel(m) : '')}</td>${stoneBox(m,p1,'td')}
             </tr>
-            <tr class="wiki-player-row ${isP2Win ? 'winner' : ''}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
+            <tr class="wiki-player-row ${isP2Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
               <td class="wiki-name-td">${getFlagSvg(p2Nat)}<span class="wiki-pname">${esc(p2Name)}</span></td>
               <td class="wiki-score-td ${isP2Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${esc(isP2Win ? M.winnerLabel(m) : '')}</td>${stoneBox(m,p2,'td')}
             </tr>

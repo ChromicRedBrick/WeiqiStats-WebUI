@@ -240,6 +240,7 @@ body[data-ui-style="traditional"] :is(
   .annual-main,
   .h2h-main,
   .player-page-main,
+  .players-main,
   .ratings-page-main
 ) {
   max-width: none;
@@ -251,6 +252,7 @@ body[data-ui-style="traditional"] :is(
   .annual-nav,
   .h2h-nav,
   .player-page-nav,
+  .players-page-nav,
   .ratings-page-nav
 ) {
   padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
@@ -389,6 +391,32 @@ body[data-ui-style="traditional"] .match-card {
   box-shadow: none;
 }
 
+body[data-ui-style="traditional"] :is(.podium-icon, .rank-num) {
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] :is(.podium-icon--rank-1, .rank-num-1) {
+  border-color: var(--medal-gold-border);
+  background: var(--medal-gold-flat);
+  color: var(--medal-gold-text);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] :is(.podium-icon--rank-2, .rank-num-2) {
+  border-color: var(--medal-silver-border);
+  background: var(--medal-silver-flat);
+  color: var(--medal-silver-text);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] :is(.podium-icon--rank-3, .rank-num-3) {
+  border-color: var(--medal-bronze-border);
+  background: var(--medal-bronze-flat);
+  color: var(--medal-bronze-text);
+  box-shadow: none;
+}
+
 body[data-ui-style="traditional"] .nongshim-streak-table .nongshim-streak-badge {
   padding: 0;
   border: 0;
@@ -429,6 +457,15 @@ body[data-ui-style="traditional"] .players-table-wrap {
 
 body[data-ui-style="traditional"] .players-table tbody tr:nth-child(even):not(:hover, .is-kbd-active) {
   background: var(--bg-secondary);
+}
+
+body[data-ui-style="traditional"] :is(.catalog-empty, .ui-empty-state) {
+  border-style: solid;
+  border-radius: var(--radius-sm);
+}
+
+body[data-ui-style="traditional"] .ui-skeleton {
+  border-radius: var(--radius-sm);
 }
 
 /* ==========================================================================

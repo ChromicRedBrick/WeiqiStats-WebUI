@@ -398,13 +398,13 @@
 }
 
 .sgf-move-number.on-black {
-  fill: #ffffff;
+  fill: var(--sgf-move-on-black);
   stroke: rgba(0, 0, 0, 0.7);
   stroke-width: 0.22px;
 }
 
 .sgf-move-number.on-white {
-  fill: #111111;
+  fill: var(--sgf-move-on-white);
   stroke: rgba(255, 255, 255, 0.6);
   stroke-width: 0.16px;
 }
@@ -415,23 +415,15 @@
 }
 
 .sgf-last-ring.on-black {
-  stroke: #ff5252;
+  stroke: var(--sgf-last-ring-black);
 }
 
 .sgf-last-ring.on-white {
-  stroke: #d32f2f;
-}
-
-body[data-theme="dark"] .sgf-last-ring.on-black {
-  stroke: #ff7675;
-}
-
-body[data-theme="dark"] .sgf-last-ring.on-white {
-  stroke: #ff5252;
+  stroke: var(--sgf-last-ring-white);
 }
 
 .sgf-pass-mark {
-  fill: #b23a2b;
+  fill: var(--sgf-pass-mark);
   font-size: 4px;
   font-weight: 700;
 }
@@ -602,14 +594,8 @@ body[data-theme="dark"] .sgf-last-ring.on-white {
 
 .sgf-tree-pill.pill-branch,
 .sgf-progress-badge.badge-branch {
-  background: rgba(2, 132, 199, 0.15);
-  color: #0284c7;
-}
-
-body[data-theme="dark"] .sgf-tree-pill.pill-branch,
-body[data-theme="dark"] .sgf-progress-badge.badge-branch {
-  background: rgba(56, 189, 248, 0.2);
-  color: #7dd3fc;
+  background: var(--sgf-branch-bg);
+  color: var(--sgf-branch-text);
 }
 
 /* 变化路径不单独滚动，统一交给 .sgf-info，避免多层滚动。 */
@@ -1280,18 +1266,18 @@ body[data-theme="dark"] .sgf-progress-badge.badge-branch {
 }
 
 .sgf-stone-preview.black {
-  fill: #111827;
+  fill: var(--stone-black-fill);
 }
 
 .sgf-stone-preview.white {
-  fill: #f9fafb;
-  stroke: #4b5563;
+  fill: var(--stone-white-fill);
+  stroke: var(--stone-white-stroke);
   stroke-width: 0.4;
 }
 
 .sgf-keyboard-cursor {
   fill: none;
-  stroke: #f59e0b;
+  stroke: var(--sgf-preview-warn);
   stroke-width: 0.8;
   stroke-dasharray: 1.5, 1;
   pointer-events: none;
@@ -1299,7 +1285,7 @@ body[data-theme="dark"] .sgf-progress-badge.badge-branch {
 
 .sgf-touch-point {
   fill: none;
-  stroke: #ef4444;
+  stroke: var(--sgf-preview-danger);
   stroke-width: 0.8;
   stroke-dasharray: 1, 1;
   pointer-events: none;
@@ -1317,7 +1303,7 @@ body[data-theme="dark"] .sgf-progress-badge.badge-branch {
 }
 
 .sgf-cand-text {
-  fill: #ffffff;
+  fill: var(--sgf-cand-text);
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
@@ -1384,7 +1370,7 @@ body[data-theme="dark"] .sgf-progress-badge.badge-branch {
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--candidate-branch);
-  color: #ffffff;
+  color: var(--sgf-cand-text);
   font-size: var(--text-xs);
   font-weight: 800;
 }

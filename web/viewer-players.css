@@ -8,8 +8,6 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  padding: 0.5rem clamp(1rem, 4vw, 4rem);
-  border-bottom: 1px solid var(--border-color);
 }
 
 .players-page-nav-left {

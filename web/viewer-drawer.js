@@ -49,7 +49,12 @@ async function loadPlayerRatingSection(pInfo, pName) {
   const container = document.getElementById('playerRatingDrawerSection');
   if (!container) return;
 
-  container.innerHTML = '<div class="drawer-rating-loading">加载中…</div>';
+  container.innerHTML = `<div class="drawer-rating-loading" role="status" aria-busy="true" aria-label="加载中">
+    <div class="ui-skeleton-stack">
+      <span class="ui-skeleton ui-skeleton-line is-short"></span>
+      <span class="ui-skeleton ui-skeleton-line is-wide"></span>
+    </div>
+  </div>`;
 
   try {
     const pid = pInfo ? pInfo.id : '';

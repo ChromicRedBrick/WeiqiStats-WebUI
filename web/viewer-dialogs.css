@@ -786,7 +786,11 @@
   font-weight: 500;
 }
 
-.drawer-rating-loading, .drawer-rating-empty {
+.drawer-rating-loading {
+  padding: 0.75rem 0.85rem;
+}
+
+.drawer-rating-empty {
   padding: 0.85rem;
   text-align: center;
   font-size: var(--text-xs);
@@ -1608,17 +1612,11 @@ body.ratings-page {
 }
 
 .ratings-page-nav {
-  position: sticky;
-  top: 0;
-  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.65rem 1.25rem;
-  padding: 0.8rem clamp(1rem, 2.5vw, 2rem);
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary);
 }
 
 .ratings-page-nav-left {
@@ -1702,10 +1700,6 @@ body.ratings-page {
 }
 
 @media (max-width: 760px) {
-  .ratings-page-nav {
-    padding: 0.7rem 0.9rem;
-  }
-
   .ratings-page-tabs,
   .ratings-page-content {
     padding-inline: 0.9rem;

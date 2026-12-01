@@ -192,6 +192,30 @@ body {
   --gsl-winner-bar: #4a4d55;
   --gsl-winner-bg-modern: rgba(31, 122, 77, 0.09);
 
+  --sgf-move-on-black: #ffffff;
+  --sgf-move-on-white: #111111;
+  --sgf-last-ring-black: #ff5252;
+  --sgf-last-ring-white: #d32f2f;
+  --sgf-pass-mark: #b23a2b;
+  --sgf-branch-bg: rgba(2, 132, 199, 0.15);
+  --sgf-branch-text: #0284c7;
+  --sgf-preview-warn: #f59e0b;
+  --sgf-preview-danger: #ef4444;
+  --sgf-cand-text: #ffffff;
+
+  --medal-gold-bg: linear-gradient(145deg, #fff3c4 0%, #f3d26b 100%);
+  --medal-gold-flat: #f6dc84;
+  --medal-gold-border: #c99a2e;
+  --medal-gold-text: #5c4004;
+  --medal-silver-bg: linear-gradient(145deg, #f3f5f8 0%, #d4dbe4 100%);
+  --medal-silver-flat: #dde3ec;
+  --medal-silver-border: #98a4b5;
+  --medal-silver-text: #364152;
+  --medal-bronze-bg: linear-gradient(145deg, #f6e2cf 0%, #dca97a 100%);
+  --medal-bronze-flat: #e4ba92;
+  --medal-bronze-border: #b27846;
+  --medal-bronze-text: #5a3414;
+
   color-scheme: light;
 }
 
@@ -271,6 +295,25 @@ body[data-theme="dark"] {
   --gsl-winner-bg: #272c37;
   --gsl-winner-bar: #b4bccf;
   --gsl-winner-bg-modern: rgba(111, 211, 176, 0.13);
+
+  --sgf-last-ring-black: #ff7675;
+  --sgf-last-ring-white: #ff5252;
+  --sgf-pass-mark: #ff8a80;
+  --sgf-branch-bg: rgba(56, 189, 248, 0.2);
+  --sgf-branch-text: #7dd3fc;
+
+  --medal-gold-bg: linear-gradient(145deg, #6e5316 0%, #4b370d 100%);
+  --medal-gold-flat: #5d4512;
+  --medal-gold-border: #c9a24b;
+  --medal-gold-text: #fbe5a2;
+  --medal-silver-bg: linear-gradient(145deg, #4b5466 0%, #343b49 100%);
+  --medal-silver-flat: #3f4757;
+  --medal-silver-border: #8b96ab;
+  --medal-silver-text: #e3e8f2;
+  --medal-bronze-bg: linear-gradient(145deg, #654229 0%, #472c1a 100%);
+  --medal-bronze-flat: #573822;
+  --medal-bronze-border: #b88257;
+  --medal-bronze-text: #f3d2b5;
 
   color-scheme: dark;
 }
