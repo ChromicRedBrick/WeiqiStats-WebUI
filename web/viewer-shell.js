@@ -1075,7 +1075,7 @@
       );
       const target = score
         ? score.closest('.wiki-match-table, .wiki-r1-row, .team-lineup-game, .match-card, .series-game-row, .finals-container, .wiki-finals-node, .draw-winner-box, .main-list-match, tr[data-table-match], tr[data-annual-match], .h2h-games-table tr, .sgf-head-main, .sgf-meta-grid') || score
-        : source.closest('.player-games-result, .player-games-summary, #playerCareerStats [data-kpi], #playerCareerTitles, #playerCareerAnalytics, .h2h-bar, .h2h-figures, .h2h-rate, .h2h-tally, .h2h-colors');
+        : source.closest('.player-games-result, .player-games-summary, #playerCareerStats [data-kpi], #playerCareerTitles, #playerCareerAnalytics, .h2h-bar, .h2h-score, .h2h-special, .h2h-colors');
       if (!target || control) return;
       event.preventDefault();
       event.stopPropagation();

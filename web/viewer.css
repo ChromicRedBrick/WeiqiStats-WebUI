@@ -9002,7 +9002,7 @@ body[data-spoiler="hidden"] :is(
   .recent-form-streak, .recent-form-summary, .podium-box:not(.spoiler-revealed) :is(.podium-name, .podium-label),
   .player-h2h-record, .player-h2h-diff, .player-h2h-nr, .player-h2h-bar,
   .edition-item-sub, .catalog-recent-meta,
-  .h2h-bar, .h2h-figures, .h2h-rate, .h2h-tally, .h2h-colors,
+  .h2h-bar, .h2h-score, .h2h-special, .h2h-colors,
   .sgf-result-value, .sgf-meta-result, .sgf-result-comparison
 ):not(.spoiler-revealed, .spoiler-revealed *) {
   background: var(--spoiler-mask-bg) !important;
@@ -9030,7 +9030,7 @@ body[data-spoiler="hidden"] :is(
   #matchesTableBody tr:not(.spoiler-revealed) td:nth-child(6),
   .h2h-games-table tr:not(.spoiler-revealed) td:is([data-label="胜者"], [data-label="赛果"]),
   .podium-box:not(.spoiler-revealed) :is(.podium-name, .podium-label),
-  .h2h-bar, .h2h-figures, .h2h-colors, #playerCareerTitles, #playerCareerAnalytics,
+  .h2h-bar, .h2h-score, .h2h-special, .h2h-colors, #playerCareerTitles, #playerCareerAnalytics,
   .player-h2h-bar, .edition-item-sub, .catalog-recent-meta, .sgf-result-comparison
 ):not(.spoiler-revealed, .spoiler-revealed *) * {
   color: transparent !important;

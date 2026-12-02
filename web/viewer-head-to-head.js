@@ -177,6 +177,8 @@
 
   function showBody(visible) {
     dom.body.hidden = !visible;
+    dom.score.hidden = !visible;
+    dom.summaryDetails.hidden = !visible;
   }
 
   // -------------------------------------------------------------------------
@@ -184,34 +186,35 @@
   // -------------------------------------------------------------------------
 
   function playerCard(side, payload) {
-    const role = side === 'a' ? '甲方' : '乙方';
     const player = payload || {id: '', name_zh: '', known: false};
     const name = player.name_zh || player.id || '未选择';
-    const meta = [
-      nationName(player.nationality),
-      player.default_kiin || '—',
+    const position = side === 'a' ? '左侧' : '右侧';
+    const playerLabel = player.known !== false && player.name_zh ? player.name_zh : `${position}棋手`;
+    const changeLabel = state[side] ? `更换${playerLabel}` : `选择棋手（${position}）`;
+    const region = player.nationality && F.info(player.nationality);
+    const meta = [...new Set([
+      region?.name !== '—' && region?.name,
+      player.default_kiin,
       M.formatRank(player.default_rank),
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean))].join(' · ');
     const link = player.id && player.known !== false
       ? `<a href="player.html?id=${encodeURIComponent(player.id)}" class="h2h-player-link">${E(name)}</a>`
       : `<span class="h2h-player-name">${E(name)}</span>`;
     return `
-      <p class="h2h-player-role">${role}</p>
       <div class="h2h-player-identity">
-        <span class="h2h-player-flag">${flag(player.nationality)}</span>
-        <div>
-          <strong data-player-name="${side}">${link}</strong>
-          <p class="h2h-player-meta">${E(meta)}</p>
-        </div>
+        ${region?.file ? `<span class="h2h-player-flag">${flag(player.nationality)}</span>` : ''}
+        <strong data-player-name="${side}">${link}</strong>
       </div>
-      <button type="button" class="btn h2h-player-change" data-change="${side}" aria-expanded="${picking[side] ? 'true' : 'false'}">${state[side] ? '更换棋手' : '选择棋手'}</button>
-      <div class="h2h-picker" data-picker="${side}" ${picking[side] ? '' : 'hidden'}>
-        <label class="h2h-visually-hidden" for="h2hSearch${side.toUpperCase()}">搜索${role}</label>
+      ${meta ? `<p class="h2h-player-meta">${E(meta)}</p>` : ''}
+      <button type="button" class="btn h2h-player-change" data-change="${side}" aria-label="${E(changeLabel)}"
+        aria-controls="h2hPicker${side.toUpperCase()}" aria-expanded="${picking[side]}">${state[side] ? '更换' : '选择棋手'}</button>
+      <div class="h2h-picker" id="h2hPicker${side.toUpperCase()}" data-picker="${side}" ${picking[side] ? '' : 'hidden'}>
+        <label class="h2h-visually-hidden" for="h2hSearch${side.toUpperCase()}">搜索${position}棋手</label>
         <input type="search" id="h2hSearch${side.toUpperCase()}" data-search="${side}"
                placeholder="中文名、原文名或已审核别名" autocomplete="off" spellcheck="false"
                role="combobox" aria-expanded="${picking[side] ? 'true' : 'false'}" aria-autocomplete="list"
                aria-controls="h2hOptions${side.toUpperCase()}" aria-activedescendant="">
-        <div class="h2h-picker-list" id="h2hOptions${side.toUpperCase()}" role="listbox" aria-label="${role}搜索候选"></div>
+        <div class="h2h-picker-list" id="h2hOptions${side.toUpperCase()}" role="listbox" aria-label="棋手搜索候选"></div>
       </div>`;
   }
 
@@ -222,6 +225,7 @@
     };
     dom.playerA.innerHTML = playerCard('a', players.a);
     dom.playerB.innerHTML = playerCard('b', players.b);
+    dom.swap.disabled = !state.a && !state.b;
     for (const side of ['a', 'b']) {
       const change = dom[side === 'a' ? 'playerA' : 'playerB'].querySelector(`[data-change="${side}"]`);
       if (change) change.addEventListener('click', () => togglePicker(side));
@@ -360,111 +364,100 @@
   // 概览
   // -------------------------------------------------------------------------
 
-  function segment(key, label, count, total, tone) {
-    // 计数为 0 的分段不渲染：空分段带着内边距会在条形图右端留下无意义的色块。
-    if (!count) return '';
-    const share = total > 0 ? Math.max(0, count / total) : 0;
-    const width = `${(share * 100).toFixed(2)}%`;
-    return `<span class="h2h-bar-seg h2h-bar-${tone}" style="width:${width}" data-segment="${key}">
-      <span class="h2h-bar-label">${E(label)} ${number(count)}</span></span>`;
+  function resultBar(entries, className) {
+    const segments = entries.filter(([, count]) => count > 0).map(([tone, count]) =>
+      `<span class="h2h-bar-seg h2h-bar-${tone}" style="flex-grow:${Number(count)}"></span>`);
+    return `<span class="${className}" aria-hidden="true">${segments.join('')}</span>`;
   }
 
-  // 窄屏放不下条形图内的文字时，用同一份数字与姓名的图例代替，避免裁掉关键信息。
-  function barLegend(entries) {
-    const items = entries.filter(entry => entry.count > 0);
+  function recentFormHtml(items, a, b) {
     if (!items.length) return '';
-    return `<ul class="h2h-bar-legend" aria-label="交锋结果图例">${items.map(entry =>
-      `<li class="h2h-bar-key h2h-bar-${entry.tone}" data-legend="${entry.key}">
-        <i aria-hidden="true"></i><span>${E(entry.label)} ${number(entry.count)}</span></li>`).join('')}</ul>`;
+    const latest = items[0].winner_side;
+    const firstBreak = latest ? items.findIndex(item => item.winner_side !== latest) : 0;
+    const streak = firstBreak < 0 ? items.length : firstBreak;
+    const dots = items.slice().reverse().map(item => {
+      const winner = item.winner_side === 'a' ? a : item.winner_side === 'b' ? b : '';
+      const tone = winner ? item.winner_side : 'nr';
+      const outcome = winner ? `${winner} 胜` : item.outcome === 'no_result' ? '无胜负' : '其他完成结果';
+      const tip = [dateText(item), editionText(item), outcome].filter(Boolean).join(' · ');
+      return `<span class="recent-form-dot h2h-dot--${tone}" role="img" title="${E(tip)}" aria-label="${E(tip)}">${E(Array.from(winner)[0] || '—')}</span>`;
+    }).join('');
+    return `<div class="h2h-recent-form" aria-label="近期交锋，从旧到新">
+      <span class="recent-form-label">近期 ${items.length} 局</span><span class="recent-form-dots">${dots}</span>
+      ${streak > 1 ? `<span class="recent-form-streak h2h-streak h2h-dot--${latest}">${E(latest === 'a' ? a : b)} ${streak} 连胜</span>` : ''}
+    </div>`;
   }
 
   function renderSummary(payload) {
-    const summary = payload.summary || {};
-    const a = payload.players?.a?.name_zh || '甲方';
-    const b = payload.players?.b?.name_zh || '乙方';
-    const barTotal = summary.decided_games + summary.no_result + summary.other_results;
-    const bar = barTotal
-      ? `<div class="h2h-bar" role="img" aria-label="${E(
-        `${a}胜 ${summary.a_wins} 局，${b}胜 ${summary.b_wins} 局，无胜负 ${summary.no_result} 局，其他完成结果 ${summary.other_results} 局`)}">
-          ${segment('a_win', `${a} 胜`, summary.a_wins, barTotal, 'a')}
-          ${segment('b_win', `${b} 胜`, summary.b_wins, barTotal, 'b')}
-          ${segment('no_result', '无胜负', summary.no_result, barTotal, 'nr')}
-          ${segment('other_result', '其他完成', summary.other_results, barTotal, 'other')}
-        </div>`
-      : '<p class="h2h-empty-bar">本库尚未收录双方任何已完成的单局交锋。</p>';
-    const onlyScheduled = summary.total_games > 0 && summary.completed_games === 0;
-    const recentItems = state.view === 'games' && payload.pagination?.page === 1
-      ? (payload.items || []).filter(item => item.winner_side === 'a' || item.winner_side === 'b' || item.outcome === 'no_result').slice(0, 10).reverse()
-      : [];
-    const recentFormHtml = recentItems.length
-      ? `<div class="h2h-recent-form" aria-label="近期交锋走势"><span class="recent-form-label">近期 ${recentItems.length} 局</span><span class="recent-form-dots">${recentItems.map(item => {
-          const tone = item.winner_side === 'a' ? 'a' : item.winner_side === 'b' ? 'b' : 'nr';
-          const short = item.winner_side === 'a' ? Array.from(a)[0] : item.winner_side === 'b' ? Array.from(b)[0] : '—';
-          const who = item.winner_side === 'a' ? `${a} 胜` : item.winner_side === 'b' ? `${b} 胜` : '无胜负';
-          const tip = `${dateText(item)} · ${editionText(item)} · ${who}`;
-          return `<span class="recent-form-dot h2h-dot--${tone}" title="${E(tip)}" aria-label="${E(tip)}">${E(short)}</span>`;
-        }).join('')}</span><span class="recent-form-tail">最新 →</span></div>`
-      : '';
-    dom.summary.innerHTML = `
-      <h2 id="h2hSummaryTitle">交锋概览</h2>
-      ${bar}
-      ${barLegend([
-        {key: 'a_win', label: `${a} 胜`, count: summary.a_wins, tone: 'a'},
-        {key: 'b_win', label: `${b} 胜`, count: summary.b_wins, tone: 'b'},
-        {key: 'no_result', label: '无胜负', count: summary.no_result, tone: 'nr'},
-        {key: 'other_result', label: '其他完成', count: summary.other_results, tone: 'other'},
-      ])}
-      <ul class="h2h-figures">
-        <li data-figure="a_wins"><strong>${number(summary.a_wins)}</strong><span>${E(a)} 胜</span></li>
-        <li data-figure="b_wins"><strong>${number(summary.b_wins)}</strong><span>${E(b)} 胜</span></li>
-        <li data-figure="no_result"><strong>${number(summary.no_result)}</strong><span>无胜负</span></li>
-        <li data-figure="other_results"><strong>${number(summary.other_results)}</strong><span>其他完成结果</span></li>
-        <li data-figure="decided_games"><strong>${number(summary.decided_games)}</strong><span>有效胜负局</span></li>
-      </ul>
-      ${recentFormHtml}
-      <p class="h2h-rate" data-figure="a_win_rate">有效胜负局胜率
-        <strong>${rate(summary.a_win_rate)}</strong>
-        <span>（${E(a)} ${number(summary.a_wins)} 胜 ÷ 有效胜负局 ${number(summary.decided_games)} 局）</span></p>
-      <p class="h2h-tally">已完成单局交锋 <strong data-figure="completed_games">${number(summary.completed_games)}</strong> 局
-        ＝ 胜负 ${number(summary.decided_games)} ＋ 无胜负 ${number(summary.no_result)} ＋ 其他完成 ${number(summary.other_results)}；
-        另列待赛 ${number(summary.scheduled)} 局、赛果待补 ${number(summary.pending)} 局、统计待核 ${number(summary.review)} 条。</p>
-      ${onlyScheduled ? `<p class="h2h-callout">当前范围只有待赛或赛果待补记录，尚无已完成的单局交锋；这些记录不计入胜率。</p>` : ''}`;
+    const {summary, players} = payload;
+    const a = players.a.name_zh;
+    const b = players.b.name_zh;
+    const decided = summary.decided_games;
+    const aRate = decided ? summary.a_wins / decided : null;
+    const bRate = decided ? summary.b_wins / decided : null;
+    const score = `${a} ${number(summary.a_wins)} 胜，${b} ${number(summary.b_wins)} 胜`;
+    dom.score.innerHTML = `
+      <div class="h2h-score-numbers" role="img" aria-label="${E(score)}">
+        <strong class="h2h-score-a">${number(summary.a_wins)}</strong><span>:</span><strong class="h2h-score-b">${number(summary.b_wins)}</strong>
+      </div>
+      <p class="h2h-score-meta"><span>共 ${number(summary.completed_games)} 局</span>${decided
+        ? ` <span class="h2h-score-share">${rate(aRate)} : ${rate(bRate)}</span>` : ''}</p>`;
+    const special = [
+      ['no_result', '无胜负', '局'], ['other_results', '其他完成', '局'],
+      ['scheduled', '待赛', '局'], ['pending', '赛果待补', '局'], ['review', '统计待核', '条'],
+    ].filter(([key]) => summary[key] > 0).map(([key, label, unit]) =>
+      `<li data-special="${key}">${label} ${number(summary[key])} ${unit}</li>`).join('');
+    const trend = new URLSearchParams({tab: 'trend', players: [a, b].join(','), system: 'goratings', mode: 'multi-rating'});
+    dom.summaryDetails.innerHTML = `
+      ${resultBar([['a', summary.a_wins], ['b', summary.b_wins]], 'h2h-bar')}
+      ${summary.completed_games ? '' : '<p class="h2h-empty-score">尚无已完成的单局交锋</p>'}
+      ${special ? `<ul class="h2h-special" aria-label="其他交锋记录">${special}</ul>` : ''}
+      <div class="h2h-summary-footer">
+        ${recentFormHtml(payload.recent_games || [], a, b)}
+        <details class="h2h-method">
+          <summary>口径 <span aria-hidden="true">ⓘ</span></summary>
+          <p>总局数含胜负、无胜负及其他已完成单局。胜率按双方胜局之和计算。近期战绩按已载日期排列。</p>
+        </details>
+        <a class="h2h-trend-link" href="ratings.html?${E(trend.toString())}">等级分走势对比 <span aria-hidden="true">→</span></a>
+      </div>`;
+  }
+
+  function playerColorLabel(key, player) {
+    return ['black', 'white'].includes(key) ? `${player}执${colorLabel(key)}` : colorLabel(key);
   }
 
   function renderColors(payload) {
-    const groups = payload.color_breakdown || [];
-    const a = payload.players?.a?.name_zh || '甲方';
-    const b = payload.players?.b?.name_zh || '乙方';
+    const groups = (payload.color_breakdown || []).filter(group => group.key !== 'unknown' || group.games > 0);
+    const a = payload.players.a.name_zh;
+    const b = payload.players.b.name_zh;
+    const showNoResult = groups.some(group => group.no_result > 0);
+    const showOther = groups.some(group => group.other_results > 0);
     const rows = groups.map(group => {
-      const total = group.a_wins + group.b_wins + group.no_result + group.other_results;
-      const width = value => total > 0 ? `${(value / total * 100).toFixed(2)}%` : '0%';
+      const decided = group.a_wins + group.b_wins;
+      const wins = count => decided ? `${number(count)}（${rate(count / decided)}）` : `${number(count)}（—）`;
+      const bar = resultBar([['a', group.a_wins], ['b', group.b_wins], ['nr', group.no_result], ['other', group.other_results]], 'h2h-mini-bar');
       return `<tr data-color-group="${group.key}">
-        <th scope="row">${E(group.label)}</th>
-        <td class="h2h-color-games">${number(group.games)} 局</td>
-        <td class="h2h-color-bar-cell">
-          <span class="h2h-mini-bar" aria-hidden="true">
-            <i class="h2h-mini-a" style="width:${width(group.a_wins)}"></i>
-            <i class="h2h-mini-b" style="width:${width(group.b_wins)}"></i>
-            <i class="h2h-mini-nr" style="width:${width(group.no_result)}"></i>
-          </span>
-        </td>
-        <td>${E(a)} 胜 ${number(group.a_wins)}</td>
-        <td>${E(b)} 胜 ${number(group.b_wins)}</td>
-        <td>无胜负 ${number(group.no_result)}</td>
-        ${group.other_results ? `<td>其他完成 ${number(group.other_results)}</td>` : '<td></td>'}
+        <th scope="row">${E(playerColorLabel(group.key, a))}</th>
+        <td class="h2h-color-games">${number(group.games)}</td>
+        <td class="h2h-color-bar-cell">${bar}</td>
+        <td class="h2h-color-result">${wins(group.a_wins)}</td>
+        <td class="h2h-color-result">${wins(group.b_wins)}</td>
+        ${showNoResult ? `<td class="h2h-color-result">${number(group.no_result)}</td>` : ''}
+        ${showOther ? `<td class="h2h-color-result">${number(group.other_results)}</td>` : ''}
       </tr>`;
     }).join('');
     dom.colors.innerHTML = `
       <h2 id="h2hColorsTitle">执色胜负统计</h2>
-      <p class="h2h-section-note">未知执色不推定为黑或白，单独计入“执色未载”。</p>
-      <div class="h2h-table-wrap" tabindex="0" role="region" aria-label="按执色拆分双方胜负，可横向滚动">
-        <table class="h2h-table h2h-color-table">
-          <caption class="h2h-visually-hidden">按A方执色拆分双方胜负</caption>
+      <div class="h2h-table-wrap" tabindex="0" role="region" aria-labelledby="h2hColorsTitle">
+        <table class="h2h-table h2h-color-table" aria-labelledby="h2hColorsTitle">
           <thead><tr><th scope="col">执色</th><th scope="col">局数</th><th scope="col">比例</th>
-            <th scope="col">${E(a)} 胜</th><th scope="col">${E(b)} 胜</th><th scope="col">无胜负</th><th scope="col">其他</th></tr></thead>
+            <th scope="col" class="h2h-color-result h2h-color-win-heading">${E(a)} 胜</th><th scope="col" class="h2h-color-result h2h-color-win-heading">${E(b)} 胜</th>
+            ${showNoResult ? '<th scope="col" class="h2h-color-result">无胜负</th>' : ''}
+            ${showOther ? '<th scope="col" class="h2h-color-result">其他</th>' : ''}</tr></thead>
           <tbody>${rows}</tbody>
         </table>
-      </div>`;
+      </div>
+      ${groups.some(group => group.key === 'unknown') ? '<p class="h2h-color-note">未知执色单独计入“执色未载”。</p>' : ''}`;
   }
 
   // -------------------------------------------------------------------------
@@ -505,7 +498,7 @@
     }))), state.competition, '赛事范围');
 
     fillSelect(dom.color, [{key: 'all', label: '全部执色'}].concat((facets.colors || []).map(item => ({
-      key: item.key, label: item.label,
+      key: item.key, label: playerColorLabel(item.key, payload.players.a.name_zh),
     }))), state.color, '执色');
 
     fillSelect(dom.result, [{key: 'all', label: '全部结果'}].concat((facets.result_filters || []).map(item => ({
@@ -720,7 +713,7 @@
       <p class="h2h-section-note">${E(coverage.scope_note || '')}</p>
       <ul class="h2h-note-list">
         <li>当前范围：${E(scope.category_label || '全部赛事')} · ${E(scope.stage_label || '全部赛段')} ·
-          ${E(scope.competition_label || '全部')}${state.strict ? ' · 严格口径' : ''} · ${E(scope.a_color_label || '全部执色')}${state.from || state.to
+          ${E(scope.competition_label || '全部')}${state.strict ? ' · 严格口径' : ''} · ${E(state.color === 'all' ? '全部执色' : playerColorLabel(state.color, payload.players.a.name_zh))}${state.from || state.to
             ? ` · 日期 ${E(state.from || '不限')} 至 ${E(state.to || '不限')}` : ''}${state.unknown ? '（含未知日期）' : '（不含未知日期）'}。</li>
         ${list}
         <li>胜率只按已保存的明确胜负计算：无胜负、待赛、赛果待补、统计待核与其他完成结果都不进入分母。</li>
@@ -801,7 +794,7 @@
       showBody(false);
       const which = error.payload && error.payload.which;
       if (error.status === 404) {
-        setStatus(`${which === 'b' ? '乙方' : which === 'a' ? '甲方' : ''}棋手不存在或已不在资料库中，请重新选择。`, 'error');
+        setStatus(`${which === 'b' ? '右侧' : which === 'a' ? '左侧' : ''}棋手不存在或已不在资料库中，请重新选择。`, 'error');
       } else if (error.status === 400) {
         setStatus(error.message || '请求参数不正确，请调整筛选条件。', 'error');
       } else {
@@ -949,11 +942,11 @@
 
   function init() {
     dom.status = $('h2hStatus');
-    dom.players = $('h2hPlayers');
     dom.playerA = $('h2hPlayerA');
     dom.playerB = $('h2hPlayerB');
     dom.body = $('h2hBody');
-    dom.summary = $('h2hSummary');
+    dom.score = $('h2hScore');
+    dom.summaryDetails = $('h2hSummaryDetails');
     dom.colors = $('h2hColors');
     dom.listBody = $('h2hListBody');
     dom.pager = $('h2hPager');

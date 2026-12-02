@@ -25,15 +25,20 @@
   <main class="h2h-main" id="h2hMain">
     <p class="h2h-status" id="h2hStatus" role="status" aria-live="polite">加载中…</p>
 
-    <section class="h2h-players" id="h2hPlayers" aria-label="双方棋手">
-      <article class="h2h-player" data-side="a" id="h2hPlayerA"></article>
-      <button type="button" class="btn h2h-swap" id="h2hSwap" title="交换双方" aria-label="交换双方">⇄<span>交换</span></button>
-      <article class="h2h-player" data-side="b" id="h2hPlayerB"></article>
+    <section class="h2h-card h2h-summary" id="h2hSummary" aria-labelledby="h2hSummaryTitle">
+      <h2 id="h2hSummaryTitle" class="h2h-visually-hidden">交锋概览</h2>
+      <div class="h2h-players">
+        <div class="h2h-player" data-side="a" id="h2hPlayerA"></div>
+        <div class="h2h-score-center">
+          <div class="h2h-score" id="h2hScore" hidden></div>
+          <button type="button" class="btn h2h-swap" id="h2hSwap" aria-label="交换双方"><span aria-hidden="true">⇄</span>交换</button>
+        </div>
+        <div class="h2h-player" data-side="b" id="h2hPlayerB"></div>
+      </div>
+      <div id="h2hSummaryDetails" hidden></div>
     </section>
 
     <div id="h2hBody" hidden>
-      <section class="h2h-card h2h-summary" id="h2hSummary" aria-labelledby="h2hSummaryTitle"></section>
-
       <section class="h2h-card h2h-colors" id="h2hColors" aria-labelledby="h2hColorsTitle"></section>
 
       <section class="h2h-card h2h-filters" id="h2hFilters" aria-label="筛选条件">
