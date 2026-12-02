@@ -23,6 +23,7 @@
     tournament: '',
     q: '',
     status: '',
+    showScheduled: false,
     sgf: false,
     sort: 'date_desc',
     page: 1,
@@ -61,7 +62,7 @@
     for (const item of data.years || []) {
       if (item && item.year != null) keys.add(String(item.year));
     }
-    if (data.unknown && data.unknown.match_count > 0) {
+    if ((data.unknown?.with_scheduled || data.unknown)?.match_count > 0) {
       keys.add('unknown');
     }
     return keys;
@@ -72,7 +73,7 @@
     if (!data) return '';
     if (data.default_year != null) return String(data.default_year);
     if (data.years && data.years.length) return String(data.years[0].year);
-    if (data.unknown && data.unknown.match_count > 0) return 'unknown';
+    if ((data.unknown?.with_scheduled || data.unknown)?.match_count > 0) return 'unknown';
     return '';
   }
 
@@ -85,13 +86,16 @@
     const tournament = (params.get('tournament') || '').trim();
     const q = (params.get('q') || '').trim();
     const rawStatus = (params.get('status') || '').trim();
-    const status = VALID_STATUSES.has(rawStatus) ? rawStatus : '';
+    const showScheduled = params.get('show_scheduled') === '1';
+    const status = VALID_STATUSES.has(rawStatus) &&
+      (rawStatus !== 'scheduled' || showScheduled) &&
+      (rawStatus !== 'pending' || !client.isPublic) ? rawStatus : '';
     const sgf = params.get('sgf') === '1';
     const rawSort = (params.get('sort') || '').trim();
     const sort = VALID_SORTS.has(rawSort) ? rawSort : 'date_desc';
     const parsedPage = parseInt(params.get('page') || '1', 10);
     const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
-    return {year, category, tournament, q, status, sgf, sort, page};
+    return {year, category, tournament, q, status, showScheduled, sgf, sort, page};
   }
 
   function syncUrl(push = false) {
@@ -102,6 +106,7 @@
       tournament: state.tournament || '',
       q: state.q || '',
       status: state.status || '',
+      show_scheduled: state.showScheduled ? '1' : '',
       sgf: state.sgf ? '1' : '',
       sort: state.sort !== 'date_desc' ? state.sort : '',
       page: state.page > 1 ? String(state.page) : '',
@@ -157,6 +162,10 @@
     select.value = state.tournament;
   }
 
+  function visibleYearStats(info) {
+    return (state.showScheduled && info?.with_scheduled) || info;
+  }
+
   function renderYearControls() {
     const data = state.yearsData;
     const select = $('annualYearSelect');
@@ -166,10 +175,10 @@
     const years = data.years || [];
     const options = years.map(item => {
       const key = String(item.year);
-      return `<option value="${E(key)}">${E(key)} 年（${formatNumber(item.match_count)} 局）</option>`;
+      return `<option value="${E(key)}">${E(key)} 年（${formatNumber(visibleYearStats(item).match_count)} 局）</option>`;
     });
-    if (data.unknown && data.unknown.match_count > 0) {
-      options.push(`<option value="unknown">年份未知（${formatNumber(data.unknown.match_count)} 局）</option>`);
+    if (validYearKeys().has('unknown')) {
+      options.push(`<option value="unknown">年份未知（${formatNumber(visibleYearStats(data.unknown).match_count)} 局）</option>`);
     }
     select.innerHTML = options.join('') || '<option value="">暂无年份记录</option>';
     select.value = state.year;
@@ -179,10 +188,8 @@
     chips.innerHTML = quickItems.map(item => {
       const key = String(item.year);
       const active = key === state.year;
-      return `<button type="button" class="annual-year-chip${active ? ' is-active' : ''}" data-annual-year="${E(key)}" aria-pressed="${active ? 'true' : 'false'}">${E(key)}<span class="annual-year-chip-count">${formatNumber(item.match_count)}</span></button>`;
+      return `<button type="button" class="annual-year-chip${active ? ' is-active' : ''}" data-annual-year="${E(key)}" aria-pressed="${active ? 'true' : 'false'}">${E(key)}<span class="annual-year-chip-count">${formatNumber(visibleYearStats(item).match_count)}</span></button>`;
     }).join('');
-
-    renderYearHeading();
   }
 
   function renderYearHeading() {
@@ -203,9 +210,9 @@
     heading.textContent = label;
     document.title = `${label} · 国际围棋赛事档案`;
 
-    const info = isUnknown
+    const info = visibleYearStats(isUnknown
       ? data.unknown
-      : (data.years || []).find(item => String(item.year) === state.year);
+      : (data.years || []).find(item => String(item.year) === state.year));
     if (!info) {
       statsEl.innerHTML = '';
       return;
@@ -222,7 +229,12 @@
     if ($('annualCategory')) $('annualCategory').value = state.category;
     populateTournamentOptions();
     if ($('annualQuery')) $('annualQuery').value = state.q;
-    if ($('annualStatusFilter')) $('annualStatusFilter').value = state.status;
+    const status = $('annualStatusFilter');
+    if (status) {
+      status.querySelector('[value="scheduled"]').disabled = !state.showScheduled;
+      status.value = state.status;
+    }
+    if ($('annualShowScheduled')) $('annualShowScheduled').checked = state.showScheduled;
     if ($('annualSort')) $('annualSort').value = state.sort;
     if ($('annualSgfOnly')) $('annualSgfOnly').checked = state.sgf;
     document.querySelectorAll('#annualYearChips .annual-year-chip').forEach(btn => {
@@ -312,6 +324,9 @@
   }
 
   async function loadMatches() {
+    if (!state.showScheduled) {
+      $('annualTableBody')?.querySelectorAll('.table-status-scheduled').forEach(cell => cell.closest('tr').remove());
+    }
     if (!state.year) {
       renderRows({items: [], page: {index: 1, size: PAGE_SIZE, total: 0, pages: 1}});
       return;
@@ -329,6 +344,7 @@
       tournament: state.tournament || undefined,
       q: state.q || undefined,
       result: state.status || undefined,
+      include_scheduled: state.showScheduled ? '1' : '0',
       sgf_only: state.sgf ? '1' : undefined,
       sort: state.sort || 'date_desc',
       page: state.page,
@@ -339,6 +355,7 @@
       tournament: state.tournament || undefined,
       q: state.q || undefined,
       status: state.status || undefined,
+      include_scheduled: state.showScheduled ? '1' : '0',
       only_with_sgf: state.sgf ? '1' : undefined,
       sort: state.sort || 'date_desc',
       page: state.page,
@@ -416,13 +433,22 @@
       applyFilterChange({push: true, resetPage: true});
     });
 
+    $('annualShowScheduled')?.addEventListener('change', event => {
+      state.showScheduled = event.target.checked;
+      if (!state.showScheduled && state.status === 'scheduled') state.status = '';
+      renderYearControls();
+      applyFilterChange();
+    });
+
     $('annualReset')?.addEventListener('click', () => {
       state.category = '';
       state.tournament = '';
       state.q = '';
       state.status = '';
+      state.showScheduled = false;
       state.sgf = false;
       state.sort = 'date_desc';
+      renderYearControls();
       applyFilterChange({push: true, resetPage: true});
     });
 
@@ -448,7 +474,9 @@
 
     window.addEventListener('popstate', () => {
       if (!state.yearsData) return;
+      const wasShowingScheduled = state.showScheduled;
       Object.assign(state, readUrlState());
+      if (state.showScheduled !== wasShowingScheduled) renderYearControls();
       syncControlsFromState();
       loadMatches();
     });
@@ -484,6 +512,7 @@
   }
 
   function init() {
+    if (client.isPublic) $('annualStatusFilter')?.querySelector('[value="pending"]')?.remove();
     bindEvents();
     bootstrap();
   }

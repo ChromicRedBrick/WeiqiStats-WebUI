@@ -4,7 +4,7 @@
   <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>等级分工作区 · 国际围棋赛事档案</title>
+  <title>等级分 · 国际围棋赛事档案</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="viewer-tokens.css">
   <link rel="stylesheet" href="viewer.css">
@@ -16,11 +16,9 @@
 
   <div class="subpage-bar ratings-page-nav">
     <div class="ratings-page-nav-left">
-      <h1 class="ratings-page-title" id="ratingsTitle">等级分工作区</h1>
+      <h1 class="ratings-page-title" id="ratingsTitle">等级分</h1>
     </div>
-    <div class="ratings-page-nav-actions">
-      <button type="button" class="btn btn-sm" id="ratingsEditToggle" hidden>编辑模式</button>
-    </div>
+
   </div>
 
   <main class="ratings-page-main" id="ratingsPageMain">
@@ -29,18 +27,9 @@
     <div class="ratings-content ratings-page-content" id="ratingsContent"></div>
   </main>
 
-  <dialog id="ratingsConfirmDialog" class="confirm-dialog" aria-labelledby="ratingsConfirmTitle">
-    <form method="dialog">
-      <div class="modal-header"><h3 id="ratingsConfirmTitle">确认操作</h3></div>
-      <div class="modal-body"><p class="ratings-confirm-message"></p></div>
-      <div class="editor-footer">
-        <button class="btn" type="submit" value="cancel" autofocus>取消</button>
-        <button class="btn btn-gold" type="submit" value="confirm">确定</button>
-      </div>
-    </form>
-  </dialog>
 
-  <noscript><p class="ratings-error">本页需要启用 JavaScript 才能加载等级分工作区。</p></noscript>
+
+  <noscript><p class="ratings-error">本页需要启用 JavaScript 才能加载等级分。</p></noscript>
 
   <script src="viewer-flags.js"></script>
   <script src="viewer-theme.js"></script>
@@ -48,6 +37,7 @@
   <script src="viewer-model.js"></script>
   <script src="viewer-shell.js"></script>
   <script src="viewer-ratings-chart.js"></script>
+
   <script src="viewer-ratings.js"></script>
 </body>
 </html>

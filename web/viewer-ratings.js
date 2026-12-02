@@ -1,6 +1,5 @@
-/* 等级分工作区与治理系统（P1/P2/P4 前端接入）：
- * 提供按体系与月份查榜单、月度对比、单人走势历史、
- * 候选治理（审核绑定/忽略/重置）及批次管理。
+/* 等级分视图（P1/P2/P4 前端接入）：
+ * 提供按体系与月份查榜单、月度对比、单人走势历史。
  */
 (function () {
 'use strict';
@@ -54,7 +53,7 @@ let trendViewEvents = null;
 let rankingComparePlayers = [];
 
 function isStandalonePage() {
-  return Boolean(document.body?.classList.contains('ratings-page') && !document.getElementById('ratingsDialog'));
+  return Boolean(document.body?.classList.contains('ratings-page'));
 }
 
 function splitTrendPlayerNames(raw) {
@@ -136,18 +135,13 @@ function buildStandaloneUrl() {
 }
 
 function syncWorkspaceUrlState() {
-  const openPageLink = document.getElementById('btnRatingsOpenPage');
-  if (openPageLink) {
-    openPageLink.href = buildStandaloneUrl().toString();
-  }
-  if (isStandalonePage()) {
-    try {
-      const nextUrl = buildStandaloneUrl();
-      if (nextUrl.search !== window.location.search) {
-        history.replaceState(null, '', nextUrl);
-      }
-    } catch (_) {}
-  }
+  if (!isStandalonePage()) return;
+  try {
+    const nextUrl = buildStandaloneUrl();
+    if (nextUrl.search !== window.location.search) {
+      history.replaceState(null, '', nextUrl);
+    }
+  } catch (_) {}
 }
 
 function sortableHeading(label, key, sort, className = '') {
@@ -159,8 +153,8 @@ function sortableHeading(label, key, sort, className = '') {
 function sortedByNumber(rows, {key, direction}) {
   if (!key) return rows;
   return rows.slice().sort((a, b) => {
-    const left = a[key];
-    const right = b[key];
+    const left = parseDiffNumber(a[key]);
+    const right = parseDiffNumber(b[key]);
     const leftValid = Number.isFinite(left);
     const rightValid = Number.isFinite(right);
     if (leftValid && rightValid) return (left - right) * direction;
@@ -274,9 +268,30 @@ function setRatingsStatus(message, isError = false) {
   if (text) window.GoViewerEditor?.notify?.(text);
 }
 
+/** 解析等级分或名次变动值（兼容 ↑/↓ 前缀、带符号字符串与纯数字）。 */
+function parseDiffNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim();
+  if (!text) return NaN;
+  const match = text.match(/^([↑▲↓▼])?\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))$/);
+  if (!match) return NaN;
+  const num = Number(match[2]);
+  if (!Number.isFinite(num)) return NaN;
+  if (num === 0) return 0;
+  if (match[1] === '↓' || match[1] === '▼') return -Math.abs(num);
+  if (match[1] === '↑' || match[1] === '▲') return Math.abs(num);
+  return num;
+}
+
 function formatDiff(diff, isRank) {
-  if (diff === null || diff === undefined || diff === '') return '<span class="diff-none">—</span>';
-  const val = Number(diff);
+  if (diff === null || diff === undefined) return '<span class="diff-none">—</span>';
+  const text = String(diff).trim();
+  if (!text || text === '-' || text === '—') return '<span class="diff-none">—</span>';
+  const val = parseDiffNumber(diff);
+  if (!Number.isFinite(val)) {
+    return `<span class="diff-none">${esc(text)}</span>`;
+  }
   if (Math.abs(val) < 1e-6) return '<span class="diff-equal">0</span>';
   if (val > 0) {
     return `<span class="diff-up">↑ ${isRank ? val : val.toFixed(1)}</span>`;
@@ -311,6 +326,19 @@ async function apiGet(path) {
   return resp.json();
 }
 
+function isPublicRatings() {
+  return window.GO_STATS_DATA_MODE === 'public';
+}
+
+function ratingsErrorText(err, fallback) {
+  if (isPublicRatings()) return fallback;
+  return (err && err.message) ? `${fallback}：${err.message}` : fallback;
+}
+
+function ratingReadPath(path) {
+  return (isPublicRatings() ? '/api/v1/ratings/' : '/api/ratings/') + path;
+}
+
 async function apiPost(path, payload) {
   const meta = window.GoViewerEditor?.metadata() || {};
   const resp = await fetch(path, {
@@ -331,28 +359,39 @@ async function apiPost(path, payload) {
 
 async function loadSystems() {
   if (systemsList.length > 0) return systemsList;
-  try {
-    const res = await apiGet('/api/ratings/systems');
-    systemsList = res.systems || [];
-    return systemsList;
-  } catch (err) {
-    console.error('加载等级分体系失败:', err);
-    return [];
-  }
+  const res = await apiGet(ratingReadPath('systems'));
+  systemsList = res.systems || [];
+  return systemsList;
 }
 
 async function loadMonths(systemId) {
-  try {
-    const res = await apiGet(`/api/ratings/months?system=${encodeURIComponent(systemId)}`);
-    return res.months || [];
-  } catch (err) {
-    console.error('加载月份列表失败:', err);
-    return [];
+  const res = await apiGet(ratingReadPath(`months?system=${encodeURIComponent(systemId)}`));
+  return res.months || [];
+}
+
+let ratingsAdmin = null;
+function getRatingsAdmin() {
+  if (isPublicRatings() || !window.GoViewerRatingsAdmin) return null;
+  if (!ratingsAdmin) {
+    ratingsAdmin = window.GoViewerRatingsAdmin.create({
+      esc, chartIcon, apiGet, apiPost, loadSystems, loadMonths,
+      switchTab, setRatingsStatus, confirmRatingsAction,
+      searchPlayerDirectory, bindPlayerSuggestions,
+      buildPlayerProfileHref, playerProfileLinkHtml,
+      getCurrentSystem: () => currentSystem,
+      getViewVersion: () => viewVersion,
+      getCandidatePage: () => candidatePage,
+      setCandidatePage: p => { candidatePage = p; },
+      getCandidateLimit: () => candidateLimit,
+      syncWorkspaceUrlState,
+      renderTabs,
+    });
   }
+  return ratingsAdmin;
 }
 
 function renderTabs() {
-  const isEdit = Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
+  const isEdit = !isPublicRatings() && Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
   const tabsContainer = document.getElementById('ratingsTabs');
   if (!tabsContainer) return;
 
@@ -361,7 +400,7 @@ function renderTabs() {
     { id: 'compare', label: '月度对比' },
     { id: 'trend', label: '棋手走势' },
   ];
-  if (isEdit) {
+  if (isEdit && getRatingsAdmin()) {
     tabs.push({ id: 'import', label: '等级分导入' });
     tabs.push({ id: 'candidates', label: '候选治理与绑定' });
     tabs.push({ id: 'batches', label: '批次管理' });
@@ -418,18 +457,24 @@ async function switchTab(tabId, targetPlayer = '') {
   if (!content) return;
   content.innerHTML = '<div class="ratings-loading">正在读取数据…</div>';
 
-  if (tabId === 'ranking') {
-    await renderRankingView();
-  } else if (tabId === 'compare') {
-    await renderCompareView();
-  } else if (tabId === 'trend') {
-    await renderTrendView(targetPlayer);
-  } else if (tabId === 'import') {
-    await renderImportView();
-  } else if (tabId === 'candidates') {
-    await renderCandidatesView();
-  } else if (tabId === 'batches') {
-    await renderBatchesView();
+  try {
+    if (tabId === 'ranking') {
+      await renderRankingView();
+    } else if (tabId === 'compare') {
+      await renderCompareView();
+    } else if (tabId === 'trend') {
+      await renderTrendView(targetPlayer);
+    } else if (tabId === 'import' && getRatingsAdmin()) {
+      await getRatingsAdmin().renderImportView();
+    } else if (tabId === 'candidates' && getRatingsAdmin()) {
+      await getRatingsAdmin().renderCandidatesView();
+    } else if (tabId === 'batches' && getRatingsAdmin()) {
+      await getRatingsAdmin().renderBatchesView();
+    }
+  } catch (err) {
+    if (version === viewVersion) {
+      content.innerHTML = `<div class="ratings-error" role="status">${esc(ratingsErrorText(err, '等级分加载失败，请稍后重试。'))}</div>`;
+    }
   }
   if (version === viewVersion) syncWorkspaceUrlState();
 }
@@ -462,7 +507,10 @@ async function renderRankingView() {
           <span class="ratings-month-stepper">
             <button class="btn btn-sm ratings-step-btn" id="btnRankPrevMonth" type="button" title="上一期" aria-label="上一期">‹</button>
             <select id="selRankingMonth">
-              ${months.slice().reverse().map(m => `<option value="${m.month_key}" ${m.month_key === currentMonth ? 'selected' : ''}>${esc(m.month_str)} (${m.summary?.valid_entries || m.summary?.total_entries || 0}人)</option>`).join('')}
+              ${months.slice().reverse().map(m => {
+                const count = m.summary?.valid_entries ?? m.summary?.total_entries;
+                return `<option value="${m.month_key}" ${m.month_key === currentMonth ? 'selected' : ''}>${esc(m.month_str)}${count == null ? '' : ` (${count}人)`}</option>`;
+              }).join('')}
             </select>
             <button class="btn btn-sm ratings-step-btn" id="btnRankNextMonth" type="button" title="下一期" aria-label="下一期">›</button>
           </span>
@@ -477,11 +525,11 @@ async function renderRankingView() {
             <option value="OTHER">其他</option>
           </select>
         </label>` : ''}
-        <label class="ratings-checkbox-label">
+        ${isPublicRatings() ? '' : `<label class="ratings-checkbox-label">
           <input type="checkbox" id="chkValidOnly" ${rankingState.validOnly ? 'checked' : ''}> 仅看有效分
-        </label>
+        </label>`}
         ${inactiveFilterHtml()}
-        <button class="btn btn-sm" id="btnExportCurrentMonthCsv" type="button" title="导出当前体系该期次等级分 CSV 表">${chartIcon('download')} 导出 CSV</button>
+        <button class="btn btn-sm" id="btnExportCurrentMonthCsv" type="button" title="导出当前体系该期次等级分 CSV 表" ${isPublicRatings() ? 'disabled' : ''}>${chartIcon('download')} 导出 CSV</button>
       </div>
       <div class="ratings-ranking-actions">
         <div class="ratings-stats-badge" id="rankingSnapshotSummary"></div>
@@ -547,6 +595,19 @@ async function renderRankingView() {
 
   document.getElementById('btnExportCurrentMonthCsv').onclick = () => {
     if (!currentMonth) return;
+    if (isPublicRatings()) {
+      if (rankingData?.length) {
+        const columns = [
+          ['当月排名', 'rank'], ['棋手姓名', 'player_clean'], ['段位', 'dan'],
+          ['年龄', 'age'], ['公示等级分', 'public_rating'], ['原始等级分', 'rating'],
+          ['名次变动', 'rank_change'], ['分值变动', 'rating_change']
+        ];
+        downloadRatingsCsv(`等级分_${currentSystem}_${currentMonth}.csv`,
+          columns.map(([label]) => label),
+          rankingData.map(row => columns.map(([, key]) => row[key])));
+      }
+      return;
+    }
     window.open(`/api/ratings/export/month?system=${encodeURIComponent(currentSystem)}&month=${currentMonth}`, '_blank');
   };
 
@@ -566,11 +627,14 @@ async function renderRankingView() {
       displayRanking();
     };
   }
-  document.getElementById('chkValidOnly').onchange = (event) => {
-    rankingState.validOnly = event.target.checked;
-    rankingPage = 1;
-    displayRanking();
-  };
+  const chkValidOnly = document.getElementById('chkValidOnly');
+  if (chkValidOnly) {
+    chkValidOnly.onchange = (event) => {
+      rankingState.validOnly = event.target.checked;
+      rankingPage = 1;
+      displayRanking();
+    };
+  }
   bindInactiveFilter(() => {
     rankingPage = 1;
     fetchAndDisplayRanking();
@@ -635,8 +699,10 @@ function syncRankingComparison() {
 async function fetchAndDisplayRanking() {
   const tableWrap = document.getElementById('rankingTableWrap');
   const summaryBadge = document.getElementById('rankingSnapshotSummary');
+  const exportButton = document.getElementById('btnExportCurrentMonthCsv');
   if (!tableWrap) return;
   rankingData = null;
+  if (isPublicRatings() && exportButton) exportButton.disabled = true;
   if (!currentMonth) {
     tableWrap.innerHTML = '<div class="ratings-empty">暂无榜单。</div>';
     return;
@@ -650,7 +716,8 @@ async function fetchAndDisplayRanking() {
 
   try {
     const limit = 100;
-    const url = `/api/ratings/snapshot?system=${encodeURIComponent(currentSystem)}&month=${currentMonth}&limit=${limit}&valid_only=0${inactiveFilterParam()}`;
+    const pagination = isPublicRatings() ? 'monthly?page_size' : 'snapshot?limit';
+    const url = ratingReadPath(`${pagination}=${limit}&system=${encodeURIComponent(currentSystem)}&month=${currentMonth}&valid_only=0${inactiveFilterParam()}`);
     const data = await apiGet(`${url}&page=1`);
     if (!isCurrent()) return;
     const entries = [...(data.entries || [])];
@@ -665,16 +732,21 @@ async function fetchAndDisplayRanking() {
     const snap = data.snapshot;
 
     if (summaryBadge && snap) {
-      const notes = snap.integrity_notes ? ` · <span class="badge-warn">${esc(snap.integrity_notes)}</span>` : '';
+      const notes = (!isPublicRatings() && getRatingsAdmin()?.snapshotNoteHtml) ? getRatingsAdmin().snapshotNoteHtml(snap) : '';
       const unitLabel = currentSystem === 'goratings' ? '本期收录' : '本月收录';
       const hidden = data.inactive_hidden ? ` · 已隐藏 <strong>${data.inactive_hidden}</strong> 位不活跃棋手` : '';
-      summaryBadge.innerHTML = `${unitLabel} <strong>${snap.summary?.total_entries ?? data.total_entries}</strong> 人（有效 <strong>${snap.summary?.valid_entries ?? data.total_entries}</strong> 人）${hidden}${notes}`;
+      const validCount = snap.summary?.valid_entries ?? entries.filter(entry => Number.isFinite(entry.public_rating) && entry.public_rating > 0).length;
+      const totalEntries = snap.summary?.total_entries ?? data.total_entries;
+      summaryBadge.innerHTML = isPublicRatings()
+        ? `${unitLabel} <strong>${totalEntries}</strong> 人${hidden}`
+        : `${unitLabel} <strong>${totalEntries}</strong> 人（有效 <strong>${validCount}</strong> 人）${hidden}${notes}`;
     }
 
     rankingData = entries;
+    if (isPublicRatings() && exportButton) exportButton.disabled = entries.length === 0;
     displayRanking();
   } catch (err) {
-    if (isCurrent()) tableWrap.innerHTML = `<div class="ratings-error">读取失败：${esc(err.message)}</div>`;
+    if (isCurrent()) tableWrap.innerHTML = `<div class="ratings-error">${esc(ratingsErrorText(err, '榜单加载失败，请稍后重试。'))}</div>`;
   }
 }
 
@@ -702,7 +774,7 @@ function displayRanking() {
       : (isGoRatings && e.country ? `<span class="player-orig-sub">[${esc(e.country)}]</span> ` : '');
     const subName = isGoRatings && e.name_en && e.name_en !== e.player_clean
       ? `<span class="player-orig-sub" title="英文名">${esc(e.name_en)}</span>`
-      : (e.player_orig !== e.player_clean ? `<span class="player-orig-sub" title="榜单原文">${esc(e.player_orig)}</span>` : '');
+      : (e.player_orig && e.player_orig !== e.player_clean ? `<span class="player-orig-sub" title="榜单原文">${esc(e.player_orig)}</span>` : '');
     const rankNum = Number(e.rank);
     const rankHtml = Number.isInteger(rankNum) && rankNum >= 1 && rankNum <= 3
       ? `<span class="rank-pill rank-pill--${rankNum}">${rankNum}</span>`
@@ -711,7 +783,7 @@ function displayRanking() {
     <tr>
       <td class="cell-rank">${rankHtml}</td>
       <td class="cell-player">${flagHtml}<a href="javascript:void(0)" class="player-link" data-player="${esc(e.player_clean)}" title="查看该棋手走势">${esc(e.player_clean)}</a>${subName}${playerProfileLinkHtml(e.player_id, e.player_clean)}</td>
-      <td class="cell-dan">${esc(isGoRatings ? (e.country || '-') : (e.dan || '-'))}</td>
+      ${isGoRatings ? '' : `<td class="cell-dan">${esc(e.dan || '-')}</td>`}
       <td class="cell-age col-age">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
       <td class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
       <td class="cell-diff">${formatDiff(e.rating_change, false)}</td>
@@ -727,7 +799,7 @@ function displayRanking() {
         <tr>
           ${sortableHeading('名次', 'rank', sort)}
           <th>棋手</th>
-          <th>${isGoRatings ? '国家/地区' : '段位'}</th>
+          ${isGoRatings ? '' : '<th>段位</th>'}
           ${sortableHeading('年龄', 'age', sort, 'col-num col-age')}
           ${sortableHeading(isGoRatings ? 'WHR 估值' : '公示分', 'public_rating', sort, 'col-num')}
           ${sortableHeading('分值变动', 'rating_change', sort, 'col-num')}
@@ -735,7 +807,7 @@ function displayRanking() {
           <th>走势对比</th>
         </tr>
       </thead>
-      <tbody>${rowsHtml || '<tr><td colspan="8" class="ratings-empty-cell">未找到匹配的棋手或记录。</td></tr>'}</tbody>
+      <tbody>${rowsHtml || `<tr><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">未找到匹配的棋手或记录。</td></tr>`}</tbody>
     </table>
   `;
 
@@ -812,7 +884,7 @@ async function renderCompareView() {
             <option value="equal" ${urlCat === 'equal' ? 'selected' : ''}>持平</option>
             <option value="new" ${urlCat === 'new' ? 'selected' : ''}>新上榜</option>
             <option value="dropped" ${urlCat === 'dropped' ? 'selected' : ''}>退出</option>
-            <option value="excluded" ${urlCat === 'excluded' ? 'selected' : ''}>排除记录</option>
+            ${isPublicRatings() ? '' : `<option value="excluded" ${urlCat === 'excluded' ? 'selected' : ''}>排除记录</option>`}
           </select>
         </label>
         ${inactiveFilterHtml()}
@@ -961,7 +1033,7 @@ async function runComparison() {
   const targetVal = Number(document.getElementById('selCompareTarget').value);
   const exportButton = document.getElementById('btnExportCompareCsv');
   const cacheKey = `${currentSystem}:${baseVal}:${targetVal}:${inactiveFilterParam()}`;
-  const url = `/api/ratings/compare?system=${encodeURIComponent(currentSystem)}&base=${baseVal}&target=${targetVal}${inactiveFilterParam()}`;
+  const url = ratingReadPath(`compare?system=${encodeURIComponent(currentSystem)}&base=${baseVal}&target=${targetVal}${inactiveFilterParam()}`);
   activeComparison = null;
   exportButton.disabled = true;
 
@@ -1022,10 +1094,10 @@ async function runComparison() {
           <span class="stat-number">${s.dropped_count}</span>
           <span class="stat-title">退出榜单</span>
         </button>
-        <button type="button" class="stat-card stat-card--excluded ${s.excluded_count === 0 ? 'is-zero' : ''}" data-cat="excluded">
+        ${isPublicRatings() ? '' : `<button type="button" class="stat-card stat-card--excluded ${s.excluded_count === 0 ? 'is-zero' : ''}" data-cat="excluded">
           <span class="stat-number">${s.excluded_count}</span>
           <span class="stat-title">排除记录</span>
-        </button>
+        </button>`}
       `;
 
       highlightComparisonCategory();
@@ -1048,7 +1120,7 @@ async function runComparison() {
 
     renderComparisonTable();
   } catch (err) {
-    if (isCurrent()) setPanelStatus(status, `对比失败：${err.message}`, true);
+    if (isCurrent()) setPanelStatus(status, ratingsErrorText(err, '对比加载失败，请稍后重试。'), true);
   } finally {
     if (isCurrent()) setBusy(false);
   }
@@ -1091,12 +1163,12 @@ function renderComparisonTable() {
         <tr>
           <th>棋手</th>
           <th>状态</th>
-          ${sortableHeading('基准名次', 'base_rank', sort)}
-          <th>基准分值</th>
-          ${sortableHeading('目标名次', 'target_rank', sort)}
-          ${sortableHeading('目标分值', 'target_rating', sort)}
-          ${sortableHeading('等级分变化', 'rating_diff', sort)}
-          ${sortableHeading('名次变动', 'rank_diff', sort)}
+          ${sortableHeading('基准名次', 'base_rank', sort, 'cell-rank')}
+          <th class="col-num">基准分值</th>
+          ${sortableHeading('目标名次', 'target_rank', sort, 'cell-rank')}
+          ${sortableHeading('目标分值', 'target_rating', sort, 'col-num')}
+          ${sortableHeading('等级分变化', 'rating_diff', sort, 'col-num')}
+          ${sortableHeading('名次变动', 'rank_diff', sort, 'col-num')}
         </tr>
       </thead>
       <tbody>${rowsHtml || '<tr><td colspan="8" class="ratings-empty-cell">未找到匹配的对比记录。</td></tr>'}</tbody>
@@ -1126,6 +1198,10 @@ function exportComparisonCsv() {
     row.player_clean, row.category_label, row.base_rank, row.base_rating, row.target_rank,
     row.target_rating, row.rating_diff, row.rank_diff
   ]);
+  downloadRatingsCsv(`等级分对比_${data.system_id}_${data.base_month_key}_${data.target_month_key}.csv`, header, rows);
+}
+
+function downloadRatingsCsv(filename, header, rows) {
   const csvField = value => {
     let field = String(value ?? '');
     if (typeof value === 'string' && /^[\s]*[=+@-]/.test(field)) field = "'" + field;
@@ -1135,7 +1211,7 @@ function exportComparisonCsv() {
   const url = URL.createObjectURL(new Blob(['\uFEFF', text], {type: 'text/csv;charset=utf-8'}));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `等级分对比_${data.system_id}_${data.base_month_key}_${data.target_month_key}.csv`;
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -1364,7 +1440,7 @@ async function renderTrendView(targetPlayer = '') {
     () => searchInput.value.split(/[,，]/).at(-1).trim(),
     async query => {
       if (systemSelect.value !== 'goratings') return searchPlayerDirectory(query);
-      const result = await apiGet(`/api/ratings/goratings/players?q=${encodeURIComponent(query)}&limit=12`);
+      const result = await apiGet(ratingReadPath(`goratings/players?q=${encodeURIComponent(query)}&limit=12`));
       return (result.players || []).map(player => ({
         value: player.name_zh || player.name_en,
         label: player.name_zh || player.name_en,
@@ -1944,7 +2020,7 @@ async function runPlayerTrend() {
     if (playerList.length > 1) {
       // 多人查询模式
       const alignParam = currentSystem === 'goratings' ? `&align=${encodeURIComponent(goratingsDiffAlign)}` : '';
-      const data = await apiGet(`/api/ratings/multi-history?system=${encodeURIComponent(currentSystem)}&players=${encodeURIComponent(playerList.join(','))}${alignParam}${inactiveFilterParam()}`);
+      const data = await apiGet(ratingReadPath(`multi-history?system=${encodeURIComponent(currentSystem)}&players=${encodeURIComponent(playerList.join(','))}${alignParam}${inactiveFilterParam()}`));
       if (!isCurrent()) return;
       chartData = data;
       pillsWrap.replaceChildren();
@@ -1953,7 +2029,7 @@ async function runPlayerTrend() {
           noticeWrap.innerHTML = `
             <div class="ratings-info-banner">
               <span class="info-icon">${chartIcon('info')}</span>
-              <span>${esc(chartData.methodology_note || 'GoRatings 使用 WHR 全历史模型按全部已收录对局估计棋手各时期实力；双人分差图默认按自然周采样，可切换对局日并集 LOCF。')}</span>
+              <span>${esc(chartData.methodology_note || 'GoRatings 使用 WHR 全历史模型按全部已收录对局估计棋手各时期实力；双人分差图默认按自然周采样，可切换全部对局日。')}</span>
             </div>
           `;
         } else {
@@ -1962,7 +2038,7 @@ async function runPlayerTrend() {
       }
     } else {
       // 单人查询模式
-      const data = await apiGet(`/api/ratings/history?system=${encodeURIComponent(currentSystem)}&player=${encodeURIComponent(playerList[0])}${inactiveFilterParam()}`);
+      const data = await apiGet(ratingReadPath(`history?system=${encodeURIComponent(currentSystem)}&player=${encodeURIComponent(playerList[0])}${inactiveFilterParam()}`));
       if (!isCurrent()) return;
       if (data.auto_switched && data.system_id && data.system_id !== currentSystem) {
         currentSystem = data.system_id;
@@ -2060,7 +2136,7 @@ async function runPlayerTrend() {
     setPanelStatus(status);
     loaded = true;
   } catch (err) {
-    if (isCurrent()) setPanelStatus(status, `走势加载失败：${err.message}`, true);
+    if (isCurrent()) setPanelStatus(status, ratingsErrorText(err, '走势加载失败，请稍后重试。'), true);
   } finally {
     if (isCurrent()) {
       setBusy(false);
@@ -2362,6 +2438,7 @@ function renderTrendTable(tableWrap, chartData) {
   // 1 人：个人全量走势表格
   if (players.length === 1) {
     const history = (players[0].history || []).filter(inRange);
+    const admin = !isPublicRatings() ? getRatingsAdmin() : null;
     const rowsHtml = history.slice().reverse().map(h => `
       <tr>
         <td class="cell-month"><strong>${esc(h.date || h.month_str)}</strong></td>
@@ -2371,7 +2448,7 @@ function renderTrendTable(tableWrap, chartData) {
         <td class="cell-rating"><strong>${h.public_rating !== null && h.public_rating !== undefined ? h.public_rating.toFixed(1) : '-'}</strong></td>
         <td class="cell-diff">${formatDiff(h.rating_change, false)}</td>
         <td class="cell-diff">${formatDiff(h.rank_change, true)}</td>
-        <td class="cell-source">${esc(h.source_locator || '-')}</td>
+        ${admin?.trendSourceCellHtml ? admin.trendSourceCellHtml(h) : ''}
       </tr>
     `).join('');
 
@@ -2386,7 +2463,7 @@ function renderTrendTable(tableWrap, chartData) {
             <th>${isDate ? 'WHR 估值' : '公示分'}</th>
             <th>分值变动</th>
             <th>名次变动</th>
-            <th>来源定位</th>
+            ${admin?.trendSourceHeaderHtml ? admin.trendSourceHeaderHtml() : ''}
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -2472,880 +2549,28 @@ function openPlayerTrend(playerName) {
   switchTab('trend', playerName);
 }
 
-// 4. 等级分导入
-
-async function renderImportView() {
-  const content = document.getElementById('ratingsContent');
-  const version = viewVersion;
-  const systems = await loadSystems();
-
-  if (version !== viewVersion) return;
-  content.innerHTML = `
-    <div class="ratings-import-container">
-      <div class="ratings-import-header">
-        <h3>${chartIcon('download', 18)} 等级分数据文件导入与月度导出</h3>
-        <p class="ratings-import-desc">支持导入 Excel 文件（.xlsx, .xls）与标准 CSV 文件，自动识别月份并生成可撤销批次。</p>
-      </div>
-
-      <div class="ratings-import-cards-grid">
-        <!-- 卡片 1：文件导入与预检 -->
-        <div class="ratings-card ratings-import-card">
-          <div class="ratings-card-header">
-            <h4>1. 数据文件导入 (Excel / CSV)</h4>
-          </div>
-          <div class="ratings-card-body">
-            <div class="ratings-form-row">
-              <label>目标等级分体系
-                <select id="selImportSystem" class="ratings-select">
-                  ${systems.map(s => `<option value="${esc(s.id)}" ${s.id === currentSystem ? 'selected' : ''}>${esc(s.display_name)}</option>`).join('')}
-                </select>
-              </label>
-            </div>
-
-            <div class="ratings-form-row">
-              <label for="fileRatingImport">导入文件</label>
-              <div class="ratings-file-dropzone" id="importDropzone">
-                <input type="file" id="fileRatingImport" class="ratings-file-input" accept=".xlsx,.xls,.csv">
-                <button type="button" class="btn" id="btnChooseImportFile">${chartIcon('folder')} 选择本地文件</button>
-                <span id="txtChosenFileName" class="chosen-filename">可拖入 Excel 或 CSV</span>
-              </div>
-            </div>
-
-            <details class="ratings-advanced-path">
-              <summary>服务器文件路径</summary>
-              <div class="ratings-form-row">
-                <label>文件路径
-                  <input type="text" id="txtServerImportPath" class="ratings-input">
-                </label>
-              </div>
-            </details>
-
-            <div class="ratings-import-actions">
-              <button type="button" class="btn btn-gold" id="btnPreviewImport">${chartIcon('search')} 预检解析文件</button>
-              <button type="button" class="btn btn-gold" id="btnCommitImport" disabled>${chartIcon('zap')} 确认并导入入库</button>
-            </div>
-
-            <div id="importStatusNotice" class="ratings-notice-wrap"></div>
-          </div>
-        </div>
-
-        <!-- 卡片 2：月度 CSV 导出 -->
-        <div class="ratings-card ratings-import-card">
-          <div class="ratings-card-header">
-            <h4>2. 月度等级分 CSV 导出</h4>
-          </div>
-          <div class="ratings-card-body">
-            <p class="ratings-import-desc">选择体系与月份，导出 UTF-8 BOM CSV 明细表。</p>
-            <div class="ratings-form-row">
-              <label>体系
-                <select id="selExportSystem" class="ratings-select">
-                  ${systems.map(s => `<option value="${esc(s.id)}" ${s.id === currentSystem ? 'selected' : ''}>${esc(s.display_name)}</option>`).join('')}
-                </select>
-              </label>
-            </div>
-            <div class="ratings-form-row">
-              <label>月份
-                <select id="selExportMonth" class="ratings-select"></select>
-              </label>
-            </div>
-            <div class="ratings-import-actions">
-              <button type="button" class="btn" id="btnRunMonthExport">${chartIcon('download')} 下载月度 CSV</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 预检详情与样本预览展示区 -->
-      <div id="importPreviewSection" class="ratings-card ratings-preview-card" style="display:none;">
-        <div class="ratings-card-header ratings-card-header--split">
-          <h4>文件预检结果预览</h4>
-          <span id="previewMetaBadge" class="badge ratings-preview-badge"></span>
-        </div>
-        <div class="ratings-card-body">
-          <div id="previewMonthsWrap" class="import-months-wrap"></div>
-          <div id="previewSamplesWrap" class="import-samples-wrap"></div>
-        </div>
-      </div>
-
-      <!-- 导入完成结果面板 -->
-      <div id="importResultSection" class="ratings-card ratings-result-card" style="display:none;"></div>
-    </div>
-  `;
-
-  let chosenFile = null;
-  let preview = null;
-  let sourceVersion = 0;
-  let importing = false;
-
-  const fileInput = document.getElementById('fileRatingImport');
-  const txtFileName = document.getElementById('txtChosenFileName');
-  const txtServerPath = document.getElementById('txtServerImportPath');
-  const noticeWrap = document.getElementById('importStatusNotice');
-  const previewSection = document.getElementById('importPreviewSection');
-  const previewMeta = document.getElementById('previewMetaBadge');
-  const monthsWrap = document.getElementById('previewMonthsWrap');
-  const samplesWrap = document.getElementById('previewSamplesWrap');
-  const resultSection = document.getElementById('importResultSection');
-  const btnPreview = document.getElementById('btnPreviewImport');
-  const btnCommit = document.getElementById('btnCommitImport');
-  const systemSelect = document.getElementById('selImportSystem');
-  const isActive = () => version === viewVersion;
-  const invalidatePreview = () => {
-    sourceVersion++;
-    preview = null;
-    btnCommit.disabled = true;
-    btnPreview.disabled = false;
-    btnPreview.innerHTML = `${chartIcon('search')} 预检解析文件`;
-    previewSection.style.display = 'none';
-    resultSection.style.display = 'none';
-    noticeWrap.replaceChildren();
-  };
-
-  const acceptFiles = files => {
-    if (!files.length || importing) return;
-    invalidatePreview();
-    chosenFile = null;
-    txtServerPath.value = '';
-    const file = files[0];
-    if (files.length !== 1 || !/\.(xlsx|xls|csv)$/i.test(file.name)) {
-      fileInput.value = '';
-      txtFileName.textContent = '未选择文件';
-      noticeWrap.innerHTML = '<div class="ratings-error">请选择一个 .xlsx、.xls 或 .csv 文件。</div>';
-      return;
-    }
-    chosenFile = file;
-    txtFileName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-  };
-  document.getElementById('btnChooseImportFile').onclick = () => fileInput.click();
-  fileInput.onchange = () => acceptFiles(fileInput.files);
-  const dropzone = document.getElementById('importDropzone');
-  const enableDrop = event => {
-    if (importing || !event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    dropzone.classList.add('is-dragover');
-  };
-  dropzone.addEventListener('dragenter', enableDrop);
-  dropzone.addEventListener('dragover', enableDrop);
-  dropzone.addEventListener('dragleave', event => {
-    if (!dropzone.contains(event.relatedTarget)) dropzone.classList.remove('is-dragover');
-  });
-  dropzone.addEventListener('drop', event => {
-    event.preventDefault();
-    dropzone.classList.remove('is-dragover');
-    fileInput.value = '';
-    acceptFiles(event.dataTransfer?.files || []);
-  });
-
-  systemSelect.onchange = invalidatePreview;
-  txtServerPath.oninput = () => {
-    invalidatePreview();
-    if (txtServerPath.value.trim()) {
-      chosenFile = null;
-      fileInput.value = '';
-    }
-    if (!chosenFile) txtFileName.textContent = txtServerPath.value.trim() ? '使用服务器端路径' : '未选择文件';
-  };
-
-  // 读取文件内容为 Base64
-  function readFileBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result;
-        const b64 = dataUrl.split(',')[1];
-        resolve(b64);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  const importSource = async (file, serverPath) => file
-    ? {file_base64: await readFileBase64(file), file_name: file.name}
-    : {source_path: serverPath};
-
-  // 1. 预检解析
-  btnPreview.onclick = async () => {
-    invalidatePreview();
-    const request = sourceVersion;
-    const isCurrent = () => isActive() && request === sourceVersion;
-    const system = systemSelect.value;
-    const file = chosenFile;
-    const serverPath = txtServerPath.value.trim();
-
-    if (!file && !serverPath) {
-      noticeWrap.innerHTML = '<div class="ratings-error">请选择文件或输入服务器路径。</div>';
-      return;
-    }
-    btnPreview.disabled = true;
-    btnPreview.textContent = '解析中…';
-
-    try {
-      const source = await importSource(file, serverPath);
-      if (!isCurrent()) return;
-      const res = await apiPost('/api/ratings/import/preview', {system, ...source});
-      if (!isCurrent()) return;
-      if (!res.ok) {
-        noticeWrap.innerHTML = `<div class="ratings-error">预检解析失败：${esc((res.errors || []).join('; ') || '未能识别等级分内容')}</div>`;
-        return;
-      }
-
-      preview = {system, file, serverPath, total: res.total_records};
-      previewSection.style.display = 'block';
-      previewMeta.textContent = `共识别 ${(res.months || []).length} 个月份，${res.total_records} 条记录`;
-
-      // 渲染月份勾选列表
-      monthsWrap.innerHTML = `
-        <div class="ratings-preview-subtitle">包含的月份与记录数（勾选需导入的月份）：</div>
-        <div class="import-months-list">
-          ${(res.months || []).map(m => `
-            <label class="import-month-item">
-              <input type="checkbox" class="chk-import-month" value="${m.month_key}" checked>
-              <span><strong>${esc(m.month_str)}</strong> (${m.record_count}条)</span>
-              ${m.has_existing_snapshot ? `<span class="ratings-tag-override">[覆盖修订]</span>` : `<span class="ratings-tag-new">[新增]</span>`}
-            </label>
-          `).join('')}
-        </div>
-      `;
-
-      // 渲染样本数据预览表格
-      const samples = res.sample_entries || [];
-      samplesWrap.innerHTML = `
-        <div class="ratings-preview-subtitle ratings-preview-subtitle--spaced">数据样本预览（前 ${samples.length} 条）：</div>
-        <table class="import-sample-table">
-          <thead>
-            <tr>
-              <th>名次</th>
-              <th>棋手姓名</th>
-              <th>段位</th>
-              <th>年龄</th>
-              <th>等级分 / 公示分</th>
-              <th>名次变动</th>
-              <th>分值变动</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${samples.map(s => `
-              <tr>
-                <td><strong>${s.rank}</strong></td>
-                <td>${esc(s.player_clean)}</td>
-                <td>${esc(s.dan || '-')}</td>
-                <td>${s.age || '-'}</td>
-                <td class="ratings-cell-accent">${s.public_rating !== null ? s.public_rating.toFixed(1) : (s.rating || '-')}</td>
-                <td>${esc(s.rank_change || '-')}</td>
-                <td>${esc(s.rating_change || '-')}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      `;
-
-      btnCommit.disabled = false;
-      noticeWrap.innerHTML = `<div class="ratings-info-banner"><span class="info-icon">${chartIcon('check')}</span><span>文件预检解析完成，请核对上方月份与样本无误后，点击“确认并导入入库”。</span></div>`;
-
-    } catch (err) {
-      if (isCurrent()) noticeWrap.innerHTML = `<div class="ratings-error">解析失败：${esc(err.message)}</div>`;
-    } finally {
-      if (isCurrent()) {
-        btnPreview.disabled = false;
-        btnPreview.innerHTML = `${chartIcon('search')} 预检解析文件`;
-      }
-    }
-  };
-
-  // 2. 确认提交导入
-  btnCommit.onclick = async () => {
-    if (!preview || importing) return;
-    const selectedPreview = preview;
-
-    const checkedBoxes = [...previewSection.querySelectorAll('.chk-import-month:checked')];
-    if (checkedBoxes.length === 0) {
-      const msg = '请至少勾选一个要导入的月份！';
-      noticeWrap.innerHTML = `<div class="ratings-error">${msg}</div>`;
-      setRatingsStatus(msg, true);
-      return;
-    }
-    const selectedMonths = checkedBoxes.map(cb => parseInt(cb.value, 10));
-
-    const accepted = await confirmRatingsAction(
-      `将所选 ${selectedMonths.length} 期等级分写入数据库？预检共识别 ${selectedPreview.total} 条记录。`,
-      '确认导入'
-    );
-    if (!accepted || !isActive() || preview !== selectedPreview || importing) return;
-
-    importing = true;
-    const sourceControls = [fileInput, txtServerPath, systemSelect, document.getElementById('btnChooseImportFile'), btnPreview];
-    sourceControls.forEach(control => { control.disabled = true; });
-    btnCommit.disabled = true;
-    btnCommit.textContent = '正在导入…';
-    noticeWrap.innerHTML = '<div class="ratings-loading">正在写入等级分快照…</div>';
-
-    try {
-      const {system, file, serverPath} = selectedPreview;
-      const payload = {
-        system,
-        ...await importSource(file, serverPath),
-        selected_months: selectedMonths,
-        dry_run: false
-      };
-
-      const res = await apiPost('/api/ratings/import/commit', payload);
-      if (!isActive()) return;
-
-      resultSection.style.display = 'block';
-      resultSection.innerHTML = `
-        <div class="ratings-card-header ratings-card-header--success">
-          ${chartIcon('check', 16)} 等级分数据导入成功！
-        </div>
-        <div class="ratings-card-body">
-          <div class="ratings-result-summary">
-            <div><strong>批次编号：</strong><code>${esc(res.batch_id)}</code></div>
-            <div><strong>成功入库：</strong>${res.entries_inserted} 条等级分记录，创建/更新 ${res.snapshots_created} 个月度快照。</div>
-            <div><strong>候选棋手扫描：</strong>发现并录入 ${res.candidate_summary?.new_candidates || 0} 个新候选棋手，冲突 ${res.candidate_summary?.conflicts || 0} 个。</div>
-            <div class="ratings-result-backup">已自动创建一致性备份快照：<code>${esc(res.backup_path)}</code></div>
-          </div>
-          <div class="ratings-result-actions">
-            <button class="btn btn-sm btn-gold" id="btnGoToRankingAfterImport">${chartIcon('table')} 前往月度榜单查看</button>
-            <button class="btn btn-sm" id="btnGoToCandidatesAfterImport">${chartIcon('users')} 前往候选治理</button>
-            <button class="btn btn-sm" id="btnUndoCurrentImportBatch" data-batch="${esc(res.batch_id)}">${chartIcon('undo')} 撤销此批次</button>
-          </div>
-        </div>
-      `;
-
-      noticeWrap.innerHTML = '';
-      previewSection.style.display = 'none';
-
-      document.getElementById('btnGoToRankingAfterImport').onclick = () => switchTab('ranking');
-      document.getElementById('btnGoToCandidatesAfterImport').onclick = () => switchTab('candidates');
-      document.getElementById('btnUndoCurrentImportBatch').onclick = async (e) => {
-        const bId = e.currentTarget.dataset.batch;
-        if (!(await confirmRatingsAction(`撤销刚刚导入的批次「${bId}」？`, '撤销批次', true))) return;
-        try {
-          await apiPost('/api/ratings/undo', { batch_id: bId });
-          await renderImportView();
-          setRatingsStatus('撤销成功！已恢复导入前的状态。', false);
-        } catch (err) {
-          setRatingsStatus('撤销失败: ' + err.message, true);
-        }
-      };
-
-    } catch (err) {
-      noticeWrap.innerHTML = `<div class="ratings-error">导入失败：${esc(err.message)}</div>`;
-      btnCommit.disabled = false;
-      btnCommit.innerHTML = `${chartIcon('zap')} 确认并导入入库`;
-    } finally {
-      importing = false;
-      sourceControls.forEach(control => { control.disabled = false; });
-    }
-  };
-
-  // 3. 月度 CSV 导出联动
-  const refreshExportMonths = async () => {
-    const system = document.getElementById('selExportSystem');
-    const sys = system.value;
-    const ms = await loadMonths(sys);
-    if (!isActive() || sys !== system.value) return;
-    const sel = document.getElementById('selExportMonth');
-    if (ms.length > 0) {
-      sel.innerHTML = ms.slice().reverse().map(m => `
-        <option value="${m.month_key}">${esc(m.month_str)} (${m.summary?.valid_entries || m.summary?.total_entries || 0}人)</option>
-      `).join('');
-    } else {
-      sel.innerHTML = '<option value="">无月份记录</option>';
-    }
-  };
-
-  document.getElementById('selExportSystem').onchange = refreshExportMonths;
-  await refreshExportMonths();
-  if (!isActive()) return;
-
-  document.getElementById('btnRunMonthExport').onclick = () => {
-    const sys = document.getElementById('selExportSystem').value;
-    const m = document.getElementById('selExportMonth').value;
-    if (sys && m) {
-      window.open(`/api/ratings/export/month?system=${encodeURIComponent(sys)}&month=${encodeURIComponent(m)}`, '_blank');
-    }
-  };
-}
-
-
-// 4. 候选治理视图（编辑模式可用）
-async function renderCandidatesView() {
-  const version = viewVersion;
-  const content = document.getElementById('ratingsContent');
-
-  content.innerHTML = `
-    <div class="ratings-toolbar">
-      <div class="ratings-filter-group">
-        <label>状态
-          <select id="selCandidateStatus">
-            <option value="">全部状态</option>
-            <option value="pending" selected>待审核</option>
-            <option value="conflict">有冲突</option>
-            <option value="approved">已绑定</option>
-            <option value="ignored">已忽略</option>
-          </select>
-        </label>
-        <label class="ratings-search-label">搜索
-          <input type="search" id="txtCandidateSearch" placeholder="搜索姓名或棋手 ID" autocomplete="off">
-        </label>
-        <button class="btn btn-sm btn-gold" id="btnAutoBindCandidates" type="button" title="一键将可信度较高的候选全部完成绑定">
-          ${chartIcon('zap')} 一键绑定高可信度
-        </button>
-      </div>
-      <div class="ratings-stats-badge" id="candidatesSummary"></div>
-    </div>
-    <div class="ratings-table-container" id="candidatesTableWrap">
-      <div class="ratings-loading">正在读取候选队列…</div>
-    </div>
-    <div class="ratings-pager" id="candidatesPager"></div>
-    <dialog class="confirm-dialog ratings-candidate-picker" id="ratingsCandidatePicker" aria-labelledby="ratingsCandidateTitle">
-      <form method="dialog">
-        <div class="modal-header"><h3 id="ratingsCandidateTitle"></h3></div>
-        <div class="modal-body">
-          <div class="ratings-player-search">
-            <label for="ratingsCandidateSearch">搜索棋手</label>
-            <input type="search" class="ratings-input" id="ratingsCandidateSearch" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="ratingsCandidateOptions" aria-expanded="false" autofocus>
-            <div id="ratingsCandidateOptions" class="ratings-player-options" role="listbox" aria-label="棋手搜索结果" hidden></div>
-          </div>
-          <p id="ratingsCandidateSelection" role="status"></p>
-        </div>
-        <div class="editor-footer">
-          <button class="btn" value="cancel" type="submit">取消</button>
-          <button class="btn btn-gold" value="confirm" type="submit" disabled>确认绑定</button>
-        </div>
-      </form>
-    </dialog>
-  `;
-
-  const btnAutoBind = document.getElementById('btnAutoBindCandidates');
-  if (btnAutoBind) {
-    btnAutoBind.onclick = async () => {
-      if (!(await confirmRatingsAction('确定要一键绑定全部高可信度的候选棋手吗？（将自动绑定唯一确定匹配档案，排除冲突与有歧义异人）'))) {
-        return;
-      }
-      btnAutoBind.disabled = true;
-      btnAutoBind.textContent = '正在自动绑定…';
-      try {
-        const res = await apiPost('/api/ratings/candidates/auto-bind', {});
-        setRatingsStatus(`绑定完成：成功绑定 ${res.approved_count} 项，冲突标记 ${res.conflict_updated_count} 项，未匹配跳过 ${res.skipped_unmatched_count} 项。`, false);
-        await fetchAndDisplayCandidates();
-      } catch (err) {
-        setRatingsStatus('自动绑定失败: ' + err.message, true);
-      } finally {
-        btnAutoBind.disabled = false;
-        btnAutoBind.innerHTML = `${chartIcon('zap')} 一键绑定高可信度`;
-      }
-    };
-  }
-
-  document.getElementById('selCandidateStatus').onchange = () => {
-    candidatePage = 1;
-    fetchAndDisplayCandidates();
-  };
-
-  let searchTimeout = null;
-  document.getElementById('txtCandidateSearch').oninput = () => {
-    clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(() => {
-      if (version !== viewVersion) return;
-      candidatePage = 1;
-      fetchAndDisplayCandidates();
-    }, 300);
-  };
-
-  await fetchAndDisplayCandidates();
-}
-
-async function fetchAndDisplayCandidates() {
-  const tableWrap = document.getElementById('candidatesTableWrap');
-  const summaryBadge = document.getElementById('candidatesSummary');
-  const pager = document.getElementById('candidatesPager');
-  if (!tableWrap) return;
-
-  const statusVal = document.getElementById('selCandidateStatus')?.value || '';
-  const searchVal = document.getElementById('txtCandidateSearch')?.value.trim() || '';
-
-  tableWrap.innerHTML = '<div class="ratings-loading">正在读取候选列表…</div>';
-
-  try {
-    let url = `/api/ratings/candidates?limit=${candidateLimit}&offset=${(candidatePage - 1) * candidateLimit}`;
-    if (statusVal) url += `&status=${encodeURIComponent(statusVal)}`;
-    if (searchVal) url += `&search=${encodeURIComponent(searchVal)}`;
-
-    const data = await apiGet(url);
-    if (!tableWrap.isConnected) return;
-
-    if (summaryBadge) {
-      summaryBadge.innerHTML = `候选总数：<strong>${data.total}</strong> 项`;
-    }
-
-    if (!data.candidates || data.candidates.length === 0) {
-      tableWrap.innerHTML = '<div class="ratings-empty">未找到匹配的候选记录。</div>';
-      pager.innerHTML = '';
-      return;
-    }
-
-    const rowsHtml = data.candidates.map(c => {
-      const systemsStr = (c.systems || []).map(s => {
-        if (s === 'china') return '中国';
-        if (s === 'korea') return '韩国';
-        if (s === 'goratings') return 'GoRatings';
-        return s;
-      }).join(' / ');
-
-      let actionHtml = '';
-      if (c.status === 'pending' && c.suggested_player_id) {
-        actionHtml = `
-          <button class="btn btn-sm btn-gold btn-approve-candidate" data-name="${esc(c.player_clean)}" data-target="${esc(c.suggested_player_id)}">
-            确认绑定为 [${esc(c.suggested_player_id)}]
-          </button>
-          <button class="btn btn-sm btn-ignore-candidate" data-name="${esc(c.player_clean)}">忽略</button>
-        `;
-      } else if (c.status === 'approved') {
-        actionHtml = `
-          <span class="badge-approved">已绑定: ${esc(c.linked_player_id || c.suggested_player_id)}</span>
-          <button class="btn btn-sm btn-reset-candidate" data-name="${esc(c.player_clean)}">解除绑定</button>
-        `;
-      } else if (c.status === 'conflict') {
-        const ids = c.conflict_ids || [];
-        actionHtml = `
-          <div class="candidate-conflict-group">
-            ${ids.length ? `<details class="candidate-conflict-details" data-expand-entry>
-              <summary>查看 ${ids.length} 个冲突档案</summary>
-              ${c.notes ? `<p>${esc(c.notes)}</p>` : ''}
-              <ul>${ids.map(id => `<li data-profile-id="${esc(id)}"><a href="${esc(buildPlayerProfileHref(id))}" target="_blank" rel="noopener">${esc(id)}</a><small></small></li>`).join('')}</ul>
-            </details>` : ''}
-            <button class="btn btn-sm btn-specify-candidate" data-name="${esc(c.player_clean)}">搜索档案</button>
-          </div>
-        `;
-      } else if (c.status === 'ignored') {
-        actionHtml = `
-          <span class="badge-ignored">已忽略</span>
-          <button class="btn btn-sm btn-reset-candidate" data-name="${esc(c.player_clean)}">恢复待审核</button>
-        `;
-      } else {
-        actionHtml = `
-          <button class="btn btn-sm btn-specify-candidate" data-name="${esc(c.player_clean)}">搜索档案</button>
-          <button class="btn btn-sm btn-ignore-candidate" data-name="${esc(c.player_clean)}">忽略</button>
-        `;
-      }
-
-      return `
-        <tr>
-          <td class="cell-player">
-            <strong>${esc(c.player_clean)}</strong>${playerProfileLinkHtml(c.linked_player_id, c.player_clean)}
-          </td>
-          <td>${esc(systemsStr)}</td>
-          <td>${c.record_count} 条</td>
-          <td>${c.first_month_key} ~ ${c.last_month_key}</td>
-          <td><span class="badge-status badge-status-${esc(c.status)}">${esc(({pending: '待审核', conflict: '有冲突', approved: '已绑定', ignored: '已忽略'})[c.status] || c.status)}</span></td>
-          <td class="cell-candidate-actions">${actionHtml}</td>
-        </tr>
-      `;
-    }).join('');
-
-    tableWrap.innerHTML = `
-      <table class="ratings-data-table">
-        <thead>
-          <tr>
-            <th>榜单姓名</th>
-            <th>涵盖体系</th>
-            <th>收录条数</th>
-            <th>首末月份</th>
-            <th>状态</th>
-            <th>治理操作</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    `;
-
-    tableWrap.querySelectorAll('.candidate-conflict-details').forEach(details => {
-      details.addEventListener('toggle', async () => {
-        if (!details.open || details.dataset.loaded) return;
-        details.dataset.loaded = 'true';
-        const items = [...details.querySelectorAll('[data-profile-id]')];
-        await Promise.all(items.map(async item => {
-          const id = item.dataset.profileId;
-          const [profile, summary] = await Promise.allSettled([
-            apiGet(`/api/page-data/player-profile?id=${encodeURIComponent(id)}`),
-            window.GoStatsDataClient.playerSummary(id)
-          ]);
-          if (!item.isConnected) return;
-          const player = profile.value?.player;
-          if (player?.name_zh) item.querySelector('a').textContent = player.name_zh;
-          const nationality = player?.nationality;
-          const count = summary.value?.overall?.total;
-          item.querySelector('small').textContent = [
-            nationality && (window.GoViewerFlags.info(nationality).name || nationality),
-            Number.isInteger(count) ? `${count} 局` : '',
-            player?.name_zh ? id : ''
-          ].filter(Boolean).join(' · ');
-        }));
-      });
-    });
-
-    // 绑定事件
-    tableWrap.querySelectorAll('.btn-approve-candidate').forEach(btn => {
-      btn.onclick = async () => {
-        try {
-          await apiPost('/api/ratings/candidate/review', {
-            player_clean: btn.dataset.name,
-            action: 'approve',
-            target_player_id: btn.dataset.target
-          });
-          await fetchAndDisplayCandidates();
-        } catch (err) {
-          setRatingsStatus('操作失败: ' + err.message, true);
-        }
-      };
-    });
-
-    tableWrap.querySelectorAll('.btn-ignore-candidate').forEach(btn => {
-      btn.onclick = async () => {
-        try {
-          await apiPost('/api/ratings/candidate/review', {
-            player_clean: btn.dataset.name,
-            action: 'ignore'
-          });
-          await fetchAndDisplayCandidates();
-        } catch (err) {
-          setRatingsStatus('操作失败: ' + err.message, true);
-        }
-      };
-    });
-
-    tableWrap.querySelectorAll('.btn-reset-candidate').forEach(btn => {
-      btn.onclick = async () => {
-        try {
-          await apiPost('/api/ratings/candidate/review', {
-            player_clean: btn.dataset.name,
-            action: 'reset'
-          });
-          await fetchAndDisplayCandidates();
-        } catch (err) {
-          setRatingsStatus('操作失败: ' + err.message, true);
-        }
-      };
-    });
-
-    tableWrap.querySelectorAll('.btn-specify-candidate').forEach(btn => {
-      btn.onclick = async () => {
-        const target = await selectCandidatePlayer(btn.dataset.name);
-        if (!target || !tableWrap.isConnected) return;
-        btn.disabled = true;
-        try {
-          await apiPost('/api/ratings/candidate/review', {
-            player_clean: btn.dataset.name,
-            action: 'approve',
-            target_player_id: target.id
-          });
-          await fetchAndDisplayCandidates();
-        } catch (err) {
-          setRatingsStatus('绑定失败：' + err.message, true);
-        } finally {
-          btn.disabled = false;
-        }
-      };
-    });
-
-    // Pager
-    const totalPages = Math.ceil(data.total / candidateLimit) || 1;
-    pager.innerHTML = `
-      <button class="btn btn-sm" id="btnCandPrev" ${candidatePage <= 1 ? 'disabled' : ''}>上一页</button>
-      <span class="pager-info">第 ${candidatePage} / ${totalPages} 页 (共 ${data.total} 项)</span>
-      <button class="btn btn-sm" id="btnCandNext" ${candidatePage >= totalPages ? 'disabled' : ''}>下一页</button>
-    `;
-    document.getElementById('btnCandPrev').onclick = () => {
-      if (candidatePage > 1) { candidatePage--; fetchAndDisplayCandidates(); }
-    };
-    document.getElementById('btnCandNext').onclick = () => {
-      if (candidatePage < totalPages) { candidatePage++; fetchAndDisplayCandidates(); }
-    };
-  } catch (err) {
-    tableWrap.innerHTML = `<div class="ratings-error">读取失败：${esc(err.message)}</div>`;
-  }
-}
-
-// 5. 批次管理视图（编辑模式可用）
-function selectCandidatePlayer(name) {
-  const dialog = document.getElementById('ratingsCandidatePicker');
-  const input = document.getElementById('ratingsCandidateSearch');
-  const list = document.getElementById('ratingsCandidateOptions');
-  const selection = document.getElementById('ratingsCandidateSelection');
-  const confirmButton = dialog.querySelector('[value="confirm"]');
-  const controller = new AbortController();
-  let selected = null;
-  document.getElementById('ratingsCandidateTitle').textContent = `为「${name}」绑定棋手档案`;
-  input.value = '';
-  selection.textContent = '';
-  confirmButton.disabled = true;
-  dialog.returnValue = '';
-
-  const suggestions = bindPlayerSuggestions(input, list, () => input.value.trim(), searchPlayerDirectory, item => {
-    selected = item;
-    selection.textContent = [item.label, item.detail, item.id].filter(Boolean).join(' · ');
-    confirmButton.disabled = false;
-    suggestions.hide();
-    confirmButton.focus();
-  }, controller.signal);
-  input.addEventListener('input', () => {
-    selected = null;
-    selection.textContent = '';
-    confirmButton.disabled = true;
-  }, {signal: controller.signal});
-  dialog.querySelector('form').addEventListener('submit', event => {
-    if (event.submitter?.value !== 'cancel' && (event.submitter !== confirmButton || !selected)) event.preventDefault();
-  }, {signal: controller.signal});
-  return new Promise(resolve => {
-    dialog.addEventListener('close', () => {
-      controller.abort();
-      resolve(dialog.returnValue === 'confirm' ? selected : null);
-    }, {once: true});
-    dialog.showModal();
-  });
-}
-
-async function renderBatchesView() {
-  const content = document.getElementById('ratingsContent');
-  const version = viewVersion;
-  content.innerHTML = '<div class="ratings-loading">正在读取导入批次…</div>';
-
-  try {
-    const data = await apiGet('/api/ratings/batches');
-    if (version !== viewVersion) return;
-    const batches = data.batches || [];
-
-    if (batches.length === 0) {
-      content.innerHTML = '<div class="ratings-empty">暂无导入批次记录。</div>';
-      return;
-    }
-
-    const rowsHtml = batches.map(b => `
-      <tr>
-        <td><code>${esc(b.id)}</code></td>
-        <td>${esc(b.source_file_name)}</td>
-        <td>${b.entries_count} 条</td>
-        <td>${b.snapshots_count} 个</td>
-        <td>${esc(b.created_at ? b.created_at.slice(0, 19).replace('T', ' ') : '-')}</td>
-        <td><span class="badge-undo-${esc(b.undo_status)}">${b.undo_status === 'undone' ? '已撤销' : '有效'}</span></td>
-        <td>
-          ${b.undo_status !== 'undone' ? `
-            <button class="btn btn-sm btn-undo-batch" data-batch="${esc(b.id)}">撤销此批次</button>
-          ` : `<span class="ratings-muted">-</span>`}
-        </td>
-      </tr>
-    `).join('');
-
-    content.innerHTML = `
-      <div class="ratings-table-container">
-        <table class="ratings-data-table">
-          <thead>
-            <tr>
-              <th>批次 ID</th>
-              <th>来源文件</th>
-              <th>条目数</th>
-              <th>快照数</th>
-              <th>导入时间</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-    `;
-
-    content.querySelectorAll('.btn-undo-batch').forEach(btn => {
-      btn.onclick = async () => {
-        if (!(await confirmRatingsAction(`撤销批次「${btn.dataset.batch}」并停用该批次的等级分快照？`, '撤销批次', true))) return;
-        try {
-          await apiPost('/api/ratings/undo', { batch_id: btn.dataset.batch });
-          await renderBatchesView();
-          setRatingsStatus('撤销批次成功！', false);
-        } catch (err) {
-          setRatingsStatus('撤销失败: ' + err.message, true);
-        }
-      };
-    });
-  } catch (err) {
-    content.innerHTML = `<div class="ratings-error">读取批次失败：${esc(err.message)}</div>`;
-  }
-}
-
-// 打开等级分工作区（弹窗或独立全屏页）
+// 打开等级分页面（独立全屏页；非独立页则跳转到 ratings.html）
 async function open({ view = 'ranking', system = 'china', player = null } = {}) {
-  const standalone = isStandalonePage();
-  const dialog = document.getElementById('ratingsDialog');
-  if (!standalone && !dialog) return;
+  if (!isStandalonePage()) {
+    const url = new URL('ratings.html', window.location.href);
+    if (view) url.searchParams.set('tab', view);
+    if (system) url.searchParams.set('system', system);
+    if (player) url.searchParams.set('players', player);
+    window.location.href = url.toString();
+    return;
+  }
 
   currentSystem = system;
   currentTab = view;
   setRatingsStatus('');
 
   renderTabs();
-  if (dialog && !dialog.open) {
-    dialog.showModal();
-  }
-
   await switchTab(view, player || '');
 }
 
-function close() {
-  const dialog = document.getElementById('ratingsDialog');
-  if (dialog && dialog.open) {
-    dialog.close();
-  }
-}
+function close() {}
 
-async function initStandaloneEditSupport(wantEdit = false) {
-  if (!isStandalonePage() || window.GO_STATS_DATA_MODE === 'public') return;
-  const toggleBtn = document.getElementById('ratingsEditToggle');
-  if (!toggleBtn) return;
-
-  let editToken = '';
-  try {
-    const resp = await fetch('/api/editor?lightweight=1', { headers: { 'Accept': 'application/json' } });
-    if (!resp.ok) return;
-    const meta = await resp.json();
-    if (!meta || !meta.token) return;
-    editToken = String(meta.token);
-  } catch (_) {
-    return;
-  }
-
-  if (!window.GoViewerEditor) {
-    window.GoViewerEditor = {
-      enabled: () => document.body.classList.contains('edit-mode'),
-      metadata: () => ({ token: editToken }),
-      notify: () => {}
-    };
-  }
-
-  const syncEditUi = (active) => {
-    document.body.classList.toggle('edit-mode', active);
-    toggleBtn.classList.toggle('is-active', active);
-    toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    toggleBtn.textContent = active ? '退出编辑' : '编辑模式';
-  };
-
-  toggleBtn.hidden = false;
-  syncEditUi(Boolean(wantEdit));
-
-  toggleBtn.addEventListener('click', async () => {
-    const nextActive = !document.body.classList.contains('edit-mode');
-    syncEditUi(nextActive);
-    if (!nextActive && ['import', 'candidates', 'batches'].includes(currentTab)) {
-      await switchTab('ranking');
-    } else {
-      renderTabs();
-      syncWorkspaceUrlState();
-    }
-  });
-}
-
+if (typeof window !== 'undefined') {
 window.GoViewerRatings = {
   open,
   close,
@@ -3356,30 +2581,6 @@ window.GoViewerRatings = {
 };
 
 window.addEventListener('DOMContentLoaded', async () => {
-  document.getElementById('btnRatings')?.addEventListener('click', () => {
-    open({ view: 'ranking' });
-  });
-  document.getElementById('ratingsClose')?.addEventListener('click', close);
-  document.getElementById('ratingsFooterClose')?.addEventListener('click', close);
-  document.getElementById('ratingsDialog')?.addEventListener('close', () => {
-    if (document.getElementById('ratingsDialog').open) return;
-    viewVersion++;
-    rankingViewEvents?.abort();
-    trendViewEvents?.abort();
-    currentChartRenderer?.destroy();
-    currentChartRenderer = null;
-    currentChartData = null;
-    currentComparisonRenderer = null;
-  });
-
-  const openPageLink = document.getElementById('btnRatingsOpenPage');
-  if (openPageLink) {
-    const refreshHref = () => syncWorkspaceUrlState();
-    openPageLink.addEventListener('pointerenter', refreshHref);
-    openPageLink.addEventListener('focus', refreshHref);
-    openPageLink.addEventListener('click', refreshHref);
-  }
-
   const redrawRatings = () => {
     if (currentTab === 'trend' && currentChartData) {
       renderActivePlayerChips();
@@ -3394,7 +2595,9 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   if (isStandalonePage()) {
     const state = readRatingsUrlState();
-    await initStandaloneEditSupport(state.edit);
+    if (!isPublicRatings()) {
+      await getRatingsAdmin()?.initStandaloneEditSupport(state.edit, () => currentTab);
+    }
 
     if (state.month) currentMonth = state.month;
     if (state.base || state.target || (state.cat && state.cat !== 'all')) {
@@ -3417,8 +2620,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     compareViewMode = state.cview;
     includeInactive = state.includeInactive;
 
-    const validTabs = ['ranking', 'compare', 'trend', 'import', 'candidates', 'batches'];
-    const isEdit = Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
+    const hasAdmin = !isPublicRatings() && Boolean(getRatingsAdmin());
+    const validTabs = hasAdmin
+      ? ['ranking', 'compare', 'trend', 'import', 'candidates', 'batches']
+      : ['ranking', 'compare', 'trend'];
+    const isEdit = Boolean(hasAdmin && (document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.()));
     let initialTab = validTabs.includes(state.tab) ? state.tab : 'ranking';
     if (!isEdit && ['import', 'candidates', 'batches'].includes(initialTab)) {
       initialTab = 'ranking';
@@ -3430,5 +2636,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     });
   }
 });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { parseDiffNumber, formatDiff, sortedByNumber };
+}
 
 })();

@@ -659,6 +659,14 @@
   color: var(--accent);
 }
 
+#compareTableWrap .ratings-sort span:empty {
+  display: none;
+}
+
+#compareTableWrap .col-num .ratings-sort span {
+  order: -1;
+}
+
 .ratings-selection-tray,
 .ratings-selection-chips {
   display: flex;

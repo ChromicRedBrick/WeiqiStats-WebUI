@@ -1,6 +1,5 @@
 /* 人物档案独立目录页（players.html）：
- * 预建索引、多维筛选、相关性分级排序、命中高亮、分页与 URL 状态同步，
- * 并兼容公开版只读浏览与本地查看器编辑模式。
+ * 预建索引、多维筛选、相关性分级排序、命中高亮、分页与 URL 状态同步。
  */
 (function () {
   'use strict';
@@ -553,161 +552,16 @@
     populateFacetOptions();
   }
 
-  async function ensureEditorMeta(force = false) {
-    if (state.editorMeta && !force) return state.editorMeta;
-    const meta = await apiJson('/api/editor?lightweight=1');
-    if (!meta.token || !Array.isArray(meta.players)) throw new Error('无法读取编辑资料。');
-    state.editorMeta = meta;
-    return meta;
-  }
-
-  function applyEditModeUi() {
-    const on = state.editMode;
-    document.body.classList.toggle('edit-mode', on);
-    els.editToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
-    els.editToggle.textContent = on ? '退出编辑' : '编辑模式';
-    els.createBtn.hidden = !on;
-    els.statusSelect.hidden = !on;
-    els.statusColHead.hidden = !on;
-    for (const opt of els.sort.querySelectorAll('[data-edit-only]')) opt.hidden = !on;
-    if (!on && state.filters.sort === 'status') state.filters.sort = 'default';
-    applyFiltersAndRender();
-  }
-
-  function renderFormFields(schema, record = {}) {
-    els.formFields.innerHTML = schema.map(spec => {
-      const key = spec.key;
-      const val = spec.type === 'aliases' ? parseNameAliasesField(record[key]).join('\n') : record[key] ?? '';
-      const attrs = `name="${E(key)}"${spec.required ? ' required' : ''}${spec.protected ? ' disabled' : ''}`;
-      let options = null;
-      if (key === 'nationality') options = [...Object.entries(Flags.countries), ['EUR', '欧洲'], ['UNK', '未知']];
-      if (spec.type === 'precision') options = [['day', '日'], ['month', '月'], ['year', '年'], ['unknown', '未知']];
-      if (spec.type === 'verification') options = ['已核实', '部分核实', '待核', '不适用', '未记录'].map(status => [status, status]);
-      let control;
-      if (options) {
-        if (val && !options.some(([value]) => value === val)) options.push([val, '原值']);
-        control = `<select ${attrs}><option value="">—</option>${options.map(([value, label]) =>
-          `<option value="${E(value)}"${value === val ? ' selected' : ''}>${E(label)}</option>`).join('')}</select>`;
-      } else if (spec.type === 'aliases' || key.endsWith('_note')) {
-        control = `<textarea ${attrs} rows="3">${E(val)}</textarea>`;
-      } else {
-        const placeholder = spec.type === 'birthdate' ? ' placeholder="YYYY、YYYY-MM 或 YYYY-MM-DD"' : '';
-        control = `<input type="text" ${attrs} value="${E(val)}"${placeholder}>`;
-      }
-      return `<label class="editor-field"><span>${E(spec.label)}</span>${control}</label>`;
-    }).join('');
-    state.activeForm.initialValues = Object.fromEntries([...els.formFields.querySelectorAll('[name]')]
-      .map(field => [field.name, field.value.trim()]));
-  }
-
-  async function openCreateModal() {
-    try {
-      const meta = await ensureEditorMeta();
-      state.activeForm = {mode: 'create'};
-      els.formTitle.textContent = '新建人物档案';
-      els.formSubmit.textContent = '创建人物档案';
-      els.formSimilar.innerHTML = '';
-      els.formStatus.textContent = '';
-      renderFormFields(meta.schemas.players);
-      if (!els.formDialog.open) els.formDialog.showModal();
-      els.formFields.querySelector('input,textarea')?.focus();
-    } catch (error) {
-      showStatus(error.message || '无法加载新建表单。');
+  let playersEditor = null;
+  function getPlayersEditor() {
+    if (isPublic || !window.GoViewerPlayersEditor) return null;
+    if (!playersEditor) {
+      playersEditor = window.GoViewerPlayersEditor.create({
+        E, Flags, els, state, applyFiltersAndRender, showStatus,
+        apiJson, setDirectory, parseNameAliasesField,
+      });
     }
-  }
-
-  async function openEditModal(playerId) {
-    try {
-      const data = await apiJson(`/api/records/players/${encodeURIComponent(playerId)}`);
-      state.activeForm = {
-        mode: 'edit',
-        id: playerId,
-        revision: data.revision,
-      };
-      els.formTitle.textContent = `编辑人物档案 · ${(data.record && data.record.name_zh) || playerId}`;
-      els.formSubmit.textContent = '保存修改';
-      els.formSimilar.innerHTML = '';
-      els.formStatus.textContent = '';
-      renderFormFields(data.fields, data.record);
-      if (!els.formDialog.open) els.formDialog.showModal();
-      els.formFields.querySelector('input,textarea')?.focus();
-    } catch (error) {
-      showStatus(error.message || '无法读取该人物档案。');
-    }
-  }
-
-  async function submitPlayerForm(confirmDuplicate = false) {
-    if (!state.activeForm || state.saving) return;
-    const form = state.activeForm;
-    const fields = {};
-    for (const el of els.formFields.querySelectorAll('[name]:not(:disabled)')) {
-      const name = el.name;
-      const rawVal = el.value.trim();
-      if (rawVal === form.initialValues[name]) continue;
-      if (name === 'name_aliases') {
-        const list = parseNameAliasesField(rawVal);
-        fields[name] = list.length ? list : null;
-      } else {
-        fields[name] = rawVal || null;
-      }
-    }
-    if (form.mode === 'create' && !fields.name_zh) {
-      els.formStatus.textContent = '简体中文姓名不能为空。';
-      return;
-    }
-
-    state.saving = true;
-    for (const button of [els.formSubmit, els.formCancel, els.formClose]) button.disabled = true;
-    els.formStatus.textContent = '正在保存…';
-    try {
-      const meta = await ensureEditorMeta();
-      const headers = {'Content-Type': 'application/json', 'X-Editor-Token': meta.token};
-      let response;
-      if (form.mode === 'create') {
-        const cleanFields = {};
-        for (const [k, v] of Object.entries(fields)) {
-          if (v !== null && v !== '') cleanFields[k] = v;
-        }
-        response = await apiJson('/api/players', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({fields: cleanFields, confirm_duplicate: confirmDuplicate}),
-        });
-      } else {
-        response = await apiJson('/api/records', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            table: 'players',
-            id: form.id,
-            revision: form.revision,
-            fields,
-          }),
-        });
-      }
-      if (els.formDialog.open) els.formDialog.close();
-      try {
-        setDirectory(await ensureEditorMeta(true));
-        applyFiltersAndRender();
-        showStatus(response.refresh_pending ? '已保存。相关页面资料尚未同步。' : '');
-      } catch (error) {
-        showStatus('已保存。人物档案刷新失败。', true);
-      }
-    } catch (error) {
-      if (form.mode === 'create' && error.status === 409 && Array.isArray(error.data?.similar)) {
-        const list = error.data.similar;
-        els.formSimilar.innerHTML = '<p class="editor-error">发现可能重名或重复的档案：</p><ul class="similar-list">'
-          + list.map(item => `<li><strong>${E(item.name_zh)}</strong>${item.name_native ? ' · ' + E(item.name_native) : ''} · ${E(item.id)} · ${E(item.reason)}</li>`).join('')
-          + '</ul><button type="button" class="btn btn-sm btn-gold" id="playersConfirmDuplicateBtn">确认不同人物，仍然创建</button>';
-        els.formStatus.textContent = '发现重名提示，请确认后继续。';
-        document.getElementById('playersConfirmDuplicateBtn')?.addEventListener('click', () => submitPlayerForm(true));
-      } else {
-        els.formStatus.textContent = error.message || '保存失败。';
-      }
-    } finally {
-      state.saving = false;
-      for (const button of [els.formSubmit, els.formCancel, els.formClose]) button.disabled = false;
-    }
+    return playersEditor;
   }
 
   /* ---------- 事件绑定与启动 ---------- */
@@ -779,7 +633,7 @@
       const editBtn = event.target.closest('[data-player-edit]');
       if (editBtn) {
         event.stopPropagation();
-        openEditModal(editBtn.dataset.playerEdit);
+        getPlayersEditor()?.openEditModal(editBtn.dataset.playerEdit);
         return;
       }
       if (event.target.closest('a,button')) return;
@@ -806,32 +660,7 @@
       window.scrollTo({top: 0, behavior: 'smooth'});
     });
 
-    els.editToggle?.addEventListener('click', async () => {
-      if (isPublic) return;
-      if (!state.editMode) {
-        els.editToggle.disabled = true;
-        try {
-          setDirectory(await ensureEditorMeta(true));
-          state.editMode = true;
-          applyEditModeUi();
-        } catch (error) {
-          showStatus(error.message || '无法进入编辑模式。');
-        } finally {
-          els.editToggle.disabled = false;
-        }
-      } else {
-        state.editMode = false;
-        state.filters.status = '';
-        applyEditModeUi();
-      }
-    });
-
-    els.createBtn?.addEventListener('click', openCreateModal);
-    els.form?.addEventListener('submit', event => { event.preventDefault(); submitPlayerForm(false); });
-    els.formClose?.addEventListener('click', () => els.formDialog.close());
-    els.formCancel?.addEventListener('click', () => els.formDialog.close());
-    els.formDialog?.addEventListener('cancel', event => { if (state.saving) event.preventDefault(); });
-    els.formDialog?.addEventListener('close', () => { state.activeForm = null; });
+    getPlayersEditor()?.bindEditEvents();
 
     document.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
@@ -883,7 +712,7 @@
 
   async function initData() {
     if (location.protocol === 'file:') {
-      showStatus('无法直接通过 file:// 读取页面资料，请通过本地查看器服务访问。');
+      showStatus('无法直接通过 file:// 读取页面资料，请通过服务器访问。');
       return;
     }
 
@@ -891,20 +720,21 @@
     readFiltersFromUrl();
 
     try {
+      const editor = getPlayersEditor();
       const payload = isPublic
         ? await apiJson('players-directory.json')
-        : await ensureEditorMeta(true).catch(() => dataClient.bootstrap());
+        : await (editor ? editor.ensureEditorMeta(true) : dataClient.bootstrap()).catch(() => dataClient.bootstrap());
       if (!Array.isArray(payload?.players)) throw new Error('人物档案加载失败。');
       setDirectory(payload);
-      if (isPublic) {
+      if (isPublic || !editor) {
         applyFiltersAndRender();
       } else {
         els.editToggle.hidden = !payload.token;
         state.editMode = Boolean(payload.token && history.state?.playersEditMode);
-        applyEditModeUi();
+        editor.applyEditModeUi();
       }
     } catch (error) {
-      showStatus(error.message || '人物档案加载失败。', true);
+      showStatus(isPublic ? '人物档案加载失败，请稍后重试。' : (error.message || '人物档案加载失败。'), true);
     }
   }
 

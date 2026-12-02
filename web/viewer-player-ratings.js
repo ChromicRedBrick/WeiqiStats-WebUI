@@ -389,7 +389,7 @@
       }
       const response = await fetch(url, {
         headers: {Accept: 'application/json'},
-        cache: 'no-store',
+        cache: window.GO_STATS_DATA_MODE === 'public' ? 'default' : 'no-store',
         signal: state.controller.signal
       });
       const payload = await response.json().catch(() => null);

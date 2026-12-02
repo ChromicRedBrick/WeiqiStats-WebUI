@@ -9,20 +9,7 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <!-- Load export flags; catalog & editions load on demand over HTTP -->
   <script src="data/export_flags.js"></script>
-  <script>
-  // 正式数据位于仓库之外，页面按需通过本地服务读取；直接双击 index.html 时给出启动指引，不留在白屏。
-  window.addEventListener('DOMContentLoaded', function () {
-    var publicMode = window.GO_STATS_DATA_MODE === 'public';
-    if (publicMode || window.location.protocol !== 'file:') return;
-    var banner = document.createElement('div');
-    banner.style.cssText = 'margin:24px auto;padding:20px 24px;border:1px solid #b45309;border-radius:10px;background:#fffbeb;color:#78350f;font:14px/1.8 "Microsoft YaHei",sans-serif;max-width:760px';
-    banner.innerHTML = '<strong>页面资料未能加载。</strong><br>'
-      + '正式资料浏览请通过本地服务启动：双击 start_viewer.bat（或运行 <code>python -B launch_viewer.py</code>），'
-      + '然后打开控制台显示的 127.0.0.1 地址。<br>'
-      + '<small>数据目录由 config.local.json 的 data_root 指定；直接双击 index.html 不加载正式数据。</small>';
-    document.body.insertBefore(banner, document.body.firstChild);
-  });
-  </script>
+
   <link rel="stylesheet" href="viewer-tokens.css">
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="viewer-bracket-orient.css">
@@ -43,9 +30,8 @@
       <button class="nav-link is-active" id="btnNavTournaments" type="button" aria-current="page">赛事资料</button>
       <a class="nav-link" id="btnNavAnnual" href="annual.html">年度对局</a>
       <a class="nav-link" id="btnPeople" href="players.html">人物档案</a>
-      <button class="nav-link" id="btnRatings" type="button">等级分</button>
-      <button class="nav-link" id="btnReview" type="button">待核工作区</button>
-      <button class="nav-link edit-only" id="btnHistory" type="button">修改历史</button>
+      <a class="nav-link" id="btnRatings" href="ratings.html">等级分</a>
+
     </nav>
     <div class="header-center header-search-shell">
       <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.5"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.5"/></svg>
@@ -86,8 +72,7 @@
         </div>
       </details>
       <button class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" type="button" aria-pressed="false" title="开启后隐藏胜负赛果，点击单局可单独揭示">防剧透</button>
-      <button class="edit-switch" id="btnEditMode" type="button" aria-pressed="false"><span class="edit-switch__dot" aria-hidden="true"></span>开启编辑模式</button>
-      <button class="btn btn-gold edit-only" id="btnEntry" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>新增比赛</button>
+
       <button class="nav-toggle" id="btnNavToggle" type="button" aria-label="打开导航" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
@@ -233,7 +218,7 @@
             </div>
           </div>
           <div class="banner-chips" id="bannerChips"></div>
-          <div id="editionEditControls" class="edit-only editor-controls"></div>
+
         </div>
         <div class="banner-podium" id="bannerPodium"></div>
       </div>
@@ -243,7 +228,7 @@
             <button class="view-toggle-btn" id="btnScopeMain" data-scope="main" type="button">正赛</button>
             <button class="view-toggle-btn" id="btnScopePrelim" data-scope="prelim" type="button">预选赛</button>
             <button class="view-toggle-btn" id="btnScopeSideEvent" data-scope="side_event" type="button" hidden>附设赛</button>
-            <button class="view-toggle-btn" id="btnScopeUnclassified" data-scope="unclassified" type="button">赛段待核</button>
+            <button class="view-toggle-btn" id="btnScopeUnclassified" data-scope="unclassified" type="button">待归类赛段</button>
             <span class="segment-indicator" aria-hidden="true"></span>
           </div>
           <span class="board-round-summary" id="boardRoundSummary"></span>
@@ -283,12 +268,12 @@
           <label>轮次<select id="tableRound"><option value="">全部轮次</option></select></label>
           <label>赛段维度<select id="tableRoundDim"><option value="">全部赛段</option></select></label>
           <label class="table-player-filter">棋手<input type="search" id="tablePlayer" placeholder="姓名或别名" autocomplete="off"></label>
-          <label>资料状态<select id="tableStatus">
+          <label>状态<select id="tableStatus">
             <option value="">全部状态</option>
             <option value="decided">有胜负</option>
             <option value="no_result">无胜负</option>
             <option value="scheduled">待赛</option>
-            <option value="pending">赛果待补</option>
+
           </select></label>
           <label>排序<select id="tableSort">
             <option value="date_desc">日期：新→旧</option>
@@ -302,14 +287,14 @@
           <label class="table-checkbox-label"><input type="checkbox" id="tableDateUnknown" checked>含未知日期</label>
           <label class="table-checkbox-label"><input type="checkbox" id="tableSgfOnly">仅看有棋谱</label>
           <button class="btn" id="tableReset" type="button">重置筛选</button>
-          <button class="btn btn-gold edit-only" id="btnBatchEdit" type="button">批量编辑</button>
+
           <span id="tableCount" class="table-count" role="status" aria-live="polite"></span>
           <span id="tableSearchError" role="status" hidden>检索失败 <button class="btn btn-small" type="button" id="tableSearchRetry">重试</button></span>
         </div>
         <div id="tableRounds" class="table-rounds" aria-label="按轮次查看"></div>
         <div class="table-scroll">
           <table class="matches-table" id="matchesTable">
-            <thead><tr><th>届次</th><th>轮次</th><th>对局</th><th>棋手一</th><th>棋手二</th><th>赛果</th><th>日期</th><th>资料状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>届次</th><th>轮次</th><th>对局</th><th>棋手一</th><th>棋手二</th><th>赛果</th><th>日期</th><th>状态</th><th>操作</th></tr></thead>
             <tbody id="matchesTableBody"></tbody>
           </table>
         </div>
@@ -364,173 +349,9 @@
   </dialog>
   <dialog id="rosterDialog" class="roster-dialog" aria-labelledby="rosterTitle">
     <div class="modal-header"><h3 id="rosterTitle">本届参赛名单</h3><form method="dialog"><button class="close-btn" aria-label="关闭参赛名单">×</button></form></div>
-    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-selected="false">全部（含预选）</button></div><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文或原文姓名查找" aria-label="查找本届参赛棋手"><button class="btn edit-only" id="rosterCreatePlayer" type="button">新建人物</button></div><div id="rosterPlayers"></div></div>
-  </dialog>
-  <dialog id="historyDialog" class="history-dialog" aria-labelledby="historyTitle">
-    <div class="modal-header"><h3 id="historyTitle">修改历史</h3><button class="close-btn" id="closeHistoryDialog" type="button" aria-label="关闭修改历史">×</button></div>
-    <div class="history-filters">
-      <label>届次 <select id="historyEdition"></select></label>
-      <label>对局 <select id="historyMatch"></select></label>
-      <label>从 <input type="date" id="historyFrom"></label>
-      <label>到 <input type="date" id="historyTo"></label>
-      <button class="btn" id="historyRefresh" type="button">筛选</button>
-    </div>
-    <div class="history-body">
-      <div class="history-list" id="historyList"></div>
-      <div class="history-detail" id="historyDetail"></div>
-    </div>
-    <p class="history-status" id="historyStatus" role="status" aria-live="polite"></p>
-    <div class="editor-footer"><button class="btn" id="historyClose" type="button">关闭</button></div>
-  </dialog>
-  <dialog id="excelDialog" class="excel-dialog" aria-labelledby="excelTitle">
-    <div class="modal-header"><h3 id="excelTitle">Excel 同步说明</h3><button class="close-btn" id="excelClose" type="button" aria-label="关闭 Excel 同步说明">×</button></div>
-    <div class="modal-body" id="excelStatusText"></div>
-  </dialog>
-  <dialog id="reviewDialog" class="review-dialog" aria-labelledby="reviewTitle">
-    <div class="modal-header"><h3 id="reviewTitle">待核资料与核查工作区</h3><button class="close-btn" id="reviewClose" type="button" aria-label="关闭待核资料">×</button></div>
-    <div class="review-filters">
-      <label>问题类型<select id="reviewType"></select></label>
-      <label>届次<select id="reviewEdition"><option value="">全部届次</option></select></label>
-      <button class="btn" id="reviewRefresh" type="button">筛选</button>
-      <span id="reviewSummary" role="status" aria-live="polite"></span>
-    </div>
-    <div class="review-workspace">
-      <div class="review-list-pane">
-        <section id="reviewPreserved" aria-label="用户指定保留"></section>
-        <section id="reviewList" aria-label="待核记录"></section>
-      </div>
-      <div class="review-detail-pane" id="reviewDetail" aria-live="polite">
-        <p class="review-placeholder">从左侧选择一条待核记录，在这里查看原因、当前数据和来源，并直接修改或记录核实结论。</p>
-      </div>
-    </div>
-    <p class="review-status" id="reviewStatus" role="status" aria-live="polite"></p>
-    <div class="editor-footer"><button class="btn" id="reviewFooterClose" type="button">关闭</button></div>
-  </dialog>
-  <dialog id="reviewInfoDialog" class="review-info-dialog" aria-labelledby="reviewInfoTitle">
-    <div class="modal-header"><h3 id="reviewInfoTitle">来源与核查</h3><button class="close-btn" id="reviewInfoClose" type="button" aria-label="关闭来源与核查">×</button></div>
-    <div class="modal-body" id="reviewInfoBody"></div>
-    <div class="editor-footer"><button class="btn" id="reviewInfoFooterClose" type="button">关闭</button></div>
-  </dialog>
-  <dialog id="impactDialog" class="impact-dialog" aria-labelledby="impactTitle">
-    <div class="modal-header"><h3 id="impactTitle">联动影响预览</h3><button class="close-btn" id="impactClose" type="button" aria-label="取消联动修改">×</button></div>
-    <div class="modal-body" id="impactBody"></div>
-    <div class="editor-footer"><button class="btn" id="impactBack" type="button">返回修改</button><button class="btn btn-gold" id="impactConfirm" type="button">确认并保存</button></div>
-  </dialog>
-  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle">
-    <div class="modal-header"><h3 id="confirmTitle">确认</h3><button class="close-btn" id="confirmClose" type="button" aria-label="关闭确认">×</button></div>
-    <div class="modal-body"><p id="confirmMessage"></p></div>
-    <div class="editor-footer"><button class="btn" id="confirmCancel" type="button">取消</button><button class="btn btn-gold" id="confirmOk" type="button">确定</button></div>
-  </dialog>
-  <dialog id="editorDialog" class="editor-dialog" aria-labelledby="editorTitle">
-    <form id="editorForm">
-      <div class="modal-header"><h3 id="editorTitle">编辑资料</h3></div>
-      <div class="editor-content">
-        <div id="editorFields" class="editor-fields"></div>
-        <p id="editorStatus" class="editor-status" role="status" aria-live="polite"></p>
-      </div>
-      <div class="editor-footer">
-        <button id="editorCancel" class="btn" type="button">取消（不保存）</button>
-        <button id="editorSaveNext" class="btn" type="button" hidden>保存并编辑下一局</button>
-        <button id="editorSave" class="btn btn-gold" type="submit">保存到数据库</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="batchEditorDialog" class="batch-dialog" aria-labelledby="batchEditorTitle">
-    <div class="batch-header">
-      <div class="batch-header-left">
-        <h3 id="batchEditorTitle">批量编辑对局</h3>
-        <span id="batchEditorScope" class="batch-editor-scope"></span>
-      </div>
-      <div class="batch-header-right">
-        <label class="batch-only-modified-label">
-          <input type="checkbox" id="batchOnlyModified"> 只看已修改 (<span id="batchModifiedBadge">0</span>)
-        </label>
-        <div class="batch-pager">
-          <button class="btn btn-sm" id="batchPrev" type="button">上一页</button>
-          <span id="batchPageInfo" class="batch-page-info">第 1 / 1 页</span>
-          <button class="btn btn-sm" id="batchNext" type="button">下一页</button>
-        </div>
-        <button class="close-btn" id="batchClose" type="button" aria-label="关闭批量编辑">×</button>
-      </div>
-    </div>
-    <div class="batch-table-container">
-      <table class="batch-table" id="batchTable">
-        <thead>
-          <tr>
-            <th class="col-num">序号</th>
-            <th class="col-info">定位</th>
-            <th class="col-player">棋手A</th>
-            <th class="col-player">棋手B</th>
-            <th class="col-color">执色</th>
-            <th class="col-result">赛果</th>
-            <th class="col-method">胜法与胜差</th>
-            <th class="col-date">比赛时间</th>
-            <th class="col-action">操作</th>
-          </tr>
-        </thead>
-        <tbody id="batchTableBody"></tbody>
-      </table>
-    </div>
-    <div class="batch-footer">
-      <div class="batch-footer-left">
-        <span id="batchDirtyStatus" class="batch-dirty-status">已修改 0 局（共 0 局）</span>
-      </div>
-      <div class="batch-footer-center">
-        <div id="batchErrorSummary" class="batch-error-summary" hidden role="alert" tabindex="0"></div>
-      </div>
-      <div class="batch-footer-right">
-        <button class="btn" id="batchCancel" type="button">取消</button>
-        <button class="btn btn-gold" id="batchSave" type="button">保存全部修改 (0局)</button>
-      </div>
-    </div>
+    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-selected="false">全部（含预选）</button></div><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文或原文姓名查找" aria-label="查找本届参赛棋手"></div><div id="rosterPlayers"></div></div>
   </dialog>
 
-  <dialog id="ratingsDialog" class="ratings-dialog" aria-labelledby="ratingsTitle">
-    <div class="modal-header">
-      <h3 id="ratingsTitle">等级分工作区</h3>
-      <div class="ratings-dialog-header-actions">
-        <button class="btn btn-sm" id="btnExpandAllRatings" type="button" data-expand-all hidden>展开全部</button>
-        <a class="btn btn-sm ratings-open-page-link" id="btnRatingsOpenPage" href="ratings.html" target="_blank" rel="noopener noreferrer" title="在新页面打开"><svg class="ratings-btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg> 在新页面打开</a>
-        <button class="close-btn" id="ratingsClose" type="button" aria-label="关闭等级分工作区">×</button>
-      </div>
-    </div>
-    <div class="ratings-tabs" id="ratingsTabs" role="tablist"></div>
-    <div class="ratings-content" id="ratingsContent"></div>
-    <p class="ratings-action-status" id="ratingsActionStatus" role="status" aria-live="polite" hidden></p>
-    <div class="editor-footer">
-      <button class="btn" id="ratingsFooterClose" type="button">关闭</button>
-    </div>
-  </dialog>
-  <dialog id="playerCreateDialog" class="player-create-dialog" aria-labelledby="playerCreateTitle">
-    <form id="playerCreateForm">
-      <div class="modal-header"><h3 id="playerCreateTitle">新建人物档案</h3><button class="close-btn" id="playerCreateClose" type="button" aria-label="关闭新建人物">×</button></div>
-      <div class="editor-content">
-        <div id="playerCreateFields" class="editor-fields"></div>
-        <div id="playerCreateSimilar"></div>
-        <p id="playerCreateStatus" role="status" aria-live="polite"></p>
-      </div>
-      <div class="editor-footer">
-        <button class="btn" id="playerCreateCancel" type="button">取消</button>
-        <button class="btn btn-gold" id="playerCreateSubmit" type="submit">创建人物档案</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="entryDialog" class="entry-dialog" aria-labelledby="entryTitle">
-    <div class="entry-header">
-      <div><h3 id="entryTitle">新增比赛</h3><p class="editor-help">分步录入；草稿不会进入正式赛事目录。</p></div>
-      <div class="entry-header-actions"><span id="entryDraftState" class="entry-draft-state" role="status" aria-live="polite"></span><button class="close-btn" id="entryClose" type="button" aria-label="关闭新增比赛">×</button></div>
-    </div>
-    <div class="entry-stepper" id="entryStepper" aria-label="录入步骤"></div>
-    <div class="entry-body" id="entryBody"></div>
-    <p id="entryStatus" class="entry-status" role="status" aria-live="polite"></p>
-    <div class="entry-footer">
-      <button class="btn" id="entryPrev" type="button">上一步</button>
-      <button class="btn" id="entrySaveDraft" type="button">保存草稿</button>
-      <button class="btn" id="entryCancel" type="button">取消</button>
-      <button class="btn btn-gold" id="entryNext" type="button">下一步</button>
-      <button class="btn btn-gold" id="entrySubmit" type="button" hidden>正式提交</button>
-    </div>
-  </dialog>
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportDialogTitle">
     <div class="modal-header"><h3 id="exportDialogTitle">导出对阵图</h3><button class="close-btn" type="button" id="closeExportDialog" aria-label="关闭导出">×</button></div>
     <div class="modal-body">
@@ -623,10 +444,9 @@
   <script src="viewer-sgf-engine.js"></script>
   <script src="viewer-sgf-trial.js"></script>
   <script src="viewer-sgf-find.js"></script>
+
   <script src="viewer-sgf.js"></script>
   <script src="viewer-export.js"></script>
-  <script src="viewer-ratings-chart.js"></script>
-  <script src="viewer-ratings.js"></script>
   <script src="viewer-shell.js"></script>
 </body>
 </html>

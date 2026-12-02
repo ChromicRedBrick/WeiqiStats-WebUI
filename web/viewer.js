@@ -13,7 +13,8 @@
       const esc = M.escape;
       const playerList = M.collectPlayers(allData, window.PLAYERS_DATA || []);
       let playerAliases = {ids: window.PLAYER_ID_ALIASES || {}, names: window.PLAYER_NAME_ALIASES || {}};
-      const editButton = (...args) => window.GoViewerEditor.button(...args);
+      const editButton = (...args) => publicMode ? '' : (window.GoViewerEditor?.button?.(...args) || '');
+      const quickEditButton = m => publicMode ? '' : (window.GoViewerEditor?.quick?.(m) || '');
       let currentEdges = [];
       const expandedSeries = new Set();
       let drawFrame = 0;
@@ -187,7 +188,7 @@
           } catch (error) {
             const notice = document.getElementById('viewerNotice');
             const summary = document.getElementById('dataSummary');
-            if (notice) notice.textContent = publicMode ? '公开资料服务暂时不可用，请稍后重试。' : '读取本地资料失败，请确认查看器服务仍在运行后刷新。';
+            if (notice) notice.textContent = publicMode ? '公开资料服务暂时不可用，请稍后重试。' : '读取数据失败，请确认查看器服务仍在运行后刷新。';
             if (summary) summary.textContent = '资料加载失败';
             return;
           }
@@ -241,7 +242,7 @@
           document.getElementById('dataSummary').textContent = '暂无赛事资料';
           document.getElementById('sidebarCount').textContent = '0 项赛事';
           document.getElementById('bannerTitle').textContent = '暂无赛事资料';
-          document.getElementById('viewerNotice').textContent = '当前数据工作区为空，请先导入数据。';
+          document.getElementById('viewerNotice').textContent = publicMode ? '暂无赛事资料。' : '当前数据工作区为空，请先导入数据。';
           document.getElementById('boardRoundSummary').textContent = '';
           await catalog.initView({mode: 'home'});
           setupEventListeners();
@@ -399,7 +400,7 @@
             return true;
           }).catch(error => {
             if (token !== editionRequestToken) return false;
-            deepLinkNotice('读取届次资料失败：' + (error && error.message ? error.message : '未知错误'));
+            deepLinkNotice(publicMode ? '读取届次资料失败，请稍后重试。' : ('读取届次资料失败：' + (error && error.message ? error.message : '未知错误')));
             return false;
           });
         }
@@ -742,7 +743,7 @@
           return `预选赛 ${groups.length} 组 · ${rounds.length} 轮 · ${decided} 局已录赛果`;
         }
         if (currentScope === 'side_event') return `附设赛 ${rounds.length} 轮 · ${decided} 局已录赛果`;
-        if (currentScope === 'unclassified') return `赛段待核 · ${decided} 局已录赛果`;
+        if (currentScope === 'unclassified') return `待归类赛段 · ${decided} 局已录赛果`;
         if (M.isTeamCompetition(data)) {
           const recorded = rounds.filter(r => r.matches.length);
           return `${recorded.length} 个已录赛段 · ${decided} 局已录赛果`;
@@ -773,7 +774,7 @@
         if (currentScope === 'unclassified' && !unclassified.length) currentScope = 'main';
         if (btnUnknown) {
           btnUnknown.hidden = !unclassified.length;
-          btnUnknown.innerHTML = `赛段待核<small> ${unclassified.reduce((n,r)=>n+r.matches.length,0)}局</small>`;
+          btnUnknown.innerHTML = `待归类赛段<small> ${unclassified.reduce((n,r)=>n+r.matches.length,0)}局</small>`;
           btnUnknown.classList.toggle('active', currentScope === 'unclassified');
         }
         if (currentScope === 'prelim' && !hasPrelim) currentScope = 'main';
@@ -813,14 +814,28 @@
         document.getElementById('currentTournamentLabel').textContent = data.tournament.short_name;
         const editionCrumb = document.getElementById('currentEditionLabel');
         if (editionCrumb) editionCrumb.textContent = `${M.editionLabel(data.edition)}`;
-        const tournamentLabel=document.getElementById('currentTournamentLabel');
-        tournamentLabel.dataset.objectTable='tournaments';tournamentLabel.dataset.objectId=data.tournament.id;
-        tournamentLabel.tabIndex=0;tournamentLabel.setAttribute('role','button');tournamentLabel.setAttribute('aria-label','编辑赛事资料');
+        const tournamentLabel = document.getElementById('currentTournamentLabel');
+        if (!publicMode) {
+          tournamentLabel.dataset.objectTable = 'tournaments';
+          tournamentLabel.dataset.objectId = data.tournament.id;
+          tournamentLabel.tabIndex = 0;
+          tournamentLabel.setAttribute('role', 'button');
+          tournamentLabel.setAttribute('aria-label', '编辑赛事资料');
+        } else {
+          delete tournamentLabel.dataset.objectTable;
+          delete tournamentLabel.dataset.objectId;
+          tournamentLabel.removeAttribute('tabindex');
+          tournamentLabel.removeAttribute('role');
+          tournamentLabel.removeAttribute('aria-label');
+        }
         document.getElementById('competitionCategoryLabel').textContent = M.categoryLabel(data);
         document.getElementById('boardRoundSummary').textContent = scopeSummary(data);
         updateScopeButtons(data);
-        document.getElementById('editionEditControls').innerHTML =
-          '<span class="edit-hint">编辑模式：点击赛事名、届次标题、赛段标题或对局即可编辑；赛段排序等高级设置已折叠。</span><button class="btn btn-gold edit-only" id="btnBatchEditCurrentEdition" type="button" style="margin-left:0.75rem">批量编辑本届对局</button>';
+        const editControlsEl = document.getElementById('editionEditControls');
+        if (editControlsEl) {
+          editControlsEl.innerHTML = publicMode ? ''
+            : '<span class="edit-hint">编辑模式：点击赛事名、届次标题、赛段标题或对局即可编辑；赛段排序等高级设置已折叠。</span><button class="btn btn-gold edit-only" id="btnBatchEditCurrentEdition" type="button" style="margin-left:0.75rem">批量编辑本届对局</button>';
+        }
 
         const rawMatches = scopeRounds(data).flatMap(r => r.matches);
         const hasLeagues = window.GoViewerLeague.partition(data, scopeRounds(data)).groups.length > 0;
@@ -837,18 +852,21 @@
         const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : ''];
         document.querySelector('.board-legend').style.display=(M.isTeamCompetition(data, meta) || isMainListOnly || isSideEventScope) ? 'none' : '';
         if (scheduledGames) messages.push(`${scheduledGames} 局待赛。`);
-        if (pendingGames) messages.push(`${pendingGames} 局赛果待补。`);
-        if (conflicts) messages.push(`${conflicts} 条对局日期冲突，待核。`);
+        if (!publicMode && pendingGames) messages.push(`${pendingGames} 局赛果未录。`);
+        if (!publicMode && conflicts) messages.push(`${conflicts} 条对局日期冲突，待核。`);
         if (data.tournament.id === 'tianfu') messages.push('小组决赛用于确定半决赛交叉对阵，负者仍可晋级。');
-        if (hasLg29FinalLock(data)) messages.push('本届决赛按用户指定保留：柯洁胜、无胜负、无胜负；已锁定并排除后续纠错。');
+        if (hasLg29FinalLock(data)) {
+          messages.push(publicMode
+            ? '第29届决赛：首局柯洁胜，第2、3局无胜负。'
+            : (window.GoViewerReview?.lg29BannerNotice || '第29届决赛：首局柯洁胜，第2、3局无胜负。'));
+        }
         document.getElementById('viewerNotice').textContent = messages.filter(Boolean).join(' ');
         // Page and image exports share the same edition naming convention.
-        titleEl.innerHTML = `
-          <button type="button" class="banner-edit-title" data-object-table="editions" data-object-id="${esc(meta.id)}" aria-label="编辑本届资料">
-            <span>${esc(M.editionTitle(data.edition, meta))}</span>
-            <span class="edition-seq">总序 ${meta.seq}</span>
-          </button>
-        `;
+        titleEl.innerHTML = publicMode
+          ? `<span>${esc(M.editionTitle(data.edition, meta))}</span>`
+          : `<button type="button" class="banner-edit-title" data-object-table="editions" data-object-id="${esc(meta.id)}" aria-label="编辑本届资料">
+              <span>${esc(M.editionTitle(data.edition, meta))}</span>
+            </button>`;
 
         const periodChip = editionPeriodLabel(data, meta);
         const ruleChip = [data.edition.rules, data.edition.komi].filter(Boolean).map(v => esc(v)).join(' · ');
@@ -875,16 +893,19 @@
           ruleChip ? `<span class="banner-meta-item">${ruleChip}</span>` : '',
           data.edition.time_limit ? `<span class="banner-meta-item">${esc(data.edition.time_limit)}</span>` : '',
         ];
+        const reviewBtnHtml = (!publicMode && window.GoViewerReview)
+          ? `<button class="chip chip-action" id="editionReviewBtn" type="button">${esc(window.GoViewerReview.buttonLabel || '核查')}</button>`
+          : '';
         chipsEl.innerHTML = `
           <div class="banner-meta-row banner-meta-primary">
             ${joinMeta(primaryItems)}
-            <button class="chip chip-action" id="editionReviewBtn" type="button">来源与核查</button>
+            ${reviewBtnHtml}
           </div>
           ${ruleItems.some(Boolean) ? `<div class="banner-meta-row banner-meta-rules">${joinMeta(ruleItems)}</div>` : ''}
-          ${data.edition.notes ? `<span class="chip chip-note" title="${esc(data.edition.notes)}">${esc(data.edition.notes)}</span>` : ''}
+          ${!publicMode && data.edition.notes ? `<span class="chip chip-note" title="${esc(data.edition.notes)}">${esc(data.edition.notes)}</span>` : ''}
         `;
         const editionReview = document.getElementById('editionReviewBtn');
-        if (editionReview) editionReview.onclick = () => window.GoViewerReview?.open('editions', data.edition.id, '本届来源与核查');
+        if (editionReview) editionReview.onclick = () => window.GoViewerReview?.open('editions', data.edition.id, `本届${window.GoViewerReview?.buttonLabel || '核查'}`);
 
         const hasFinalsTarget = !M.isTeamCompetition(data, meta) && Boolean(
           (data.rounds || []).some(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && isFinalRoundName(r))

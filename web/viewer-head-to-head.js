@@ -140,7 +140,8 @@
       if (value === undefined || value === null || value === '') continue;
       url.searchParams.set(key, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
     }
-    const response = await fetch(url, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+    const cacheMode = window.GO_STATS_DATA_MODE === 'public' ? 'default' : 'no-store';
+    const response = await fetch(url, {headers: {Accept: 'application/json'}, cache: cacheMode});
     let payload = null;
     try { payload = await response.json(); } catch (_) { /* 非 JSON 错误页 */ }
     if (!response.ok) {

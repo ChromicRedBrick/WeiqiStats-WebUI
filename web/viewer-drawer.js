@@ -159,9 +159,9 @@ async function loadPlayerRatingSection(pInfo, pName) {
           <span class="drawer-rating-title">等级分档案与走势</span>
           <div class="drawer-rating-actions">
             ${candHtml}
-            <button class="btn btn-sm btn-drawer-trend" type="button" data-player="${esc(pName)}" data-sys="${esc(primarySys)}">
+            <a class="btn btn-sm btn-drawer-trend" href="ratings.html?tab=trend&amp;system=${encodeURIComponent(primarySys)}&amp;players=${encodeURIComponent(pName)}">
               查看全部走势
-            </button>
+            </a>
           </div>
         </div>
         <div class="drawer-rating-cards">
@@ -186,11 +186,6 @@ async function loadPlayerRatingSection(pInfo, pName) {
         ` : ''}
       </div>
     `;
-
-    container.querySelector('.btn-drawer-trend')?.addEventListener('click', (e) => {
-      const btn = e.currentTarget;
-      window.GoViewerRatings?.openPlayer(btn.dataset.player, btn.dataset.sys);
-    });
 
     container.querySelector('.btn-drawer-bind')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;

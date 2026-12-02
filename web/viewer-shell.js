@@ -351,7 +351,7 @@
 
     function canUse(id) {
       const element = document.getElementById(id);
-      if (!element || element.disabled) return false;
+      if (!element || element.hidden || element.disabled) return false;
       if (element.classList.contains('edit-only') && !editMode()) return false;
       return true;
     }
@@ -387,15 +387,20 @@
         ...uiStyleCommands,
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
       ];
+      const isPublic = window.GO_STATS_DATA_MODE === 'public';
       const definitions = [
         {section: 'nav', id: 'annual', label: '打开年度对局', meta: '按年份倒序浏览历史对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
-        {section: 'nav', id: 'people', label: '打开人物档案', meta: '检索、筛选与管理人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
-        {section: 'nav', id: 'ratings', label: '打开等级分工作区', meta: '榜单、对比与走势', icon: 'trophy', keywords: '等级分 榜单 排名 对比 走势 ratings ranking', run: () => click('btnRatings')},
-        {section: 'nav', id: 'review', label: '打开待核工作区', meta: '连续核查、记录结论与撤销', icon: 'review', keywords: '待核 核查 问题 review issue', run: () => click('btnReview')},
-        {section: 'nav', id: 'history', label: '打开修改历史', meta: '按届次、对局与日期筛选', icon: 'history', keywords: '修改 历史 撤销 history undo', run: () => click('btnHistory'), element: 'btnHistory'},
+        {section: 'nav', id: 'people', label: '打开人物档案', meta: isPublic ? '检索与筛选人物档案' : '检索、筛选与管理人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
+        {section: 'nav', id: 'ratings', label: '打开等级分', meta: '榜单、对比与走势', icon: 'trophy', keywords: '等级分 榜单 排名 对比 走势 ratings ranking', run: () => { location.href = 'ratings.html'; }},
+        ...(!isPublic ? [
+          {section: 'nav', id: 'review', label: (window.GoViewerReview && window.GoViewerReview.commandLabel) || '核查队列', meta: '连续核查、记录结论与撤销', icon: 'review', keywords: '核查 问题 review issue', run: () => click('btnReview'), element: 'btnReview'},
+          {section: 'nav', id: 'history', label: '打开修改历史', meta: '按届次、对局与日期筛选', icon: 'history', keywords: '修改 历史 撤销 history undo', run: () => click('btnHistory'), element: 'btnHistory'},
+        ] : []),
         {section: 'nav', id: 'hof', label: '查看冠军榜', meta: '世界大赛冠亚军统计', icon: 'trophy', keywords: '冠军 榜 排名 hof champion', run: () => click('btnHof')},
         {section: 'nav', id: 'roster', label: '查看本届参赛名单', meta: '本届已登记棋手与规模', icon: 'users', keywords: '参赛 名单 棋手 roster players', run: () => click('btnEditionRoster')},
-        {section: 'nav', id: 'entry', label: '新增比赛', meta: '分步录入，草稿不进入正式目录', icon: 'edit', keywords: '新增 比赛 录入 entry', run: () => click('btnEntry'), element: 'btnEntry'},
+        ...(!isPublic ? [
+          {section: 'nav', id: 'entry', label: '新增比赛', meta: '分步录入，草稿不进入正式目录', icon: 'edit', keywords: '新增 比赛 录入 entry', run: () => click('btnEntry'), element: 'btnEntry'},
+        ] : []),
         {section: 'view', id: 'table', label: tableOpen() ? '返回对阵图' : '打开对局表格', meta: tableOpen() ? '关闭表格筛选与列表' : '按赛事、届次、轮次筛选对局', icon: tableOpen() ? 'bracket' : 'table', keywords: '对局 表格 列表 table bracket', run: () => click(tableOpen() ? 'btnViewChart' : 'btnViewTable')},
         ...(!document.getElementById('btnViewWiki')?.closest('.view-toggle-group')?.hidden && !document.getElementById('btnViewWiki')?.hidden
           ? [{section: 'view', id: 'presentation', label: isWiki() ? '切换为卡片式对阵' : '切换为紧凑表格式对阵', meta: `当前：${isDraw() ? '抽签展板式' : isWiki() ? '紧凑表格式' : '卡片式'}`, icon: 'bracket', keywords: '卡片 紧凑 呈现 布局 modern wiki', run: () => click(isWiki() ? 'btnViewModern' : 'btnViewWiki')}]
@@ -409,7 +414,7 @@
         {section: 'view', id: 'theme-auto', label: '跟随系统外观', meta: themePref() === 'auto' ? '当前' : '随系统明暗自动切换', icon: 'monitor', keywords: '跟随 系统 自动 主题 theme auto', run: () => window.GoViewerTheme?.setPreference('auto')},
         ...uiStyleCommands,
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
-        {section: 'view', id: 'edit-mode', label: editMode() ? '关闭编辑模式' : '开启编辑模式', meta: editMode() ? '退出编辑' : '允许修改资料与棋谱关联', icon: 'edit', keywords: '编辑 模式 edit', run: () => click('btnEditMode')}
+        ...(!isPublic ? [{section: 'view', id: 'edit-mode', label: editMode() ? '关闭编辑模式' : '开启编辑模式', meta: editMode() ? '退出编辑' : '允许修改资料与棋谱关联', icon: 'edit', keywords: '编辑 模式 edit', run: () => click('btnEditMode'), element: 'btnEditMode'}] : [])
       ];
       return definitions.filter(item => !item.element || canUse(item.element));
     }

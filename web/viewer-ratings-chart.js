@@ -3019,10 +3019,10 @@ class RatingChartRenderer {
     return true;
   }
 
-  // 全屏大图查看（铺满 ratingsDialog，布局清晰无畸变，控件齐全）
+  // 全屏大图查看（布局清晰无畸变，控件齐全）
   openFullscreen(systemName = '等级分') {
     if (!this.data) return;
-    const parentDialog = document.getElementById('ratingsDialog') || document.body;
+    const parentDialog = document.body;
     let modal = document.getElementById('ratingsFullscreenModal');
     if (!modal) {
       modal = document.createElement('div');

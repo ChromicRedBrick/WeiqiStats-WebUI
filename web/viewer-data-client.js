@@ -95,7 +95,10 @@
 
   async function request(path, params, options) {
     const url = API + path + query(params);
-    const init = {headers: {Accept: 'application/json'}, cache: 'no-store'};
+    const init = {
+      headers: {Accept: 'application/json'},
+      cache: (options && options.fresh) ? 'no-cache' : 'default',
+    };
     const controller = options && options.controller;
     if (controller) init.signal = controller.signal;
     let response;

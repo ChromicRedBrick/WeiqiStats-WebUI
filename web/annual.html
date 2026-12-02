@@ -58,13 +58,13 @@
           <input type="search" id="annualQuery" placeholder="姓名、别名或对局编号" autocomplete="off">
         </label>
         <label>
-          <span>资料状态</span>
+          <span>状态</span>
           <select id="annualStatusFilter">
             <option value="">全部状态</option>
             <option value="decided">有胜负</option>
             <option value="no_result">无胜负</option>
             <option value="scheduled">待赛</option>
-            <option value="pending">赛果待补</option>
+
           </select>
         </label>
         <label>
@@ -77,6 +77,10 @@
         <label class="annual-check">
           <input type="checkbox" id="annualSgfOnly">
           <span>仅看有棋谱</span>
+        </label>
+        <label class="annual-check">
+          <input type="checkbox" id="annualShowScheduled">
+          <span>显示待赛</span>
         </label>
         <div class="annual-filter-actions">
           <button type="button" class="btn" id="annualReset">重置筛选</button>
