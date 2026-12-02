@@ -68,17 +68,23 @@ function getThemeColors(forceTheme = null) {
       : Boolean(document.documentElement.classList.contains('dark') ||
         document.body?.getAttribute('data-theme') === 'dark' ||
         window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
+  const traditional = document.body?.dataset.uiStyle === 'traditional';
+  const tokens = traditional ? getComputedStyle(document.body) : null;
+  const token = (name, fallback) => tokens?.getPropertyValue(name).trim() || fallback;
   return {
     isDark,
-    bg: isDark ? '#111827' : '#ffffff',
-    text: isDark ? '#f3f4f6' : '#1f2937',
-    textMuted: isDark ? '#9ca3af' : '#6b7280',
+    bg: token('--bg-primary', isDark ? '#111827' : '#ffffff'),
+    text: token('--text-main', isDark ? '#f3f4f6' : '#1f2937'),
+    textMuted: token('--text-muted', isDark ? '#9ca3af' : '#6b7280'),
     grid: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
     gridDashed: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.12)',
     axis: isDark ? '#4b5563' : '#d1d5db',
-    primaryLine: '#e11d48',
-    rankLine: '#2563eb',
+    primaryLine: isDark ? '#fb7185' : '#e11d48',
+    rankLine: isDark ? '#60a5fa' : '#2563eb',
     zeroLine: isDark ? '#6b7280' : '#9ca3af',
+    up: isDark ? '#6fd3b0' : '#1f7a4d',
+    down: isDark ? '#ff9e9e' : '#b42318',
+    neutral: '#94a3b8',
     series: isDark
       ? ['#fb7185', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#22d3ee', '#fb923c', '#f472b6', '#94a3b8', '#2dd4bf']
       : PALETTE
@@ -116,11 +122,7 @@ function buildDateAxisTicks(minTs, maxTs, sparse = false) {
 
   if (spanDays >= 900) {
     const yearSpan = Math.max(1, endYear - startYear);
-    let stepYears = 1;
-    const maxTicks = sparse ? 7 : 14;
-    if (yearSpan / 5 > maxTicks) stepYears = 5;
-    else if (yearSpan / 2 > maxTicks) stepYears = 2;
-    else if (yearSpan > maxTicks) stepYears = 2;
+    const stepYears = calendarYearStep(yearSpan + 1, sparse ? 6 : 14);
     const firstTickYear = Math.ceil(startYear / stepYears) * stepYears;
     for (let y = firstTickYear; y <= endYear; y += stepYears) {
       const ts = Date.UTC(y, 0, 1);
@@ -131,7 +133,7 @@ function buildDateAxisTicks(minTs, maxTs, sparse = false) {
   } else if (spanDays >= 180) {
     const stepMonths = spanDays >= 450 ? 3 : 2;
     let y = startYear;
-    let m = startDt.getUTCMonth();
+    let m = Math.floor(startDt.getUTCMonth() / stepMonths) * stepMonths;
     while (true) {
       const ts = Date.UTC(y, m, 1);
       if (ts > maxTs) break;
@@ -158,67 +160,71 @@ function buildDateAxisTicks(minTs, maxTs, sparse = false) {
   return ticks;
 }
 
-function buildTimeLabels(timeStrings, sparse = false) {
-  const labels = [];
-  let lastYear = null;
-  const total = timeStrings.length;
-  const maxTicks = sparse ? 9 : 18;
-  const step = total > maxTicks ? Math.max(1, Math.ceil((total - 1) / maxTicks)) : 1;
-  const tailGuard = step > 1 ? Math.max(1, Math.floor(step * 0.55)) : 0;
+function buildNiceLinearTicks(minVal, maxVal, targetCount = 5, minimumStep = 1) {
+  const rawStep = Math.max(minimumStep, (maxVal - minVal) / targetCount);
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const step = magnitude * [1, 2, 2.5, 5, 10].find(unit => unit * magnitude >= rawStep);
+  const first = Math.floor(minVal / step);
+  const last = Math.max(first + 1, Math.ceil(maxVal / step));
+  return Array.from({length: last - first + 1}, (_, i) => +((first + i) * step).toPrecision(12));
+}
 
-  let yearStep = 1;
-  if (sparse) {
-    const years = new Set();
-    timeStrings.forEach(s => {
-      const m = String(s).match(/(\d{4})年/);
-      if (m) years.add(m[1]);
-    });
-    if (years.size > 10) yearStep = Math.ceil(years.size / 9);
-  }
-  let yearIndex = 0;
+function symmetricTicks(maxAbs) {
+  const positive = buildNiceLinearTicks(0, maxAbs, 3);
+  return [...positive.slice(1).reverse().map(value => -value), ...positive];
+}
 
-  timeStrings.forEach((timeStr, index) => {
-    const isFirst = index === 0;
-    const isLast = index === total - 1;
-    const match = String(timeStr).match(/(\d{4})年(\d{1,2})月/);
+function symmetricTicks(maxAbs) {
+  const positive = buildNiceLinearTicks(0, maxAbs, 3);
+  return [...positive.slice(1).reverse().map(value => -value), ...positive];
+}
 
-    if (match) {
-      const year = match[1];
-      const month = match[2];
-      if (sparse) {
-        const isJan = month === '1' || month === '01';
-        if (isJan && year !== lastYear) yearIndex += 1;
-        const showJan = isJan && ((yearIndex - 1) % yearStep === 0);
-        if (isFirst || isLast || (showJan && (total - 1 - index) >= 3)) {
-          labels.push(`${year}年${month}月`);
-          lastYear = year;
-        } else {
-          labels.push('');
-        }
-      } else {
-        const withinTail = !isFirst && !isLast && (total - 1 - index) <= tailGuard;
-        if (isFirst || isLast || (index % step === 0 && !withinTail)) {
-          if (year !== lastYear) {
-            labels.push(`${year}年${month}月`);
-            lastYear = year;
-          } else {
-            labels.push(`${month}月`);
-          }
-        } else {
-          labels.push('');
-        }
-      }
-    } else {
-      const withinTail = !isFirst && !isLast && (total - 1 - index) <= tailGuard;
-      labels.push(isFirst || isLast || (!sparse && index % step === 0 && !withinTail) ? String(timeStr) : '');
-    }
+function ratingAxisTicks(values) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const pad = Math.max(10, (max - min) * 0.04);
+  return buildNiceLinearTicks(min - pad, max + pad);
+}
+
+function buildNiceRankTicks(maxRank) {
+  return maxRank <= 5 ? [1, 2, 3, 4, 5] :
+    [1, ...buildNiceLinearTicks(0, maxRank, 5, maxRank <= 10 ? 2 : 5).slice(1)];
+}
+
+function extremeIndexes(values) {
+  return new Set([values.indexOf(Math.min(...values)), values.indexOf(Math.max(...values))]);
+}
+
+function calendarYearStep(yearSpan, limit) {
+  return [1, 2, 3, 5].find(step => yearSpan / step <= limit) || 5;
+}
+
+function buildTimeLabels(timeStrings, sparse = false, keys = timeStrings.map(extractMonthKey)) {
+  if (!timeStrings.length) return [];
+  const first = keys[0];
+  const last = keys.at(-1);
+  const firstYear = Math.floor(first / 100);
+  const lastYear = Math.floor(last / 100);
+  const span = (lastYear - firstYear) * 12 + (last % 100) - (first % 100) + 1;
+  const yearStep = calendarYearStep(lastYear - firstYear + 1, sparse ? 6 : 14);
+  let yearShown;
+  const labels = keys.map((key, index) => {
+    if (!key) return index === 0 ? timeStrings[index] : '';
+    const year = Math.floor(key / 100);
+    const month = key % 100;
+    if (span > 36) return month === 1 && year % yearStep === 0 ? String(year) : '';
+    if ((span > (sparse ? 7 : 12)) && month % (sparse && span > 24 ? 6 : 3) !== 1) return '';
+    const label = year !== yearShown ? `${year}年${month}月` : `${month}月`;
+    yearShown = year;
+    return label;
   });
-
+  if (!labels.some(Boolean)) labels[0] = timeStrings[0];
   return labels;
 }
 
 // 智能判断点位是否应绘制常驻数值标签（防止多于25点时文字糊成一片）
 function shouldDisplayLabel(idx, valList, total, isRank = false) {
+  if (isRank && idx > 0 && valList[idx] === valList[idx - 1]) return false;
   if (total <= 12) return true;
   if (idx === 0 || idx === total - 1) return true;
   const v = valList[idx];
@@ -226,9 +232,7 @@ function shouldDisplayLabel(idx, valList, total, isRank = false) {
   const next = valList[idx + 1];
 
   if (isRank) {
-    if (v !== prev) return true;
-    if (total <= 24 && idx % 3 === 0) return true;
-    return false;
+    return v !== next;
   }
 
   const maxV = Math.max(...valList);
@@ -250,7 +254,8 @@ function placePointLabels(svg, candidates, bounds, options = {}) {
     fontWeight = '600',
     minXSpacing = 40,
     leaderColor = null,
-    maxLabels = 24
+    maxLabels = 24,
+    keepAll = false
   } = options;
 
   const sortedByPrio = candidates.slice().sort((a, b) => (b.priority || 0) - (a.priority || 0));
@@ -264,7 +269,7 @@ function placePointLabels(svg, candidates, bounds, options = {}) {
       const sameZone = Math.abs(acc.anchorY - item.anchorY) < 32;
       return sameZone && Math.abs(acc.x - item.x) < Math.max(estWidth, accW);
     });
-    if (!conflict) accepted.push(item);
+    if (keepAll || !conflict) accepted.push(item);
   }
 
   const padTop = bounds.top + 13;
@@ -317,6 +322,7 @@ function placePointLabels(svg, candidates, bounds, options = {}) {
       leader.setAttribute('stroke', leaderColor || item.color);
       leader.setAttribute('stroke-width', '0.8');
       leader.setAttribute('stroke-opacity', '0.55');
+      leader.setAttribute('pointer-events', 'none');
       svg.appendChild(leader);
     }
 
@@ -328,6 +334,10 @@ function placePointLabels(svg, candidates, bounds, options = {}) {
     lbl.setAttribute('fill', item.color);
     lbl.setAttribute('font-size', String(fontSize));
     lbl.setAttribute('font-weight', fontWeight);
+    lbl.setAttribute('paint-order', 'stroke');
+    lbl.setAttribute('stroke', svg.querySelector('.chart-bg-rect')?.getAttribute('fill') || 'var(--bg-secondary)');
+    lbl.setAttribute('stroke-width', '3.5');
+    lbl.setAttribute('stroke-linejoin', 'round');
     lbl.textContent = item.text;
     svg.appendChild(lbl);
   });
@@ -469,9 +479,9 @@ function splitMonthPoints(points) {
   return segments;
 }
 
-function pathForPoints(points, smooth) {
+function pathForPoints(points, smooth, clampSegment = false) {
   if (!points || points.length === 0) return '';
-  if (smooth && points.length > 2) return buildSplinePath(points);
+  if (smooth && points.length > 2) return buildSplinePath(points, clampSegment);
   return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ');
 }
 
@@ -771,7 +781,7 @@ function triggerDownloadBlob(blob, filename) {
 }
 
 // 平滑三阶贝塞尔样条连接算法 (Cardinal/Catmull-Rom Spline)
-function buildSplinePath(pts) {
+function buildSplinePath(pts, clampSegment = false) {
   if (!pts || pts.length === 0) return '';
   if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   if (pts.length === 2) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
@@ -784,11 +794,15 @@ function buildSplinePath(pts) {
     const p3 = i < pts.length - 2 ? pts[i + 2] : p2;
 
     const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const minY = Math.min(p1.y, p2.y);
+    const maxY = Math.max(p1.y, p2.y);
     const cp1y = p1.y + (p2.y - p0.y) / 6;
     const cp2x = p2.x - (p3.x - p1.x) / 6;
     const cp2y = p2.y - (p3.y - p1.y) / 6;
 
-    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    const y1 = clampSegment ? Math.max(minY, Math.min(maxY, cp1y)) : cp1y;
+    const y2 = clampSegment ? Math.max(minY, Math.min(maxY, cp2y)) : cp2y;
+    d += ` C ${cp1x.toFixed(1)} ${y1.toFixed(1)}, ${cp2x.toFixed(1)} ${y2.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   return d;
 }
@@ -802,7 +816,7 @@ class RatingChartRenderer {
       sparseX: false,
       showLabels: true,
       labelMode: 'auto',       // 'auto' | 'none' | 'endpoint' | 'extreme' | 'all'
-      showPoints: true,         // 是否绘制数据点（线仍保留）
+      showPoints: 'auto',       // 'auto' | true | false
       sampling: 'auto',         // 'auto' | 'all'；日期轴长跨度自动概览采样
       smooth: true,
       showGrid: true,
@@ -817,6 +831,7 @@ class RatingChartRenderer {
       idPrefix: '',            // 容器内局部 ID 前缀；空串保持工作区既有固定 ID
       chartTitle: null,
       hideTitle: false,        // 隐藏 SVG 内置大标题（棋手页已由外部栏位提供）
+      compactArchive: false,   // 棋手页嵌入图使用较短的画布与精简边距
       emptyText: null,
       axisLabel: null,
       annotations: null,       // 可选夺冠标注 [{month_key, date, label, detail}]
@@ -840,8 +855,7 @@ class RatingChartRenderer {
         if (this._destroyed || !this.data) return;
         const width = entries[0]?.contentRect?.width || 0;
         if (!width) return;
-        if (this._lastWidth === null) { this._lastWidth = width; return; }
-        if (Math.abs(width - this._lastWidth) < 12) return;
+        if (this._lastWidth !== null && Math.abs(width - this._lastWidth) < 12) return;
         this._lastWidth = width;
         this.render();
       });
@@ -913,6 +927,7 @@ class RatingChartRenderer {
   render() {
     if (!this.container) return;
     this.container.innerHTML = '';
+    this.svg = null;
 
     if (!this.data || !this.data.players || this.data.players.length === 0) {
       this.container.innerHTML = '<div class="ratings-chart-empty">暂无图表数据，请先输入棋手查询。</div>';
@@ -976,7 +991,8 @@ class RatingChartRenderer {
     if (isDateAxis && hasBounds) {
       players = players.map(player => ({...player, history: (player.history || []).filter(inTimeRange)}));
     }
-    const originalMaxPts = players.reduce((max, player) => Math.max(max, (player.history || []).length), 0);
+    const originalMaxPts = players.reduce((max, player) => Math.max(max,
+      (player.history || []).filter(inTimeRange).length), 0);
     if (isDateAxis && this.options.sampling !== 'all' && mode !== 'single-metric' && mode !== 'two-diff') {
       const samples = [];
       players = players.map(player => {
@@ -1038,9 +1054,8 @@ class RatingChartRenderer {
     const denseMode = isDateAxis && originalMaxPts > 220;
     const spanCountForSize = isDateAxis ? maxPlayerPts : monthKeys.length;
     const useSmooth = Boolean(this.options.smooth) && !denseMode;
-    const shouldDrawPointDot = (idx, total, isExtreme) => (
-      !isDateAxis || total <= 140 || isExtreme || idx % Math.ceil(total / 24) === 0
-    );
+    const shouldDrawPointDot = (idx, total, isExtreme) => this.options.showPoints === true ||
+      (total <= 60 && (!isDateAxis || originalMaxPts <= 60)) || isExtreme || idx === 0 || idx === total - 1;
 
     // 自适应有效点大小（按时间跨度与对比人数分档平滑缩放，避免长跨度实心线过粗）
     let effPtSize = 6;
@@ -1057,16 +1072,20 @@ class RatingChartRenderer {
       effPtSize = Number(this.options.ptSize) || 6;
     }
 
-    // 画布尺寸与边距（顶边距 68 留足标题与图例间距，底边距 96 彻底避免 X 轴月份标签截断）
-    const width = 1000;
-    const height = 560;
+    // 棋手档案的指标切换在 SVG 外，图内只需为横轴与标签留出边距。
+    const embeddedTrend = this.container.id === 'trendChartWrap';
+    const compactArchive = mode === 'single-metric' && this.options.compactArchive;
+    const containerWidth = this.container.clientWidth;
+    const width = embeddedTrend || compactArchive ? Math.max(680, containerWidth || 1000) : 1000;
+    const height = compactArchive ? 366 : (embeddedTrend ? Math.min(570, Math.max(420, Math.round(width * 0.46))) : 560);
+    if (containerWidth) this._lastWidth = containerWidth;
     const endLabelGutter = (mode === 'multi-rating' || mode === 'multi-rank') &&
       (labelMode === 'endpoint' || labelMode === 'extreme') ? 118 : 0;
     const margin = {
-      top: 68,
+      top: compactArchive ? 22 : 68,
       right: (mode === 'single-dual' ? 70 : 40) + endLabelGutter,
-      bottom: 96,
-      left: 70
+      bottom: compactArchive ? 34 : (embeddedTrend ? 68 : 96),
+      left: compactArchive ? 62 : 70
     };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
@@ -1078,7 +1097,7 @@ class RatingChartRenderer {
     const compact = Boolean(this.container && this.container.clientWidth > 0 &&
       this.container.clientWidth < 620);
 
-    const timeLabels = isDateAxis ? [] : buildTimeLabels(monthStrs, this.options.sparseX || compact);
+    const timeLabels = isDateAxis ? [] : buildTimeLabels(monthStrs, this.options.sparseX || compact, monthKeys);
 
     // X 坐标映射（支持离散月份与连续 UTC 日期轴）
     const getX = (mKey) => {
@@ -1141,6 +1160,7 @@ class RatingChartRenderer {
 
     if (!this.options.hideTitle) {
       const titleEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      titleEl.setAttribute('class', 'chart-title');
       titleEl.setAttribute('x', compact ? margin.left : width / 2);
       titleEl.setAttribute('y', compact ? 22 : 25);
       titleEl.setAttribute('text-anchor', compact ? 'start' : 'middle');
@@ -1200,8 +1220,7 @@ class RatingChartRenderer {
       const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       labelEl.setAttribute('x', x);
       labelEl.setAttribute('y', margin.top + plotHeight + 16);
-      labelEl.setAttribute('transform', `rotate(-45 ${x} ${margin.top + plotHeight + 16})`);
-      labelEl.setAttribute('text-anchor', 'end');
+      labelEl.setAttribute('text-anchor', 'middle');
       labelEl.setAttribute('fill', colors.textMuted);
       labelEl.setAttribute('font-size', '10');
       labelEl.textContent = tk.labelText;
@@ -1262,14 +1281,17 @@ class RatingChartRenderer {
         if (maxV - minV < 1) { minV -= 20; maxV += 20; }
       }
 
+      const ticks = buildNiceLinearTicks(minV, maxV);
+      minV = isRank ? Math.max(1, ticks[0]) : ticks[0];
+      maxV = ticks.at(-1);
+
       // 排名数字越小位置越高：倒置映射。
       const getY = value => {
         const ratio = (Number(value) - minV) / (maxV - minV);
         return isRank ? margin.top + ratio * plotHeight : margin.top + plotHeight - ratio * plotHeight;
       };
 
-      // 窄容器下标题已左对齐占用首行，不再重复绘制轴标题。
-      if (!compact) {
+      if (!compact && !compactArchive) {
         const axisLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         axisLabel.setAttribute('class', 'chart-axis-label');
         axisLabel.setAttribute('x', margin.left);
@@ -1282,12 +1304,8 @@ class RatingChartRenderer {
         svg.appendChild(axisLabel);
       }
 
-      const shownTicks = new Set();
-      const ySteps = 5;
-      for (let i = 0; i <= ySteps; i++) {
-        const tickValue = Math.round(minV + (i / ySteps) * (maxV - minV));
-        if (shownTicks.has(tickValue)) continue;
-        shownTicks.add(tickValue);
+      for (const tickValue of ticks) {
+        if (isRank && (tickValue < 1 || !Number.isInteger(tickValue))) continue;
         const y = getY(tickValue);
         if (this.options.showGrid) {
           const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
@@ -1299,6 +1317,7 @@ class RatingChartRenderer {
           svg.appendChild(line);
         }
         const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('class', 'chart-y-tick');
         txt.setAttribute('x', margin.left - 8);
         txt.setAttribute('y', y + 3);
         txt.setAttribute('text-anchor', 'end');
@@ -1338,7 +1357,7 @@ class RatingChartRenderer {
       segments.forEach(segment => {
         if (segment.length < 2) return;
         const pathD = useSmooth && segment.length > 2
-          ? buildSplinePath(segment)
+          ? buildSplinePath(segment, isRank)
           : segment.map((point, index) =>
             `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -1407,7 +1426,7 @@ class RatingChartRenderer {
               color: metricColor,
               preferAbove: !isRank,
               priority: isEdge ? 4 : (isMinMax ? 3 : 1),
-              offset: Math.max(7, effPtSize + 4)
+              offset: Math.max(compactArchive ? 12 : 7, effPtSize + 4)
             });
           }
         }
@@ -1415,7 +1434,7 @@ class RatingChartRenderer {
 
       if (labelCandidates.length > 0) {
         placePointLabels(svg, labelCandidates, { left: margin.left, top: margin.top, width: plotWidth, height: plotHeight }, {
-          fontSize: 8.5,
+          fontSize: compactArchive ? 10 : 8.5,
           leaderColor: metricColor
         });
       }
@@ -1570,8 +1589,8 @@ class RatingChartRenderer {
       }
 
       const diffs = diffPoints.map(p => p.diff);
-      let maxAbsDiff = Math.max(...diffs.map(Math.abs), 20);
-      maxAbsDiff = Math.ceil(maxAbsDiff * 1.15);
+      const diffTicks = symmetricTicks(Math.max(...diffs.map(Math.abs), 20));
+      const maxAbsDiff = diffTicks.at(-1);
 
       const getY = (diffVal) => {
         const ratio = (diffVal - (-maxAbsDiff)) / (maxAbsDiff * 2);
@@ -1581,9 +1600,7 @@ class RatingChartRenderer {
       const zeroY = getY(0);
 
       // Y 轴刻度与横向网格
-      const ySteps = 4;
-      for (let i = -ySteps; i <= ySteps; i++) {
-        const val = Math.round((i / ySteps) * maxAbsDiff);
+      for (const val of diffTicks) {
         const y = getY(val);
 
         if (this.options.showGrid) {
@@ -1658,13 +1675,13 @@ class RatingChartRenderer {
 
       // 数据点与防重叠数值标注
       const diffVals = pts.map(pt => pt.p.diff);
-      const maxAbsDiffSeen = Math.max(...diffVals.map(Math.abs));
+      const extremes = extremeIndexes(diffVals);
       const dotStrokeW = effPtSize <= 3 ? '0.9' : '1.4';
       const labelCandidates = [];
 
       pts.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts.length - 1;
-        const isExtreme = isEndpoint || Math.abs(p.p.diff) === maxAbsDiffSeen;
+        const isExtreme = isEndpoint || extremes.has(idx);
         if (showPoints && shouldDrawPointDot(idx, pts.length, isExtreme)) {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           dot.setAttribute('class', 'chart-point');
@@ -1742,15 +1759,11 @@ class RatingChartRenderer {
       const ratings = validHistory.map(h => h.public_rating);
       const ranks = validRankHistory.map(h => h.rank);
 
-      let minR = Math.min(...ratings);
-      let maxR = Math.max(...ratings);
-      const padR = Math.max(15, (maxR - minR) * 0.1);
-      minR = Math.floor(minR - padR);
-      maxR = Math.ceil(maxR + padR);
-
-      let minRank = ranks.length > 0 ? Math.min(...ranks) : 1;
-      let maxRank = ranks.length > 0 ? Math.max(...ranks) : 10;
-      if (minRank === maxRank) { minRank = 1; maxRank = Math.max(5, minRank + 4); }
+      const ratingTicks = ratingAxisTicks(ratings);
+      const minR = ratingTicks[0];
+      const maxR = ratingTicks.at(-1);
+      const rankTicks = buildNiceRankTicks(Math.max(1, ...ranks));
+      const maxRank = rankTicks.at(-1);
 
       const getY1 = (rVal) => {
         const ratio = (rVal - minR) / (maxR - minR);
@@ -1759,8 +1772,8 @@ class RatingChartRenderer {
 
       // Y2 排名倒置：第 1 名在最上方
       const getY2 = (rankVal) => {
-        const ratio = (rankVal - minRank) / (maxRank - minRank);
-        return margin.top + ratio * plotHeight;
+        const ratio = (rankVal - 1) / (maxRank - 1);
+        return margin.top + (0.04 + ratio * 0.96) * plotHeight;
       };
 
       // 绘制 Y1 轴标签（等级分）
@@ -1786,9 +1799,7 @@ class RatingChartRenderer {
       y2Title.textContent = isDateAxis ? '榜单排名' : '当月排名';
       svg.appendChild(y2Title);
 
-      const y1Steps = 5;
-      for (let i = 0; i <= y1Steps; i++) {
-        const val = Math.round(minR + (i / y1Steps) * (maxR - minR));
+      for (const val of ratingTicks) {
         const y = getY1(val);
 
         if (this.options.showGrid) {
@@ -1812,9 +1823,7 @@ class RatingChartRenderer {
       }
 
       // Y2 轴刻度
-      const y2Steps = 4;
-      for (let i = 0; i <= y2Steps; i++) {
-        const rVal = Math.round(minRank + (i / y2Steps) * (maxRank - minRank));
+      for (const rVal of rankTicks) {
         const y = getY2(rVal);
 
         const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1829,25 +1838,13 @@ class RatingChartRenderer {
 
       // 绘制等级分曲线（月度轴缺月断线；日期轴逐局连续）
       const pts1 = validHistory.map(h => ({ x: getXItem(h), y: getY1(h.public_rating), h }));
-      const ratingSegments = seriesSegments(pts1);
-      ratingSegments.forEach(segment => {
-        const pathD = pathForPoints(segment, useSmooth);
-        if (!pathD) return;
-        const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        lineEl.setAttribute('class', 'chart-line chart-line-rating');
-        lineEl.setAttribute('data-player', player.player_clean);
-        lineEl.setAttribute('d', pathD);
-        lineEl.setAttribute('fill', 'none');
-        lineEl.setAttribute('stroke', colors.primaryLine);
-        lineEl.setAttribute('stroke-width', this.options.lineWidth);
-        svg.appendChild(lineEl);
-      });
+      this._drawSingleRatingLine(svg, seriesSegments(pts1), player, margin, plotHeight, colors, useSmooth);
 
       // 绘制排名曲线 (方块点线)
       const pts2 = validRankHistory.map(h => ({ x: getXItem(h), y: getY2(h.rank), h }));
       const rankSegments = seriesSegments(pts2);
       rankSegments.forEach(segment => {
-        const pathD = pathForPoints(segment, useSmooth);
+        const pathD = pathForPoints(segment, useSmooth, true);
         if (!pathD) return;
         const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         lineEl.setAttribute('class', 'chart-line chart-line-rank');
@@ -1855,7 +1852,8 @@ class RatingChartRenderer {
         lineEl.setAttribute('d', pathD);
         lineEl.setAttribute('fill', 'none');
         lineEl.setAttribute('stroke', colors.rankLine);
-        lineEl.setAttribute('stroke-width', this.options.lineWidth);
+        lineEl.setAttribute('stroke-width', Math.max(1, this.options.lineWidth - 0.5));
+        lineEl.setAttribute('stroke-opacity', '0.72');
         lineEl.setAttribute('stroke-dasharray', '4 3');
         svg.appendChild(lineEl);
       });
@@ -1863,12 +1861,12 @@ class RatingChartRenderer {
       // 绘制数据点与防重叠数值标签
       const dotStrokeW = effPtSize <= 3 ? '0.9' : '1.3';
       const labelCandidates = [];
-      const minRatingSeen = Math.min(...ratings);
-      const maxRatingSeen = Math.max(...ratings);
+      const ratingExtremes = extremeIndexes(ratings);
+      const rankExtremes = extremeIndexes(ranks);
 
       pts1.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts1.length - 1;
-        const isExtreme = isEndpoint || p.h.public_rating === maxRatingSeen || p.h.public_rating === minRatingSeen;
+        const isExtreme = isEndpoint || ratingExtremes.has(idx);
         if (showPoints && shouldDrawPointDot(idx, pts1.length, isExtreme)) {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           dot.setAttribute('class', 'chart-point');
@@ -1892,7 +1890,7 @@ class RatingChartRenderer {
             color: colors.primaryLine,
             preferAbove: true,
             priority: isEndpoint ? 4 : (isExtreme ? 3 : 1),
-            offset: Math.max(7, effPtSize + 4)
+            offset: Math.max(10, effPtSize + 6)
           });
         }
       });
@@ -1900,7 +1898,7 @@ class RatingChartRenderer {
       const sqSize = Math.max(1.8, effPtSize - 0.8);
       pts2.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts2.length - 1;
-        const isExtreme = isEndpoint || p.h.rank === minRank;
+        const isExtreme = isEndpoint || rankExtremes.has(idx);
         if (showPoints && shouldDrawPointDot(idx, pts2.length, isExtreme)) {
           const sq = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
           sq.setAttribute('class', 'chart-point');
@@ -1915,7 +1913,8 @@ class RatingChartRenderer {
           svg.appendChild(sq);
         }
 
-        if (labelMode !== 'none' && labelWanted(labelMode, {
+        const repeatsRank = idx > 0 && p.h.rank === pts2[idx - 1].h.rank;
+        if (!repeatsRank && labelMode !== 'none' && labelWanted(labelMode, {
           isEndpoint, isExtreme, index: idx, values: ranks, total: pts2.length, isRank: true
         })) {
           labelCandidates.push({
@@ -1925,7 +1924,7 @@ class RatingChartRenderer {
             color: colors.rankLine,
             preferAbove: false,
             priority: isEndpoint ? 3.5 : (isExtreme ? 2.5 : 0.8),
-            offset: Math.max(8, effPtSize + 5)
+            offset: Math.max(11, effPtSize + 6)
           });
         }
       });
@@ -1980,11 +1979,9 @@ class RatingChartRenderer {
       }
 
       const ratings = validHistory.map(h => h.public_rating);
-      let minR = Math.min(...ratings);
-      let maxR = Math.max(...ratings);
-      const padR = Math.max(15, (maxR - minR) * 0.1);
-      minR = Math.floor(minR - padR);
-      maxR = Math.ceil(maxR + padR);
+      const ratingTicks = ratingAxisTicks(ratings);
+      const minR = ratingTicks[0];
+      const maxR = ratingTicks.at(-1);
 
       const getY = (rVal) => {
         const ratio = (rVal - minR) / (maxR - minR);
@@ -1992,9 +1989,7 @@ class RatingChartRenderer {
       };
 
       // Y 轴刻度
-      const ySteps = 5;
-      for (let i = 0; i <= ySteps; i++) {
-        const val = Math.round(minR + (i / ySteps) * (maxR - minR));
+      for (const val of ratingTicks) {
         const y = getY(val);
 
         if (this.options.showGrid) {
@@ -2018,19 +2013,7 @@ class RatingChartRenderer {
       }
 
       const pts = validHistory.map(h => ({ x: getXItem(h), y: getY(h.public_rating), h }));
-      const circleSegments = seriesSegments(pts);
-      circleSegments.forEach(segment => {
-        const pathD = pathForPoints(segment, useSmooth);
-        if (!pathD) return;
-        const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        lineEl.setAttribute('class', 'chart-line chart-line-rating');
-        lineEl.setAttribute('data-player', player.player_clean);
-        lineEl.setAttribute('d', pathD);
-        lineEl.setAttribute('fill', 'none');
-        lineEl.setAttribute('stroke', colors.primaryLine);
-        lineEl.setAttribute('stroke-width', this.options.lineWidth);
-        svg.appendChild(lineEl);
-      });
+      this._drawSingleRatingLine(svg, seriesSegments(pts), player, margin, plotHeight, colors, useSmooth);
 
       const avgStepX = pts.length > 1 ? plotWidth / (pts.length - 1) : plotWidth;
       const circleR = Math.min(11, Math.max(8.5, effPtSize * 1.65));
@@ -2070,15 +2053,17 @@ class RatingChartRenderer {
         });
       }
 
-      const maxRatingVal = Math.max(...ratings);
-      const minRatingVal = Math.min(...ratings);
+      const extremes = extremeIndexes(ratings);
       const labelCandidates = [];
 
       pts.forEach((p, idx) => {
-        const showCircle = rankedCircleIndices.has(idx);
         const isEndpoint = idx === 0 || idx === pts.length - 1;
-        const isExtreme = isEndpoint || p.h.public_rating === maxRatingVal || p.h.public_rating === minRatingVal;
-        if (showPoints && (showCircle || shouldDrawPointDot(idx, pts.length, isExtreme))) {
+        const isExtreme = isEndpoint || extremes.has(idx);
+        const drawPoint = shouldDrawPointDot(idx, pts.length, isExtreme);
+        const showsRepeatedRank = idx > 0 && p.h.rank === pts[idx - 1].h.rank &&
+          this.options.showPoints !== true && originalMaxPts > 60;
+        const showCircle = drawPoint && rankedCircleIndices.has(idx) && !showsRepeatedRank;
+        if (showPoints && drawPoint) {
           const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           circle.setAttribute('class', showCircle ? 'chart-point chart-point-circle' : 'chart-point');
           circle.setAttribute('data-player', player.player_clean);
@@ -2161,11 +2146,9 @@ class RatingChartRenderer {
         return;
       }
 
-      let minR = Math.min(...allRatings);
-      let maxR = Math.max(...allRatings);
-      const padR = Math.max(15, (maxR - minR) * 0.1);
-      minR = Math.floor(minR - padR);
-      maxR = Math.ceil(maxR + padR);
+      const ratingTicks = ratingAxisTicks(allRatings);
+      const minR = ratingTicks[0];
+      const maxR = ratingTicks.at(-1);
 
       const getY = (rVal) => {
         const ratio = (rVal - minR) / (maxR - minR);
@@ -2173,9 +2156,7 @@ class RatingChartRenderer {
       };
 
       // Y 轴刻度
-      const ySteps = 5;
-      for (let i = 0; i <= ySteps; i++) {
-        const val = Math.round(minR + (i / ySteps) * (maxR - minR));
+      for (const val of ratingTicks) {
         const y = getY(val);
 
         if (this.options.showGrid) {
@@ -2241,12 +2222,12 @@ class RatingChartRenderer {
         });
 
         const pRatings = pts.map(pt => pt.h.public_rating);
-        const maxPR = Math.max(...pRatings);
-        const minPR = Math.min(...pRatings);
+        const extremes = extremeIndexes(pRatings);
 
         pts.forEach((p, idx) => {
           const isEndpoint = idx === 0 || idx === pts.length - 1;
-          const isExtreme = isEndpoint || p.h.public_rating === maxPR || p.h.public_rating === minPR;
+          const pointIsExtreme = extremes.has(idx);
+          const isExtreme = isEndpoint || pointIsExtreme;
           if (showPoints && shouldDrawPointDot(idx, pts.length, isExtreme)) {
             const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             dot.setAttribute('class', 'chart-point');
@@ -2261,7 +2242,6 @@ class RatingChartRenderer {
             svg.appendChild(dot);
           }
 
-          const pointIsExtreme = p.h.public_rating === maxPR || p.h.public_rating === minPR;
           const wantAllLabels = labelMode === 'all' && shouldDisplayLabel(idx, pRatings, pts.length);
           const wantExtremeLabel = labelMode === 'extreme' && pointIsExtreme && !isEndpoint;
           if (wantAllLabels || wantExtremeLabel) {
@@ -2336,13 +2316,12 @@ class RatingChartRenderer {
         return;
       }
 
-      let minRank = Math.min(...allRanks);
-      let maxRank = Math.max(...allRanks);
-      if (minRank === maxRank) { minRank = 1; maxRank = 10; }
+      const rankTicks = buildNiceRankTicks(Math.max(...allRanks));
+      const maxRank = rankTicks.at(-1);
 
       const getY = (rankVal) => {
-        const ratio = (rankVal - minRank) / (maxRank - minRank);
-        return margin.top + ratio * plotHeight;
+        const ratio = (rankVal - 1) / (maxRank - 1);
+        return margin.top + (0.04 + ratio * 0.96) * plotHeight;
       };
 
       // Y 轴标题（多人排名）
@@ -2357,9 +2336,7 @@ class RatingChartRenderer {
       yTitle.textContent = isDateAxis ? '榜单排名' : '当月排名';
       svg.appendChild(yTitle);
 
-      const ySteps = 5;
-      for (let i = 0; i <= ySteps; i++) {
-        const val = Math.round(minRank + (i / ySteps) * (maxRank - minRank));
+      for (const val of rankTicks) {
         const y = getY(val);
 
         if (this.options.showGrid) {
@@ -2411,7 +2388,7 @@ class RatingChartRenderer {
         const pts = pHistory.map(h => ({ x: getXItem(h), y: getY(h.rank), h }));
         const segments = seriesSegments(pts);
         segments.forEach(segment => {
-          const pathD = pathForPoints(segment, useSmooth);
+          const pathD = pathForPoints(segment, useSmooth, true);
           if (!pathD) return;
           const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           pathEl.setAttribute('class', 'chart-line');
@@ -2426,11 +2403,12 @@ class RatingChartRenderer {
         });
 
         const pRanks = pts.map(pt => pt.h.rank);
-        const bestPRank = Math.min(...pRanks);
+        const extremes = extremeIndexes(pRanks);
 
         pts.forEach((p, idx) => {
           const isEndpoint = idx === 0 || idx === pts.length - 1;
-          const isExtreme = isEndpoint || p.h.rank === bestPRank;
+          const pointIsExtreme = extremes.has(idx);
+          const isExtreme = isEndpoint || pointIsExtreme;
           if (showPoints && shouldDrawPointDot(idx, pts.length, isExtreme)) {
             const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
             rect.setAttribute('class', 'chart-point');
@@ -2447,7 +2425,7 @@ class RatingChartRenderer {
           }
 
           const wantAllLabels = labelMode === 'all' && shouldDisplayLabel(idx, pRanks, pts.length, true);
-          const wantExtremeLabel = labelMode === 'extreme' && p.h.rank === bestPRank && !isEndpoint;
+          const wantExtremeLabel = labelMode === 'extreme' && pointIsExtreme && !isEndpoint;
           if (wantAllLabels || wantExtremeLabel) {
             labelCandidates.push({
               x: p.x,
@@ -2455,7 +2433,7 @@ class RatingChartRenderer {
               text: String(p.h.rank),
               color,
               preferAbove: pIdx % 2 === 0,
-              priority: isEndpoint ? 4 : (p.h.rank === bestPRank ? 3 : 1),
+              priority: isEndpoint ? 4 : (pointIsExtreme ? 3 : 1),
               offset: Math.max(6, sqRadius + 4)
             });
           }
@@ -2515,6 +2493,45 @@ class RatingChartRenderer {
   }
 
   // 图例渲染与悬停聚焦交互（自动测宽居中并避让左右轴标题）
+  _drawSingleRatingLine(svg, segments, player, margin, plotHeight, colors, useSmooth) {
+    const gradientId = `${svg.id}RatingFill`;
+    const gradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+    gradient.setAttribute('id', gradientId);
+    gradient.setAttribute('x2', '0');
+    gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
+    gradient.setAttribute('y1', margin.top);
+    gradient.setAttribute('y2', margin.top + plotHeight);
+    for (const [offset, opacity] of [[0, 0.12], [1, 0]]) {
+      const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+      stop.setAttribute('offset', offset);
+      stop.setAttribute('stop-color', colors.primaryLine);
+      stop.setAttribute('stop-opacity', opacity);
+      gradient.appendChild(stop);
+    }
+    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    defs.appendChild(gradient);
+    svg.appendChild(defs);
+    segments.forEach(segment => {
+      const pathD = pathForPoints(segment, useSmooth);
+      if (!pathD) return;
+      if (segment.length > 1) {
+        const area = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const bottom = margin.top + plotHeight;
+        area.setAttribute('d', `${pathD} L ${segment.at(-1).x} ${bottom} L ${segment[0].x} ${bottom} Z`);
+        area.setAttribute('fill', `url(#${gradientId})`);
+        svg.appendChild(area);
+      }
+      const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      lineEl.setAttribute('class', 'chart-line chart-line-rating');
+      lineEl.setAttribute('data-player', player.player_clean);
+      lineEl.setAttribute('d', pathD);
+      lineEl.setAttribute('fill', 'none');
+      lineEl.setAttribute('stroke', colors.primaryLine);
+      lineEl.setAttribute('stroke-width', this.options.lineWidth);
+      svg.appendChild(lineEl);
+    });
+  }
+
   _renderLegend(svg, items, width, margin, colors) {
     if (!items || items.length === 0) return;
     const legendG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -3099,7 +3116,11 @@ class RatingChartRenderer {
     const vb = this.svg.viewBox?.baseVal;
     const baseW = (vb && vb.width) ? vb.width : 1000;
     const baseH = (vb && vb.height) ? vb.height : 560;
-    const { vx, vy, vw, vh } = computeTightSvgViewBox(this.svg, baseW, baseH, 12);
+    const box = computeTightSvgViewBox(this.svg, baseW, baseH, 12);
+    const subtitle = this.options.exportSubtitle;
+    const {vx, vw} = box;
+    const vy = box.vy - (subtitle ? 21 : 0);
+    const vh = box.vh + (subtitle ? 21 : 0);
 
     const clone = this.svg.cloneNode(true);
     clone.querySelectorAll('.chart-crosshair, .chart-halo-group, .chart-overlay, .chart-brush-rect').forEach(el => el.remove());
@@ -3120,6 +3141,22 @@ class RatingChartRenderer {
       bgRect.setAttribute('width', String(vw));
       bgRect.setAttribute('height', String(vh));
       bgRect.setAttribute('rx', '0');
+    }
+    if (subtitle) {
+      const title = clone.querySelector('.chart-title');
+      if (title) {
+        title.setAttribute('x', vx + vw / 2);
+        title.setAttribute('y', vy + 18);
+        title.setAttribute('text-anchor', 'middle');
+      }
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', vx + vw / 2);
+      text.setAttribute('y', vy + (title ? 36 : 17));
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('font-size', '12');
+      text.setAttribute('fill', getThemeColors(this.options.theme).textMuted);
+      text.textContent = subtitle;
+      clone.appendChild(text);
     }
 
     return {
@@ -3159,6 +3196,10 @@ class RatingChartRenderer {
 // =============================================================================
 // 月度对比多维可视化引擎 (ComparisonChartRenderer)
 // =============================================================================
+function signedNumber(value) {
+  return value > 0 ? `+${value}` : String(value);
+}
+
 class ComparisonChartRenderer {
   constructor(container, options = {}) {
     this.container = container;
@@ -3168,8 +3209,6 @@ class ComparisonChartRenderer {
       theme: null
     }, options);
     this.compareData = null;
-    this.activeSvg = null;
-    this._lastExportInfo = null;
   }
 
   _colors() {
@@ -3177,6 +3216,7 @@ class ComparisonChartRenderer {
   }
 
   setData(compareData) {
+    if (compareData === this.compareData) return;
     this.compareData = compareData;
     this.render();
   }
@@ -3187,8 +3227,9 @@ class ComparisonChartRenderer {
   }
 
   render() {
-    if (!this.container || !this.compareData) return;
+    if (!this.container) return;
     this.container.innerHTML = '';
+    if (!this.compareData) return;
 
     const data = this.compareData;
     const categories = data.categories || {};
@@ -3255,7 +3296,7 @@ class ComparisonChartRenderer {
     const sub = this.options.activeSubChart;
 
     if (sub === 'all' || sub === 'movers') {
-      grid.appendChild(this._buildMoversCard(upList, downList, topN, data));
+      grid.appendChild(this._buildMoversCard(upList, downList, topN));
     }
     if (sub === 'all' || sub === 'scatter') {
       grid.appendChild(this._buildScatterCard(data));
@@ -3274,654 +3315,294 @@ class ComparisonChartRenderer {
     return el;
   }
 
-  // 1. Top N Movers 涨跌榜条形图
-  _buildMoversCard(upList, downList, topN, data = {}) {
-    const colors = this._colors();
-    const card = document.createElement('div');
+  _card(kind, title, controls = '') {
+    const card = document.createElement('section');
     card.className = 'ratings-card compare-chart-card';
-
-    const risingCount = Math.ceil(topN / 2);
-    const fallingCount = Math.floor(topN / 2);
-    const risingItems = upList.slice(0, risingCount);
-    const fallingItems = downList.slice(0, fallingCount).reverse();
-    const movers = [...fallingItems, ...risingItems];
-
     card.innerHTML = `
-      <div class="ratings-card-header">
-        <h4>${iconSvg('bar', 15)} Top ${topN} 涨跌榜</h4>
+      <div class="ratings-card-header compare-chart-heading">
+        <h4>${escapeXml(title)}</h4>
+        ${controls}
       </div>
-      <div class="compare-chart-body"></div>
-    `;
-
-    const body = card.querySelector('.compare-chart-body');
-    if (movers.length === 0) {
-      body.innerHTML = '<div class="ratings-empty">无有效涨跌记录。</div>';
-      return card;
-    }
-
-    const width = 760;
-    const height = Math.max(360, movers.length * 28 + 78);
-    const margin = { top: 44, right: 86, bottom: 34, left: 86 };
-    const plotWidth = width - margin.left - margin.right;
-    const plotHeight = height - margin.top - margin.bottom;
-
-    const maxAbsDiff = Math.max(...movers.map(m => Math.abs(m.rating_diff || 0)), 10);
-    const axisMax = Math.ceil(maxAbsDiff * 1.08);
-    const zeroX = margin.left + plotWidth / 2;
-
-    const svg = this._svgEl('svg', {
-      viewBox: `0 0 ${width} ${height}`,
-      class: 'ratings-chart-svg',
-      'data-compare-chart': 'movers',
-      role: 'img',
-      'aria-label': `Top ${topN} 涨跌排行`
-    });
-
-    svg.appendChild(this._svgEl('rect', {
-      class: 'chart-bg-rect',
-      width,
-      height,
-      fill: colors.bg,
-      rx: 8
-    }));
-
-    svg.appendChild(this._svgEl('text', {
-      x: width / 2,
-      y: 26,
-      'text-anchor': 'middle',
-      fill: colors.text,
-      'font-size': 13,
-      'font-weight': 700
-    }, `Top ${topN} 涨跌排行 (${data.base_month_str || ''} → ${data.target_month_str || ''})`));
-
-    // 刻度线与参考基准
-    [-1, -0.5, 0, 0.5, 1].forEach(ratio => {
-      const x = zeroX + ratio * (plotWidth / 2);
-      const val = Math.round(ratio * axisMax);
-      svg.appendChild(this._svgEl('line', {
-        x1: x,
-        y1: margin.top,
-        x2: x,
-        y2: margin.top + plotHeight,
-        stroke: ratio === 0 ? colors.zeroLine : colors.gridDashed,
-        'stroke-width': ratio === 0 ? 1.2 : 1,
-        'stroke-dasharray': ratio === 0 ? '3 3' : '2 3'
-      }));
-      svg.appendChild(this._svgEl('text', {
-        x,
-        y: margin.top + plotHeight + 16,
-        'text-anchor': 'middle',
-        fill: colors.textMuted,
-        'font-size': 9.5
-      }, val > 0 ? `+${val}` : String(val)));
-    });
-
-    const barHeight = Math.min(18, (plotHeight / movers.length) * 0.68);
-
-    movers.forEach((item, idx) => {
-      const y = margin.top + (idx + 0.5) * (plotHeight / movers.length);
-      const diff = item.rating_diff || 0;
-      const isPos = diff >= 0;
-      const barLen = (Math.abs(diff) / axisMax) * (plotWidth / 2);
-
-      const rect = this._svgEl('rect', {
-        x: isPos ? zeroX : zeroX - barLen,
-        y: y - barHeight / 2,
-        width: Math.max(2, barLen),
-        height: barHeight,
-        fill: isPos ? '#10b981' : '#ef4444',
-        rx: 3
-      });
-      rect.style.cursor = 'pointer';
-      rect.onclick = () => window.GoViewerRatings?.openPlayer(item.player_clean);
-      svg.appendChild(rect);
-
-      // 棋手姓名（不附加段位等冗余后缀）
-      const nameTxt = this._svgEl('text', {
-        x: isPos ? zeroX - 10 : zeroX + 10,
-        y: y + 4,
-        'text-anchor': isPos ? 'end' : 'start',
-        fill: colors.text,
-        'font-size': 11,
-        'font-weight': 600
-      }, item.player_clean);
-      nameTxt.style.cursor = 'pointer';
-      nameTxt.onclick = () => window.GoViewerRatings?.openPlayer(item.player_clean);
-      svg.appendChild(nameTxt);
-
-      // 变动分值
-      const valTxt = this._svgEl('text', {
-        x: isPos ? zeroX + barLen + 6 : zeroX - barLen - 6,
-        y: y + 3.5,
-        'text-anchor': isPos ? 'start' : 'end',
-        fill: isPos ? '#10b981' : '#ef4444',
-        'font-size': 10,
-        'font-weight': 700
-      }, isPos ? `+${diff.toFixed(1)}` : diff.toFixed(1));
-      svg.appendChild(valTxt);
-    });
-
-    body.appendChild(svg);
+      <div class="compare-chart-body"></div>`;
+    card.dataset.chart = kind;
     return card;
   }
 
-  // 2. 前后等级分散点图 (45度对角参考 + 网格刻度 + Top-N 防重叠标注)
-  _buildScatterCard(data) {
+  _canvas(card, width, height, subtitle = '') {
+    const title = card.querySelector('h4').textContent;
     const colors = this._colors();
-    const card = document.createElement('div');
-    card.className = 'ratings-card compare-chart-card';
-    card.innerHTML = `
-      <div class="ratings-card-header">
-        <h4>${iconSvg('scatter', 15)} 前后等级分散点图（45°对角线）</h4>
-      </div>
-      <div class="compare-chart-body"></div>
-    `;
-
-    const body = card.querySelector('.compare-chart-body');
-    const categories = data.categories || {};
-    const allItems = [...(categories.up || []), ...(categories.down || []), ...(categories.equal || [])];
-
-    if (allItems.length === 0) {
-      body.innerHTML = '<div class="ratings-empty">无有效共同在榜记录。</div>';
-      return card;
-    }
-
-    const width = 560;
-    const height = 420;
-    const margin = { top: 42, right: 28, bottom: 52, left: 62 };
-    const plotWidth = width - margin.left - margin.right;
-    const plotHeight = height - margin.top - margin.bottom;
-
-    const baseRatings = allItems.map(i => i.base_rating).filter(r => r !== null && r > 0);
-    const targetRatings = allItems.map(i => i.target_rating).filter(r => r !== null && r > 0);
-
-    let minR = Math.floor(Math.min(...baseRatings, ...targetRatings) - 25);
-    let maxR = Math.ceil(Math.max(...baseRatings, ...targetRatings) + 25);
-    if (maxR - minR < 40) { minR -= 20; maxR += 20; }
-
-    const getX = (r) => margin.left + ((r - minR) / (maxR - minR)) * plotWidth;
-    const getY = (r) => margin.top + plotHeight - ((r - minR) / (maxR - minR)) * plotHeight;
-
     const svg = this._svgEl('svg', {
       viewBox: `0 0 ${width} ${height}`,
       class: 'ratings-chart-svg',
-      'data-compare-chart': 'scatter',
-      role: 'img',
-      'aria-label': '前后等级分散点图'
-    });
-
-    svg.appendChild(this._svgEl('rect', {
-      class: 'chart-bg-rect',
-      width,
-      height,
-      fill: colors.bg,
-      rx: 8
-    }));
-
-    svg.appendChild(this._svgEl('text', {
-      x: width / 2,
-      y: 25,
-      'text-anchor': 'middle',
-      fill: colors.text,
-      'font-size': 13,
-      'font-weight': 700
-    }, `前后等级分对比 (${data.base_month_str || ''} → ${data.target_month_str || ''})`));
-
-    // 刻度与网格线
-    const steps = 5;
-    for (let i = 0; i <= steps; i++) {
-      const val = Math.round(minR + (i / steps) * (maxR - minR));
-      const x = getX(val);
-      const y = getY(val);
-
-      svg.appendChild(this._svgEl('line', {
-        x1: x,
-        y1: margin.top,
-        x2: x,
-        y2: margin.top + plotHeight,
-        stroke: colors.gridDashed,
-        'stroke-dasharray': '2 3'
-      }));
-      svg.appendChild(this._svgEl('text', {
-        x,
-        y: margin.top + plotHeight + 16,
-        'text-anchor': 'middle',
-        fill: colors.textMuted,
-        'font-size': 9.5
-      }, val));
-
-      svg.appendChild(this._svgEl('line', {
-        x1: margin.left,
-        y1: y,
-        x2: margin.left + plotWidth,
-        y2: y,
-        stroke: colors.gridDashed,
-        'stroke-dasharray': '2 3'
-      }));
-      svg.appendChild(this._svgEl('text', {
-        x: margin.left - 8,
-        y: y + 3,
-        'text-anchor': 'end',
-        fill: colors.textMuted,
-        'font-size': 9.5
-      }, val));
-    }
-
-    // 45度参考线 (y = x)
-    svg.appendChild(this._svgEl('line', {
-      x1: getX(minR),
-      y1: getY(minR),
-      x2: getX(maxR),
-      y2: getY(maxR),
-      stroke: colors.zeroLine,
-      'stroke-dasharray': '5 4',
-      'stroke-width': 1.4
-    }));
-
-    // X / Y 轴
-    svg.appendChild(this._svgEl('line', {
-      x1: margin.left,
-      y1: margin.top + plotHeight,
-      x2: margin.left + plotWidth,
-      y2: margin.top + plotHeight,
-      stroke: colors.axis,
-      'stroke-width': 1.2
-    }));
-    svg.appendChild(this._svgEl('line', {
-      x1: margin.left,
-      y1: margin.top,
-      x2: margin.left,
-      y2: margin.top + plotHeight,
-      stroke: colors.axis,
-      'stroke-width': 1.2
-    }));
-
-    // 轴标题
-    svg.appendChild(this._svgEl('text', {
-      x: margin.left + plotWidth / 2,
-      y: height - 10,
-      'text-anchor': 'middle',
+      'data-compare-chart': card.dataset.chart,
+      'data-export-title': title,
+      'data-export-subtitle': subtitle,
       fill: colors.textMuted,
-      'font-size': 10.5,
-      'font-weight': 600
-    }, `${data.base_month_str || '基准月'} 等级分`));
-
-    svg.appendChild(this._svgEl('text', {
-      x: 15,
-      y: margin.top + plotHeight / 2,
-      transform: `rotate(-90 15 ${margin.top + plotHeight / 2})`,
-      'text-anchor': 'middle',
-      fill: colors.textMuted,
-      'font-size': 10.5,
-      'font-weight': 600
-    }, `${data.target_month_str || '目标月'} 等级分`));
-
-    // 左上角精简图例
-    const legendSpec = [
-      { label: '上涨', color: '#10b981' },
-      { label: '下跌', color: '#ef4444' },
-      { label: '持平', color: '#6b7280' }
-    ];
-    legendSpec.forEach((lg, idx) => {
-      const lx = margin.left + 12 + idx * 52;
-      const ly = margin.top + 14;
-      svg.appendChild(this._svgEl('circle', { cx: lx, cy: ly - 3, r: 3.5, fill: lg.color }));
-      svg.appendChild(this._svgEl('text', {
-        x: lx + 7,
-        y: ly,
-        fill: colors.textMuted,
-        'font-size': 9.5,
-        'font-weight': 600
-      }, lg.label));
+      role: 'group',
+      'aria-label': subtitle ? `${title} · ${subtitle}` : title
     });
-
-    // 散点绘制
-    const dotRadius = allItems.length > 180 ? 3.2 : 3.8;
-    allItems.forEach(item => {
-      if (!item.base_rating || !item.target_rating) return;
-      const cx = getX(item.base_rating);
-      const cy = getY(item.target_rating);
-      const diff = item.rating_diff || 0;
-
-      const circle = this._svgEl('circle', {
-        cx,
-        cy,
-        r: dotRadius,
-        fill: diff > 0 ? '#10b981' : (diff < 0 ? '#ef4444' : '#6b7280'),
-        'fill-opacity': 0.72,
-        stroke: colors.bg,
-        'stroke-width': 0.7
-      });
-      circle.style.cursor = 'pointer';
-
-      const title = this._svgEl('title', {}, `${item.player_clean}: ${item.base_rating} → ${item.target_rating} (${diff >= 0 ? '+' : ''}${diff.toFixed(1)})`);
-      circle.appendChild(title);
-      circle.onclick = () => window.GoViewerRatings?.openPlayer(item.player_clean);
-
-      svg.appendChild(circle);
-    });
-
-    // Top 显著变化棋手防重叠标注（借鉴 Go-Ranking-Tool 散点标注策略）
-    const notable = allItems
-      .filter(i => i.base_rating && i.target_rating && Math.abs(i.rating_diff || 0) > 0)
-      .slice()
-      .sort((a, b) => Math.abs(b.rating_diff || 0) - Math.abs(a.rating_diff || 0))
-      .slice(0, 6);
-    if (notable.length > 0) {
-      const labelCandidates = notable.map((item, idx) => ({
-        x: getX(item.base_rating),
-        anchorY: getY(item.target_rating),
-        text: item.player_clean,
-        color: (item.rating_diff || 0) >= 0 ? '#10b981' : '#ef4444',
-        preferAbove: (item.rating_diff || 0) >= 0,
-        priority: 10 - idx,
-        offset: 10
-      }));
-      placePointLabels(svg, labelCandidates, { left: margin.left, top: margin.top, width: plotWidth, height: plotHeight }, {
-        fontSize: 8.5,
-        minXSpacing: 38,
-        leaderColor: colors.textMuted,
-        maxLabels: 6
-      });
-    }
-
-    body.appendChild(svg);
-    return card;
+    svg.appendChild(this._svgEl('rect', {class: 'chart-bg-rect', width, height, fill: colors.bg, rx: 8}));
+    card.querySelector('.compare-chart-body').appendChild(svg);
+    return svg;
   }
 
-  // 3. 分值变动分布直方图
-  _buildDistributionCard(data) {
-    const colors = this._colors();
-    const card = document.createElement('div');
-    card.className = 'ratings-card compare-chart-card';
-    card.innerHTML = `
-      <div class="ratings-card-header">
-        <h4>${iconSvg('trend', 15)} 等级分变动分布直方图</h4>
-      </div>
-      <div class="compare-chart-body"></div>
-    `;
+  _text(parent, x, y, text, attrs = {}) {
+    parent.appendChild(this._svgEl('text', {
+      x, y, fill: 'inherit', 'font-size': 12, 'text-anchor': 'middle', ...attrs
+    }, text));
+  }
 
-    const body = card.querySelector('.compare-chart-body');
-    const categories = data.categories || {};
-    const allDiffs = [...(categories.up || []), ...(categories.down || []), ...(categories.equal || [])]
-      .map(i => i.rating_diff)
-      .filter(d => d !== null && d !== undefined);
-
-    if (allDiffs.length === 0) {
-      body.innerHTML = '<div class="ratings-empty">无有效分差统计。</div>';
-      return card;
-    }
-
-    const bins = [
-      { label: '< -20', min: -Infinity, max: -20, color: '#b91c1c' },
-      { label: '-20~-10', min: -20, max: -10, color: '#ef4444' },
-      { label: '-10~-5', min: -10, max: -5, color: '#f87171' },
-      { label: '-5~0', min: -5, max: 0, color: '#fca5a5' },
-      { label: '0~+5', min: 0, max: 5, color: '#86efac' },
-      { label: '+5~+10', min: 5, max: 10, color: '#4ade80' },
-      { label: '+10~+20', min: 10, max: 20, color: '#22c55e' },
-      { label: '> +20', min: 20, max: Infinity, color: '#15803d' }
-    ];
-
-    bins.forEach(b => {
-      b.count = allDiffs.filter(d => d > b.min && d <= b.max).length;
-    });
-
-    const maxCount = Math.max(...bins.map(b => b.count), 5);
-    const width = 560;
-    const height = 420;
-    const margin = { top: 42, right: 24, bottom: 56, left: 54 };
-    const plotWidth = width - margin.left - margin.right;
-    const plotHeight = height - margin.top - margin.bottom;
-
-    const svg = this._svgEl('svg', {
-      viewBox: `0 0 ${width} ${height}`,
-      class: 'ratings-chart-svg',
-      'data-compare-chart': 'distribution',
-      role: 'img',
-      'aria-label': '等级分变动分布直方图'
-    });
-
-    svg.appendChild(this._svgEl('rect', {
-      class: 'chart-bg-rect',
-      width,
-      height,
-      fill: colors.bg,
-      rx: 8
-    }));
-
-    svg.appendChild(this._svgEl('text', {
-      x: width / 2,
-      y: 25,
-      'text-anchor': 'middle',
-      fill: colors.text,
-      'font-size': 13,
-      'font-weight': 700
-    }, `等级分变动分布 (${data.base_month_str || ''} → ${data.target_month_str || ''})`));
-
-    // Y 轴刻度与横向虚线网格
-    const ySteps = 4;
-    const shownY = new Set();
-    for (let i = 0; i <= ySteps; i++) {
-      const val = Math.round((i / ySteps) * maxCount);
-      if (shownY.has(val)) continue;
-      shownY.add(val);
-      const y = margin.top + plotHeight - (val / maxCount) * plotHeight;
-      svg.appendChild(this._svgEl('line', {
-        x1: margin.left,
-        y1: y,
-        x2: margin.left + plotWidth,
-        y2: y,
-        stroke: colors.gridDashed,
-        'stroke-dasharray': i === 0 ? null : '2 3'
-      }));
-      svg.appendChild(this._svgEl('text', {
-        x: margin.left - 8,
-        y: y + 3,
-        'text-anchor': 'end',
-        fill: colors.textMuted,
-        'font-size': 9.5
-      }, val));
-    }
-
-    svg.appendChild(this._svgEl('line', {
-      x1: margin.left,
-      y1: margin.top,
-      x2: margin.left,
-      y2: margin.top + plotHeight,
-      stroke: colors.axis,
-      'stroke-width': 1.2
-    }));
-    svg.appendChild(this._svgEl('line', {
-      x1: margin.left,
-      y1: margin.top + plotHeight,
-      x2: margin.left + plotWidth,
-      y2: margin.top + plotHeight,
-      stroke: colors.axis,
-      'stroke-width': 1.2
-    }));
-
-    svg.appendChild(this._svgEl('text', {
-      x: 15,
-      y: margin.top + plotHeight / 2,
-      transform: `rotate(-90 15 ${margin.top + plotHeight / 2})`,
-      'text-anchor': 'middle',
-      fill: colors.textMuted,
-      'font-size': 10.5,
-      'font-weight': 600
-    }, '棋手人数'));
-
-    const barW = (plotWidth / bins.length) * 0.7;
-
-    bins.forEach((b, idx) => {
-      const x = margin.left + (idx + 0.5) * (plotWidth / bins.length);
-      const bHeight = (b.count / maxCount) * plotHeight;
-      const y = margin.top + plotHeight - bHeight;
-
-      const rect = this._svgEl('rect', {
-        x: x - barW / 2,
-        y,
-        width: barW,
-        height: Math.max(1, bHeight),
-        fill: b.color,
-        rx: 3
-      });
-
-      rect.appendChild(this._svgEl('title', {}, `区间 ${b.label}: ${b.count} 人 (${((b.count / allDiffs.length) * 100).toFixed(1)}%)`));
-      svg.appendChild(rect);
-
-      // 顶部人数（使用确定主题色，避免独立 SVG 导出丢失 var()）
-      if (b.count > 0) {
-        svg.appendChild(this._svgEl('text', {
-          x,
-          y: y - 5,
-          'text-anchor': 'middle',
-          fill: colors.text,
-          'font-size': 10,
-          'font-weight': 600
-        }, b.count));
+  _activate(group, row, label) {
+    group.appendChild(this._svgEl('title', {}, label));
+    if (!this.options.onPlayerClick) return;
+    group.classList.add('compare-chart-player');
+    group.setAttribute('tabindex', '0');
+    group.setAttribute('role', 'button');
+    group.setAttribute('aria-label', label);
+    group.onclick = () => this.options.onPlayerClick(row.player_clean);
+    group.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        group.onclick();
       }
+    };
+  }
 
-      // X 轴标签
-      svg.appendChild(this._svgEl('text', {
-        x,
-        y: margin.top + plotHeight + 16,
-        transform: `rotate(-25 ${x} ${margin.top + plotHeight + 16})`,
-        'text-anchor': 'end',
-        fill: colors.textMuted,
-        'font-size': 9.5
-      }, b.label));
+  _playerSummary(row) {
+    const rating = value => Number.isFinite(value) ? value.toFixed(1) : '—';
+    const rank = Number.isFinite(row.rank_diff) ? signedNumber(row.rank_diff) : '—';
+    return `${row.player_clean} · 基准 ${rating(row.base_rating)} → 目标 ${rating(row.target_rating)} · Δ ${signedNumber(row.rating_diff)} · 名次变动 ${rank}`;
+  }
+
+  _buildMoversCard(upList, downList, topN) {
+    const colors = this._colors();
+    const card = this._card('movers', `Top ${topN} 涨跌榜`);
+    const rising = upList.slice().sort((a, b) => b.rating_diff - a.rating_diff).slice(0, topN);
+    const falling = downList.slice().sort((a, b) => a.rating_diff - b.rating_diff).slice(0, topN);
+    const rows = Math.max(rising.length, falling.length);
+    const height = Math.max(142, 84 + rows * 34);
+    const svg = this._canvas(card, 920, height, `涨幅与跌幅各取前 ${topN} 位`);
+    const extent = [...rising, ...falling].reduce((max, row) => Math.max(max, Math.abs(row.rating_diff)), 1);
+    const ticks = buildNiceLinearTicks(0, extent, 3);
+    const scale = value => Math.abs(value) / ticks.at(-1) * 219;
+    const top = 40;
+    const bottom = height - 25;
+
+    for (const [index, items, color, direction, name] of [
+      [0, rising, colors.up, 1, '涨幅'], [1, falling, colors.down, -1, '跌幅']
+    ]) {
+      const left = 22 + index * 460;
+      const start = left + 142;
+      this._text(svg, left, 25, `${name} Top ${topN}`, {'text-anchor': 'start', fill: color, 'font-weight': 700, 'font-size': 15});
+      ticks.forEach(tick => {
+        const x = start + scale(tick);
+        svg.appendChild(this._svgEl('line', {x1: x, x2: x, y1: top, y2: bottom, stroke: tick === 0 ? colors.axis : colors.gridDashed}));
+        this._text(svg, x, height - 8, signedNumber(tick * direction));
+      });
+      if (!items.length) this._text(svg, start + 100, top + 23, '无记录');
+      items.forEach((row, i) => {
+        const y = top + i * 34 + 15;
+        const width = scale(row.rating_diff);
+        const group = this._svgEl('g');
+        group.appendChild(this._svgEl('rect', {x: left - 3, y: y - 14, width: 432, height: 32, fill: 'transparent'}));
+        group.appendChild(this._svgEl('rect', {class: 'compare-mover-bar', x: start, y: y - 8, width, height: 14, rx: 3, fill: color}));
+        this._text(group, left, y - 1, row.player_clean, {'text-anchor': 'start', fill: colors.text, 'font-weight': 650});
+        const context = [
+          Number.isFinite(row.target_rank) ? `#${row.target_rank}` : '',
+          Number.isFinite(row.target_rating) ? row.target_rating.toFixed(1) : ''
+        ].filter(Boolean).join(' · ');
+        this._text(group, left, y + 12, context, {'text-anchor': 'start', 'font-size': 10});
+        this._text(group, start + width + 7, y + 3, signedNumber(row.rating_diff), {
+          'text-anchor': 'start', fill: color, 'font-weight': 650
+        });
+        this._activate(group, row, this._playerSummary(row));
+        svg.appendChild(group);
+      });
+    }
+    return card;
+  }
+
+  _buildScatterCard(data) {
+    const diagonal = this.options.scatterMode === 'diagonal';
+    const colors = this._colors();
+    const card = this._card('scatter', '前后等级分散点图', `
+      <div class="view-toggle-group" role="group" aria-label="散点图视图">
+        <button type="button" class="view-toggle-btn${diagonal ? '' : ' active'}" data-scatter-mode="delta" aria-pressed="${!diagonal}">差值视图</button>
+        <button type="button" class="view-toggle-btn${diagonal ? ' active' : ''}" data-scatter-mode="diagonal" aria-pressed="${diagonal}">45°对角线</button>
+      </div>`);
+    card.querySelectorAll('[data-scatter-mode]').forEach(button => {
+      button.onclick = () => {
+        this.options.scatterMode = button.dataset.scatterMode;
+        this.render();
+        this.container.querySelector(`[data-scatter-mode="${this.options.scatterMode}"]`)?.focus();
+      };
     });
+    const rows = ['equal', 'up', 'down'].flatMap(key => data.categories?.[key] || []).filter(row =>
+      [row.base_rating, row.target_rating, row.rating_diff].every(Number.isFinite));
+    const svg = this._canvas(card, 560, 400, diagonal ? '基准等级分 × 目标等级分' : '基准等级分 × 当期分值变化 Δ');
+    if (!rows.length) {
+      this._text(svg, 280, 200, '无两期均有有效分值的记录');
+      return card;
+    }
+    const plot = {left: diagonal ? 121 : 65, top: 22, width: diagonal ? 322 : 468, height: 322};
+    const ratingTicks = ratingAxisTicks(rows.flatMap(row => diagonal ? [row.base_rating, row.target_rating] : [row.base_rating]));
+    const diffExtent = rows.reduce((max, row) => Math.max(max, Math.abs(row.rating_diff)), 1);
+    const yTicks = diagonal ? ratingTicks : symmetricTicks(diffExtent);
+    const x = value => plot.left + (value - ratingTicks[0]) / (ratingTicks.at(-1) - ratingTicks[0]) * plot.width;
+    const y = value => plot.top + (yTicks.at(-1) - value) / (yTicks.at(-1) - yTicks[0]) * plot.height;
+    const right = plot.left + plot.width;
+    const bottom = plot.top + plot.height;
 
-    body.appendChild(svg);
+    for (const tick of ratingTicks) {
+      const px = x(tick);
+      svg.appendChild(this._svgEl('line', {x1: px, x2: px, y1: plot.top, y2: bottom, stroke: colors.grid}));
+      this._text(svg, px, bottom + 19, tick);
+    }
+    for (const tick of yTicks) {
+      const py = y(tick);
+      svg.appendChild(this._svgEl('line', {x1: plot.left, x2: right, y1: py, y2: py, stroke: colors.grid}));
+      this._text(svg, plot.left - 8, py + 4, diagonal ? tick : signedNumber(tick), {'text-anchor': 'end'});
+    }
+    svg.appendChild(this._svgEl('path', {d: `M ${plot.left} ${plot.top} V ${bottom} H ${right}`, fill: 'none', stroke: colors.axis}));
+    svg.appendChild(this._svgEl('line', {
+      class: 'compare-scatter-baseline',
+      x1: plot.left, x2: right,
+      y1: diagonal ? bottom : y(0), y2: diagonal ? plot.top : y(0),
+      stroke: colors.zeroLine, 'stroke-dasharray': '5 4', 'pointer-events': 'none'
+    }));
+    this._text(svg, plot.left + plot.width / 2, 390, '基准等级分');
+    const middle = plot.top + plot.height / 2;
+    this._text(svg, 14, middle, diagonal ? '目标等级分' : '当期分值变化 Δ', {transform: `rotate(-90 14 ${middle})`});
+
+    const labels = [];
+    const extremes = new Set([
+      ...rows.filter(row => row.rating_diff > 0).sort((a, b) => b.rating_diff - a.rating_diff).slice(0, 3),
+      ...rows.filter(row => row.rating_diff < 0).sort((a, b) => a.rating_diff - b.rating_diff).slice(0, 3)
+    ]);
+    for (const row of rows) {
+      const cx = x(row.base_rating);
+      const cy = y(diagonal ? row.target_rating : row.rating_diff);
+      const color = row.rating_diff === 0 ? colors.neutral : row.rating_diff > 0 ? colors.up : colors.down;
+      const group = this._svgEl('g');
+      group.appendChild(this._svgEl('circle', {cx, cy, r: 8, fill: 'transparent'}));
+      group.appendChild(this._svgEl('circle', {
+        cx, cy, r: row.rating_diff === 0 ? 1.7 : extremes.has(row) ? 4.5 : 3,
+        fill: color, 'fill-opacity': row.rating_diff === 0 ? 0.35 : 0.85
+      }));
+      this._activate(group, row, this._playerSummary(row));
+      svg.appendChild(group);
+      if (!diagonal && extremes.has(row)) {
+        labels.push({x: cx, anchorY: cy, text: row.player_clean, color, preferAbove: row.rating_diff > 0, offset: 12});
+      }
+    }
+    placePointLabels(svg, labels, plot, {fontSize: 12, keepAll: true, leaderColor: colors.textMuted});
+    return card;
+  }
+
+  _buildDistributionCard(data) {
+    const categories = data.categories || {};
+    const include = Boolean(this.options.includeEqual);
+    const equalCount = (categories.equal || []).length;
+    const omitted = !include && equalCount > 0 ? `不含 ${equalCount} 名持平棋手` : '';
+    const card = this._card('distribution', '等级分变动分布直方图', `
+      <label class="compare-chart-option">
+        <input type="checkbox" id="chkCompareIncludeEqual"${include ? ' checked' : ''}> 包含持平
+        ${omitted ? `<span class="compare-charts-sub">${omitted}</span>` : ''}
+      </label>`);
+    card.querySelector('input').onchange = event => {
+      this.options.includeEqual = event.target.checked;
+      this.render();
+      this.container.querySelector('#chkCompareIncludeEqual')?.focus();
+    };
+
+    const colors = this._colors();
+    const bins = [
+      ['<−20', d => d < -20, colors.down],
+      ['−20 至 <−10', d => d >= -20 && d < -10, colors.down],
+      ['−10 至 <−5', d => d >= -10 && d < -5, colors.down],
+      ['−5 至 <0', d => d >= -5 && d < 0, colors.down],
+      ...(include ? [['持平 (0)', d => d === 0, '#94a3b8']] : []),
+      ['>0 至 +5', d => d > 0 && d <= 5, colors.up],
+      ['>+5 至 +10', d => d > 5 && d <= 10, colors.up],
+      ['>+10 至 +20', d => d > 10 && d <= 20, colors.up],
+      ['>+20', d => d > 20, colors.up]
+    ];
+    const diffs = ['up', 'down', ...(include ? ['equal'] : [])].flatMap(key => categories[key] || [])
+      .map(row => row.rating_diff).filter(Number.isFinite);
+    const counts = bins.map(([, contains]) => diffs.filter(contains).length);
+    const svg = this._canvas(card, 560, 400, omitted || (include ? '包含持平棋手' : ''));
+    const left = 48;
+    const right = 546;
+    const top = 25;
+    const bottom = 339;
+    const ticks = buildNiceLinearTicks(0, Math.max(4, ...counts), 4);
+    const y = count => bottom - (bottom - top) * count / ticks.at(-1);
+    const barStep = (right - left) / bins.length;
+    for (const tick of ticks) {
+      const py = y(tick);
+      svg.appendChild(this._svgEl('line', {x1: left, x2: right, y1: py, y2: py, stroke: tick === 0 ? colors.axis : colors.gridDashed}));
+      this._text(svg, left - 7, py + 4, tick, {'text-anchor': 'end'});
+    }
+    const middle = (top + bottom) / 2;
+    this._text(svg, 12, middle, '棋手人数', {transform: `rotate(-90 12 ${middle})`});
+    bins.forEach(([label, , color], index) => {
+      const x = left + (index + 0.5) * barStep;
+      const count = counts[index];
+      const py = y(count);
+      const bar = this._svgEl('rect', {
+        x: x - barStep * 0.34, y: py, width: barStep * 0.68, height: bottom - py, rx: 3, fill: color, 'data-bin-count': count
+      });
+      bar.appendChild(this._svgEl('title', {}, `${label} · ${count} 人`));
+      svg.appendChild(bar);
+      if (count) this._text(svg, x, py - 6, count, {fill: colors.text});
+      this._text(svg, x, bottom + 20, label, {'font-size': 9});
+    });
+    if (!diffs.length) this._text(svg, (left + right) / 2, middle, '无分值变动记录');
     return card;
   }
 
   _buildExportSvg() {
-    if (!this.container) return null;
-    const svgs = Array.from(this.container.querySelectorAll('svg.ratings-chart-svg'));
-    if (svgs.length === 0) return null;
-
+    const svgs = [...this.container.querySelectorAll('svg[data-compare-chart]')];
+    if (!svgs.length) return null;
     const colors = this._colors();
-    const fontFamily = 'system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif';
-
-    if (svgs.length === 1) {
-      const svg = svgs[0];
-      const vb = svg.viewBox?.baseVal;
-      const baseW = (vb && vb.width) ? vb.width : 640;
-      const baseH = (vb && vb.height) ? vb.height : 420;
-      const { vx, vy, vw, vh } = computeTightSvgViewBox(svg, baseW, baseH, 10);
-
-      const clone = svg.cloneNode(true);
-      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      clone.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
-      clone.setAttribute('width', String(vw));
-      clone.setAttribute('height', String(vh));
-      clone.style.fontFamily = fontFamily;
-      const bg = clone.querySelector('.chart-bg-rect') || clone.querySelector('rect');
-      if (bg) {
-        bg.setAttribute('x', String(vx));
-        bg.setAttribute('y', String(vy));
-        bg.setAttribute('width', String(vw));
-        bg.setAttribute('height', String(vh));
-        bg.setAttribute('rx', '0');
-      }
-      return {
-        svgString: new XMLSerializer().serializeToString(clone),
-        width: vw,
-        height: vh
-      };
-    }
-
-    // 全部三图模式：按「上行 Top N 条形图 + 下行散点图与直方图并排」无损拼合导出
-    const boxes = svgs.map(svg => {
-      const vb = svg.viewBox?.baseVal;
-      const bw = (vb && vb.width) ? vb.width : 560;
-      const bh = (vb && vb.height) ? vb.height : 420;
-      return Object.assign({ svg }, computeTightSvgViewBox(svg, bw, bh, 4));
-    });
-
-    const outerPad = 24;
-    const headerH = 40;
-    const colGap = 20;
-    const rowGap = 20;
-    const bottomPair = boxes.slice(1, 3);
-    const pairWidth = bottomPair.reduce((s, b) => s + b.vw, 0) + (bottomPair.length > 1 ? colGap : 0);
-    const innerWidth = Math.max(pairWidth, boxes[0].vw, 960);
-
-    const row1Scale = boxes[0].vw > innerWidth ? innerWidth / boxes[0].vw : Math.min(1.22, innerWidth / boxes[0].vw);
-    const row1W = boxes[0].vw * row1Scale;
-    const row1H = boxes[0].vh * row1Scale;
-    const row1X = outerPad + (innerWidth - row1W) / 2;
-    const row1Y = outerPad + headerH;
-
-    const row2H = bottomPair.length ? Math.max(...bottomPair.map(b => b.vh)) : 0;
-    const row2Y = row1Y + row1H + (bottomPair.length ? rowGap : 0);
-
-    const totalW = Math.ceil(innerWidth + outerPad * 2);
-    const totalH = Math.ceil(row2Y + row2H + outerPad);
-
-    const composite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    composite.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    composite.setAttribute('viewBox', `0 0 ${totalW} ${totalH}`);
-    composite.setAttribute('width', String(totalW));
-    composite.setAttribute('height', String(totalH));
-    composite.style.fontFamily = fontFamily;
-
-    composite.appendChild(this._svgEl('rect', {
-      x: 0,
-      y: 0,
-      width: totalW,
-      height: totalH,
-      fill: colors.bg
+    const padding = 22;
+    const gap = 18;
+    const heading = 48;
+    const caption = 43;
+    const panels = svgs.map(svg => ({
+      svg, width: svg.viewBox.baseVal.width, height: svg.viewBox.baseVal.height + caption
     }));
-
-    const data = this.compareData || {};
-    composite.appendChild(this._svgEl('text', {
-      x: totalW / 2,
-      y: outerPad + 22,
-      'text-anchor': 'middle',
-      fill: colors.text,
-      'font-size': 16,
-      'font-weight': 700
-    }, `月度对比 [${data.base_month_str || ''} → ${data.target_month_str || ''}] · 共 ${data.summary?.total_players_compared || 0} 人`));
-
-    const appendPanel = (box, x, y, scale) => {
-      const panelG = this._svgEl('g', {
-        transform: `translate(${(x - box.vx * scale).toFixed(1)}, ${(y - box.vy * scale).toFixed(1)}) scale(${scale.toFixed(4)})`
-      });
-      Array.from(box.svg.childNodes).forEach(child => {
-        panelG.appendChild(child.cloneNode(true));
-      });
-      panelG.appendChild(this._svgEl('rect', {
-        x: box.vx,
-        y: box.vy,
-        width: box.vw,
-        height: box.vh,
-        fill: 'none',
-        stroke: colors.axis,
-        'stroke-opacity': 0.35,
-        'stroke-width': 1,
-        rx: 8
-      }));
-      composite.appendChild(panelG);
-    };
-
-    appendPanel(boxes[0], row1X, row1Y, row1Scale);
-
-    if (bottomPair.length > 0) {
-      let curX = outerPad + (innerWidth - pairWidth) / 2;
-      bottomPair.forEach(box => {
-        appendPanel(box, curX, row2Y, 1);
-        curX += box.vw + colGap;
-      });
+    const rows = panels.length === 3 ? [panels.slice(0, 1), panels.slice(1)] : [panels];
+    const rowWidth = row => row.reduce((sum, panel) => sum + panel.width, 0) + gap * (row.length - 1);
+    const width = Math.max(...rows.map(rowWidth)) + padding * 2;
+    const height = heading + rows.reduce((sum, row) => sum + Math.max(...row.map(panel => panel.height)) + gap, 0) + padding;
+    const composite = this._svgEl('svg', {xmlns: 'http://www.w3.org/2000/svg', viewBox: `0 0 ${width} ${height}`, width, height, fill: colors.textMuted});
+    composite.style.fontFamily = 'system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif';
+    composite.appendChild(this._svgEl('rect', {width, height, fill: colors.bg}));
+    const data = this.compareData;
+    this._text(composite, width / 2, 29, `月度对比 · ${data.base_month_str} → ${data.target_month_str}`, {
+      fill: colors.text, 'font-size': 18, 'font-weight': 700
+    });
+    let y = heading;
+    for (const row of rows) {
+      let x = (width - rowWidth(row)) / 2;
+      for (const panel of row) {
+        const {svg} = panel;
+        const group = this._svgEl('g', {transform: `translate(${x} ${y})`});
+        this._text(group, panel.width / 2, 17, svg.dataset.exportTitle, {fill: colors.text, 'font-size': 15, 'font-weight': 700});
+        if (svg.dataset.exportSubtitle) this._text(group, panel.width / 2, 35, svg.dataset.exportSubtitle);
+        const drawing = this._svgEl('g', {transform: `translate(0 ${caption})`});
+        for (const child of svg.children) drawing.appendChild(child.cloneNode(true));
+        drawing.querySelectorAll('[tabindex], [role="button"]').forEach(element => {
+          for (const attribute of ['tabindex', 'role', 'aria-label']) element.removeAttribute(attribute);
+        });
+        group.appendChild(drawing);
+        composite.appendChild(group);
+        x += panel.width + gap;
+      }
+      y += Math.max(...row.map(panel => panel.height)) + gap;
     }
-
-    return {
-      svgString: new XMLSerializer().serializeToString(composite),
-      width: totalW,
-      height: totalH
-    };
+    return {svgString: new XMLSerializer().serializeToString(composite), width, height};
   }
 
   exportSvg(filename = 'compare_charts') {

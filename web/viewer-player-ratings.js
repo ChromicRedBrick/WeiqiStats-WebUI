@@ -214,12 +214,14 @@
     shell.dataset.ratingsState = 'idle';
     shell.innerHTML = `
       <div class="player-ratings-head">
-        <div>
+        <div class="player-ratings-head-main">
           <h2 id="playerRatingsTitle">等级分档案</h2>
+          <div data-ratings-tabs></div>
         </div>
         <div class="player-ratings-head-actions">
+          <div class="player-ratings-head-options" data-ratings-options></div>
           <a class="btn btn-sm player-ratings-workspace-link" data-ratings-workspace-link
-             href="ratings.html?tab=trend" hidden>等级分工作区</a>
+             href="ratings.html?tab=trend" hidden>等级分工作区 <span aria-hidden="true">↗</span></a>
           <span class="player-ratings-badge" data-ratings-badge role="status" hidden></span>
         </div>
       </div>
@@ -234,7 +236,24 @@
 
     const body = shell.querySelector('[data-ratings-body]');
     const badge = shell.querySelector('[data-ratings-badge]');
+    const tabs = shell.querySelector('[data-ratings-tabs]');
+    const headOptions = shell.querySelector('[data-ratings-options]');
     const navLink = document.getElementById('playerRatingsNav');
+    const popoverSelector = ':is(.player-ratings-coverage-more, .player-ratings-tie)';
+
+    shell.addEventListener('click', event => {
+      const current = event.target.closest(popoverSelector);
+      shell.querySelectorAll(`${popoverSelector}[open]:not(.is-expanded-inline)`).forEach(details => {
+        if (details !== current) details.open = false;
+      });
+    });
+    shell.addEventListener('keydown', event => {
+      const details = event.target.closest(`${popoverSelector}[open]`);
+      if (event.key !== 'Escape' || !details) return;
+      event.preventDefault();
+      details.open = false;
+      details.querySelector('summary').focus();
+    });
 
     function isWorkspaceBackUrl(value) {
       try {
@@ -543,6 +562,7 @@
         return;
       }
       shell.dataset.ratingsState = payload.status || 'ok';
+      renderHeader(payload);
       if (payload.status === 'unavailable') {
         renderSimple('unavailable', payload.message || '暂无等级分数据。', payload);
         return;
@@ -581,6 +601,26 @@
           <input type="checkbox" data-include-inactive ${state.includeInactive ? 'checked' : ''}>
           显示不活跃棋手
         </label>` : '';
+    }
+
+    function renderHeader(payload) {
+      const focused = document.activeElement;
+      const restoreTab = tabs.contains(focused);
+      const restoreInactive = headOptions.contains(focused) && focused.matches('[data-include-inactive]');
+      tabs.innerHTML = tabsHtml(payload);
+      headOptions.innerHTML = inactiveFilterHtml(payload) + (payload.status === 'ok' ? coverageHtml(payload) : '');
+      bindCoverageDisclosures(headOptions);
+      if (restoreTab) tabs.querySelector('[aria-selected="true"]')?.focus({preventScroll: true});
+      if (restoreInactive) headOptions.querySelector('[data-include-inactive]')?.focus({preventScroll: true});
+    }
+
+    function bindCoverageDisclosures(scope) {
+      scope.querySelectorAll(popoverSelector).forEach(details => {
+        details.addEventListener('go:expand-all', () => details.classList.add('is-expanded-inline'));
+        details.addEventListener('toggle', () => {
+          if (!details.open) details.classList.remove('is-expanded-inline');
+        });
+      });
     }
 
     function candidateHintHtml(payload) {
@@ -633,8 +673,6 @@
       }
       const showRetry = status === 'unavailable';
       body.innerHTML = `
-        ${tabsHtml(payload)}
-        ${inactiveFilterHtml(payload)}
         <div class="player-ratings-notice" data-ratings-message="${esc(status)}" role="status">
           <p>${esc(message)}</p>
           ${candidateHintHtml(payload)}
@@ -644,7 +682,6 @@
           ${showRetry ? '<button type="button" class="btn btn-sm" data-ratings-retry>重试</button>' : ''}
         </div>
       `;
-      bindTabs();
       body.querySelector('[data-ratings-retry]')?.addEventListener('click', () => fetchArchive({fresh: true}));
     }
 
@@ -652,12 +689,10 @@
       setBadge(BADGE_TEXT.error, 'error', true);
       shell.dataset.ratingsState = 'error';
       body.innerHTML = `
-        ${state.payload ? tabsHtml(state.payload) : ''}
         <div class="player-ratings-notice" data-ratings-error role="alert">
           <p>等级分档案读取失败，请稍后重试。</p>
           <button type="button" class="btn btn-sm" data-ratings-retry>重试</button>
         </div>`;
-      bindTabs();
       body.querySelector('[data-ratings-retry]')?.addEventListener('click', () => fetchArchive({fresh: true}));
     }
 
@@ -691,10 +726,8 @@
       const bestFirstText = best
         ? (best.first_month ? fmtMonthKey(best.first_month) : (bestList[0] || (best.months && best.months[0] ? fmtMonthKey(best.months[0]) : '—')))
         : '';
-      const peakTitle = peakList.join('、');
-      const bestTitle = bestList.join('、');
-      const tieDetails = (list, count) => list && count > 1
-        ? `<details class="player-ratings-tie" data-expand-entry><summary>并列 ${count} 次</summary><p>${list.map(esc).join('、')}</p></details>`
+      const tieDetails = (list, count, label) => list.length && count > 1
+        ? `<details class="player-ratings-tie" data-expand-entry><summary>${label} ${count} 次</summary><p>${list.map(esc).join('、')}</p></details>`
         : '';
       return `
         <div class="player-ratings-summary" aria-label="等级分摘要">
@@ -704,21 +737,21 @@
             <small>${esc(latestNote)}</small>
           </div>
           <div class="player-ratings-card" data-rating-card="rank">
-            <span>排名</span>
+            <span>当前排名</span>
             <strong>${esc(rankText)}</strong>
             <small>${esc(latestDateText)}</small>
           </div>
-          <div class="player-ratings-card" data-rating-card="peak" title="${esc(peakTitle)}">
-            <span>${isDateSystem ? '最高估值' : '最高分'}</span>
+          <div class="player-ratings-card" data-rating-card="peak">
+            <span>${isDateSystem ? '历史最高估值' : '历史最高分'}</span>
             <strong>${esc(peak ? fmtRating(peak.value) : '—')}</strong>
-            <small>${esc(peak ? `${peakFirstText}${peakCount > 1 ? ` · 并列 ${peakCount} 次` : ''}` : '—')}</small>
-            ${tieDetails(peakList, peakCount)}
+            <div class="player-ratings-card-date"><small>${esc(peak ? peakFirstText : '—')}</small>
+              ${tieDetails(peakList, peakCount, '并列')}</div>
           </div>
-          <div class="player-ratings-card" data-rating-card="best" title="${esc(bestTitle)}">
+          <div class="player-ratings-card" data-rating-card="best">
             <span>最佳排名</span>
             <strong>${esc(best ? `第 ${best.value} 名` : '—')}</strong>
-            <small>${esc(best ? `${bestFirstText}${bestCount > 1 ? ` · 共 ${bestCount} 次` : ''}` : '—')}</small>
-            ${tieDetails(bestList, bestCount)}
+            <div class="player-ratings-card-date"><small>${esc(best ? bestFirstText : '—')}</small>
+              ${tieDetails(bestList, bestCount, '共')}</div>
           </div>
         </div>`;
     }
@@ -733,8 +766,8 @@
       const scopeRange = payload.scope || {};
 
       const headline = isDateSystem
-        ? `${player.first_date || fmtMonthKey(player.first_month)} 至 ${player.last_date || fmtMonthKey(player.last_month)} · ${player.record_count || 0} 条`
-        : `最新榜单 ${fmtMonthKey(system.latest_month)} · ${player.record_count || 0} 条`;
+        ? `${player.first_date || fmtMonthKey(player.first_month)} 至 ${player.last_date || fmtMonthKey(player.last_month)}`
+        : `最新榜单 ${fmtMonthKey(system.latest_month)}`;
 
       const detailLines = [];
       if (isDateSystem) {
@@ -768,12 +801,14 @@
         : '';
 
       return `
-        <div class="player-ratings-coverage-bar" data-ratings-coverage>
-          <span class="player-ratings-coverage-line">${esc(headline)}</span>
-          ${warn}
+        <div data-ratings-coverage>
           <details class="player-ratings-coverage-more" data-ratings-coverage-details data-expand-entry>
-            <summary>数据说明</summary>
-            <div class="player-ratings-coverage-detail">${detailLines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
+            <summary>数据说明 <span aria-hidden="true">ⓘ</span></summary>
+            <div class="player-ratings-coverage-detail">
+              <p><strong>${esc(headline)}</strong></p>
+              ${warn}
+              ${detailLines.map(l => `<p>${esc(l)}</p>`).join('')}
+            </div>
           </details>
         </div>`;
     }
@@ -788,8 +823,8 @@
       return `
         <div class="player-ratings-range" role="group" aria-label="时间范围">
           ${button('all', '全部')}
-          ${button('12', '近12个月')}
-          ${button('36', '近36个月')}
+          ${button('12', '近1年')}
+          ${button('36', '近3年')}
           <span class="player-ratings-range-custom">
             <input type="month" data-range-from aria-label="起始月份" value="${esc(monthInputValue(state.from))}"
               min="${esc(monthInputValue(bounds.first))}" max="${esc(monthInputValue(bounds.last))}" ${disabled ? 'disabled' : ''}>
@@ -797,8 +832,7 @@
             <input type="month" data-range-to aria-label="结束月份" value="${esc(monthInputValue(state.to))}"
               min="${esc(monthInputValue(bounds.first))}" max="${esc(monthInputValue(bounds.last))}" ${disabled ? 'disabled' : ''}>
           </span>
-        </div>
-        <p class="player-ratings-note" data-range-note hidden></p>`;
+        </div>`;
     }
 
     function brushHtml(payload) {
@@ -840,6 +874,7 @@
       const metric = state.metric === 'rank' ? 'rank' : 'rating';
       const ratingLabel = isDateSystem ? 'WHR 估值' : '分值';
       const rankLabel = '排名';
+      const recordCount = payload.coverage?.player?.record_count || 0;
       const chartAria = metric === 'rank'
         ? `${rankCaption(payload)}走势`
         : (isDateSystem ? 'WHR 估值走势' : '公示分走势');
@@ -852,11 +887,16 @@
               <button type="button" class="player-ratings-metric-btn" data-chart-metric="rank"
                 aria-pressed="${metric === 'rank'}">${rankLabel}</button>
             </div>
-            <label class="player-ratings-all-labels">
-              <input type="checkbox" data-chart-all-labels ${state.showAllLabels ? 'checked' : ''}>
-              显示全部数值
-            </label>
+            ${rangeHtml(payload)}
+            <div class="player-ratings-chart-options">
+              <span class="player-ratings-count" title="该体系历史记录数">${recordCount} 条</span>
+              <label class="player-ratings-all-labels">
+                <input type="checkbox" data-chart-all-labels ${state.showAllLabels ? 'checked' : ''}>
+                显示全部数值
+              </label>
+            </div>
           </div>
+          <p class="player-ratings-note" data-range-note hidden></p>
           <figure class="player-ratings-chart">
             <div class="player-ratings-chart-scroll" data-chart="${metric}" tabindex="0"
                  aria-label="${esc(chartAria)}，可横向滚动查看"></div>
@@ -999,11 +1039,7 @@
       setBadge('', 'ok', false);
       state.tableRendered = false;
       body.innerHTML = `
-        ${tabsHtml(payload)}
-        ${inactiveFilterHtml(payload)}
         ${summaryCards(payload)}
-        ${coverageHtml(payload)}
-        ${rangeHtml(payload)}
         ${chartSectionHtml(payload)}
         <details class="player-ratings-table-disclosure" data-ratings-details data-expand-entry ${state.detailsOpen ? 'open' : ''}>
           <summary>历史明细（${total} 条）</summary>
@@ -1013,6 +1049,7 @@
         </details>
         <p class="player-ratings-foot">${isDateSystem ? '来源：GoRatings (WHR)' : '来源：月度等级分榜单'}</p>`;
 
+      bindCoverageDisclosures(body);
       if (state.detailsOpen) {
         state.tableRendered = true;
         bindTableInteractions(payload);
@@ -1024,7 +1061,6 @@
       });
       detailsEl?.addEventListener('go:expand-all', () => ensureTableRendered(detailsEl));
 
-      bindTabs();
       bindRange(payload);
       bindBrush(payload);
       bindChartControls(payload);
@@ -1159,13 +1195,11 @@
         theme: state.theme,
         breakOnMissing: !isDateSystem,
         hideTitle: true,
+        compactArchive: true,
         idPrefix: isRank ? `${uid}Rank` : `${uid}Score`,
         chartTitle: isRank
           ? `${name} · ${rankCaption(payload)}走势`
           : (isDateSystem ? `${name} · WHR 估值走势` : `${name} · 公示分走势`),
-        axisLabel: isRank
-          ? rankCaption(payload)
-          : (isDateSystem ? 'WHR 等级分' : '公示分'),
         emptyText: isRank
           ? (isDateSystem ? '所选范围内未进入年度或实时榜单排名。' : '所选范围内暂无排名记录。')
           : (isDateSystem ? '所选范围内没有 WHR 估值记录。' : '所选范围内没有有效公示分记录。'),
@@ -1289,17 +1323,27 @@
     }
 
     function bindTabs() {
-      body.querySelector('[data-include-inactive]')?.addEventListener('change', event => {
+      headOptions.addEventListener('change', event => {
+        if (!event.target.matches('[data-include-inactive]')) return;
         navigate({includeInactive: event.target.checked, page: 1}, {push: false});
       });
-      body.querySelectorAll('[data-system]').forEach(button => {
-        button.addEventListener('click', () => {
-          const systemId = button.dataset.system;
-          if (!systemId || state.system === systemId) return;
-          const preset = state.preset === 'custom' ? 'custom' : (state.preset || '36');
-          const range = preset === 'custom' ? {from: state.from, to: state.to} : presetRange(preset, systemId);
-          navigate({system: systemId, from: range.from, to: range.to, page: 1, preset}, {push: true});
-        });
+      tabs.addEventListener('click', event => {
+        const systemId = event.target.closest('[data-system]')?.dataset.system;
+        if (!systemId || state.system === systemId) return;
+        const preset = state.preset === 'custom' ? 'custom' : (state.preset || '36');
+        const range = preset === 'custom' ? {from: state.from, to: state.to} : presetRange(preset, systemId);
+        navigate({system: systemId, from: range.from, to: range.to, page: 1, preset}, {push: true});
+      });
+      tabs.addEventListener('keydown', event => {
+        const buttons = [...tabs.querySelectorAll('[data-system]')];
+        const current = buttons.indexOf(event.target);
+        if (current < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const offset = event.key === 'ArrowLeft' ? -1 : 1;
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+          : (current + offset + buttons.length) % buttons.length;
+        buttons[index].focus();
+        buttons[index].click();
       });
     }
 
@@ -1416,6 +1460,7 @@
       state.payload = null;
     }
 
+    bindTabs();
     window.addEventListener('popstate', onPopState);
     if (typeof MutationObserver !== 'undefined' && document.body) {
       state.themeObserver = new MutationObserver(onThemeChange);
