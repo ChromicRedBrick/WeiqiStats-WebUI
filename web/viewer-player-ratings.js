@@ -221,7 +221,7 @@
         <div class="player-ratings-head-actions">
           <div class="player-ratings-head-options" data-ratings-options></div>
           <a class="btn btn-sm player-ratings-workspace-link" data-ratings-workspace-link
-             href="ratings.html?tab=trend" hidden>等级分工作区 <span aria-hidden="true">↗</span></a>
+             href="ratings.html?tab=trend" hidden>等级分 <span aria-hidden="true">↗</span></a>
           <span class="player-ratings-badge" data-ratings-badge role="status" hidden></span>
         </div>
       </div>
@@ -306,8 +306,8 @@
       link.hidden = false;
       link.href = workspaceHref(payload);
       link.title = workspaceBackUrl()
-        ? '返回等级分工作区'
-        : '在等级分工作区查看该棋手走势';
+        ? '返回等级分页'
+        : '在等级分页查看该棋手走势';
     }
 
     syncWorkspaceLink(null);
@@ -649,9 +649,9 @@
         case 'pending':
           return '等级分身份关联待审核，审核后即可查看记录。';
         case 'conflict':
-          return '存在同名冲突，请在等级分工作区确认身份。';
+          return '存在同名冲突，请在等级分页确认身份。';
         case 'review_required':
-          return '关联信息待核，请到等级分工作区核对。';
+          return '关联信息待核，请到等级分页核对。';
         case 'system_unlinked': {
           const linked = systems.filter(item => item.linked).map(item => item.name).join('、');
           return `该棋手在${systemName}体系没有已审核的关联${linked ? `（已关联：${linked}）` : ''}。`;
@@ -906,11 +906,13 @@
     }
 
     function tableInnerHtml(payload) {
+      const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
       const isDateSystem = payload.selected_system && (payload.selected_system.time_scale === 'date' || payload.selected_system.id === 'goratings');
       const deltaBasisLabel = isDateSystem ? '较上条 WHR 记录' : '较上月计算';
       const items = payload.items || [];
       const pagination = payload.pagination || {};
       const total = pagination.total || 0;
+      const colSpan = isPublic ? 6 : 7;
       const rows = items.map(item => {
         const ratingChange = item.changes && item.changes.rating;
         const rankChange = item.changes && item.changes.rank;
@@ -942,34 +944,33 @@
           <td class="player-ratings-num">${esc(ratingDelta)}</td>
           <td class="player-ratings-num">${esc(rankChange && rankChange.label ? rankChange.label : '—')}</td>
           <td>${statusChips.length ? statusChips.join('') : '—'}</td>
-          <td>
+          ${!isPublic ? `<td>
             <details class="player-ratings-source" data-expand-entry>
               <summary>追溯</summary>
               <dl>
                 <div><dt>记录</dt><dd>#${esc(source.entry_id)} · ${esc(source.snapshot_id)}（第 ${esc(source.snapshot_revision)} 版）</dd></div>
                 <div><dt>匹配关联</dt><dd>${esc(linkIds)}</dd></div>
                 <div><dt>原文变动</dt><dd>分值：${esc(rawRating)}；名次：${esc(rawRank)}</dd></div>
-                <div><dt>来源定位</dt><dd>${esc(source.source_locator || '—')}</dd></div>
                 <div><dt>原文</dt><dd><code>${esc(rawRecord)}</code></dd></div>
               </dl>
             </details>
-          </td>
+          </td>` : ''}
         </tr>`;
       }).join('');
 
       const empty = total === 0
-        ? `<tr><td colspan="7" class="player-ratings-empty">${esc(emptyTableText(payload))}</td></tr>`
+        ? `<tr><td colspan="${colSpan}" class="player-ratings-empty">${esc(emptyTableText(payload))}</td></tr>`
         : '';
       return `
-        <div class="player-ratings-table-toolbar">
+        ${!isPublic ? `<div class="player-ratings-table-toolbar">
           <label class="player-ratings-include" ${isDateSystem ? 'style="display:none;"' : ''}>
             <input type="checkbox" data-include-excluded ${state.includeExcluded ? 'checked' : ''}>
             包含无效/冲突记录
           </label>
-        </div>
+        </div>` : ''}
         <div class="player-ratings-table-wrap" tabindex="0" role="region"
              aria-label="${esc(payload.selected_system.display_name)}明细表">
-          <table class="player-ratings-table">
+          <table class="player-ratings-table data-table">
             <caption>明细</caption>
             <thead><tr>
               <th scope="col">${isDateSystem ? '日期' : '月份'}</th>
@@ -978,7 +979,7 @@
               <th scope="col" title="${esc(deltaBasisLabel)}">分值变化</th>
               <th scope="col" title="${esc(deltaBasisLabel)}">名次变化</th>
               <th scope="col">状态</th>
-              <th scope="col">来源</th>
+              ${!isPublic ? '<th scope="col">来源</th>' : ''}
             </tr></thead>
             <tbody data-ratings-rows>${rows}${empty}</tbody>
           </table>

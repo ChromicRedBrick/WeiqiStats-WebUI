@@ -24,16 +24,29 @@ const MODES = {
 };
 
 const PALETTE = [
-  '#e11d48', // 0: 玫瑰红
-  '#2563eb', // 1: 皇家蓝
-  '#059669', // 2: 翡翠绿
-  '#d97706', // 3: 琥珀金
-  '#7c3aed', // 4: 紫罗兰
-  '#0891b2', // 5: 青蓝
-  '#ea580c', // 6: 橙红
-  '#db2777', // 7: 桃粉
-  '#4b5563', // 8: 石板灰
-  '#14b8a6'  // 9: 松石绿
+  '#4f46e5', // 0: 靛（等级分默认）
+  '#0891b2', // 1: 青蓝（排名默认）
+  '#d97706', // 2: 琥珀金
+  '#7c3aed', // 3: 紫罗兰
+  '#059669', // 4: 翡翠绿
+  '#ea580c', // 5: 橙红
+  '#db2777', // 6: 桃粉
+  '#4b5563', // 7: 石板灰
+  '#2563eb', // 8: 皇家蓝
+  '#b42318'  // 9: 赤红
+];
+
+const DARK_PALETTE = [
+  '#a5a0ff',
+  '#22d3ee',
+  '#fbbf24',
+  '#c4b5fd',
+  '#34d399',
+  '#fb923c',
+  '#f472b6',
+  '#94a3b8',
+  '#60a5fa',
+  '#ff9e9e'
 ];
 
 const CHART_ICON_PATHS = {
@@ -61,33 +74,35 @@ function iconSvg(name, size = 14) {
 }
 
 function getThemeColors(forceTheme = null) {
+  const activeDark = Boolean(document.documentElement.classList.contains('dark') ||
+    document.body?.getAttribute('data-theme') === 'dark' ||
+    window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
   const isDark = forceTheme === 'dark'
     ? true
-    : (forceTheme === 'light'
-      ? false
-      : Boolean(document.documentElement.classList.contains('dark') ||
-        document.body?.getAttribute('data-theme') === 'dark' ||
-        window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
+    : (forceTheme === 'light' ? false : activeDark);
   const traditional = document.body?.dataset.uiStyle === 'traditional';
-  const tokens = traditional ? getComputedStyle(document.body) : null;
+  const useDomTokens = Boolean(document.body && (forceTheme === null || isDark === activeDark));
+  const tokens = useDomTokens ? getComputedStyle(document.body) : null;
   const token = (name, fallback) => tokens?.getPropertyValue(name).trim() || fallback;
+  const fallbackSeries = isDark ? DARK_PALETTE : PALETTE;
   return {
     isDark,
-    bg: token('--bg-primary', isDark ? '#111827' : '#ffffff'),
-    text: token('--text-main', isDark ? '#f3f4f6' : '#1f2937'),
-    textMuted: token('--text-muted', isDark ? '#9ca3af' : '#6b7280'),
-    grid: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-    gridDashed: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.12)',
-    axis: isDark ? '#4b5563' : '#d1d5db',
-    primaryLine: isDark ? '#fb7185' : '#e11d48',
-    rankLine: isDark ? '#60a5fa' : '#2563eb',
-    zeroLine: isDark ? '#6b7280' : '#9ca3af',
-    up: isDark ? '#6fd3b0' : '#1f7a4d',
-    down: isDark ? '#ff9e9e' : '#b42318',
-    neutral: '#94a3b8',
-    series: isDark
-      ? ['#fb7185', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#22d3ee', '#fb923c', '#f472b6', '#94a3b8', '#2dd4bf']
-      : PALETTE
+    traditional,
+    bg: token('--chart-bg', token('--bg-secondary', isDark ? '#1b1d23' : '#ffffff')),
+    text: token('--text-main', isDark ? '#eff0f5' : '#202124'),
+    textMuted: token('--text-muted', isDark ? '#9aa0af' : '#5d6066'),
+    onAccent: token('--on-accent', isDark ? '#14151a' : '#ffffff'),
+    award: token('--award', isDark ? '#dbbd7c' : '#8a6a1f'),
+    grid: token('--chart-grid', isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(32, 33, 36, 0.06)'),
+    gridDashed: token('--chart-grid-dashed', isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(32, 33, 36, 0.12)'),
+    axis: token('--chart-axis', isDark ? '#454b58' : '#c9c7c0'),
+    primaryLine: token('--chart-rating-line', fallbackSeries[0]),
+    rankLine: token('--chart-rank-line', fallbackSeries[1]),
+    zeroLine: token('--text-muted', isDark ? '#9aa0af' : '#5d6066'),
+    up: token('--chart-up', isDark ? '#ff9e9e' : '#b42318'),
+    down: token('--chart-down', isDark ? '#6fd3b0' : '#1f7a4d'),
+    neutral: token('--chart-neutral', isDark ? '#94a3b8' : '#64748b'),
+    series: fallbackSeries.map((fb, idx) => token(`--chart-series-${idx + 1}`, fb))
   };
 }
 
@@ -1482,7 +1497,7 @@ class RatingChartRenderer {
       if (!isRank && annotations.length && interactiveData.length) {
         const annotG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         annotG.setAttribute('class', 'chart-annotations');
-        const gold = this._isDark() ? '#f5c451' : '#d97706';
+        const gold = colors.award;
         annotations.forEach(item => {
           const rawDate = String(item.date || '');
           const mk = Number(item.month_key) || (rawDate.length >= 7 ? Number(rawDate.slice(0, 7).replace('-', '')) : 0);
@@ -1625,7 +1640,7 @@ class RatingChartRenderer {
         svg.appendChild(label);
       }
 
-      // 填充红蓝区域（多边形）
+      // 填充红绿区域（多边形：正红负绿）
       const pts = diffPoints.map(p => ({ x: getXItem(p), y: getY(p.diff), p }));
 
       for (let i = 0; i < pts.length - 1; i++) {
@@ -1638,7 +1653,7 @@ class RatingChartRenderer {
           const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
           poly.setAttribute('class', isPos ? 'chart-fill-positive' : 'chart-fill-negative');
           poly.setAttribute('points', `${pt1.x},${zeroY} ${pt1.x},${pt1.y} ${pt2.x},${pt2.y} ${pt2.x},${zeroY}`);
-          poly.setAttribute('fill', isPos ? '#ef4444' : '#3b82f6');
+          poly.setAttribute('fill', isPos ? colors.up : colors.down);
           poly.setAttribute('fill-opacity', '0.22');
           svg.appendChild(poly);
         } else {
@@ -1649,14 +1664,14 @@ class RatingChartRenderer {
           const poly1 = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
           poly1.setAttribute('class', pt1.p.diff >= 0 ? 'chart-fill-positive' : 'chart-fill-negative');
           poly1.setAttribute('points', `${pt1.x},${zeroY} ${pt1.x},${pt1.y} ${crossX},${zeroY}`);
-          poly1.setAttribute('fill', pt1.p.diff >= 0 ? '#ef4444' : '#3b82f6');
+          poly1.setAttribute('fill', pt1.p.diff >= 0 ? colors.up : colors.down);
           poly1.setAttribute('fill-opacity', '0.22');
           svg.appendChild(poly1);
 
           const poly2 = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
           poly2.setAttribute('class', pt2.p.diff >= 0 ? 'chart-fill-positive' : 'chart-fill-negative');
           poly2.setAttribute('points', `${crossX},${zeroY} ${pt2.x},${pt2.y} ${pt2.x},${zeroY}`);
-          poly2.setAttribute('fill', pt2.p.diff >= 0 ? '#ef4444' : '#3b82f6');
+          poly2.setAttribute('fill', pt2.p.diff >= 0 ? colors.up : colors.down);
           poly2.setAttribute('fill-opacity', '0.22');
           svg.appendChild(poly2);
         }
@@ -1669,7 +1684,7 @@ class RatingChartRenderer {
       diffLine.setAttribute('data-player', '分差曲线');
       diffLine.setAttribute('d', pathD);
       diffLine.setAttribute('fill', 'none');
-      diffLine.setAttribute('stroke', isDark ? '#f8fafc' : '#1e293b');
+      diffLine.setAttribute('stroke', colors.text);
       diffLine.setAttribute('stroke-width', this.options.lineWidth);
       svg.appendChild(diffLine);
 
@@ -1689,7 +1704,7 @@ class RatingChartRenderer {
           dot.setAttribute('cx', p.x);
           dot.setAttribute('cy', p.y);
           dot.setAttribute('r', effPtSize);
-          dot.setAttribute('fill', p.p.diff >= 0 ? '#ef4444' : '#3b82f6');
+          dot.setAttribute('fill', p.p.diff >= 0 ? colors.up : colors.down);
           dot.setAttribute('stroke', colors.bg);
           dot.setAttribute('stroke-width', dotStrokeW);
           svg.appendChild(dot);
@@ -1702,7 +1717,7 @@ class RatingChartRenderer {
             x: p.x,
             anchorY: p.y,
             text: p.p.diff > 0 ? `+${p.p.diff}` : String(p.p.diff),
-            color: p.p.diff >= 0 ? '#ef4444' : '#3b82f6',
+            color: p.p.diff >= 0 ? colors.up : colors.down,
             preferAbove: p.p.diff >= 0,
             priority: isEndpoint ? 4 : (isExtreme ? 3 : 1),
             offset: Math.max(7, effPtSize + 4)
@@ -1713,14 +1728,14 @@ class RatingChartRenderer {
           month_key: p.p.month_key,
           date: p.p.date || null,
           x: p.x,
-          points: [{ x: p.x, y: p.y, color: p.p.diff >= 0 ? '#ef4444' : '#3b82f6' }],
+          points: [{ x: p.x, y: p.y, color: p.p.diff >= 0 ? colors.up : colors.down }],
           details: [
-            { label: p1.player_clean, value: `${p.p.r1.toFixed(1)}分`, color: '#ef4444' },
-            { label: p2.player_clean, value: `${p.p.r2.toFixed(1)}分`, color: '#3b82f6' },
+            { label: p1.player_clean, value: `${p.p.r1.toFixed(1)}分`, color: colors.up },
+            { label: p2.player_clean, value: `${p.p.r2.toFixed(1)}分`, color: colors.down },
             {
               label: '分差 (' + p1.player_clean + ' - ' + p2.player_clean + ')',
               value: (p.p.diff > 0 ? `+${p.p.diff} (${p1.player_clean}领先)` : (p.p.diff < 0 ? `${p.p.diff} (${p2.player_clean}领先)` : '持平 0.0')),
-              color: p.p.diff >= 0 ? '#ef4444' : '#3b82f6'
+              color: p.p.diff >= 0 ? colors.up : colors.down
             }
           ]
         });
@@ -1735,9 +1750,9 @@ class RatingChartRenderer {
 
       // 图例
       this._renderLegend(svg, [
-        { label: `${p1.player_clean} 领先`, color: '#ef4444' },
-        { label: `${p2.player_clean} 领先`, color: '#3b82f6' },
-        { label: '分差', color: isDark ? '#f8fafc' : '#1e293b' }
+        { label: `${p1.player_clean} 领先`, color: colors.up },
+        { label: `${p2.player_clean} 领先`, color: colors.down },
+        { label: '分差', color: colors.text }
       ], width, margin, colors);
 
     } else if (mode === 'single-dual') {
@@ -2081,7 +2096,7 @@ class RatingChartRenderer {
             rankText.setAttribute('x', p.x);
             rankText.setAttribute('y', p.y + 3.5);
             rankText.setAttribute('text-anchor', 'middle');
-            rankText.setAttribute('fill', '#ffffff');
+            rankText.setAttribute('fill', colors.onAccent);
             rankText.setAttribute('font-size', p.h.rank > 99 ? '7.5' : (p.h.rank > 9 ? '8.5' : '9.5'));
             rankText.setAttribute('font-weight', '700');
             rankText.textContent = p.h.rank;
@@ -3521,7 +3536,7 @@ class ComparisonChartRenderer {
       ['−20 至 <−10', d => d >= -20 && d < -10, colors.down],
       ['−10 至 <−5', d => d >= -10 && d < -5, colors.down],
       ['−5 至 <0', d => d >= -5 && d < 0, colors.down],
-      ...(include ? [['持平 (0)', d => d === 0, '#94a3b8']] : []),
+      ...(include ? [['持平 (0)', d => d === 0, colors.neutral]] : []),
       ['>0 至 +5', d => d > 0 && d <= 5, colors.up],
       ['>+5 至 +10', d => d > 5 && d <= 10, colors.up],
       ['>+10 至 +20', d => d > 10 && d <= 20, colors.up],

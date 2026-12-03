@@ -1,5 +1,5 @@
 /*!
- * 国际围棋赛事档案 — 设计变量与基础层
+ * 国际围棋赛事档案 — 设计变量与基础层（v2）
  *
  * 页面按以下顺序引入公共样式和所需模块：
  *   viewer-tokens.css    1 设计变量与主题、2 基础元素与必要重置
@@ -10,11 +10,11 @@
  *   viewer-h2h.css             对手交锋独立页（head-to-head.html 按需加载）
  *   viewer-sgf.css       6 棋谱（SGF）组件
  *   viewer-dialogs.css   命令面板、等级分工作台、弹窗与抽屉（覆盖层，最后加载）
- * 标准响应式断点：1150px（紧凑桌面）/ 900px（平板）/ 760px（窄屏转卡片）/ 600px（小屏手机）。
- * 编号沿用原单文件的行文顺序。页面只加载使用的模块。
+ * 标准响应式断点：1440px（宽屏）/ 1150px（紧凑桌面）/ 900px（平板）/ 760px（窄屏转卡片）/ 600px（小屏手机）。
  *
  * 维护约定：
  * - 颜色差异只写在 :root / body 主题变量中；棋盘、棋子、研究状态使用独立语义变量。
+ * - 全站胜负与涨跌统一为红胜绿负、红涨绿跌；状态色与胜负色语义分离。
  * - 状态优先用类（.active、.open、.sgf-in-focus）表达，避免继续用 ID 提升优先级。
  * - 棋谱弹窗按“标题/页签/主体”自动分行；主体使用剩余空间，不再计算头部像素高度。
  * - 棋盘始终是正方形，并同时受可用宽、高约束；SVG 的 0—100 坐标映射保持不变。
@@ -27,31 +27,111 @@
 /* 声明标准级联层级顺序，便于后续样式按层归位，减少对 !important 的依赖。 */
 @layer tokens, base, components, layout, page, overrides;
 
+@layer tokens {
 /* ==========================================================================
-   1. 设计变量与主题
+   1. 设计变量与主题（色板原值与尺度）
    ========================================================================== */
 
 :root {
-  --career-champion-bg: #ffe16b;
-  --career-runner-bg: #d8dee7;
-  --career-third-bg: #e5bf94;
-  --career-fourth-bg: #e8dcf4;
-  --career-ongoing-bg: #d9efdb;
-  --career-result-text: #24252a;
+  /* 1.1 暖中性灰与深色中性灰原值 */
+  --gray-0: #ffffff;
+  --gray-1: #fbfbf9;
+  --gray-2: #f6f5f2;
+  --gray-3: #efeee9;
+  --gray-4: #d9d7d0;
+  --gray-5: #d2cfc7;
+  --gray-6: #b5b2a9;
+  --gray-7: #8f8b83;
+  --gray-8: #64748b;
+  --gray-9: #5d6066;
+  --gray-10: #3c3f45;
+  --gray-11: #2b2e33;
+  --gray-12: #202124;
+
+  --night-0: #131418;
+  --night-1: #17181d;
+  --night-2: #1b1d23;
+  --night-3: #23262e;
+  --night-4: #2e323b;
+  --night-5: #3d424e;
+  --night-6: #454b58;
+  --night-7: #555c6c;
+  --night-8: #6b7383;
+  --night-9: #9aa0af;
+  --night-10: #c3c7d3;
+  --night-11: #eff0f5;
+
+  /* 1.2 品牌与语义色板原值 */
+  --indigo-50: #eeedfd;
+  --indigo-300: #a5a0ff;
+  --indigo-600: #4f46e5;
+  --indigo-950: #262440;
+
+  --blue-300: #93b4ff;
+  --blue-700: #1d4ed8;
+
+  --ink-300: #cbd5e1;
+  --ink-700: #374151;
+
+  --gold-50: #fbf5e6;
+  --gold-100: #fff3c4;
+  --gold-200: #f6dc84;
+  --gold-300: #d8be7d;
+  --gold-400: #d4a373;
+  --gold-500: #c59b27;
+  --gold-600: #b0881c;
+  --gold-700: #8a6a1f;
+  --gold-900: #5c4004;
+  --gold-ink: #1a1a1a;
+
+  --red-50: #fdeceb;
+  --red-300: #ff9e9e;
+  --red-400: #ffb4b4;
+  --red-700: #b42318;
+  --red-800: #9b1c14;
+  --red-900: #9f2d24;
+
+  --green-300: #6fd3b0;
+  --green-700: #1f7a4d;
+
+  --amber-50: #fdf5e6;
+  --amber-100: #fdf3e2;
+  --amber-300: #fcd34d;
+  --amber-400: #f59e0b;
+  --amber-500: #d5ac68;
+  --amber-600: #c08a3a;
+  --amber-700: #b45309;
+  --amber-800: #8a5a00;
+  --amber-900: #67420a;
+
+  --sky-300: #7dd3fc;
+  --sky-600: #43a9dd;
+  --sky-700: #0369a1;
+
+  --slate-400: #94a3b8;
+
+  /* 1.3 字体、字号、字重与间距尺度 */
   font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-synthesis: none;
 
   --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
 
-  --text-2xs: 0.625rem;   /* 10px：辅助标签 */
-  --text-xs: 0.6875rem;   /* 11px：状态、元数据 */
-  --text-sm: 0.75rem;     /* 12px：控件、次要正文 */
-  --text-base: 0.8125rem; /* 13px：正文 */
-  --text-md: 0.875rem;    /* 14px */
-  --text-lg: 1rem;
-  --text-xl: 1.125rem;
-  --text-2xl: 1.375rem;
+  --ui-font-scale: 1;
+  --text-2xs: calc(0.6875rem * var(--ui-font-scale)); /* 11px：辅助标签（全站最小字号） */
+  --text-xs: calc(0.75rem * var(--ui-font-scale));    /* 12px：状态、元数据 */
+  --text-sm: calc(0.8125rem * var(--ui-font-scale));  /* 13px：控件、次要正文 */
+  --text-base: calc(0.875rem * var(--ui-font-scale)); /* 14px：正文 */
+  --text-md: calc(0.9375rem * var(--ui-font-scale));  /* 15px：强调正文 */
+  --text-lg: calc(1rem * var(--ui-font-scale));       /* 16px */
+  --text-xl: calc(1.125rem * var(--ui-font-scale));   /* 18px */
+  --text-2xl: calc(1.375rem * var(--ui-font-scale));  /* 22px */
+  --text-3xl: calc(1.75rem * var(--ui-font-scale));   /* 28px */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
 
   --leading-tight: 1.25;
   --leading-normal: 1.55;
@@ -68,19 +148,41 @@
   --space-6: 1.5rem;
   --space-7: 2rem;
   --space-8: 2.5rem;
+  --space-10: 3rem;
 
-  --radius-xs: 3px;
+  --radius-xs: 2px;
   --radius-sm: 4px;
-  --radius-md: 7px;
-  --radius-lg: 9px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   --radius-pill: 999px;
+
+  --z-base: 0;
+  --z-raised: 2;
+  --z-sticky: 10;
+  --z-sidebar: 20;
+  --z-dropdown: 30;
+  --z-drawer: 40;
+  --z-modal: 50;
+  --z-palette: 60;
+  --z-toast: 90;
+  --z-max: 100;
 
   --control-sm: 1.75rem;
   --control-md: 2.125rem;
   --control-lg: 2.5rem;
   --control-touch: 2.75rem;
 
+  /* 1.4 动效与材质尺度 */
+  --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
+  --ease-out-back: cubic-bezier(.22, 1.28, .36, 1);
+  --ease-in-out-soft: cubic-bezier(.4, 0, .2, 1);
+  --dur-fast: 140ms;
+  --dur-normal: 220ms;
+  --dur-slow: 320ms;
+
   --sidebar-width: 17.25rem;
+  --backdrop-overlay: rgba(24, 24, 27, 0.45);
   --dialog-max-block: calc(100vh - 1rem);
   --sgf-dialog-block: min(62rem, var(--dialog-max-block));
   --sgf-info-width: 20rem;
@@ -97,116 +199,62 @@
   }
 }
 
-body {
-  /* 现有主题变量名保留：其它脚本与导出仍会读取这些值。 */
-  --bg-primary: #f6f5f2;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #efeee9;
-  --border-color: #e3e2de;
-  --border-light: #c9c7c0;
-  --control-border: #8f8b83;
-  --text-main: #202124;
-  --text-muted: #5d6066;
-  --text-secondary: #3c3f45;
-  --accent: #4f46e5;
-  --accent-soft: #eeedfd;
-  --accent-gold: var(--accent);
-  --accent-gold-light: var(--accent);
-  --accent-silver: var(--text-secondary);
-  --accent-bronze: #8c5c25;
-  --accent-win: #1f7a4d;
-  --accent-loss: #b42318;
-  --accent-blue: #4f46e5;
-  --canvas-bg: #ffffff;
-  --wood-card: var(--bg-secondary);
-  --wood-board: var(--canvas-bg);
-  --shadow: 0 8px 24px rgba(32, 33, 36, 0.1);
-  --radius: var(--radius-md);
-  --award: #8a6a1f;
-  --award-soft: #fbf5e6;
-  --award-border: #d8be7d;
-  --on-award: #ffffff;
-  --on-accent: #ffffff;
-  --danger-fill: #b3372c;
-  --danger-text: #ffffff;
-  --danger-border: #9f2d24;
-  --focus-btn-bg: #c59b27;
-  --focus-btn-text: #1a1a1a;
-  --focus-btn-border: #b0881c;
+/* ==========================================================================
+   2. 语义主题层（浅色默认）
+   ========================================================================== */
 
-  /* 语义别名：新组件优先使用这些名字。 */
+body {
+  /* 面层与边框 */
+  --bg-primary: var(--gray-2);
+  --bg-secondary: var(--gray-0);
+  --bg-tertiary: var(--gray-3);
+  --border-color: var(--gray-4);
+  --border-light: #c9c7c0;
+  --control-border: var(--gray-7);
+  --canvas-bg: var(--gray-0);
   --surface-page: var(--bg-primary);
   --surface-card: var(--bg-secondary);
   --surface-sunken: var(--bg-tertiary);
+  --surface-raised: var(--gray-0);
   --surface-input: var(--bg-secondary);
   --card-bg: var(--bg-secondary);
   --surface-overlay: rgba(24, 24, 27, 0.38);
-  --text-body: var(--text-secondary);
-  --text-subtle: var(--text-muted);
+  --surface-glass: rgba(255, 255, 255, .86);
+  --border-subtle: var(--gray-3);
   --border-default: var(--border-color);
   --border-strong: var(--border-light);
+
+  /* 文字 */
+  --text-main: var(--gray-12);
+  --text-strong: var(--gray-12);
+  --text-secondary: var(--gray-10);
+  --text-body: var(--text-secondary);
+  --text-muted: var(--gray-9);
+  --text-subtle: var(--text-muted);
+
+  /* 品牌主色（默认靛） */
+  --accent: var(--indigo-600);
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, #000000);
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, var(--surface-card));
+  --accent-text: var(--accent);
+  --on-accent: var(--gray-0);
   --selected-bg: var(--accent-soft);
   --selected-border: var(--accent);
   --focus-ring: var(--accent);
 
-  --state-warning-bg: #fdf3e2;
-  --state-warning-border: #c08a3a;
-  --state-warning-text: #67420a;
-  --state-info-bg: #e9effb;
-  --state-info-text: #24467e;
-  --state-neutral-bg: #efeee9;
-  --state-neutral-text: #4f5259;
-  --state-danger-bg: #fdeceb;
-  --state-danger-text: #9b1c14;
+  /* 奖项、名次与奖牌 */
+  --award: var(--gold-700);
+  --award-soft: var(--gold-50);
+  --award-border: var(--gold-300);
+  --on-award: var(--gray-0);
+  --focus-btn-bg: var(--gold-500);
+  --focus-btn-text: var(--gold-ink);
+  --focus-btn-border: var(--gold-600);
 
-  --research-fill: #b45309;
-  --research-border: #d5ac68;
-  --research-bg: #fdf5e6;
-  --research-text: #6b4400;
-  --research-badge-bg: #f59e0b;
-  --research-badge-text: #241806;
-  --research-soft: rgba(245, 158, 11, 0.12);
-
-  --candidate-main: #c2740c;
-  --candidate-main-border: #fcd34d;
-  --candidate-branch: #0b6ea8;
-  --candidate-branch-border: #bae6fd;
-  --candidate-chosen-border: #ffffff;
-
-  --board-surface: #dcb878;
-  --board-line: #2d2418;
-  --stone-black-fill: #141414;
-  --stone-black-stroke: #000000;
-  --stone-white-fill: #f8f8f4;
-  --stone-white-stroke: #747474;
-  --stone-icon-border: #4a4d55;
-  --table-divider: #d2cfc7;
-  --table-body-text: #2b2e33;
-  --table-date-text: #3c3f45;
-  --elim-text: #525660;
-  --elim-strike: rgba(82, 86, 96, 0.45);
-  --card-top-bg: #f4f3ef;
-  --connector: #a8a59c;
-  --connector-strong: #4a4d55;
-  --gsl-winner-bg: #ebe7db;
-  --gsl-winner-bar: #4a4d55;
-  --gsl-winner-bg-modern: rgba(31, 122, 77, 0.09);
-
-  --sgf-move-on-black: #ffffff;
-  --sgf-move-on-white: #111111;
-  --sgf-last-ring-black: #ff5252;
-  --sgf-last-ring-white: #d32f2f;
-  --sgf-pass-mark: #b23a2b;
-  --sgf-branch-bg: rgba(2, 132, 199, 0.15);
-  --sgf-branch-text: #0284c7;
-  --sgf-preview-warn: #f59e0b;
-  --sgf-preview-danger: #ef4444;
-  --sgf-cand-text: #ffffff;
-
-  --medal-gold-bg: linear-gradient(145deg, #fff3c4 0%, #f3d26b 100%);
-  --medal-gold-flat: #f6dc84;
+  --medal-gold-bg: linear-gradient(145deg, var(--gold-100) 0%, #f3d26b 100%);
+  --medal-gold-flat: var(--gold-200);
   --medal-gold-border: #c99a2e;
-  --medal-gold-text: #5c4004;
+  --medal-gold-text: var(--gold-900);
   --medal-silver-bg: linear-gradient(145deg, #f3f5f8 0%, #d4dbe4 100%);
   --medal-silver-flat: #dde3ec;
   --medal-silver-border: #98a4b5;
@@ -216,91 +264,212 @@ body {
   --medal-bronze-border: #b27846;
   --medal-bronze-text: #5a3414;
 
+  --career-champion-bg: var(--gold-200);
+  --career-runner-bg: #d8dee7;
+  --career-third-bg: #e5bf94;
+  --career-fourth-bg: #e8dcf4;
+  --career-ongoing-bg: var(--tone-info-bg);
+  --career-result-text: #24252a;
+
+  /* 胜负与涨跌（红胜绿负、红涨绿跌） */
+  --result-win: var(--red-700);
+  --result-win-soft: color-mix(in srgb, var(--result-win) 10%, var(--surface-card));
+  --result-loss: var(--green-700);
+  --result-loss-soft: color-mix(in srgb, var(--result-loss) 10%, var(--surface-card));
+  --result-void: var(--text-muted);
+  --result-pending: var(--text-muted);
+  --trend-up: var(--result-win);
+  --trend-down: var(--result-loss);
+  --trend-flat: var(--text-muted);
+
+  /* 对阵双方身份色（脱离红绿） */
+  --side-a: var(--indigo-600);
+  --side-b: #0891b2;
+
+  /* 状态语义（与胜负分离：成功=绿，危险=红，信息=蓝，警示=琥珀） */
+  --tone-success-bg: rgba(31, 122, 77, 0.12);
+  --tone-success-border: rgba(31, 122, 77, 0.45);
+  --tone-success-text: var(--green-700);
+  --tone-warning-bg: var(--amber-100);
+  --tone-warning-border: var(--amber-600);
+  --tone-warning-text: var(--amber-900);
+  --tone-info-bg: #e9effb;
+  --tone-info-border: #9db7e5;
+  --tone-info-text: #24467e;
+  --tone-neutral-bg: var(--gray-3);
+  --tone-neutral-border: var(--border-default);
+  --tone-neutral-text: #4f5259;
+  --tone-danger-bg: var(--red-50);
+  --tone-danger-border: var(--red-700);
+  --tone-danger-text: var(--red-800);
+  --tone-research-bg: var(--amber-50);
+  --tone-research-border: var(--amber-500);
+  --tone-research-text: #6b4400;
+
+  /* 状态旧别名（兼容现有页面） */
+  --state-success-bg: var(--tone-success-bg);
+  --state-warning-bg: var(--tone-warning-bg);
+  --state-warning-border: var(--tone-warning-border);
+  --state-warning-text: var(--tone-warning-text);
+  --state-info-bg: var(--tone-info-bg);
+  --state-info-text: var(--tone-info-text);
+  --state-neutral-bg: var(--tone-neutral-bg);
+  --state-neutral-text: var(--tone-neutral-text);
+  --state-danger-bg: var(--tone-danger-bg);
+  --state-danger-text: var(--tone-danger-text);
+
+  --danger-fill: #b3372c;
+  --danger-text: var(--gray-0);
+  --danger-border: var(--red-900);
+
+  --research-fill: var(--amber-700);
+  --research-border: var(--tone-research-border);
+  --research-bg: var(--tone-research-bg);
+  --research-text: var(--tone-research-text);
+  --research-badge-bg: var(--amber-400);
+  --research-badge-text: #241806;
+  --research-soft: rgba(245, 158, 11, 0.12);
+
+  --candidate-main: #c2740c;
+  --candidate-main-border: var(--amber-300);
+  --candidate-branch: #0b6ea8;
+  --candidate-branch-border: #bae6fd;
+  --candidate-chosen-border: var(--gray-0);
+
+  /* 棋盘与棋子 */
+  --board-surface: #dcb878;
+  --board-line: #2d2418;
+  --stone-black-fill: #141414;
+  --stone-black-stroke: #000000;
+  --stone-white-fill: #f8f8f4;
+  --stone-white-stroke: #747474;
+  --stone-icon-border: #4a4d55;
+
+  /* 表格、连线与组件局部变量 */
+  --table-divider: var(--gray-5);
+  --table-body-text: var(--gray-11);
+  --table-date-text: var(--gray-10);
+  --elim-text: #525660;
+  --elim-strike: rgba(82, 86, 96, 0.45);
+  --card-top-bg: #f4f3ef;
+  --connector: var(--gray-7);
+  --connector-strong: #4a4d55;
+  --gsl-winner-bg: #ebe7db;
+  --gsl-winner-bar: #4a4d55;
+  --gsl-winner-bg-modern: var(--result-win-soft);
+
+  /* 农心杯国家队颜色 */
+  --team-chn: #b42318;
+  --team-chn-alt: #d4473f;
+  --team-kor: #1d4ed8;
+  --team-kor-alt: #4f7de8;
+  --team-jpn: #5b3ca8;
+  --team-jpn-alt: #8266cc;
+  --team-other: #147a6e;
+  --team-other-alt: #3ca396;
+  --team-other-2: #9c5b10;
+
+  /* 棋谱（SGF）研究状态 */
+  --sgf-move-on-black: var(--gray-0);
+  --sgf-move-on-white: #111111;
+  --sgf-last-ring-black: #ff5252;
+  --sgf-last-ring-white: #d32f2f;
+  --sgf-pass-mark: #b23a2b;
+  --sgf-branch-bg: rgba(3, 105, 161, 0.14);
+  --sgf-branch-text: var(--sky-700);
+  --sgf-preview-warn: var(--amber-400);
+  --sgf-preview-danger: #ef4444;
+  --sgf-cand-text: var(--gray-0);
+  --sgf-move-stroke-black: rgba(0, 0, 0, 0.7);
+  --sgf-move-stroke-white: rgba(255, 255, 255, 0.6);
+  --sgf-cand-stroke: rgba(0, 0, 0, 0.45);
+  --sgf-cand-shadow: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+  --sgf-cand-shadow-hover: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+  --sgf-cand-text-shadow: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+  --sgf-stone-dot-black-bg: radial-gradient(circle at 32% 28%, #65666b, #111316 68%, #050506);
+  --sgf-stone-dot-white-bg: radial-gradient(circle at 30% 26%, #ffffff, #e4e1d8 75%, #b4b0a5);
+  --sgf-stone-dot-black-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --sgf-stone-dot-white-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  --sgf-board-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.12), 0 6px 20px rgba(0, 0, 0, 0.12);
+  --board-line-width: 0.23;
+
+  /* 阴影与层高 */
+  --elev-0: none;
+  --elev-1: 0 1px 3px rgba(32, 33, 36, 0.05);
+  --elev-2: 0 6px 20px rgba(32, 33, 36, 0.14);
+  --elev-3: 0 10px 30px -5px rgba(24, 24, 27, .12), 0 4px 12px -2px rgba(24, 24, 27, .06);
+  --shadow: 0 8px 24px rgba(32, 33, 36, 0.1);
+  --shadow-elevated: var(--elev-3);
+  --shadow-control: 0 1px 2px rgba(16, 24, 40, .08);
+  --radius: var(--radius-md);
+
+  /* 双视觉风格共享语义令牌（现代默认，传统在 viewer-style-traditional.css 中统一覆写） */
+  --ui-card-pad: 1rem 1.25rem;
+  --ui-card-gap: 1rem;
+  --ui-card-radius: var(--radius-lg);
+  --ui-control-radius: var(--radius-sm);
+  --ui-chip-radius: var(--radius-pill);
+  --ui-card-shadow: var(--elev-1);
+  --ui-popover-shadow: var(--elev-2);
+  --ui-table-cell-pad: 0.45rem 0.65rem;
+
+  /* 图表统一语义令牌（传统与现代均从此处读取） */
+  --chart-bg: var(--bg-secondary);
+  --chart-grid: rgba(32, 33, 36, 0.06);
+  --chart-grid-dashed: rgba(32, 33, 36, 0.12);
+  --chart-axis: var(--border-light);
+  --chart-series-1: #4f46e5;
+  --chart-series-2: #0891b2;
+  --chart-series-3: #d97706;
+  --chart-series-4: #7c3aed;
+  --chart-series-5: #059669;
+  --chart-series-6: #ea580c;
+  --chart-series-7: #db2777;
+  --chart-series-8: #4b5563;
+  --chart-series-9: #2563eb;
+  --chart-series-10: #b42318;
+  --chart-rating-line: var(--chart-series-1);
+  --chart-rank-line: var(--chart-series-2);
+  --chart-up: var(--trend-up);
+  --chart-down: var(--trend-down);
+  --chart-neutral: var(--gray-8);
+
   color-scheme: light;
 }
 
-body[data-theme="dark"] {
-  --career-champion-bg: #715715;
-  --career-runner-bg: #454e60;
-  --career-third-bg: #67452c;
-  --career-fourth-bg: #4a3b60;
-  --career-ongoing-bg: #284d37;
-  --career-result-text: #fff7e8;
-  --bg-primary: #131418;
-  --bg-secondary: #1b1d23;
-  --bg-tertiary: #23262e;
-  --border-color: #2e323b;
-  --border-light: #454b58;
-  --control-border: #6b7383;
-  --text-main: #eff0f5;
-  --text-muted: #9aa0af;
-  --text-secondary: #c3c7d3;
-  --accent: #a5a0ff;
-  --accent-soft: #262440;
-  --accent-win: #6fd3b0;
-  --accent-loss: #ff9e9e;
-  --canvas-bg: #17181d;
-  --wood-card: #21242c;
-  --shadow: 0 16px 50px rgba(0, 0, 0, 0.35);
-  --radius: var(--radius-lg);
+/* ==========================================================================
+   3. 深色语义主题层
+   ========================================================================== */
+
+body[data-theme="dark"]:not(.export-force-light) {
+  --bg-primary: var(--night-0);
+  --bg-secondary: var(--night-2);
+  --bg-tertiary: var(--night-3);
+  --border-color: var(--night-4);
+  --border-light: var(--night-6);
+  --control-border: var(--night-8);
+  --canvas-bg: var(--night-1);
+  --surface-raised: var(--night-3);
+  --surface-overlay: rgba(0, 0, 0, 0.62);
+  --surface-glass: rgba(35, 38, 46, .88);
+
+  --text-main: var(--night-11);
+  --text-strong: var(--night-11);
+  --text-secondary: var(--night-10);
+  --text-muted: var(--night-9);
+
+  --accent: var(--indigo-300);
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, #ffffff);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--surface-card));
+  --on-accent: #14151a;
+
   --award: #dbbd7c;
   --award-soft: rgba(219, 189, 124, 0.14);
   --award-border: rgba(219, 189, 124, 0.42);
   --on-award: #1a140c;
-  --on-accent: #14151a;
-  --danger-fill: #ef9d9d;
-  --danger-text: #2a1414;
-  --danger-border: #ffb4b4;
-  --focus-btn-bg: #d4a373;
+  --focus-btn-bg: var(--gold-400);
   --focus-btn-text: #1a140c;
   --focus-btn-border: #b88654;
-
-  --surface-overlay: rgba(0, 0, 0, 0.62);
-  --state-warning-bg: #332c1f;
-  --state-warning-border: #8a6a33;
-  --state-warning-text: #f2d6a2;
-  --state-info-bg: #24303f;
-  --state-info-text: #bad4f2;
-  --state-neutral-bg: #282b33;
-  --state-neutral-text: #c3c7d3;
-  --state-danger-bg: rgba(255, 158, 158, 0.12);
-  --state-danger-text: #ffb4b4;
-
-  --research-fill: #fbbf24;
-  --research-border: #8a6a33;
-  --research-bg: rgba(245, 158, 11, 0.13);
-  --research-text: #fcd34d;
-  --research-badge-bg: #f59e0b;
-  --research-badge-text: #241806;
-  --research-soft: rgba(245, 158, 11, 0.2);
-
-  --candidate-branch: #43a9dd;
-  --candidate-branch-border: #7dd3fc;
-
-  --board-surface: #3b3327;
-  --board-line: #e9dec8;
-  --stone-black-fill: #0d0d0d;
-  --stone-black-stroke: #000000;
-  --stone-white-fill: #f3f1e8;
-  --stone-white-stroke: #8c8678;
-  --stone-icon-border: #b4bac8;
-  --table-divider: #3d424e;
-  --table-body-text: #cfd3de;
-  --table-date-text: #b8becd;
-  --elim-text: #9ca3b4;
-  --elim-strike: rgba(156, 163, 180, 0.45);
-  --card-top-bg: #272a33;
-  --connector: #5b6272;
-  --connector-strong: #c9cedc;
-  --gsl-winner-bg: #272c37;
-  --gsl-winner-bar: #b4bccf;
-  --gsl-winner-bg-modern: rgba(111, 211, 176, 0.13);
-
-  --sgf-last-ring-black: #ff7675;
-  --sgf-last-ring-white: #ff5252;
-  --sgf-pass-mark: #ff8a80;
-  --sgf-branch-bg: rgba(56, 189, 248, 0.2);
-  --sgf-branch-text: #7dd3fc;
 
   --medal-gold-bg: linear-gradient(145deg, #6e5316 0%, #4b370d 100%);
   --medal-gold-flat: #5d4512;
@@ -315,16 +484,238 @@ body[data-theme="dark"] {
   --medal-bronze-border: #b88257;
   --medal-bronze-text: #f3d2b5;
 
+  --career-champion-bg: #715715;
+  --career-runner-bg: #454e60;
+  --career-third-bg: #67452c;
+  --career-fourth-bg: #4a3b60;
+  --career-ongoing-bg: var(--tone-info-bg);
+  --career-result-text: #fff7e8;
+
+  /* 红胜绿负、红涨绿跌（深色高对比浅色系） */
+  --result-win: var(--red-300);
+  --result-win-soft: color-mix(in srgb, var(--result-win) 14%, var(--surface-card));
+  --result-loss: var(--green-300);
+  --result-loss-soft: color-mix(in srgb, var(--result-loss) 14%, var(--surface-card));
+
+  --side-a: var(--indigo-300);
+  --side-b: #22d3ee;
+
+  --tone-success-bg: rgba(111, 211, 176, 0.14);
+  --tone-success-border: rgba(111, 211, 176, 0.45);
+  --tone-success-text: var(--green-300);
+  --tone-warning-bg: #332c1f;
+  --tone-warning-border: #8a6a33;
+  --tone-warning-text: #f2d6a2;
+  --tone-info-bg: #24303f;
+  --tone-info-border: #4a6180;
+  --tone-info-text: #bad4f2;
+  --tone-neutral-bg: #282b33;
+  --tone-neutral-text: var(--night-10);
+  --tone-danger-bg: rgba(255, 158, 158, 0.12);
+  --tone-danger-border: var(--red-300);
+  --tone-danger-text: var(--red-400);
+  --tone-research-bg: rgba(245, 158, 11, 0.13);
+  --tone-research-border: #8a6a33;
+  --tone-research-text: var(--amber-300);
+
+  --danger-fill: #ef9d9d;
+  --danger-text: #2a1414;
+  --danger-border: var(--red-400);
+
+  --research-fill: #fbbf24;
+  --research-soft: rgba(245, 158, 11, 0.2);
+
+  --candidate-branch: var(--sky-600);
+  --candidate-branch-border: var(--sky-300);
+
+  --board-surface: #3b3327;
+  --board-line: #e9dec8;
+  --stone-black-fill: #0d0d0d;
+  --stone-black-stroke: #000000;
+  --stone-white-fill: #f3f1e8;
+  --stone-white-stroke: #8c8678;
+  --stone-icon-border: #b4bac8;
+
+  --table-divider: var(--night-5);
+  --table-body-text: #cfd3de;
+  --table-date-text: #b8becd;
+  --elim-text: #9ca3b4;
+  --elim-strike: rgba(156, 163, 180, 0.45);
+  --card-top-bg: #272a33;
+  --connector: var(--night-8);
+  --connector-strong: #c9cedc;
+  --gsl-winner-bg: #272c37;
+  --gsl-winner-bar: #b4bccf;
+  --gsl-winner-bg-modern: var(--result-win-soft);
+
+  --team-chn: #ff8a82;
+  --team-chn-alt: #ffb0aa;
+  --team-kor: #8ab4ff;
+  --team-kor-alt: #b3ceff;
+  --team-jpn: #c2b2ff;
+  --team-jpn-alt: #d8ceff;
+  --team-other: #68d8ca;
+  --team-other-alt: #97e6dc;
+  --team-other-2: #f0b25c;
+
+  --sgf-last-ring-black: #ff7675;
+  --sgf-last-ring-white: #ff5252;
+  --sgf-pass-mark: #ff8a80;
+  --sgf-branch-bg: rgba(56, 189, 248, 0.2);
+  --sgf-branch-text: var(--sky-300);
+
+  --elev-1: 0 1px 4px rgba(0, 0, 0, 0.28);
+  --elev-2: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --elev-3: 0 16px 50px rgba(0, 0, 0, 0.35);
+  --shadow: var(--elev-3);
+  --radius: var(--radius-lg);
+  --ui-card-shadow: var(--elev-1);
+  --ui-popover-shadow: var(--elev-2);
+
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-grid-dashed: rgba(255, 255, 255, 0.14);
+  --chart-series-1: #a5a0ff;
+  --chart-series-2: #22d3ee;
+  --chart-series-3: #fbbf24;
+  --chart-series-4: #c4b5fd;
+  --chart-series-5: #34d399;
+  --chart-series-6: #fb923c;
+  --chart-series-7: #f472b6;
+  --chart-series-8: #94a3b8;
+  --chart-series-9: #60a5fa;
+  --chart-series-10: #ff9e9e;
+  --chart-neutral: var(--slate-400);
+
   color-scheme: dark;
+}
+
+/* ==========================================================================
+   4. 主色变体（靛 / 蓝 / 墨）
+   ========================================================================== */
+
+body[data-accent="blue"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--blue-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="blue"] {
+  --accent: var(--blue-300);
+}
+
+body[data-accent="ink"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--ink-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="ink"] {
+  --accent: var(--ink-300);
+}
+
+/* 密度档位（与界面风格解耦，显式设置时优先于默认风格密度） */
+body[data-density="compact"],
+body[data-ui-style][data-density="compact"] {
+  --leading-normal: 1.4;
+  --ui-card-pad: 0.55rem 0.75rem;
+  --ui-card-gap: 0.55rem;
+  --ui-table-cell-pad: 0.28rem 0.55rem;
+}
+
+body[data-density="standard"],
+body[data-ui-style][data-density="standard"] {
+  --leading-normal: 1.55;
+  --ui-card-pad: 1rem 1.25rem;
+  --ui-card-gap: 1rem;
+  --ui-table-cell-pad: 0.45rem 0.65rem;
+}
+
+body[data-density="comfortable"],
+body[data-ui-style][data-density="comfortable"] {
+  --leading-normal: 1.65;
+  --ui-card-pad: 1.25rem 1.5rem;
+  --ui-card-gap: 1.25rem;
+  --ui-table-cell-pad: 0.65rem 0.85rem;
+}
+
+/* ==========================================================================
+   4b. 棋盘皮肤（木纹 / 素色 / 高对比）与 SGF 材质令牌
+   ========================================================================== */
+
+body[data-board="plain"] {
+  --board-surface: #ece8de;
+  --board-line: #3a3a3a;
+  --stone-white-stroke: #6b6b6b;
+  --board-grain-opacity: 0;
+}
+
+body[data-board="contrast"] {
+  --board-surface: #f7f3e6;
+  --board-line: #000000;
+  --stone-white-stroke: #000000;
+  --board-line-width: 0.34;
+  --board-grain-opacity: 0;
+}
+
+#sgfBoard[data-board-theme="kaya"] {
+  --board-grad-start: #e5c483;
+  --board-grad-end: #d4ab63;
+  --board-line-local: #2b1d0e;
+  --stone-black-highlight: #676a6b;
+  --stone-black-local: #1d2022;
+  --stone-black-edge: #050607;
+  --stone-white-highlight: #fffefa;
+  --stone-white-local: #f3efe3;
+  --stone-white-edge: #c5bca8;
+  --stone-shadow-color: #36251599;
+  --board-grain-opacity: .22;
+}
+
+#sgfBoard[data-board-theme="minimal"] {
+  --board-grad-start: #e8e5df;
+  --board-grad-end: #dedad2;
+  --board-line-local: #32353c;
+  --stone-black-highlight: #54575b;
+  --stone-black-local: #292c30;
+  --stone-black-edge: #14171a;
+  --stone-white-highlight: #ffffff;
+  --stone-white-local: #f6f4ee;
+  --stone-white-edge: #bbb8b0;
+  --stone-shadow-color: #25293255;
+  --board-grain-opacity: .045;
+}
+
+#sgfBoard[data-board-theme="slate"] {
+  --board-grad-start: #303741;
+  --board-grad-end: #22272e;
+  --board-line-local: #d5d0c4;
+  --stone-black-highlight: #626d78;
+  --stone-black-local: #20262c;
+  --stone-black-edge: #0a0e11;
+  --stone-white-highlight: #fffdf4;
+  --stone-white-local: #e6e3d9;
+  --stone-white-edge: #b3afa4;
+  --stone-shadow-color: #00000099;
+  --board-grain-opacity: .06;
+}
+
+#sgfBoard[data-board-theme="contrast"] {
+  --board-grad-start: #f7f3e6;
+  --board-grad-end: #f1ecdc;
+  --board-line-local: #000000;
+  --stone-black-highlight: #4b5563;
+  --stone-black-local: #111111;
+  --stone-black-edge: #000000;
+  --stone-white-highlight: #ffffff;
+  --stone-white-local: #ffffff;
+  --stone-white-edge: #000000;
+  --stone-shadow-color: rgba(0, 0, 0, 0.35);
+  --board-grain-opacity: 0;
 }
 
 /* 对阵呈现不再承载配色：现代版只改变对阵布局与圆角尺度。 */
 body[data-view-mode="modern"] {
   --radius: var(--radius-lg);
 }
+} /* end @layer tokens */
 
+@layer base {
 /* ==========================================================================
-   2. 基础元素与必要重置
+   5. 基础元素与必要重置
    ========================================================================== */
 
 *,
@@ -420,17 +811,72 @@ dialog:not([open]) {
   background: var(--border-color);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-normal: 0ms;
+    --dur-slow: 0ms;
+  }
 
-/* 2026-10-23: workspace, player deck and board material system. */
-:root {
-  --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
-  --ease-out-back: cubic-bezier(.22, 1.28, .36, 1);
-  --ease-in-out-soft: cubic-bezier(.4, 0, .2, 1);
-  --dur-fast: 140ms;
-  --dur-normal: 220ms;
-  --dur-slow: 320ms;
-  --surface-glass: rgba(255, 255, 255, .86);
-  --shadow-elevated: 0 10px 30px -5px rgba(24, 24, 27, .12), 0 4px 12px -2px rgba(24, 24, 27, .06);
-  --shadow-control: 0 1px 2px rgba(16, 24, 40, .08);
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-body[data-theme="dark"] { --surface-glass: rgba(35, 38, 46, .88); }
+} /* end @layer base */
+
+@layer overrides {
+@media (prefers-contrast: more) {
+  body {
+    --border-color: var(--gray-7);
+    --border-light: var(--gray-10);
+    --table-divider: var(--gray-7);
+    --board-surface: #f7f3e6;
+    --board-line: #000000;
+    --board-line-width: 0.34;
+    --stone-white-stroke: #000000;
+    --board-grain-opacity: 0;
+  }
+
+  body[data-theme="dark"]:not(.export-force-light) {
+    --border-color: var(--night-8);
+    --border-light: var(--night-10);
+    --table-divider: var(--night-8);
+  }
+}
+
+@media (forced-colors: active) {
+  :root,
+  body {
+    forced-color-adjust: auto;
+    --focus-ring: Highlight;
+    --selected-border: Highlight;
+    --accent: Highlight;
+    --border-default: ButtonBorder;
+    --border-strong: ButtonBorder;
+    --control-border: ButtonBorder;
+  }
+
+  .ui-btn,
+  .btn,
+  .ui-card,
+  .ui-chip,
+  .match-card,
+  .wiki-match-table,
+  dialog {
+    border: 1px solid ButtonBorder;
+  }
+
+  .player-row.winner,
+  .is-winner,
+  .view-toggle-btn.active,
+  .ui-segmented > button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+} /* end @layer overrides */

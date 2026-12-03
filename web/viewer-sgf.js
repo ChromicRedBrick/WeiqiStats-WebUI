@@ -53,13 +53,17 @@
     return `<svg class="sgf-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] || ''}</svg>`;
   };
   function resolvedBoardTheme() {
-    return boardTheme === 'auto' ? (document.body.dataset.theme === 'dark' ? 'slate' : 'kaya') : boardTheme;
+    if (boardTheme !== 'auto') return boardTheme;
+    const prefBoard = document.body?.dataset?.board;
+    if (prefBoard === 'plain') return 'minimal';
+    if (prefBoard === 'contrast') return 'contrast';
+    return document.body?.dataset?.theme === 'dark' ? 'slate' : 'kaya';
   }
   function applyBoardTheme() {
     const board = panel.querySelector('#sgfBoard');
     if (board) board.dataset.boardTheme = resolvedBoardTheme();
   }
-  new MutationObserver(applyBoardTheme).observe(document.body, {attributes: true, attributeFilter: ['data-theme']});
+  new MutationObserver(applyBoardTheme).observe(document.body, {attributes: true, attributeFilter: ['data-theme', 'data-board']});
   // 命令菜单“进入研究”先打开对局，再等棋谱按需载入完成后进入试下研究。
   let pendingStudy = false;
   // 按落点查找：只列出当前路径上发生在该交叉点的着手，不改变局面、不自动落子。

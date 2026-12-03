@@ -16,7 +16,7 @@
         copy.setAttribute('src', embedded);
         copy.removeAttribute('srcset');
       } else if (requireFlag) {
-        throw new Error('旗帜导出资料缺失，请确认 data/export_flags.js 已加载。');
+        throw new Error('旗帜导出资料缺失，请刷新页面后重试。');
       }
     }
   }
@@ -390,7 +390,9 @@
     const displaySeriesDates = Boolean(showSeriesDates?.checked);
     const hideNongshimDetail = Boolean(canvas.querySelector('.nongshim-bracket[data-nongshim-layout="lanes"]'))
       && Boolean(showNongshimDetail && !showNongshimDetail.checked);
+    const forceLight = Boolean(window.GoViewerPrefs?.get?.()?.exportLight);
     document.body.classList.add('export-capture');
+    if (forceLight) document.body.classList.add('export-force-light');
     if (hideRoundNumber) document.body.classList.add('export-hide-round-number');
     if (hideMatchNumber) document.body.classList.add('export-hide-match-number');
     if (displaySeriesDates) document.body.classList.add('export-show-series-dates');
@@ -529,7 +531,7 @@
     } finally {
       groupDoubleExport?.restore?.();
       leagueExport?.restore?.();
-      document.body.classList.remove('export-capture', 'export-hide-round-number', 'export-hide-match-number', 'export-show-series-dates', 'export-hide-nongshim-detail');
+      document.body.classList.remove('export-capture', 'export-force-light', 'export-hide-round-number', 'export-hide-match-number', 'export-show-series-dates', 'export-hide-nongshim-detail');
       if (switchedOrient && window.GoViewerBracketOrientation?.setTemporary) {
         window.GoViewerBracketOrientation.setTemporary(originalOrient);
       }
@@ -571,7 +573,7 @@
       const snap = await snapshot();
       download(type === 'png' ? await rasterize(snap) : new Blob([snap.svg], {type:'image/svg+xml;charset=utf-8'}), snap.filename + '.' + type);
       status.textContent = `已生成 ${type.toUpperCase()}，请在浏览器下载列表查看。`;
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) { status.textContent = window.GoStatsDataClient?.isPublic ? '导出失败，请稍后重试。' : error.message; }
     finally {
       busy = false; pngButton.disabled = svgButton.disabled = headerStyle.disabled = false;
       if (showRoundNumber) showRoundNumber.disabled = false;

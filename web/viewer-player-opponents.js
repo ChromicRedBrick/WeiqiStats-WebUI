@@ -24,7 +24,7 @@
   };
   const outcomes = [
     ['no_result', '无胜负'], ['other_results', '和棋等'], ['scheduled', '待赛'],
-    ['pending', '赛果待补'], ['review', '统计待核'],
+    ...(!(window.GoStatsDataClient && window.GoStatsDataClient.isPublic) ? [['pending', '赛果待补'], ['review', '统计待核']] : []),
   ];
   let playerId = id;
   let items = [];

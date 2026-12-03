@@ -106,7 +106,7 @@
   function showOlderService({blocked = false, clearDates = false} = {}) {
     $('compareLegacyActions').hidden = !blocked;
     $('compareLegacyReset').dataset.clearDates = String(clearDates);
-    const update = client.isPublic ? '公开服务更新后可使用完整对比。' : '重启本地查看器后可使用完整对比。';
+    const update = client.isPublic ? '公开服务更新后可使用完整对比。' : '重启查看器后可使用完整对比。';
     setStatus((blocked ? '当前服务无法应用所选筛选。' : '当前服务支持基础对比。') + update, blocked);
   }
 
@@ -315,7 +315,7 @@
       return `<tr><td>${E(player.name_zh)}</td>${visibleTiers.map(([tier]) =>
         `<td>${recordText(player.by_tier[tier], true)}</td>`).join('')}${deltaCols}</tr>`;
     }).join('');
-    $('compareTierWrap').innerHTML = `<table class="matches-table compare-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+    $('compareTierWrap').innerHTML = `<table class="matches-table compare-table data-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   }
 
   function heatRateText(month) {
@@ -353,7 +353,7 @@
       }).join('')}
     </tr>`;
     }).join('');
-    wrap.innerHTML = `<table class="matches-table compare-heat-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+    wrap.innerHTML = `<table class="matches-table compare-heat-table data-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   }
 
   function renderRegions(players) {
@@ -374,7 +374,7 @@
         ${hasMainArena ? `<td>${region ? `<span class="arena-warn-badge">${region}国内赛事 ${arena.games}/${arena.total} 局</span>` : '—'}</td>` : ''}
       </tr>`;
       }).join('');
-      wrap.innerHTML = `<table class="matches-table compare-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+      wrap.innerHTML = `<table class="matches-table compare-table data-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
     }
   }
 
@@ -403,7 +403,7 @@
         return `<td class="${cls}"><a class="nxn-cell-link" href="${href}" target="_blank" rel="noopener noreferrer" title="${E(pa.name_zh)} 对 ${E(pb.name_zh)}：${cell.wins}胜${cell.losses}负（${fmtPct(cell.win_rate)}）">${cell.wins}-${cell.losses}</a></td>`;
       }).join('')}
     </tr>`).join('');
-    wrap.innerHTML = `<table class="matches-table compare-nxn-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+    wrap.innerHTML = `<table class="matches-table compare-nxn-table data-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   }
 
   function groupName(player) {
@@ -465,7 +465,7 @@
       <strong>${E(group.name)}</strong> · ${group.members.length} 人 · 加权胜率 ${fmtPct(group.win_rate)}
       · 人均 ${group.avg_games.toFixed(1)} 局 · ${E(group.members.map(player => player.name_zh).join('、'))}</div>`).join('');
     $('compareGroupDuels').innerHTML = report.duels.length
-      ? `<table class="matches-table compare-table"><thead><tr><th>阵营</th><th>对手阵营</th><th>直接交锋</th><th>独立棋局</th></tr></thead><tbody>
+      ? `<table class="matches-table compare-table data-table"><thead><tr><th>阵营</th><th>对手阵营</th><th>直接交锋</th><th>独立棋局</th></tr></thead><tbody>
         ${report.duels.map(duel => `<tr><td>${E(duel.from)}</td><td>${E(duel.to)}</td><td>${recordText(duel)}</td><td>${duel.total}</td></tr>`).join('')}</tbody></table>`
       : `<p class="compare-section-hint">${data.query.scope === 'external' ? '当前口径不含群内交锋。' : '至少两个阵营可查看直接交锋。'}</p>`;
     $('compareFootnote').textContent = data.footnote + `阵营分组 ${report.mode}。`;

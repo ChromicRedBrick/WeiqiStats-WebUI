@@ -69,8 +69,10 @@
     return {day: '完整日期', month: '仅到月份', year: '仅到年份', none: '日期未知'}[item.date_precision] || '日期未知';
   }
 
+  const isPublicMode = () => Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
+
   function colorLabel(color) {
-    return color === 'black' ? '黑' : color === 'white' ? '白' : '执色未载';
+    return color === 'black' ? '黑' : color === 'white' ? '白' : (isPublicMode() ? '未知执色' : '执色未载');
   }
 
   function editionText(item) {
@@ -403,9 +405,11 @@
       </div>
       <p class="h2h-score-meta"><span>共 ${number(summary.completed_games)} 局</span>${decided
         ? ` <span class="h2h-score-share">${rate(aRate)} : ${rate(bRate)}</span>` : ''}</p>`;
+    const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const special = [
       ['no_result', '无胜负', '局'], ['other_results', '其他完成', '局'],
-      ['scheduled', '待赛', '局'], ['pending', '赛果待补', '局'], ['review', '统计待核', '条'],
+      ['scheduled', '待赛', '局'],
+      ...(!isPublic ? [['pending', '赛果待补', '局'], ['review', '统计待核', '条']] : []),
     ].filter(([key]) => summary[key] > 0).map(([key, label, unit]) =>
       `<li data-special="${key}">${label} ${number(summary[key])} ${unit}</li>`).join('');
     const trend = new URLSearchParams({tab: 'trend', players: [a, b].join(','), system: 'goratings', mode: 'multi-rating'});
@@ -450,7 +454,7 @@
     dom.colors.innerHTML = `
       <h2 id="h2hColorsTitle">执色胜负统计</h2>
       <div class="h2h-table-wrap" tabindex="0" role="region" aria-labelledby="h2hColorsTitle">
-        <table class="h2h-table h2h-color-table" aria-labelledby="h2hColorsTitle">
+        <table class="h2h-table h2h-color-table data-table" aria-labelledby="h2hColorsTitle">
           <thead><tr><th scope="col">执色</th><th scope="col">局数</th><th scope="col">比例</th>
             <th scope="col" class="h2h-color-result h2h-color-win-heading">${E(a)} 胜</th><th scope="col" class="h2h-color-result h2h-color-win-heading">${E(b)} 胜</th>
             ${showNoResult ? '<th scope="col" class="h2h-color-result">无胜负</th>' : ''}
@@ -458,7 +462,7 @@
           <tbody>${rows}</tbody>
         </table>
       </div>
-      ${groups.some(group => group.key === 'unknown') ? '<p class="h2h-color-note">未知执色单独计入“执色未载”。</p>' : ''}`;
+      ${groups.some(group => group.key === 'unknown') ? `<p class="h2h-color-note">未知执色单独计入“${E(colorLabel('unknown'))}”。</p>` : ''}`;
   }
 
   // -------------------------------------------------------------------------
@@ -552,18 +556,19 @@
   // -------------------------------------------------------------------------
 
   function gameRow(item, payload) {
+    const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const a = payload.players?.a || {};
     const b = payload.players?.b || {};
     const colorText = item.color_a === 'black' ? `${E(a.name_zh)} 执黑`
-      : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '执色未载';
+      : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '执色未知';
     const winner = item.winner_side === 'a' ? `${E(a.name_zh)} 胜`
       : item.winner_side === 'b' ? `${E(b.name_zh)} 胜`
       : (item.outcome === 'no_result' ? '无胜负' : item.outcome === 'scheduled' ? '待赛'
-        : item.outcome === 'pending' ? '赛果待补' : '未确认');
-    const review = item.outcome === 'review'
-      ? `<p class="h2h-review">统计待核：${E((item.review_labels || []).join('；') || '需人工确认')}</p>` : '';
-    const protect = item.protected
-      ? '<span class="h2h-badge h2h-badge-protect" title="用户指定保留，页面只按现有值展示">保留</span>' : '';
+        : '待定');
+    const review = !isPublic && item.outcome === 'review'
+      ? `<p class="h2h-review">待核：${E((item.review_labels || []).join('；') || '需人工确认')}</p>` : '';
+    const protect = !isPublic && item.protected
+      ? '<span class="h2h-badge h2h-badge-protect" title="已锁定记录，按现有赛果展示">保留</span>' : '';
     // 赛果文字与状态标签重复时只保留一处，避免“无胜负 无胜负”。
     const detail = String(item.result_text || '').trim();
     const detailHtml = detail && detail !== item.outcome_label && detail !== item.status_label
@@ -601,7 +606,7 @@
       return;
     }
     dom.listBody.innerHTML = `<div class="h2h-table-wrap" tabindex="0" role="region" aria-label="逐局交锋记录，可横向滚动">
-      <table class="h2h-table h2h-games-table">
+      <table class="h2h-table h2h-games-table data-table">
         <caption class="h2h-visually-hidden">逐局交锋记录，最新在前</caption>
         <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th>
           <th scope="col">双方执色</th><th scope="col">胜者</th><th scope="col">赛果</th><th scope="col">记录</th></tr></thead>
@@ -704,24 +709,25 @@
   }
 
   function renderNotes(payload) {
+    const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const coverage = payload.coverage || {};
-    const notes = coverage.notes || [];
+    const notes = isPublic ? [] : (coverage.notes || []);
     const scope = payload.scope || {};
     const list = notes.map(note => `<li data-note="${E(note.key)}"><strong>${E(note.label)}：${number(note.count)}</strong>
       <span>${E(note.detail)}</span></li>`).join('');
     dom.notes.innerHTML = `
       <h2 id="h2hNotesTitle">资料说明</h2>
-      <p class="h2h-section-note">${E(coverage.scope_note || '')}</p>
+      ${!isPublic && coverage.scope_note ? `<p class="h2h-section-note">${E(coverage.scope_note)}</p>` : ''}
       <ul class="h2h-note-list">
         <li>当前范围：${E(scope.category_label || '全部赛事')} · ${E(scope.stage_label || '全部赛段')} ·
           ${E(scope.competition_label || '全部')}${state.strict ? ' · 严格口径' : ''} · ${E(state.color === 'all' ? '全部执色' : playerColorLabel(state.color, payload.players.a.name_zh))}${state.from || state.to
             ? ` · 日期 ${E(state.from || '不限')} 至 ${E(state.to || '不限')}` : ''}${state.unknown ? '（含未知日期）' : '（不含未知日期）'}。</li>
         ${list}
-        <li>胜率只按已保存的明确胜负计算：无胜负、待赛、赛果待补、统计待核与其他完成结果都不进入分母。</li>
-        <li>系列赛优先采用已保存的总比分与冠军；摘要与逐局记录分别显示，不覆盖其中任一方。</li>
-        <li>逐局记录均可在赛事页定位到原始单局；棋谱按钮只在已有谱时可用。</li>
+        <li>胜率只按已有明确胜负计算：无胜负、待赛及其他结果不计入分母。</li>
+        <li>系列赛优先采用总比分与冠军；摘要与逐局记录分别显示。</li>
+        <li>逐局记录均可在赛事页定位到对应对局；棋谱按钮只在已有谱时可用。</li>
       </ul>
-      <p class="h2h-revision">数据修订 <code>${E(payload.data_revision || '')}</code>${payload.policy_id ? ` · 保护政策 <code>${E(payload.policy_id)}</code>` : ''}</p>`;
+      ${!isPublic ? `<p class="h2h-revision">数据修订 <code>${E(payload.data_revision || '')}</code></p>` : ''}`;
   }
 
   // -------------------------------------------------------------------------
@@ -797,9 +803,10 @@
       if (error.status === 404) {
         setStatus(`${which === 'b' ? '右侧' : which === 'a' ? '左侧' : ''}棋手不存在或已不在资料库中，请重新选择。`, 'error');
       } else if (error.status === 400) {
-        setStatus(error.message || '请求参数不正确，请调整筛选条件。', 'error');
+        const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
+        setStatus(isPublic ? '请求参数不正确，请调整筛选条件。' : (error.message || '请求参数不正确，请调整筛选条件。'), 'error');
       } else {
-        setStatus('读取失败，请确认本地服务是否仍在运行。', 'error');
+        setStatus('无法连接服务，请稍后重试。', 'error');
       }
       const retry = document.createElement('button');
       retry.type = 'button';
@@ -971,7 +978,7 @@
     dom.sgf = $('h2hSgf');
     dom.listHint = $('h2hListHint');
     if (!window.GoViewerModel || !window.GoViewerFlags) {
-      setStatus('页面脚本未能加载，请通过本地服务打开本页。', 'error');
+      setStatus('页面脚本未能加载，请刷新页面重试。', 'error');
       return;
     }
     readUrl();

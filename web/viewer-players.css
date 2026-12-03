@@ -2,6 +2,7 @@
    国际围棋赛事档案 — 人物档案独立目录页样式（players.html 专用）
    ========================================================================== */
 
+@layer page {
 .players-page-nav {
   display: flex;
   align-items: center;
@@ -67,15 +68,15 @@
 .players-toolbar-card {
   position: sticky;
   top: var(--space-2);
-  z-index: 12;
+  z-index: calc(var(--z-sticky) + 2);
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg, 10px);
+  border-radius: var(--ui-card-radius);
   background: var(--bg-secondary);
-  box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--ui-card-shadow);
 }
 
 .players-toolbar-row {
@@ -115,7 +116,7 @@
 }
 
 .players-search-input:focus {
-  outline: 2px solid var(--accent-blue, #2563eb);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -125,16 +126,16 @@
   width: 1.5rem;
   height: 1.5rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-chip-radius);
   background: transparent;
   color: var(--text-muted);
-  font-size: 1rem;
+  font-size: var(--text-lg);
   line-height: 1;
   cursor: pointer;
 }
 
 .players-search-clear:hover {
-  background: var(--bg-tertiary, rgba(127, 127, 127, 0.14));
+  background: var(--bg-tertiary);
   color: var(--text-main);
 }
 
@@ -174,13 +175,13 @@
 .players-pill {
   padding: 0.3rem 0.7rem;
   border: 1px solid var(--border-color);
-  border-radius: 999px;
+  border-radius: var(--ui-chip-radius);
   background: var(--bg-primary);
   color: var(--text-muted);
   font: inherit;
   font-size: var(--text-xs);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .players-pill:hover {
@@ -224,8 +225,9 @@
 /* ---------- 结构化数据表 ---------- */
 .players-table-wrap {
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg, 10px);
+  border-radius: var(--ui-card-radius);
   background: var(--bg-primary);
+  box-shadow: var(--ui-card-shadow);
   overflow: clip;
 }
 
@@ -238,7 +240,7 @@
 .players-table thead th {
   position: sticky;
   top: calc(var(--space-2) + var(--players-toolbar-height, 0px));
-  z-index: 2;
+  z-index: var(--z-raised);
   padding: 0.65rem 0.75rem;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-secondary);
@@ -252,7 +254,7 @@
 .players-table tbody tr {
   border-bottom: 1px solid var(--border-color);
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background-color var(--dur-fast) ease;
   scroll-margin-top: calc(var(--players-toolbar-height, 0px) + 3rem);
 }
 
@@ -266,7 +268,7 @@
 
 .players-table tbody tr.is-kbd-active {
   background: var(--bg-secondary);
-  outline: 2px solid var(--accent-blue, #2563eb);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -333,7 +335,7 @@
   display: inline-block;
   margin-top: 0.15rem;
   padding: 0.08rem 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--ui-chip-radius);
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   font-size: var(--text-2xs, 0.72rem);
@@ -342,8 +344,8 @@
 
 .players-hit {
   padding: 0 0.1rem;
-  border-radius: 2px;
-  background: rgba(245, 158, 11, 0.28);
+  border-radius: var(--radius-xs);
+  background: var(--research-soft);
   color: inherit;
 }
 
@@ -370,33 +372,25 @@
   display: inline-flex;
   align-items: center;
   padding: 0.12rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--ui-chip-radius);
   font-size: var(--text-2xs, 0.72rem);
   font-weight: 600;
   line-height: 1.4;
 }
 
 .players-status-badge--verified {
-  background: rgba(16, 185, 129, 0.14);
-  color: #047857;
+  background: var(--tone-success-bg);
+  color: var(--tone-success-text);
 }
 
 .players-status-badge--pending {
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
+  background: var(--state-warning-bg);
+  color: var(--state-warning-text);
 }
 
 .players-status-badge--unverified {
-  background: rgba(100, 116, 139, 0.14);
-  color: var(--text-muted);
-}
-
-[data-theme="dark"] .players-status-badge--verified {
-  color: #6ee7b7;
-}
-
-[data-theme="dark"] .players-status-badge--pending {
-  color: #fcd34d;
+  background: var(--state-neutral-bg);
+  color: var(--state-neutral-text);
 }
 
 .players-col-action,
@@ -579,3 +573,4 @@
     display: none;
   }
 }
+} /* end @layer page */

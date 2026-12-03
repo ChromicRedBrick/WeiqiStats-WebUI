@@ -128,7 +128,7 @@ function buildStandaloneUrl() {
   const themePref = document.body.dataset.themePref || window.GoViewerTheme?.getPreference?.();
   if (themePref) url.searchParams.set('theme', themePref);
   const style = document.body.dataset.uiStyle;
-  if (style === 'traditional' || (style && new URLSearchParams(window.location.search).has('style'))) {
+  if (style === 'modern' || (style && new URLSearchParams(window.location.search).has('style'))) {
     url.searchParams.set('style', style);
   }
   return url;
@@ -794,7 +794,7 @@ function displayRanking() {
   }).join('');
 
   tableWrap.innerHTML = `
-    <table class="ratings-data-table">
+    <table class="ratings-data-table data-table">
       <thead>
         <tr>
           ${sortableHeading('名次', 'rank', sort)}
@@ -1158,7 +1158,7 @@ function renderComparisonTable() {
   `).join('');
 
   tableWrap.innerHTML = `
-    <table class="ratings-data-table">
+    <table class="ratings-data-table data-table">
       <thead>
         <tr>
           <th>棋手</th>
@@ -2453,7 +2453,7 @@ function renderTrendTable(tableWrap, chartData) {
     `).join('');
 
     tableWrap.innerHTML = `
-      <table class="ratings-data-table">
+      <table class="ratings-data-table data-table">
         <thead>
           <tr>
             <th>${isDate ? '日期' : '月份'}</th>
@@ -2495,7 +2495,7 @@ function renderTrendTable(tableWrap, chartData) {
     }).join('');
 
     tableWrap.innerHTML = `
-      <table class="ratings-data-table">
+      <table class="ratings-data-table data-table">
         <thead>
           <tr>
             <th>${isDate ? '日期' : '月份'}</th>
@@ -2533,7 +2533,7 @@ function renderTrendTable(tableWrap, chartData) {
   }).join('');
 
   tableWrap.innerHTML = `
-    <table class="ratings-data-table">
+    <table class="ratings-data-table data-table">
       <thead>
         <tr>
           <th>${isDate ? '日期' : '月份'}</th>

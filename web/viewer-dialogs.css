@@ -1,5 +1,6 @@
 /* 命令面板、等级分工作台、弹窗及抽屉组件样式（从原 viewer.css 按原级联顺序拆分）。 */
 
+@layer overrides {
 /* Stage E 命令菜单弹窗 */
 .command-dialog {
   width: min(44rem, calc(100vw - 2rem));
@@ -44,7 +45,7 @@
 .command-title {
   color: var(--text-main);
   font-size: var(--text-sm);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .command-hint {
@@ -175,7 +176,7 @@
 }
 
 .command-option.is-active .command-option-label {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .command-option-meta {
@@ -238,7 +239,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 48rem) {
+@media (max-width: 760px) {
   .command-dialog {
     max-height: calc(100dvh - 2rem);
     margin-top: 1rem;
@@ -295,8 +296,8 @@
 }
 
 .ratings-open-page-link:hover {
-  color: var(--accent-gold);
-  border-color: var(--accent-gold);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .ratings-tabs {
@@ -310,7 +311,7 @@
 .ratings-tab-btn {
   padding: 0.5rem 1rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-chip-radius);
   background: transparent;
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -391,8 +392,9 @@
   min-height: 18rem;
   overflow: auto;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-card-radius);
   background: var(--bg-primary);
+  box-shadow: var(--ui-card-shadow);
 }
 
 .ratings-data-table {
@@ -411,7 +413,7 @@
   color: var(--text-muted);
   font-weight: 600;
   white-space: nowrap;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
 }
 
 .ratings-data-table td {
@@ -439,7 +441,7 @@
 }
 
 .cell-player .player-link:hover {
-  color: var(--accent-gold);
+  color: var(--accent);
   text-decoration: underline;
 }
 
@@ -457,8 +459,8 @@
 
 .cell-player .player-profile-link:hover,
 .cell-player .player-profile-link:focus-visible {
-  color: var(--accent-gold);
-  border-color: var(--accent-gold);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .trend-active-chip .player-profile-link {
@@ -472,7 +474,7 @@
 
 .trend-active-chip .player-profile-link:hover,
 .trend-active-chip .player-profile-link:focus-visible {
-  color: var(--accent-gold);
+  color: var(--accent);
   text-decoration: underline;
 }
 
@@ -520,12 +522,12 @@
 .rank-pill--3 { background: var(--career-third-bg); color: var(--career-result-text); border: 1px solid var(--border-light); }
 
 .diff-up {
-  color: var(--accent-win);
+  color: var(--trend-up);
   font-weight: 600;
 }
 
 .diff-down {
-  color: var(--accent-loss);
+  color: var(--trend-down);
   font-weight: 600;
 }
 
@@ -537,11 +539,11 @@
   display: inline-block;
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-sm);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
-.badge-cat-up { background: color-mix(in srgb, var(--accent-win) 14%, transparent); color: var(--accent-win); }
-.badge-cat-down { background: var(--state-danger-bg); color: var(--accent-loss); }
+.badge-cat-up { background: var(--result-win-soft); color: var(--trend-up); }
+.badge-cat-down { background: var(--result-loss-soft); color: var(--trend-down); }
 .badge-cat-equal { background: var(--state-neutral-bg); color: var(--state-neutral-text); }
 .badge-cat-new { background: var(--state-info-bg); color: var(--state-info-text); }
 .badge-cat-dropped { background: var(--state-warning-bg); color: var(--state-warning-text); }
@@ -551,18 +553,18 @@
   display: inline-block;
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-sm);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 .badge-status-pending { background: var(--state-warning-bg); color: var(--state-warning-text); }
-.badge-status-approved { background: color-mix(in srgb, var(--accent-win) 14%, transparent); color: var(--accent-win); }
-.badge-status-conflict { background: var(--state-danger-bg); color: var(--accent-loss); }
+.badge-status-approved { background: var(--tone-success-bg); color: var(--tone-success-text); }
+.badge-status-conflict { background: var(--tone-danger-bg); color: var(--tone-danger-text); }
 .badge-status-ignored { background: var(--state-neutral-bg); color: var(--state-neutral-text); }
 
 .badge-approved {
   padding: 0.2rem 0.5rem;
-  background: color-mix(in srgb, var(--accent-win) 14%, transparent);
-  color: var(--accent-win);
+  background: var(--tone-success-bg);
+  color: var(--tone-success-text);
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -570,8 +572,8 @@
 
 .badge-conflict {
   padding: 0.2rem 0.5rem;
-  background: var(--state-danger-bg);
-  color: var(--accent-loss);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-text);
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -598,7 +600,7 @@
 }
 
 .ratings-summary-cards .stat-number {
-  font-size: 1.2rem;
+  font-size: var(--text-xl);
 }
 
 .ratings-summary-cards button.stat-card {
@@ -710,7 +712,7 @@
 }
 
 .ratings-error {
-  color: #ef4444;
+  color: var(--tone-danger-text);
 }
 
 .ratings-notice-wrap {
@@ -722,10 +724,10 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.85rem;
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: var(--state-info-bg);
+  border: 1px solid color-mix(in srgb, var(--state-info-text) 28%, var(--border-color));
   border-radius: var(--radius-md);
-  color: #60a5fa;
+  color: var(--state-info-text);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
 }
@@ -744,19 +746,19 @@
 
 .btn-sys-pill {
   padding: 0.2rem 0.55rem;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   border-radius: var(--radius-sm);
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   color: var(--text-main);
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .btn-sys-pill:hover {
   background: var(--bg-hover);
-  border-color: var(--accent-gold);
-  color: var(--accent-gold);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* Drawer rating profile styles */
@@ -782,7 +784,7 @@
 .drawer-rating-title {
   font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--accent-gold);
+  color: var(--accent);
 }
 
 .drawer-rating-actions {
@@ -829,20 +831,20 @@
 
 .rating-sys-stat .stat-label {
   display: block;
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   margin-bottom: 0.15rem;
 }
 
 .rating-sys-stat .stat-val {
   display: block;
-  font-size: 0.9rem;
+  font-size: var(--text-base);
   font-weight: 700;
   color: var(--text-main);
 }
 
 .rating-sys-stat .font-accent {
-  color: var(--accent-gold);
+  color: var(--accent);
 }
 
 .drawer-rating-table-wrap {
@@ -861,7 +863,7 @@
 .drawer-rating-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   text-align: left;
 }
 
@@ -897,9 +899,9 @@
   flex-direction: column;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-card-radius);
   margin-bottom: 0.75rem;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--ui-card-shadow);
 }
 
 .ratings-chart-controls {
@@ -923,7 +925,7 @@
   gap: 0.6rem;
 }
 
-@media (min-width: 1180px) {
+@media (min-width: 1150px) {
   .ratings-page .ratings-chart-controls {
     padding: 0.5rem 0.75rem;
     gap: 0.45rem;
@@ -999,7 +1001,7 @@
   max-height: none;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 600px) {
   #trendChartWrap > .ratings-chart-svg-wrap {
     overflow-x: auto;
   }
@@ -1015,7 +1017,7 @@
 
 .ratings-reset-zoom {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-raised);
   inset-block-start: 0.55rem;
   inset-inline-end: 0.75rem;
   background: var(--bg-secondary);
@@ -1034,7 +1036,7 @@
 
 .ratings-chart-tooltip {
   position: absolute;
-  z-index: 50;
+  z-index: var(--z-modal);
   pointer-events: none;
   min-width: 160px;
   max-width: 280px;
@@ -1106,9 +1108,9 @@
 }
 
 .chart-legend-item.is-toggleable:focus-visible {
-  outline: 2px solid var(--accent-gold);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .chart-legend-item.is-hidden .chart-legend-text {
@@ -1135,11 +1137,11 @@
   background: var(--bg-secondary);
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: all var(--dur-fast) ease;
 }
 
 :is(.ratings-dialog, .ratings-page) .view-toggle-btn.active {
-  background: var(--accent-gold);
+  background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
 }
@@ -1300,7 +1302,7 @@
   position: absolute;
   inset-inline: 0;
   top: calc(100% + 0.35rem);
-  z-index: 41;
+  z-index: calc(var(--z-drawer) + 1);
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -1315,20 +1317,20 @@
 
 .btn-preset-pill {
   padding: 0.2rem 0.55rem;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 500;
-  border-radius: var(--radius-pill);
+  border-radius: var(--ui-chip-radius);
   border: 1px solid var(--border-color);
   background: var(--bg-primary);
   color: var(--text-main);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .btn-preset-pill:hover {
-  background: var(--accent-gold);
+  background: var(--accent);
   color: var(--on-accent);
-  border-color: var(--accent-gold);
+  border-color: var(--accent);
   transform: translateY(-1px);
 }
 
@@ -1361,7 +1363,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-main);
   box-shadow: var(--shadow-sm);
@@ -1383,16 +1385,16 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   line-height: 1;
   padding: 0 2px;
-  border-radius: 2px;
-  transition: all 120ms ease;
+  border-radius: var(--radius-xs);
+  transition: all var(--dur-fast) ease;
 }
 
 .chip-remove-btn:hover {
-  color: var(--accent-loss);
-  background: var(--state-danger-bg);
+  color: var(--tone-danger-text);
+  background: var(--tone-danger-bg);
 }
 
 /* 热门棋手快捷点选条 */
@@ -1418,24 +1420,24 @@
 
 .btn-quick-player {
   padding: 0.15rem 0.5rem;
-  font-size: 11px;
-  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  border-radius: var(--ui-chip-radius);
   border: 1px solid var(--border-color);
   background: var(--bg-primary);
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .btn-quick-player:hover {
   color: var(--text-main);
-  border-color: var(--accent-gold);
+  border-color: var(--accent);
 }
 
 .btn-quick-player.active {
-  background: rgba(217, 119, 6, 0.15);
-  border-color: var(--accent-gold);
-  color: var(--accent-gold);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1456,24 +1458,24 @@
 
 .btn-time-pill {
   padding: 0.15rem 0.45rem;
-  font-size: 11px;
-  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  border-radius: var(--ui-chip-radius);
   border: 1px solid var(--border-color);
   background: var(--bg-primary);
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .btn-time-pill:hover {
   color: var(--text-main);
-  border-color: var(--accent-gold);
+  border-color: var(--accent);
 }
 
 .btn-time-pill.active {
-  background: var(--accent-gold);
+  background: var(--accent);
   color: var(--on-accent);
-  border-color: var(--accent-gold);
+  border-color: var(--accent);
   font-weight: 600;
 }
 
@@ -1484,7 +1486,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 1000;
+  z-index: var(--z-max);
   background: var(--bg-primary);
   display: none;
   flex-direction: column;
@@ -1745,63 +1747,52 @@
 
 .drawer-action-status.is-error,
 .ratings-action-status.is-error {
-  border-color: color-mix(in srgb, var(--accent-loss, #dc2626) 45%, var(--border-color));
-  color: var(--accent-loss, #dc2626);
+  border-color: color-mix(in srgb, var(--tone-danger-border) 45%, var(--border-color));
+  color: var(--tone-danger-text);
 }
 
 .stat-card--center { text-align: center; }
-.drawer-kiin-label { font-size: 14px; color: var(--text-muted); margin-bottom: 4px; }
-.drawer-kiin-value { font-size: 16px; font-weight: 700; color: var(--text-main); }
-.drawer-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
-.stat-number--silver { color: var(--accent-silver); }
-.drawer-section-title { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
-.drawer-section-title--gold { color: var(--accent-gold); }
-.drawer-section-title--silver { color: var(--accent-silver); }
-.drawer-title-list { max-height: 240px; overflow-y: auto; margin-bottom: 20px; }
-.drawer-title-list--runner { max-height: 180px; margin-bottom: 0; }
-.title-item--silver { border-left-color: var(--accent-silver); }
-.title-item-head { font-weight: 700; font-size: 13px; }
-.title-item-sub { font-size: 11px; color: var(--text-muted); }
-.drawer-empty-note { color: var(--text-muted); font-size: 12px; }
+.drawer-kiin-label { font-size: var(--text-base); color: var(--text-muted); margin-bottom: 4px; }
+.drawer-kiin-value { font-size: var(--text-lg); font-weight: 700; color: var(--text-main); }
 
 .ratings-view-toggle-auto { margin-left: auto; }
-.stat-card--up { border-top-color: var(--accent-win); }
-.stat-card--up .stat-number { color: var(--accent-win); }
-.stat-card--down { border-top-color: var(--accent-loss); }
-.stat-card--down .stat-number { color: var(--accent-loss); }
+.stat-card--up { border-top-color: var(--trend-up); }
+.stat-card--up .stat-number { color: var(--trend-up); }
+.stat-card--down { border-top-color: var(--trend-down); }
+.stat-card--down .stat-number { color: var(--trend-down); }
 .stat-card--new { border-top-color: var(--state-info-text); }
 .stat-card--new .stat-number { color: var(--state-info-text); }
 .stat-card--dropped { border-top-color: var(--state-warning-text); }
 .stat-card--dropped .stat-number { color: var(--state-warning-text); }
 .stat-card--excluded .stat-number { color: var(--text-muted); }
-.stat-card--gold { border-top-color: var(--accent-gold); }
-.stat-card--gold .stat-number { color: var(--accent-gold); }
-.stat-card--lead-p1 { border-top-color: var(--accent-loss); }
-.stat-card--lead-p1 .stat-number { color: var(--accent-loss); }
-.stat-card--lead-p2 { border-top-color: var(--state-info-text); }
-.stat-card--lead-p2 .stat-number { color: var(--state-info-text); }
+.stat-card--gold { border-top-color: var(--award); }
+.stat-card--gold .stat-number { color: var(--award); }
+.stat-card--lead-p1 { border-top-color: var(--side-a); }
+.stat-card--lead-p1 .stat-number { color: var(--side-a); }
+.stat-card--lead-p2 { border-top-color: var(--side-b); }
+.stat-card--lead-p2 .stat-number { color: var(--side-b); }
 .stat-card--lead-tie { border-top-color: var(--text-main); }
 .stat-card--lead-tie .stat-number { color: var(--text-main); }
-.stat-number--compact { font-size: 1.15rem; }
-.stat-number--roster { font-size: 1rem; }
-.ratings-lead--p1 { color: var(--accent-loss); font-weight: 600; }
-.ratings-lead--p2 { color: var(--state-info-text); font-weight: 600; }
+.stat-number--compact { font-size: var(--text-xl); }
+.stat-number--roster { font-size: var(--text-lg); }
+.ratings-lead--p1 { color: var(--side-a); font-weight: 600; }
+.ratings-lead--p2 { color: var(--side-b); font-weight: 600; }
 .ratings-lead--tie { color: var(--text-main); font-weight: 600; }
-.ratings-muted-hint { color: var(--text-muted); font-size: 12px; }
+.ratings-muted-hint { color: var(--text-muted); font-size: var(--text-xs); }
 .trend-active-chip { border-left: 3px solid var(--chip-color, var(--accent)); }
 .chip-color-dot { background: var(--chip-color, var(--accent)); }
 .ratings-file-input { display: none; }
-.ratings-import-desc { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
+.ratings-import-desc { font-size: var(--text-xs); color: var(--text-muted); margin-bottom: 12px; }
 .ratings-card-header--split { display: flex; justify-content: space-between; align-items: center; }
-.ratings-preview-badge { background: var(--accent-gold); color: var(--on-accent); font-weight: 600; padding: 2px 8px; border-radius: 4px; }
-.ratings-preview-subtitle { font-weight: 600; font-size: 12px; margin-bottom: 6px; }
+.ratings-preview-badge { background: var(--accent); color: var(--on-accent); font-weight: 600; padding: 2px 8px; border-radius: var(--radius-sm); }
+.ratings-preview-subtitle { font-weight: 600; font-size: var(--text-xs); margin-bottom: 6px; }
 .ratings-preview-subtitle--spaced { margin-top: 10px; }
-.ratings-tag-override { color: var(--state-warning-text); font-size: 10px; }
-.ratings-tag-new { color: var(--accent-win); font-size: 10px; }
-.ratings-cell-accent { font-weight: 600; color: var(--accent-gold); }
-.ratings-card-header--success { color: var(--accent-win); font-weight: 700; }
-.ratings-result-summary { font-size: 13px; line-height: 1.7; }
-.ratings-result-backup { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+.ratings-tag-override { color: var(--state-warning-text); font-size: var(--text-2xs); }
+.ratings-tag-new { color: var(--tone-success-text); font-size: var(--text-2xs); }
+.ratings-cell-accent { font-weight: 600; color: var(--accent); }
+.ratings-card-header--success { color: var(--tone-success-text); font-weight: 700; }
+.ratings-result-summary { font-size: var(--text-sm); line-height: 1.7; }
+.ratings-result-backup { font-size: var(--text-2xs); color: var(--text-muted); margin-top: 4px; }
 .ratings-result-actions { margin-top: 12px; display: flex; gap: 10px; }
 .ratings-muted { color: var(--text-muted); }
 
@@ -1896,7 +1887,7 @@ body.ratings-page {
   border-radius: 0;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1150px) {
   .ratings-page .compare-charts-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1914,14 +1905,6 @@ body.ratings-page {
 
   .ratings-page .compare-charts-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  dialog[open],
-  .command-dialog[open] {
-    animation: none !important;
-    transition: none !important;
   }
 }
 
@@ -1961,7 +1944,7 @@ body.ratings-page {
 .ratings-load-status {
   position: absolute;
   align-self: center;
-  z-index: 30;
+  z-index: var(--z-dropdown);
   margin: 0.3rem;
   padding: 0.35rem 0.65rem;
   border-radius: var(--radius-sm);
@@ -1978,7 +1961,7 @@ body.ratings-page {
 }
 .ratings-content .is-loading {
   opacity: 0.45;
-  transition: opacity 140ms ease;
+  transition: opacity var(--dur-fast) ease;
 }
 
 .ratings-style-popover > summary {
@@ -1997,7 +1980,7 @@ body.ratings-page {
   position: absolute;
   inset-inline-end: 0.5rem;
   top: calc(100% + 0.25rem);
-  z-index: 40;
+  z-index: var(--z-drawer);
   width: min(17rem, calc(100% - 1rem));
   padding: 0.75rem 0.85rem;
   border: 1px solid var(--border-light);
@@ -2031,7 +2014,7 @@ body.ratings-page {
   pointer-events: none;
 }
 .ratings-chart-svg .chart-line {
-  transition: opacity 140ms ease, stroke-width 140ms ease;
+  transition: opacity var(--dur-fast) ease, stroke-width var(--dur-fast) ease;
 }
 .ratings-chart-svg .chart-line.is-focused {
   stroke-width: 3.5px !important;
@@ -2075,7 +2058,7 @@ body.ratings-page {
   cursor: pointer;
 }
 .custom-preset-del:hover {
-  color: var(--accent-loss);
+  color: var(--tone-danger-text);
 }
 .btn-save-preset {
   border-style: dashed;
@@ -2084,7 +2067,7 @@ button.chip-color-dot {
   padding: 0;
   border: 1px solid var(--control-border);
   cursor: pointer;
-  transition: transform 120ms ease;
+  transition: transform var(--dur-fast) ease;
 }
 button.chip-color-dot:hover {
   transform: scale(1.25);
@@ -2125,7 +2108,7 @@ button.chip-color-dot:hover {
   position: absolute;
   inset-inline: 0;
   top: calc(100% + 0.25rem);
-  z-index: 42;
+  z-index: calc(var(--z-drawer) + 2);
   max-height: 16rem;
   overflow-y: auto;
   border: 1px solid var(--border-light);
@@ -2151,13 +2134,9 @@ button.chip-color-dot:hover {
 .candidate-conflict-details ul { padding-inline-start: 1.2rem; }
 .candidate-conflict-details small { display: block; color: var(--text-muted); }
 
-@media (max-width: 42rem) {
+@media (max-width: 600px) {
   #rankingTableWrap .col-age,
   #rankingTableWrap .player-orig-sub { display: none; }
   .ratings-month-stepper select { max-width: 9rem; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ratings-content .is-loading,
-  .ratings-chart-svg .chart-line,
-  button.chip-color-dot { transition: none; }
-}
+} /* end @layer overrides */

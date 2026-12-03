@@ -3,7 +3,7 @@
   const M = window.GoViewerModel, E = M.escape;
   const root = document.getElementById('playerProfile');
   if (location.protocol === 'file:') {
-    root.innerHTML = '<h1>无法读取页面资料</h1><p>请通过本地查看器服务访问。</p>';
+    root.innerHTML = '<h1>无法读取页面资料</h1><p>请通过服务器访问。</p>';
     return;
   }
 
@@ -198,11 +198,11 @@
             <summary>更多筛选</summary>
             <div class="player-games-more-body">
               <label><span>类别</span><select id="gamesCategoryFilter"><option value="all">全部类别</option><option value="world">世界大赛</option><option value="women_world">女子世界大赛</option><option value="international">其他国际比赛</option><option value="domestic">国内比赛</option></select></label>
-              <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="unclassified">赛段待核</option></select></label>
+              <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="unclassified">待归类赛段</option></select></label>
               <label><span>年份</span><input type="number" id="gamesYearFilter" min="1950" max="2100" inputmode="numeric" placeholder="如 2024"></label>
               <label><span>对手地区</span><select id="gamesOppCountryFilter"><option value="">全部地区</option><option value="CHN">中国</option><option value="KOR">韩国</option><option value="JPN">日本</option><option value="TPE">中国台北</option><option value="USA">美国</option><option value="EUR">欧洲</option></select></label>
               <label><span>执色</span><select id="gamesColorFilter"><option value="all">全部</option><option value="black">执黑</option><option value="white">执白</option><option value="unknown">执色未知</option></select></label>
-              <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="scheduled">待赛</option><option value="pending">赛果待补</option></select></label>
+              <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="scheduled">待赛</option>${publicMode ? '' : '<option value="pending">赛果待补</option>'}</select></label>
               <label class="player-games-check" title="仅含公认个人赛（世界大赛不含中环杯、世界最强／最高棋士战及世界团体赛；其他分类不含团体赛）"><input type="checkbox" id="gamesStrictOnly"><span>严格口径</span></label>
               <label class="player-games-check"><input type="checkbox" id="gamesSgfOnly"><span>仅看有棋谱</span></label>
               <label><span>排序</span><select id="gamesSortOrder"><option value="desc">最新优先</option><option value="asc">最早优先</option></select></label>
@@ -1309,7 +1309,7 @@
               ${tabsHtml}
             </div>
             <div class="titles-ledger-scroll">
-              <table class="titles-ledger-table">
+              <table class="titles-ledger-table data-table">
                 <tbody>${rowsHtml}</tbody>
               </table>
             </div>
@@ -1404,7 +1404,7 @@
     if (pills) {
       const items = [];
       if (gamesFilterState.stage !== 'all') {
-        const stageLabel = {main: '本赛', prelim: '预选', unclassified: '赛段待核'}[gamesFilterState.stage] || gamesFilterState.stage;
+        const stageLabel = {main: '本赛', prelim: '预选', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
         items.push(`<button type="button" class="player-filter-pill" data-clear-pill="stage">赛段：${E(stageLabel)} ×</button>`);
       }
       if (gamesFilterState.strict) {
@@ -1534,7 +1534,7 @@
       isFiltered ? `筛选 ${filteredCount} / ${total} 局` : `共 ${total} 局`,
       `${counts.win || 0} 胜 ${counts.loss || 0} 负`,
     ];
-    for (const [key, label] of [['no_result', '无胜负'], ['other_result', '其他完成结果'], ['scheduled', '待赛'], ['pending', '赛果待补']]) {
+    for (const [key, label] of [['no_result', '无胜负'], ['other_result', '其他完成结果'], ['scheduled', '待赛'], ...(publicMode ? [] : [['pending', '待定']])]) {
       if (counts[key]) summary.push(`${label} ${counts[key]}`);
     }
     summaryEl.textContent = summary.join(' · ');
@@ -1580,7 +1580,7 @@
     } else {
       const orderLabel = gamesFilterState.sort === 'asc' ? '按日期升序' : '按日期倒序';
       body.innerHTML = `<div class="player-games-scroll" tabindex="0" role="region" aria-label="${E(activePlayer.name_zh || '')}历史对局，可滚动查看">
-        <table class="matches-table player-games-table" aria-label="${E(activePlayer.name_zh || '')}历史对局，${orderLabel}，共 ${filteredCount} 局">
+        <table class="matches-table player-games-table data-table" aria-label="${E(activePlayer.name_zh || '')}历史对局，${orderLabel}，共 ${filteredCount} 局">
           <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th><th scope="col">对手</th><th scope="col">执色</th><th scope="col">赛果</th><th scope="col">棋谱</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table></div>${pagerHtml}`;
@@ -2592,7 +2592,7 @@
     const footHtml = (item.last_date || ratingsPairHref)
       ? `<div class="player-h2h-foot">
           ${item.last_date ? `<small class="player-h2h-date">${E(item.last_date)}</small>` : '<span></span>'}
-          ${ratingsPairHref ? `<a class="player-h2h-ratings-btn" href="${ratingsPairHref}" target="_blank" rel="noopener noreferrer" title="在等级分工作区对比两人走势">走势 ↗</a>` : ''}
+          ${ratingsPairHref ? `<a class="player-h2h-ratings-btn" href="${ratingsPairHref}" target="_blank" rel="noopener noreferrer" title="在等级分页对比两人走势">走势 ↗</a>` : ''}
         </div>`
       : '';
     return `<li class="player-h2h-item"><a class="player-h2h-row-link" href="${h2hLink(item.id)}" data-opponent="${E(item.id)}">
@@ -2753,7 +2753,7 @@
         <h1>${window.GoViewerFlags.html(player.nationality)}${E(player.name_zh)}</h1>
         ${M.nativeNameHtml(player)}
         <p class="player-page-meta">${metaLine}</p>
-        ${player.profile_note ? `<p class="player-page-note">${E(player.profile_note)}</p>` : ''}`;
+        ${!publicMode && player.profile_note ? `<p class="player-page-note">${E(player.profile_note)}</p>` : ''}`;
     }
     if (loadedOpponents.length) renderOpponentsList();
     if (careerRequested) openCareer();

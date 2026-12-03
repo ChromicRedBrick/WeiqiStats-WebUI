@@ -1,6 +1,8 @@
 /*!
  * 国际围棋赛事档案 — 多棋手横向对比独立页（compare.html）
  */
+
+@layer page {
 body.compare-page {
   height: auto;
   min-height: 100%;
@@ -60,9 +62,9 @@ body.compare-page {
 .compare-exclude-details > summary::-webkit-details-marker { display: none; }
 .compare-exclude-details > summary::after {
   content: '▾';
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--text-muted);
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-fast) ease;
 }
 .compare-exclude-details[open] > summary {
   border-bottom: 1px solid var(--border-color);
@@ -109,7 +111,7 @@ body.compare-page {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
 }
-.compare-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.compare-dialog::backdrop { background: var(--backdrop-overlay); }
 .compare-dialog fieldset { margin-bottom: .75rem; }
 .compare-dialog #compareExportModules { display: grid; gap: .25rem; }
 .compare-dialog textarea { box-sizing: border-box; width: 100%; margin-bottom: .65rem; }
@@ -136,14 +138,15 @@ body.compare-page {
   padding: 1.25rem clamp(1rem, 3.5vw, 2.5rem) 3.5rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--ui-card-gap);
 }
 
 .compare-card {
-  padding: 1rem 1.15rem;
+  padding: var(--ui-card-pad);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border-radius: var(--ui-card-radius);
   background: var(--bg-secondary);
+  box-shadow: var(--ui-card-shadow);
   min-width: 0;
 }
 
@@ -201,14 +204,14 @@ body.compare-page {
   left: 0;
   right: 0;
   top: calc(100% + 0.25rem);
-  z-index: 50;
+  z-index: var(--z-modal);
   max-height: 18rem;
   overflow-y: auto;
   padding: 0.25rem;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
   background: var(--bg-secondary);
-  box-shadow: var(--shadow);
+  box-shadow: var(--ui-popover-shadow);
 }
 
 .compare-search-item {
@@ -290,7 +293,7 @@ body.compare-page {
   gap: 0.35rem;
   padding: 0.25rem 0.55rem;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-pill);
+  border-radius: var(--ui-chip-radius);
   background: var(--bg-primary);
   color: var(--text-main);
   font-size: var(--text-sm);
@@ -307,7 +310,7 @@ body.compare-page {
 }
 
 .compare-chip-rm:hover {
-  color: var(--accent-loss);
+  color: var(--tone-danger-text);
 }
 
 .compare-status {
@@ -416,7 +419,7 @@ body.compare-page {
 .compare-rate-track {
   width: 4.5rem;
   height: 0.45rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--ui-chip-radius);
   background: var(--bg-tertiary);
   overflow: hidden;
 }
@@ -519,12 +522,12 @@ body.compare-page {
 }
 
 .dumbbell-dot--black {
-  background: #17181d;
-  border: 1.5px solid #000;
+  background: var(--stone-black-fill);
+  border: 1.5px solid var(--stone-black-stroke);
 }
 
 .dumbbell-dot--white {
-  background: #f8f8f4;
+  background: var(--stone-white-fill);
   border: 1.5px solid var(--stone-icon-border);
 }
 
@@ -562,12 +565,12 @@ body.compare-page {
   font-weight: 600;
 }
 
-.heat-t1 { background: color-mix(in srgb, var(--accent-loss) 22%, var(--bg-primary)); color: var(--accent-loss); }
-.heat-t2 { background: color-mix(in srgb, var(--accent-loss) 10%, var(--bg-primary)); color: var(--text-secondary); }
+.heat-t1 { background: color-mix(in srgb, var(--result-loss) 22%, var(--surface-card)); color: var(--result-loss); }
+.heat-t2 { background: color-mix(in srgb, var(--result-loss) 10%, var(--surface-card)); color: var(--text-secondary); }
 .heat-t3 { background: var(--bg-tertiary); color: var(--text-secondary); }
-.heat-t4 { background: color-mix(in srgb, var(--accent-win) 14%, var(--bg-primary)); color: var(--accent-win); }
-.heat-t5 { background: color-mix(in srgb, var(--accent-win) 26%, var(--bg-primary)); color: var(--accent-win); font-weight: 700; }
-.heat-t6 { background: var(--accent-win); color: var(--on-accent); font-weight: 700; }
+.heat-t4 { background: color-mix(in srgb, var(--result-win) 14%, var(--surface-card)); color: var(--result-win); }
+.heat-t5 { background: color-mix(in srgb, var(--result-win) 26%, var(--surface-card)); color: var(--result-win); font-weight: 700; }
+.heat-t6 { background: var(--result-win); color: var(--on-accent); font-weight: 700; }
 
 .compare-heat-table th,
 .compare-heat-table td,
@@ -627,14 +630,14 @@ body.compare-page {
 }
 
 .nxn-pos {
-  background: color-mix(in srgb, var(--accent-win) 16%, var(--bg-primary));
-  color: var(--accent-win);
+  background: var(--result-win-soft);
+  color: var(--result-win);
   font-weight: 600;
 }
 
 .nxn-neg {
-  background: var(--state-danger-bg);
-  color: var(--accent-loss);
+  background: var(--result-loss-soft);
+  color: var(--result-loss);
 }
 
 .nxn-even {
@@ -691,3 +694,4 @@ body.compare-page {
     text-align: left;
   }
 }
+} /* end @layer page */

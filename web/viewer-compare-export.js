@@ -142,6 +142,8 @@
     }
     frame.append(title, ...copy);
     document.body.append(frame);
+    const forceLight = Boolean(window.GoViewerPrefs?.get?.()?.exportLight);
+    if (forceLight) document.body.classList.add('export-force-light');
     let snapshot, width, height;
     try {
       const missingWidth = Math.max(0, ...[...frame.querySelectorAll('.compare-table-scroll')]
@@ -157,6 +159,7 @@
       originals.forEach((source, idx) => copyElementStyle(source, copies[idx]));
       Object.assign(snapshot.style, {position: 'static', left: 'auto', top: 'auto'});
     } finally {
+      if (forceLight) document.body.classList.remove('export-force-light');
       frame.remove();
     }
     await inlineFlags(snapshot);

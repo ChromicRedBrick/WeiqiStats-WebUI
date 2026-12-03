@@ -1,3 +1,4 @@
+@layer page {
 .player-opponents-page [hidden] { display: none; }
 
 .opponents-title {
@@ -77,3 +78,4 @@
   }
   .opponents-table thead th:first-child { background: var(--bg-tertiary); }
 }
+} /* end @layer page */

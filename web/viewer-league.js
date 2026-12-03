@@ -34,7 +34,8 @@
     if (winner && pair.some(p => p.id === winner) && pair.filter(p => p.id).length === 2) {
       return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '胜' : '负'};
     }
-    return game.match_status === 'scheduled' ? {kind: 'scheduled', label: '待赛'} : {kind: 'pending', label: '赛果待补'};
+    const pendingText = (typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public') ? '待定' : '赛果待补';
+    return game.match_status === 'scheduled' ? {kind: 'scheduled', label: '待赛'} : {kind: 'pending', label: pendingText};
   }
   function buildGroup(group, data, qualifiers) {
     const players = new Map(), pairs = new Map(), columns = new Map();

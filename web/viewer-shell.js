@@ -320,7 +320,7 @@
     let items = [], active = -1, lastFocus = null;
     let remoteQuery = '', remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
     const standalone = !document.getElementById('mainView');
-    const uiStylePref = () => document.body.dataset.uiStyle || 'modern';
+    const uiStylePref = () => document.body.dataset.uiStyle || 'traditional';
     const themeCommands = [
       ['light', '浅色外观', 'sun', '浅色 主题 外观 light'],
       ['dark', '深色外观', 'moon', '深色 主题 外观 dark'],
@@ -328,8 +328,8 @@
     ].map(([key, label, icon, keywords]) => ({section: 'view', label, icon, keywords,
       run: () => window.GoViewerTheme?.setPreference(key)}));
     const uiStyleCommands = [
-      ['modern', '界面样式：现代', 'table', '界面 样式 现代 style modern'],
       ['traditional', '界面样式：传统', 'table', '界面 样式 传统 高密度 style traditional'],
+      ['modern', '界面样式：现代', 'table', '界面 样式 现代 style modern'],
     ].map(([key, label, icon, keywords]) => ({
       section: 'view',
       id: `ui-style-${key}`,
@@ -338,6 +338,21 @@
       icon,
       keywords,
       run: () => window.GoViewerUiStyle?.set(key),
+    }));
+    const currentPreset = () => window.GoViewerPrefs?.get?.().preset || document.body.dataset.preset || 'archive';
+    const presetCommands = [
+      ['archive', '预设：档案', 'table', '预设 档案 默认 archive'],
+      ['reading', '预设：阅读', 'monitor', '预设 阅读 reading'],
+      ['present', '预设：演示', 'monitor', '预设 演示 投屏 present'],
+      ['print', '预设：打印', 'table', '预设 打印 素色 print'],
+    ].map(([key, label, icon, keywords]) => ({
+      section: 'view',
+      id: `preset-${key}`,
+      label,
+      meta: currentPreset() === key ? '当前' : '',
+      icon,
+      keywords,
+      run: () => window.GoViewerPrefs?.applyPreset?.(key),
     }));
 
     const tableOpen = () => !document.getElementById('tableView')?.hidden;
@@ -385,6 +400,8 @@
         {section: 'nav', label: '等级分', icon: 'trophy', keywords: '等级分 榜单', run: () => { location.href = 'ratings.html'; }},
         ...themeCommands,
         ...uiStyleCommands,
+        ...presetCommands,
+        ...presetCommands,
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
       ];
       const isPublic = window.GO_STATS_DATA_MODE === 'public';
@@ -413,6 +430,7 @@
         {section: 'view', id: 'theme-dark', label: '切换为深色外观', meta: themePref() === 'dark' ? '当前' : '分层炭灰', icon: 'moon', keywords: '深色 主题 外观 theme dark', run: () => window.GoViewerTheme?.setPreference('dark')},
         {section: 'view', id: 'theme-auto', label: '跟随系统外观', meta: themePref() === 'auto' ? '当前' : '随系统明暗自动切换', icon: 'monitor', keywords: '跟随 系统 自动 主题 theme auto', run: () => window.GoViewerTheme?.setPreference('auto')},
         ...uiStyleCommands,
+        ...presetCommands,
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
         ...(!isPublic ? [{section: 'view', id: 'edit-mode', label: editMode() ? '关闭编辑模式' : '开启编辑模式', meta: editMode() ? '退出编辑' : '允许修改资料与棋谱关联', icon: 'edit', keywords: '编辑 模式 edit', run: () => click('btnEditMode'), element: 'btnEditMode'}] : [])
       ];
@@ -746,6 +764,16 @@
         <summary class="btn btn-sm ui-settings-trigger" id="btnUiSettings" aria-haspopup="true">界面设置</summary>
         <div class="ui-settings-panel" role="group" aria-label="界面设置">
           <div class="ui-settings-row">
+            <span class="ui-settings-label">预设</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
+              <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（传统浅色）">档案</button>
+              <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（现代随系统）">阅读</button>
+              <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
+              <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
+              <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
             <span class="ui-settings-label">外观主题</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
               <button class="view-toggle-btn" id="btnThemeLight" data-theme-option="light" type="button" aria-pressed="false" title="浅色外观">浅色</button>
@@ -756,17 +784,52 @@
           <div class="ui-settings-row">
             <span class="ui-settings-label">界面样式</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面样式">
+              <button class="view-toggle-btn" id="btnUiStyleTraditional" data-ui-style-option="traditional" type="button" aria-pressed="true" title="传统界面样式">传统</button>
               <button class="view-toggle-btn" id="btnUiStyleModern" data-ui-style-option="modern" type="button" aria-pressed="false" title="现代界面样式">现代</button>
-              <button class="view-toggle-btn" id="btnUiStyleTraditional" data-ui-style-option="traditional" type="button" aria-pressed="false" title="传统界面样式">传统</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">密度</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="密度">
+              <button class="view-toggle-btn" data-density-option="compact" type="button" aria-pressed="true">紧凑</button>
+              <button class="view-toggle-btn" data-density-option="standard" type="button" aria-pressed="false">标准</button>
+              <button class="view-toggle-btn" data-density-option="comfortable" type="button" aria-pressed="false">宽松</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <label class="ui-settings-label" for="rngFontScale">字号</label>
+            <div class="ui-settings-slider-wrap">
+              <input class="ui-settings-range" id="rngFontScale" data-font-scale-range type="range" min="90" max="125" step="5" value="100" aria-label="字号">
+              <span class="ui-settings-value" data-font-scale-value>100%</span>
+              <button class="btn btn-sm ui-settings-reset" data-font-scale-reset type="button" title="恢复默认字号" disabled>重置</button>
             </div>
           </div>
           <div class="ui-settings-row ui-settings-row--width">
             <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
             <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="75" aria-label="横向宽度">
+              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
               <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
               <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
             </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">主色</span>
+            <div class="ui-settings-accents" role="group" aria-label="主色">
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="靛" aria-pressed="true" title="靛"></button>
+              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="蓝" aria-pressed="false" title="蓝"></button>
+              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="墨" aria-pressed="false" title="墨"></button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">棋盘</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
+              <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
+              <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
+              <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
           </div>
         </div>
       </details>`;
@@ -798,6 +861,7 @@
     }
     window.GoViewerUiStyle?.init?.({buttonsRoot: menu || document});
     window.GoViewerUiWidth?.init?.({controlsRoot: menu || document});
+    window.GoViewerPrefs?.init?.({controlsRoot: menu || document});
     if (!menu || menu.dataset.settingsBound === '1') return;
     menu.dataset.settingsBound = '1';
     const summary = menu.querySelector('summary');

@@ -47,6 +47,16 @@
         <summary class="btn btn-sm ui-settings-trigger" id="btnUiSettings" aria-haspopup="true">界面设置</summary>
         <div class="ui-settings-panel" role="group" aria-label="界面设置">
           <div class="ui-settings-row">
+            <span class="ui-settings-label">预设</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
+              <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（传统浅色）">档案</button>
+              <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（现代随系统）">阅读</button>
+              <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
+              <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
+              <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
             <span class="ui-settings-label">外观主题</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
               <button class="view-toggle-btn" id="btnThemeLight" data-theme-option="light" type="button" aria-pressed="false" title="浅色外观">浅色</button>
@@ -57,17 +67,52 @@
           <div class="ui-settings-row">
             <span class="ui-settings-label">界面样式</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面样式">
+              <button class="view-toggle-btn" id="btnUiStyleTraditional" data-ui-style-option="traditional" type="button" aria-pressed="true" title="传统界面样式">传统</button>
               <button class="view-toggle-btn" id="btnUiStyleModern" data-ui-style-option="modern" type="button" aria-pressed="false" title="现代界面样式">现代</button>
-              <button class="view-toggle-btn" id="btnUiStyleTraditional" data-ui-style-option="traditional" type="button" aria-pressed="false" title="传统界面样式">传统</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">密度</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="密度">
+              <button class="view-toggle-btn" data-density-option="compact" type="button" aria-pressed="true">紧凑</button>
+              <button class="view-toggle-btn" data-density-option="standard" type="button" aria-pressed="false">标准</button>
+              <button class="view-toggle-btn" data-density-option="comfortable" type="button" aria-pressed="false">宽松</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <label class="ui-settings-label" for="rngFontScale">字号</label>
+            <div class="ui-settings-slider-wrap">
+              <input class="ui-settings-range" id="rngFontScale" data-font-scale-range type="range" min="90" max="125" step="5" value="100" aria-label="字号">
+              <span class="ui-settings-value" data-font-scale-value>100%</span>
+              <button class="btn btn-sm ui-settings-reset" data-font-scale-reset type="button" title="恢复默认字号" disabled>重置</button>
             </div>
           </div>
           <div class="ui-settings-row ui-settings-row--width">
             <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
             <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="75" aria-label="横向宽度">
+              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
               <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
               <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
             </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">主色</span>
+            <div class="ui-settings-accents" role="group" aria-label="主色">
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="靛" aria-pressed="true" title="靛"></button>
+              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="蓝" aria-pressed="false" title="蓝"></button>
+              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="墨" aria-pressed="false" title="墨"></button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">棋盘</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
+              <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
+              <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
+              <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
           </div>
         </div>
       </details>
@@ -293,7 +338,7 @@
         </div>
         <div id="tableRounds" class="table-rounds" aria-label="按轮次查看"></div>
         <div class="table-scroll">
-          <table class="matches-table" id="matchesTable">
+          <table class="matches-table data-table" id="matchesTable">
             <thead><tr><th>届次</th><th>轮次</th><th>对局</th><th>棋手一</th><th>棋手二</th><th>赛果</th><th>日期</th><th>状态</th><th>操作</th></tr></thead>
             <tbody id="matchesTableBody"></tbody>
           </table>
@@ -437,6 +482,7 @@
   <script src="viewer-team.js"></script>
   <script src="viewer-league.js"></script>
   <script src="viewer-group-double.js"></script>
+  <script src="viewer-prefs.js"></script>
   <script src="viewer-theme.js"></script>
   <script src="viewer-router.js"></script>
   <script src="viewer.js"></script>

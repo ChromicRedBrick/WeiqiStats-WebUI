@@ -7,6 +7,7 @@
 const M = window.GoViewerModel;
 const esc = M.escape;
 const getFlagSvg = (nat) => window.GoViewerFlags.html(nat);
+const isPublic = () => Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
 
 let host = null;
 let drawerStatusMessage = '';
@@ -88,10 +89,10 @@ async function loadPlayerRatingSection(pInfo, pName) {
     if (systems.korea && pInfo?.nationality === 'KOR') primarySys = 'korea';
 
     const cand = data.candidate;
-    const isEdit = Boolean(window.GoViewerEditor?.enabled());
+    const isEdit = !isPublic() && Boolean(window.GoViewerEditor?.enabled());
 
     let candHtml = '';
-    if (cand) {
+    if (!isPublic() && cand) {
       if (cand.status === 'approved' || data.is_linked) {
         candHtml = `<span class="badge-approved" title="等级分姓名已审核绑定到此档案">等级分已关联</span>`;
       } else if (cand.status === 'pending') {
@@ -198,7 +199,7 @@ async function loadPlayerRatingSection(pInfo, pName) {
         setDrawerStatus(`已成功绑定等级分姓名【${btn.dataset.name}】至棋手档案【${pName}】！`, false);
         await loadPlayerRatingSection(pInfo, pName);
       } catch (err) {
-        setDrawerStatus('绑定失败: ' + err.message, true);
+        setDrawerStatus(isPublic() ? '操作失败，请稍后重试。' : ('绑定失败: ' + err.message), true);
       }
     });
 
@@ -209,15 +210,9 @@ async function loadPlayerRatingSection(pInfo, pName) {
 }
 
 function show(playerNameOrId) {
-  const {indexList, allData, playerList, playerAliases} = host.sources();
+  const {playerList, playerAliases} = host.sources();
   const pInfo = M.findPlayer(playerList, playerNameOrId, playerAliases);
   const pName = pInfo ? pInfo.name_zh : playerNameOrId;
-
-  // Count titles & runner ups in indexList
-  const isCoreWorld = x => (typeof M.isCoreWorld === 'function' ? M.isCoreWorld(x) : M.isWorld(x));
-  const champEditions = pInfo ? indexList.filter(x => isCoreWorld(x) && x.champion_id === pInfo.id) : [];
-  const runnerEditions = pInfo ? indexList.filter(x => isCoreWorld(x) && x.runner_up_id === pInfo.id) : [];
-  const otherResults = pInfo ? indexList.filter(x => !isCoreWorld(x) && [x.champion_id,x.runner_up_id].includes(pInfo.id)) : [];
 
   const drawer = document.getElementById("playerDrawer");
   const drawerTitle = document.getElementById("drawerPlayerName");
@@ -237,51 +232,17 @@ function show(playerNameOrId) {
 
     ${M.nativeNameHtml(pInfo)}
     <div class="profile-birth">生日：${esc(pInfo?.birth_date || '—')}</div>
-    ${otherResults.length ? `<div class="profile-birth">其他赛事成绩：${otherResults.map(e=>`${esc(M.categoryLabel(e))}·${esc(e.tournament_short)}${esc(M.editionLabel(e))}${e.champion_id===pInfo.id?'冠军':'亚军'}`).join('；')}</div>` : ''}
 
     <p id="drawerRatingStatus" class="drawer-action-status" role="status" aria-live="polite" hidden></p>
     <div id="playerRatingDrawerSection" class="drawer-rating-section"></div>
-
-    <div class="drawer-stats-grid">
-      <div class="stat-card">
-        <div class="stat-number">${champEditions.length}</div>
-        <div class="stat-title">世界大赛冠军</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-number stat-number--silver">${runnerEditions.length}</div>
-        <div class="stat-title">世界大赛亚军</div>
-      </div>
-    </div>
-
-    <h4 class="drawer-section-title drawer-section-title--gold">夺冠赛事</h4>
-    <div class="drawer-title-list">
-      ${champEditions.length > 0 ? champEditions.map(ed => `
-        <div class="title-item" onclick="loadAndCloseDrawer('${ed.id}')">
-          <div class="title-item-head">${ed.year}年 ${esc(ed.tournament_short)} ${ed.edition_number != null ? `(第${ed.edition_number}届)` : ''}</div>
-          <div class="title-item-sub">决赛 ${esc(ed.finals_score)} 战胜 ${esc(ed.runner_up)}</div>
-        </div>
-      `).join('') : '<div class="drawer-empty-note">无冠军头衔记录</div>'}
-    </div>
-
-    ${runnerEditions.length > 0 ? `
-      <h4 class="drawer-section-title drawer-section-title--silver">亚军赛事</h4>
-      <div class="drawer-title-list drawer-title-list--runner">
-        ${runnerEditions.map(ed => `
-          <div class="title-item title-item--silver" onclick="loadAndCloseDrawer('${ed.id}')">
-            <div class="title-item-head">${ed.year}年 ${esc(ed.tournament_short)} ${ed.edition_number != null ? `(第${ed.edition_number}届)` : ''}</div>
-            <div class="title-item-sub">决赛负于 ${esc(ed.champion)} (${esc(ed.finals_score)})</div>
-          </div>
-        `).join('')}
-      </div>
-    ` : ''}
-    ${pInfo?.id ? '<div class="drawer-review" id="playerReviewInfo"></div>' : ''}
+    ${!isPublic() && pInfo?.id ? '<div class="drawer-review" id="playerReviewInfo"></div>' : ''}
   `;
 
   drawer.classList.add("open");
   loadPlayerRatingSection(pInfo, pName);
 
-  if (pInfo?.id) window.GoViewerReview?.infoInto('playerReviewInfo', 'players', pInfo.id);
-  if (pInfo?.id && window.GoViewerEditor?.enabled()) {
+  if (!isPublic() && pInfo?.id) window.GoViewerReview?.infoInto('playerReviewInfo', 'players', pInfo.id);
+  if (!isPublic() && pInfo?.id && window.GoViewerEditor?.enabled()) {
     window.GoViewerEditor.embed(document.getElementById('playerInlineEditor'), 'players', pInfo.id, {focusFields: []}).then(session => {
       const button = document.getElementById('playerInlineSave');
       if (button && session) button.onclick = () => session.save({close: false});

@@ -89,6 +89,7 @@
       try {
         localStorage.setItem(THEME_KEY, pref);
       } catch (_) {}
+      window.GoViewerPrefs?.update?.({theme: pref});
     }
     syncButtons(opts.buttonsRoot);
     syncToggle(effective);
@@ -184,13 +185,13 @@
 
   const STYLE_KEY = 'go_viewer_ui_style_v1';
   const VALID = ['modern', 'traditional'];
-  let currentStyle = 'modern';
+  let currentStyle = 'traditional';
   let currentRoot = null;
   let listenersBound = false;
 
   function normalize(value, fallback) {
     if (VALID.includes(value)) return value;
-    return VALID.includes(fallback) ? fallback : 'modern';
+    return VALID.includes(fallback) ? fallback : 'traditional';
   }
 
   function getStoredStyle() {
@@ -219,7 +220,7 @@
     }
     const stored = getStoredStyle();
     if (stored) return stored;
-    return normalize(opts.fallback, 'modern');
+    return normalize(opts.fallback, 'traditional');
   }
 
   function syncButtons(root) {
@@ -257,6 +258,15 @@
       try {
         localStorage.setItem(STYLE_KEY, next);
       } catch (_) {}
+      if (window.GoViewerPrefs?.update) {
+        const cur = window.GoViewerPrefs.get();
+        const prevDefault = cur.style === 'modern' ? 'standard' : 'compact';
+        const nextPatch = {style: next};
+        if (cur.density === prevDefault) {
+          nextPatch.density = next === 'modern' ? 'standard' : 'compact';
+        }
+        window.GoViewerPrefs.update(nextPatch);
+      }
     }
     if (opts.syncUrl) {
       syncUrlParam(next);
@@ -336,7 +346,7 @@
   }
 
   function defaultKnobValue() {
-    const style = document.documentElement?.dataset?.uiStyle || document.body?.dataset?.uiStyle || 'modern';
+    const style = document.documentElement?.dataset?.uiStyle || document.body?.dataset?.uiStyle || 'traditional';
     return style === 'traditional' ? 100 : 75;
   }
 
@@ -418,6 +428,7 @@
         if (next !== null) localStorage.setItem(WIDTH_KEY, String(next));
         else localStorage.removeItem(WIDTH_KEY);
       } catch (_) {}
+      window.GoViewerPrefs?.update?.({width: next});
     }
     if (opts.syncUrl) {
       syncUrlParam(next);

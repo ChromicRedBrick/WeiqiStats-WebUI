@@ -14,64 +14,66 @@
 /* 明暗无关的排版、圆角与阴影变量 */
 body[data-ui-style="traditional"] {
   --leading-normal: 1.4;
-  --text-xs: 0.75rem;      /* 12px：避免 11px 缩图发糊 */
-  --radius-md: 4px;
-  --radius-lg: 4px;
-  --radius: 4px;
+  --text-2xs: calc(0.6875rem * var(--ui-font-scale)); /* 11px */
+  --text-xs: calc(0.75rem * var(--ui-font-scale));    /* 12px：避免 11px 缩图发糊 */
+  --text-sm: calc(0.75rem * var(--ui-font-scale));    /* 12px：传统控件与状态标签保持 12px */
+  --text-base: calc(0.8125rem * var(--ui-font-scale));/* 13px */
+  --text-md: calc(0.875rem * var(--ui-font-scale));   /* 14px：传统表格正文保持 14px */
+  --radius-md: var(--radius-sm);
+  --radius-lg: var(--radius-sm);
+  --radius: var(--radius-sm);
+  --elev-1: none;
+  --elev-2: 0 2px 8px rgba(0, 0, 0, 0.14);
+  --elev-3: 0 4px 16px rgba(0, 0, 0, 0.18);
   --shadow: none;
   --shadow-control: none;
-  --shadow-elevated: 0 2px 8px rgba(0, 0, 0, 0.14);
+  --shadow-elevated: var(--elev-2);
 
-  /* 传统表格专用局部语义变量（浅色默认） */
-  --trad-thead-bg: #eceae4;
-  --trad-zebra-bg: #f6f5f1;
-  --trad-status-done: #1f7a4d;
-  --trad-status-info: #24467e;
-  --trad-status-warn: #8a5a00;
-  --trad-status-err: #9b1c14;
-  --trad-status-neutral: #4f5259;
+  /* 双风格语义令牌：传统高密度方正覆写 */
+  --ui-card-pad: 0.55rem 0.75rem;
+  --ui-card-gap: 0.55rem;
+  --ui-card-radius: 3px;
+  --ui-control-radius: 3px;
+  --ui-chip-radius: 3px;
+  --ui-card-shadow: var(--elev-1);
+  --ui-popover-shadow: var(--elev-2);
+  --chart-grid: rgba(32, 33, 36, 0.09);
+  --chart-grid-dashed: rgba(32, 33, 36, 0.16);
+
+  --trad-thead-bg: var(--gray-3);
+  --trad-zebra-bg: var(--gray-2);
 }
 
-/* 浅色主题变量（显式排除 dark，避免同权重覆盖 body[data-theme="dark"]） */
-body[data-ui-style="traditional"]:not([data-theme="dark"]) {
-  --bg-primary: #fbfbf9;
-  --border-color: #d2cfc7;
-  --border-light: #b5b2a9;
-  --text-secondary: #2b2e33;
+/* 浅色主题变量（显式排除 dark 或处于导出强制浅色模式） */
+body[data-ui-style="traditional"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --bg-primary: var(--gray-1);
+  --border-color: var(--gray-5);
+  --border-light: var(--gray-6);
+  --text-secondary: var(--gray-11);
   --text-muted: #4a4d53;
-  --surface-glass: #ffffff;
+  --surface-glass: var(--gray-0);
 }
 
 /* 深色主题变量（高权重覆盖，保持深底并提亮边框与文字） */
-body[data-ui-style="traditional"][data-theme="dark"] {
-  --bg-primary: #131418;
-  --border-color: #3d424e;
-  --border-light: #555c6c;
-  --text-secondary: #cfd3de;
+body[data-ui-style="traditional"][data-theme="dark"]:not(.export-force-light) {
+  --bg-primary: var(--night-0);
+  --border-color: var(--night-5);
+  --border-light: var(--night-7);
+  --text-secondary: var(--night-10);
   --text-muted: #a4aab9;
-  --surface-glass: #1b1d23;
+  --surface-glass: var(--night-2);
 
   --trad-thead-bg: #2a2d36;
   --trad-zebra-bg: #20232a;
-  --trad-status-done: #6fd3b0;
-  --trad-status-info: #bad4f2;
-  --trad-status-warn: #f2d6a2;
-  --trad-status-err: #ffb4b4;
-  --trad-status-neutral: #c3c7d3;
+  --chart-grid: rgba(255, 255, 255, 0.11);
+  --chart-grid-dashed: rgba(255, 255, 255, 0.18);
 }
 
 /* ==========================================================================
-   2. 公共数据表格与无底色状态标签（阶段 2 & 3）
+   2. 公共数据表格与无底色状态标签（阶段 2 & 3：已收敛至 .data-table）
    ========================================================================== */
 
-body[data-ui-style="traditional"] :is(
-  .matches-table,
-  .annual-table,
-  .h2h-table,
-  .player-games-table,
-  .player-ratings-table,
-  .ratings-data-table
-) {
+body[data-ui-style="traditional"] .data-table {
   font-size: var(--text-md);
   font-weight: 400;
   color: var(--table-body-text);
@@ -79,14 +81,7 @@ body[data-ui-style="traditional"] :is(
   line-height: 1.35;
 }
 
-body[data-ui-style="traditional"] :is(
-  .matches-table,
-  .annual-table,
-  .h2h-table,
-  .player-games-table,
-  .player-ratings-table,
-  .ratings-data-table
-) thead th {
+body[data-ui-style="traditional"] .data-table thead th {
   padding: 0.35rem 0.55rem;
   background: var(--trad-thead-bg);
   color: var(--text-main);
@@ -94,53 +89,56 @@ body[data-ui-style="traditional"] :is(
   border-bottom: 1px solid var(--table-divider);
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: var(--z-raised);
 }
 
-body[data-ui-style="traditional"] :is(
-  .matches-table,
-  .annual-table,
-  .h2h-table,
-  .player-games-table,
-  .player-ratings-table,
-  .ratings-data-table
-) tbody td {
+body[data-ui-style="traditional"] .players-table thead th {
+  top: calc(var(--space-2) + var(--players-toolbar-height, 0px));
+}
+
+body[data-ui-style="traditional"] .data-table tbody td {
   padding: 0.28rem 0.55rem;
   border-bottom: 1px solid var(--table-divider);
   vertical-align: middle;
 }
 
-body[data-ui-style="traditional"] :is(
-  .matches-table,
-  .annual-table,
-  .h2h-table,
-  .player-games-table,
-  .player-ratings-table,
-  .ratings-data-table
-) tbody tr:nth-child(even):not(.table-row-located) {
+body[data-ui-style="traditional"] .data-table tbody tr:nth-child(even):not(.table-row-located) {
   background: var(--trad-zebra-bg);
 }
 
-body[data-ui-style="traditional"] :is(
-  .matches-table,
-  .annual-table,
-  .h2h-table,
-  .player-games-table,
-  .player-ratings-table,
-  .ratings-data-table
-) tbody tr:hover {
+body[data-ui-style="traditional"] .data-table tbody tr:hover {
   background: var(--accent-soft);
 }
 
-/* 胜者高亮（不改动负者常规色） */
+/* 胜者高亮（不改动负者常规色，全站统一红胜） */
 body[data-ui-style="traditional"] :is(
   .table-player.is-winner,
   .annual-player-link.is-winner,
-  .player-row.winner .player-name
-) {
-  color: var(--accent-win);
+  .player-row.winner .player-name,
+  .h2h-status-win
+),
+body[data-ui-style="traditional"] .player-games-result .table-status:not(.player-games-loss):not([class*="table-status-"]) {
+  color: var(--result-win);
   font-weight: 700;
 }
+
+body[data-ui-style="traditional"] .ui-chip {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+body[data-ui-style="traditional"] .ui-chip[data-tone="success"] { color: var(--tone-success-text); }
+body[data-ui-style="traditional"] .ui-chip[data-tone="info"] { color: var(--tone-info-text); }
+body[data-ui-style="traditional"] .ui-chip[data-tone="warning"] { color: var(--tone-warning-text); }
+body[data-ui-style="traditional"] .ui-chip[data-tone="danger"] { color: var(--tone-danger-text); }
+body[data-ui-style="traditional"] .ui-chip[data-tone="neutral"] { color: var(--tone-neutral-text); }
+body[data-ui-style="traditional"] .ui-chip[data-tone="research"] { color: var(--tone-research-text); }
+body[data-ui-style="traditional"] .ui-chip[data-tone="award"] { color: var(--award); }
 
 /* 状态标签：去底色、去边框、去胶囊圆角，仅留 700 字重高对比文字 */
 body[data-ui-style="traditional"] :is(
@@ -149,6 +147,7 @@ body[data-ui-style="traditional"] :is(
   .match-status-pill,
   .review-badge,
   .h2h-status-chip,
+  .players-status-badge,
   .player-ratings-chip[data-status]
 ) {
   padding: 0;
@@ -165,13 +164,13 @@ body[data-ui-style="traditional"] :is(
   .table-status,
   .table-status-decided,
   .table-status-completed,
-  .h2h-status-win
+  .players-status-badge--verified
 ) {
-  color: var(--trad-status-done);
+  color: var(--tone-success-text);
 }
 
 body[data-ui-style="traditional"] .player-ratings-chip[data-status="ok"] {
-  color: var(--trad-status-done);
+  color: var(--tone-success-text);
 }
 
 /* 进行中／信息 */
@@ -182,7 +181,7 @@ body[data-ui-style="traditional"] :is(
   .catalog-status-tag,
   .h2h-status-other_result
 ) {
-  color: var(--trad-status-info);
+  color: var(--tone-info-text);
 }
 
 /* 待核／警示 */
@@ -191,16 +190,17 @@ body[data-ui-style="traditional"] :is(
   .table-status-warning,
   .review-badge,
   .h2h-status-scheduled,
-  .h2h-status-pending
+  .h2h-status-pending,
+  .players-status-badge--pending
 ) {
-  color: var(--trad-status-warn);
+  color: var(--tone-warning-text);
 }
 
 body[data-ui-style="traditional"] :is(
   .player-ratings-chip[data-status="rank_missing"],
   .player-ratings-chip[data-status="limitation"]
 ) {
-  color: var(--trad-status-warn);
+  color: var(--tone-warning-text);
 }
 
 /* 错误／缺失 */
@@ -209,7 +209,7 @@ body[data-ui-style="traditional"] :is(
   .table-status-missing,
   .h2h-status-review
 ) {
-  color: var(--trad-status-err);
+  color: var(--tone-danger-text);
 }
 
 body[data-ui-style="traditional"] :is(
@@ -217,7 +217,7 @@ body[data-ui-style="traditional"] :is(
   .player-ratings-chip[data-status="conflict"],
   .player-ratings-chip[data-status="excluded"]
 ) {
-  color: var(--trad-status-err);
+  color: var(--tone-danger-text);
 }
 
 /* 中性（含棋手历史对局“负”标签） */
@@ -226,9 +226,10 @@ body[data-ui-style="traditional"] :is(
   .table-status-neutral,
   .player-games-loss,
   .match-status-pill,
-  .h2h-status-no_result
+  .h2h-status-no_result,
+  .players-status-badge--unverified
 ) {
-  color: var(--trad-status-neutral);
+  color: var(--tone-neutral-text);
 }
 
 /* ==========================================================================
@@ -241,7 +242,8 @@ body[data-ui-style="traditional"] :is(
   .h2h-main,
   .player-page-main,
   .players-main,
-  .ratings-page-main
+  .ratings-page-main,
+  .compare-main
 ) {
   max-width: none;
   padding-left: clamp(0.75rem, 2vw, 1.5rem);
@@ -253,7 +255,8 @@ body[data-ui-style="traditional"] :is(
   .h2h-nav,
   .player-page-nav,
   .players-page-nav,
-  .ratings-page-nav
+  .ratings-page-nav,
+  .compare-nav
 ) {
   padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
 }
@@ -272,8 +275,8 @@ body[data-ui-style="traditional"] :is(
   .player-career-section,
   .player-page-titles
 ) {
-  padding: 0.55rem 0.75rem;
-  border-radius: var(--radius-lg);
+  padding: var(--ui-card-pad);
+  border-radius: var(--ui-card-radius);
   box-shadow: none;
 }
 
@@ -307,7 +310,7 @@ body[data-ui-style="traditional"] .annual-year-title-group {
 }
 
 body[data-ui-style="traditional"] .annual-heading {
-  font-size: 1.125rem;
+  font-size: var(--text-xl);
 }
 
 body[data-ui-style="traditional"] .annual-year-chips {
@@ -449,14 +452,25 @@ body[data-ui-style="traditional"] .ratings-table-container {
   border-radius: var(--radius-md);
 }
 
+body[data-ui-style="traditional"] .players-main {
+  margin-top: 0.65rem;
+  margin-bottom: 2.5rem;
+  gap: var(--ui-card-gap);
+}
+
+body[data-ui-style="traditional"] .players-toolbar-card {
+  padding: var(--ui-card-pad);
+}
+
 body[data-ui-style="traditional"] .players-toolbar-card,
-body[data-ui-style="traditional"] .players-table-wrap {
-  border-radius: var(--radius-sm, 4px);
+body[data-ui-style="traditional"] .players-table-wrap,
+body[data-ui-style="traditional"] .opponents-table-wrap {
+  border-radius: var(--ui-card-radius);
   box-shadow: none;
 }
 
 body[data-ui-style="traditional"] .players-table tbody tr:nth-child(even):not(:hover, .is-kbd-active) {
-  background: var(--bg-secondary);
+  background: var(--trad-zebra-bg);
 }
 
 body[data-ui-style="traditional"] :is(.catalog-empty, .ui-empty-state) {
@@ -476,6 +490,134 @@ body[data-ui-style="traditional"] :is(.player-h2h-ratings-btn, .player-h2h-diff,
 body[data-ui-style="traditional"] :is(.player-nav-quick-input, .player-nav-quick-results, .player-title-group, .title-year-link) {
   border-radius: var(--radius-sm);
   box-shadow: none;
+}
+
+
+/* ==========================================================================
+   5b. 多棋手对比页、等级分工作区与棋手页新组件传统化统一
+   ========================================================================== */
+
+body[data-ui-style="traditional"] .compare-main {
+  padding-top: 0.65rem;
+  padding-bottom: 2.5rem;
+  gap: var(--ui-card-gap);
+}
+
+body[data-ui-style="traditional"] :is(
+  .compare-card,
+  .compare-leader-card,
+  .compare-exclude-details,
+  .career-matrix-details,
+  .player-ratings-card,
+  .career-breakdown-card,
+  .career-annual-chart-wrap,
+  .ratings-summary-cards .stat-card,
+  .ratings-toolbar,
+  .trend-players-unified-bar,
+  .ratings-chart-container
+) {
+  border-radius: var(--ui-card-radius);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] .compare-card {
+  padding: var(--ui-card-pad);
+}
+
+body[data-ui-style="traditional"] .compare-leader-card {
+  padding: 0.45rem 0.65rem;
+  border-top-width: 1px;
+  border-top-color: var(--border-color);
+  border-left: 3px solid var(--award);
+}
+
+/* 传统方正几何：将全站筛选胶囊、分段切换与辅助标签收敛为 3px 方形（保留圆点类为圆形） */
+body[data-ui-style="traditional"] :is(
+  .player-chip,
+  .player-filter-pill,
+  .player-ratings-tab,
+  .player-ratings-range-btn,
+  .player-ratings-badge,
+  .player-ratings-count,
+  .player-ratings-metric-switch,
+  .players-pill,
+  .players-alias-hit,
+  .compare-chip,
+  .annual-year-chip,
+  .recent-form-switch,
+  .recent-form-win-btn,
+  .recent-form-streak,
+  .career-annual-range,
+  .career-range-btn,
+  .career-year-badge,
+  .career-small-sample-chip,
+  .player-games-sgf-btn,
+  .btn-time-pill,
+  .btn-preset-pill,
+  .btn-quick-player,
+  .btn-align-pill,
+  .view-toggle-group,
+  .view-toggle-group[data-segmented],
+  .view-toggle-group[data-segmented] .segment-indicator,
+  .view-toggle-btn,
+  .view-toggle-group[data-segmented] .view-toggle-btn,
+  .ratings-tab-btn,
+  .nat-group-pill,
+  .titles-region-badge,
+  .title-group-count
+) {
+  border-radius: var(--ui-chip-radius);
+  box-shadow: none;
+}
+
+body[data-ui-style="traditional"] :is(
+  .ratings-toolbar,
+  .trend-players-unified-bar
+) {
+  padding: 0.45rem 0.65rem;
+}
+
+body[data-ui-style="traditional"] .ratings-summary-cards {
+  gap: 0.45rem;
+}
+
+body[data-ui-style="traditional"] .ratings-summary-cards .stat-card {
+  padding: 0.45rem 0.7rem;
+}
+
+body[data-ui-style="traditional"] .titles-ledger-scroll {
+  border-radius: var(--ui-card-radius);
+}
+
+body[data-ui-style="traditional"] .career-matrix-summary {
+  padding: 0.5rem 0.75rem;
+}
+
+body[data-ui-style="traditional"] .career-matrix-body {
+  padding: 0.6rem 0.75rem 0.75rem;
+  border-radius: 0 0 var(--ui-card-radius) var(--ui-card-radius);
+}
+
+body[data-ui-style="traditional"] :is(
+  .opponents-controls input[type="search"],
+  .opponents-controls select,
+  .players-search-input,
+  .players-select-field select,
+  .players-filter-select,
+  .players-page-btn,
+  .compare-search-input,
+  .compare-filter-controls select,
+  .compare-filter-controls input[type="text"]
+) {
+  height: 1.75rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: var(--ui-control-radius);
+  font-size: var(--text-sm);
+}
+
+body[data-ui-style="traditional"] .players-search-input {
+  padding-left: 2.1rem;
+  padding-right: 2rem;
 }
 
 /* ==========================================================================

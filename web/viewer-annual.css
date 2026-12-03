@@ -2,6 +2,7 @@
  * 国际围棋赛事档案 — 年度对局独立页样式（annual.html 专用）
  */
 
+@layer page {
 body.annual-page {
   height: auto;
   min-height: 100%;
@@ -33,7 +34,7 @@ body.annual-page {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--ui-card-gap);
 }
 
 .annual-status {
@@ -69,10 +70,11 @@ body.annual-page {
 }
 
 .annual-card {
-  padding: 1rem 1.15rem;
+  padding: var(--ui-card-pad);
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border-radius: var(--ui-card-radius);
+  box-shadow: var(--ui-card-shadow);
   min-width: 0;
 }
 
@@ -96,7 +98,8 @@ body.annual-page {
 
 .annual-heading {
   margin: 0;
-  font-size: clamp(1.2rem, 2.2vw, 1.5rem);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
   line-height: 1.25;
   color: var(--text-main);
 }
@@ -144,13 +147,13 @@ body.annual-page {
   gap: .35rem;
   padding: .34rem .72rem;
   border: 1px solid var(--border-color);
-  border-radius: 999px;
+  border-radius: var(--ui-chip-radius);
   background: var(--bg-primary);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-sm);
   cursor: pointer;
-  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .annual-year-chip:hover {
@@ -231,7 +234,7 @@ body.annual-page {
 
 .annual-list-head h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-lg);
   color: var(--text-main);
 }
 
@@ -273,7 +276,7 @@ body.annual-page {
 }
 
 .annual-table .annual-player-link.is-winner {
-  color: var(--text-main);
+  color: var(--result-win);
   font-weight: 700;
 }
 
@@ -306,27 +309,6 @@ body.annual-page {
   margin-top: .9rem;
 }
 
-/* 防剧透模式：以不透明中性色块遮蔽年度对局赛果，点击单行赛果可单独揭示 */
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-result-cell:not(.spoiler-revealed) {
-  background: var(--spoiler-mask-bg, color-mix(in srgb, var(--border-color) 62%, var(--bg-secondary))) !important;
-  color: transparent !important;
-  border-radius: 4px;
-  cursor: pointer;
-  user-select: none;
-}
-
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-result-cell:not(.spoiler-revealed):hover {
-  background: var(--spoiler-mask-hover, color-mix(in srgb, var(--accent) 22%, var(--bg-secondary))) !important;
-}
-
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner {
-  font-weight: 400 !important;
-}
-
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner:not(:hover):not(:focus-visible) {
-  color: var(--table-body-text) !important;
-}
-
 @media (max-width: 760px) {
   .annual-main {
     padding: 1rem .85rem 3rem;
@@ -350,4 +332,26 @@ body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-play
     margin-left: 0;
     grid-column: 1 / -1;
   }
+}
+} /* end @layer page */
+
+/* 防剧透模式（非分层高优先级覆盖）：以不透明中性色块遮蔽年度对局赛果，点击单行赛果可单独揭示 */
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-result-cell:not(.spoiler-revealed) {
+  background: var(--spoiler-mask-bg, color-mix(in srgb, var(--border-color) 62%, var(--bg-secondary)));
+  color: transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-result-cell:not(.spoiler-revealed):hover {
+  background: var(--spoiler-mask-hover, color-mix(in srgb, var(--accent) 22%, var(--bg-secondary)));
+}
+
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner {
+  font-weight: 400;
+}
+
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner:not(:hover):not(:focus-visible) {
+  color: var(--table-body-text);
 }

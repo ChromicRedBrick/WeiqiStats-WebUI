@@ -150,7 +150,7 @@
     } else if (prelim.length) {
       label = '预选'; detail = '仅预选赛记录';
     } else {
-      label = entries.length ? '赛段待核' : '已报名'; detail = '暂无正赛成绩';
+      label = entries.length ? '待归类赛段' : '已报名'; detail = '暂无正赛成绩';
     }
     // Italics require completed, decisive games and an actual loss. A missing
     // result, a no-result game, or a summary-only title is never a zero-win exit.
@@ -158,7 +158,7 @@
       games.every(m => !m.series_score && !m.isSeries);
     const exclusions = (data.review_exclusions || []).filter(e => (e.status === 'locked' || e.exclude_from_correction) &&
       (podium || groupPodium || entries.some(({round, match}) => (e.round_ids || []).includes(round.id) || (e.match_ids || []).includes(match.id))));
-    const preserved = exclusions.length ? '用户指定保留，排除纠错' : '';
+    const preserved = exclusions.length ? '受保护棋局' : '';
     return {editionId: meta.id, year: Number(meta.year), label, tone, ongoing, zeroWins, team,
       detail: [detail, noResults && !team ? `${noResults}局无胜负` : '', preserved, edition.finals_score && (podium || groupPodium) ? `决赛 ${edition.finals_score}` : ''].filter(Boolean).join('；')};
   }

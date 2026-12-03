@@ -1395,9 +1395,9 @@
         const loserColor = winnerColor === 'black' ? (m.white_player_id ? 'white' : '')
           : winnerColor === 'white' ? (m.black_player_id ? 'black' : '') : '';
         const method = winId ? (M.winnerLabel(m) || '胜') : M.matchResult(m);
-        const date = m.date ? esc(M.dateLabel(m.date)) : '<span class="is-empty">日期未载</span>';
+        const date = m.date ? esc(M.dateLabel(m.date)) : '<span class="is-empty">—</span>';
         const playerCell = (p, won) => {
-          if (!p.id && !p.name_zh) return '<span class="prelim-player is-empty">对手未载</span>';
+          if (!p.id && !p.name_zh) return '<span class="prelim-player is-empty">对手待定</span>';
           const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="prelim-player-name" title="${esc(p.name_zh || p.id)}">${esc(p.name_zh || p.id)}</span>`;
           return p.id
             ? `<button type="button" class="prelim-player${won ? ' is-winner' : ''}" data-player-id="${esc(p.id)}">${label}</button>`
@@ -1405,7 +1405,7 @@
         };
         const colorCell = color => color
           ? `<span class="prelim-color" title="执${color === 'black' ? '黑' : '白'}" aria-label="执${color === 'black' ? '黑' : '白'}"><i class="stone-icon stone-${color}" aria-hidden="true"></i></span>`
-          : '<span class="prelim-color is-empty" title="执色未载" aria-label="执色未载"><span aria-hidden="true">—</span></span>';
+          : '<span class="prelim-color is-empty" title="执色未知" aria-label="执色未知"><span aria-hidden="true">—</span></span>';
         const noColor = !winnerColor && !loserColor;
         return `<div class="prelim-match${noColor ? ' prelim-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
           <span class="prelim-match-date">${date}</span>
@@ -1429,8 +1429,10 @@
         }
         return `<section class="prelim-round">
           <header class="prelim-round-head">
-            <h4 data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0" title="编辑赛段资料">${esc(label)}</h4>
-            <span class="prelim-round-meta">${esc(round.date_range || '日期未载')} · ${round.matches.length}局</span>
+            ${publicMode
+              ? `<h4>${esc(label)}</h4>`
+              : `<h4 data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0" title="编辑赛段资料">${esc(label)}</h4>`}
+            <span class="prelim-round-meta">${esc(round.date_range || '—')} · ${round.matches.length}局</span>
           </header>
           <div class="prelim-matches">${round.matches.map(m => prelimMatchRow(m)).join('')}</div>
         </section>`;
@@ -1439,7 +1441,7 @@
         canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view, .team-results').forEach(el => el.remove());
         const unknown = currentScope === 'unclassified';
         const rs = effectiveUnclassifiedRounds(data);
-        const groups = unknown ? [{region:'赛段待核',rounds:rs,games:rs.reduce((n,r)=>n+r.matches.length,0)}] : M.prelimGroups(data);
+        const groups = unknown ? [{region:'待归类赛段',rounds:rs,games:rs.reduce((n,r)=>n+r.matches.length,0)}] : M.prelimGroups(data);
         if (!groups.length) return;
         const wrap = document.createElement('div');
         wrap.className = 'prelim-view';
@@ -1578,7 +1580,7 @@
             const mmdd = /^\d{4}-(\d{2}-\d{2})$/.exec(o.date || '')?.[1] || '';
             return `<span class="series-outcome" data-symbol="${esc(o.symbol)}" title="${esc(o.label)}" aria-label="${esc(o.label)}">${mark(o.symbol)}${mmdd ? `<span class="series-outcome-date">${esc(mmdd)}</span>` : ''}</span>`;
           }).join('')
-          : '<span class="series-unrecorded">逐局未载</span>'}</span>`;
+          : '<span class="series-unrecorded">暂无逐局记录</span>'}</span>`;
       }
       function createSeriesGameList(games, {variant = 'card', horizontal = false, extraClass = ''} = {}) {
         const panel = document.createElement('div');
@@ -1723,7 +1725,7 @@
       // 淘汰树里的单线接力（挑战者决定战→决赛、决赛对在位者）只有一名晋级者。
       // 逐局卡片比单局卡片高，量得的高度差会让接力点上下错位、连线出现折角；
       // 布局完成后按实际锚点把后续节点对齐到前驱轴线上。
-      // 只在整段都是单线接力时对齐：轮空或晋级来源未载的对局也只有一个前驱，
+      // 只在整段都是单线接力时对齐：轮空或晋级来源缺失的对局也只有一个前驱，
       // 但它在多场的赛段里已有自己的位置，硬挪会压到相邻对局框。
       function alignSingleFeederStages() {
         if (!currentEdges.length || canvas.dataset.doubleElimination === 'true') return;
@@ -2056,7 +2058,7 @@
         const fullDate = M.dateLabel(m.date);
         const edition = allData[currentEditionId]?.edition;
         const dateText = compactCardDate(fullDate, edition?.year);
-        card.title = [m.tooltip, !isSeries && !m.black_player_id && !m.white_player_id ? '执色未载，按资料顺序显示' : '', result].filter(Boolean).join('\n');
+        card.title = [m.tooltip, !isSeries && !m.black_player_id && !m.white_player_id ? '执色未知，按记录顺序显示' : '', result].filter(Boolean).join('\n');
         const row = (p, slot) => {
           const won = hasWinner && M.samePlayer(winner, p);
           const lost = hasWinner && !won;
@@ -2087,11 +2089,11 @@
           : M.seriesGameLabel(m, gameNumber);
         const statusPill = !isSeries && !hasWinner && (status === 'no_result' || status === 'scheduled')
           ? `<span class="match-status-pill">${esc(M.statusLabel(m))}</span>` : '';
-        const quickEdit = !isSeries ? window.GoViewerEditor.quick(m) : '';
+        const quickEdit = !isSeries ? quickEditButton(m) : '';
         const detailsBtn = !isSeries
           ? '<button class="match-details-btn" type="button" aria-label="查看对局详情">详情</button>' : '';
         card.innerHTML = `<div class="match-top-bar"><span class="match-code">${esc(matchCode)}</span>${statusPill}
-          <span class="match-date" title="${esc(fullDate)}">${esc(dateText)}${M.dateConflictInEdition(m, allData[currentEditionId]) ? ' · 待核' : ''}</span>${detailsBtn}</div>
+          <span class="match-date" title="${esc(fullDate)}">${esc(dateText)}${!publicMode && M.dateConflictInEdition(m, allData[currentEditionId]) ? ' · 待核' : ''}</span>${detailsBtn}</div>
           ${players.map(row).join('')}
           ${isSeries ? `<div class="match-bottom-bar series-footer">${seriesMarks(m)}<span class="series-actions"></span></div>`
             : quickEdit ? `<div class="match-bottom-bar match-edit-bar edit-only">${quickEdit}</div>` : ''}`;
@@ -2613,7 +2615,7 @@
             button.onclick = e => { e.stopPropagation(); showMatchDetails(m); };
             caption.appendChild(button);
             const quick = document.createElement('span');
-            quick.innerHTML = window.GoViewerEditor.quick(m);
+            quick.innerHTML = quickEditButton(m);
             if (quick.firstChild) caption.appendChild(quick.firstChild);
           });
           table.appendChild(caption);
@@ -2699,7 +2701,7 @@
           button.textContent = `对局${i + 1}详情`;
           button.onclick = e => { e.stopPropagation(); showMatchDetails(m); };
           caption.appendChild(button);
-          const quick=document.createElement('span');quick.innerHTML=window.GoViewerEditor.quick(m);if(quick.firstChild)caption.appendChild(quick.firstChild);
+          const quick=document.createElement('span');quick.innerHTML=quickEditButton(m);if(quick.firstChild)caption.appendChild(quick.firstChild);
         });
         table.appendChild(caption);
 
@@ -3138,7 +3140,7 @@
               const prevLocked = idx > 0 && Boolean(group.matches[idx - 1]?.review_locked);
               const nextLocked = idx < group.matches.length - 1 && Boolean(group.matches[idx + 1]?.review_locked);
               const reorderHtml = canReorderGroup
-                ? `<button type="button" class="draw-reorder-btn edit-only" data-draw-move="-1" ${idx === 0 || m.review_locked || prevLocked ? 'disabled' : ''} title="${m.review_locked ? '用户指定保留' : '签位左移'}" aria-label="签位左移">◀</button><button type="button" class="draw-reorder-btn edit-only" data-draw-move="1" ${idx === group.matches.length - 1 || m.review_locked || nextLocked ? 'disabled' : ''} title="${m.review_locked ? '用户指定保留' : '签位右移'}" aria-label="签位右移">▶</button>`
+                ? `<button type="button" class="draw-reorder-btn edit-only" data-draw-move="-1" ${idx === 0 || m.review_locked || prevLocked ? 'disabled' : ''} title="${m.review_locked ? '已锁定' : '签位左移'}" aria-label="签位左移">◀</button><button type="button" class="draw-reorder-btn edit-only" data-draw-move="1" ${idx === group.matches.length - 1 || m.review_locked || nextLocked ? 'disabled' : ''} title="${m.review_locked ? '已锁定' : '签位右移'}" aria-label="签位右移">▶</button>`
                 : '';
 
               unit.innerHTML = `
@@ -3158,7 +3160,7 @@
                 <div class="draw-unit-actions">
                   ${reorderHtml}
                   <button type="button" class="match-details-btn">详情</button>
-                  ${window.GoViewerEditor.quick(m)}
+                  ${quickEditButton(m)}
                 </div>`;
 
               unit.querySelectorAll('.draw-player-slip').forEach(el => {
@@ -3798,7 +3800,7 @@ window.showPlayer = function(playerNameOrId) {
           caption.appendChild(group);
         }
         caption.appendChild(button);
-        const quick=document.createElement('span');quick.innerHTML=table.dataset.finalSeries?'':window.GoViewerEditor.quick(m);if(quick.firstChild)caption.appendChild(quick.firstChild);
+        const quick=document.createElement('span');quick.innerHTML=table.dataset.finalSeries?'':quickEditButton(m);if(quick.firstChild)caption.appendChild(quick.firstChild);
         table.appendChild(caption);
       }
       function showMatchDetails(m, options = {}) {
@@ -3822,26 +3824,31 @@ window.showPlayer = function(playerNameOrId) {
           const isSeriesSummary = Boolean(isSeries && !m.subgames?.length);
           const heading = isSeriesSummary
             ? `番棋概览（比分 ${esc(m.series_score || '')}）· ${esc(M.dateLabel(g.date))}`
-            : `第${i + 1}局 · ${esc(M.dateLabel(g.date))}${M.dateConflictInEdition(g, data) ? ' · 日期待核' : ''}`;
+            : `第${i + 1}局 · ${esc(M.dateLabel(g.date))}${!publicMode && M.dateConflictInEdition(g, data) ? ' · 日期待核' : ''}`;
           return `<article class="game-detail"><h4>${heading}</h4>
             <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a.nationality) : ''}${esc(a.name_zh || '待定')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b.nationality) : ''}${esc(b.name_zh || '待定')}</p>
             <p>比赛状态：${esc(special ? outcome.label : M.statusLabel(g))}${M.matchStatus(g)==='no_result'?'（不记录胜者）':''}</p>
             <p>${special ? `赛果：${esc(outcome.label)}` : M.isNoResult(g) ? '赛果：无胜负' : `胜者：${esc(g.winner?.name_zh || '待定')} · ${esc(M.matchResult(g))}`}</p>
-            ${g.result_format_status === 'color_conflict' ? '<p class="game-note">赛果文字的执色与胜者记录不一致，待核查。</p>' : ''}
-            ${g.result_note ? `<p class="game-note">附注：${esc(g.result_note)}</p>` : ''}
+            ${!publicMode && g.result_format_status === 'color_conflict' ? '<p class="game-note">赛果文字的执色与胜者记录不一致，待核查。</p>' : ''}
+            ${!publicMode && g.result_note ? `<p class="game-note">附注：${esc(g.result_note)}</p>` : ''}
             ${g.moves_count || g.result_type ? `<p>${[g.moves_count ? `手数：${esc(g.moves_count)}` : '', g.result_type ? `结果：${esc(g.result_type)}` : ''].filter(Boolean).join(' · ')}</p>` : ''}
             ${editButton('matches', g.id, '编辑本局记录与赛果')}
-            ${window.GoViewerEditor.quick(g)}
+            ${quickEditButton(g)}
             <button class="btn sgf-open-btn" type="button" data-sgf-open="${esc(g.id)}">${g.sgf?.present ? `棋谱 · ${esc(g.sgf.main_line_moves || 0)}手` : '棋谱'}</button>
             <button class="btn" type="button" data-table-locate="${esc(g.id)}" data-table-edition="${esc(data.edition.id)}">在表格中定位</button>
             ${a.id && b.id && a.id !== b.id ? `<a class="btn match-h2h-link" href="head-to-head.html?a=${encodeURIComponent(a.id)}&amp;b=${encodeURIComponent(b.id)}">双方历史交锋</a>` : ''}
             ${!g.black_player_id && !g.white_player_id ? `<p>${g.winner_id ? '执色未知，按记录顺序显示。' : '执色待定。'}</p>` : ''}
-            ${g.notes ? `<p class="game-note">${esc(g.notes)}</p>` : ''}
-            <div class="game-review" data-review-match="${esc(g.id)}"></div></article>`;
+            ${!publicMode && g.notes ? `<p class="game-note">${esc(g.notes)}</p>` : ''}
+            ${!publicMode ? `<div class="game-review" data-review-match="${esc(g.id)}"></div>` : ''}</article>`;
         }).join('');
         const containingRound = data.rounds.find(r => r.matches.some(g => g.id === (m.subgames?.[0]?.id || m.id)));
-        if (containingRound?.schedule_note) document.getElementById('matchDialogBody').insertAdjacentHTML('afterbegin', `<p class="game-note">赛程附注：${esc(containingRound.schedule_note)}</p>`);
-        if (hasLg29FinalLock(data)) document.getElementById('matchDialogBody').insertAdjacentHTML('afterbegin', '<p class="game-note">用户指定保留：柯洁胜、无胜负、无胜负。决赛已锁定，不纳入后续纠错。</p>');
+        if (!publicMode && containingRound?.schedule_note) document.getElementById('matchDialogBody').insertAdjacentHTML('afterbegin', `<p class="game-note">赛程附注：${esc(containingRound.schedule_note)}</p>`);
+        if (hasLg29FinalLock(data)) {
+          const lockNotice = publicMode
+            ? '第29届决赛：首局柯洁胜，第2、3局无胜负。'
+            : (window.GoViewerReview?.lg29DialogNotice || '第29届决赛：首局柯洁胜，第2、3局无胜负。');
+          document.getElementById('matchDialogBody').insertAdjacentHTML('afterbegin', `<p class="game-note">${esc(lockNotice)}</p>`);
+        }
         document.getElementById('matchDialogBody').querySelectorAll('[data-table-locate]').forEach(button => {
           button.onclick = () => {
             dialog.close();
@@ -3864,8 +3871,10 @@ window.showPlayer = function(playerNameOrId) {
           }
           if (options.tab === 'sgf') window.GoViewerSgf?.selectTab?.('sgf');
         }
-        dialog.querySelectorAll('[data-review-match]').forEach(element =>
-          window.GoViewerReview?.infoInto(element, 'matches', element.dataset.reviewMatch));
+        if (!publicMode) {
+          dialog.querySelectorAll('[data-review-match]').forEach(element =>
+            window.GoViewerReview?.infoInto(element, 'matches', element.dataset.reviewMatch));
+        }
       }
 
       // Search & Autocomplete
@@ -4408,7 +4417,7 @@ window.showPlayer = function(playerNameOrId) {
                 <div style="font-size: 10px; color: var(--text-muted);">${esc(p.kiin)}</div>
               </div>
             </div>
-            <div style="font-size: 16px; font-weight: 800; color: var(--accent-gold);">
+            <div style="font-size: 16px; font-weight: 700; color: var(--award);">
               ${p.titles} <span style="font-size: 10px; font-weight: normal; color: var(--text-muted);">冠</span>
             </div>
           </div>

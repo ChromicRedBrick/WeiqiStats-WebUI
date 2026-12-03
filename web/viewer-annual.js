@@ -371,7 +371,7 @@
     } catch (error) {
       if (error && error.name === 'AbortError') return;
       if (token !== requestToken) return;
-      setStatus(error && error.message ? error.message : '加载年度对局失败，请稍后重试。', 'error');
+      setStatus(client.isPublic ? '加载年度对局失败，请稍后重试。' : (error && error.message ? error.message : '加载年度对局失败，请稍后重试。'), 'error');
     }
   }
 
@@ -507,7 +507,7 @@
       }
       await loadMatches();
     } catch (error) {
-      setStatus(error && error.message ? error.message : '加载年度目录失败，请稍后重试。', 'error');
+      setStatus(client.isPublic ? '加载年度目录失败，请稍后重试。' : (error && error.message ? error.message : '加载年度目录失败，请稍后重试。'), 'error');
     }
   }
 

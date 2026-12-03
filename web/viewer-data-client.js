@@ -209,23 +209,16 @@
     const sgf = tree && meta ? {
       id: meta.id,
       filename: null,
-      byte_size: meta.byte_size,
-      content_sha256: meta.content_sha256,
-      encoding: meta.encoding,
       board_size: meta.board_size,
       meta: {
         komi: meta.komi, rules: meta.rules, handicap: meta.handicap,
         black_name: meta.black_name, white_name: meta.white_name,
         date: meta.game_date, result: meta.result,
       },
-      stats: {main_line_moves: meta.main_line_moves, node_count: meta.node_count},
+      stats: {main_line_moves: meta.main_line_moves},
       warnings: [],
-      parse_status: meta.parse_status,
-      parser: {name: meta.parser_name, version: meta.parser_version},
       unsupported_properties: [],
       unknown_properties: [],
-      game_fingerprint_sha256: meta.game_fingerprint_sha256,
-      game_signature_version: meta.game_signature_version,
       game_has_moves: !!meta.game_has_moves,
       is_current: true,
       source_url: null,
@@ -520,7 +513,7 @@
       response = await fetch(url, init);
     } catch (error) {
       if (error && error.name === 'AbortError') throw error;
-      throw new Error('无法连接本地资料服务，请确认查看器服务仍在运行。');
+      throw new Error('无法连接资料服务，请稍后重试。');
     }
     let payload = null;
     try { payload = await response.json(); } catch (_) { payload = null; }

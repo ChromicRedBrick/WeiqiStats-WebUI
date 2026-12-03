@@ -4,6 +4,8 @@
 (function (root) {
   'use strict';
   const M = typeof module !== 'undefined' && module.exports ? require('./viewer-model.js') : root.GoViewerModel;
+  const isPublicMode = () => typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public';
+  const pendingText = () => isPublicMode() ? '待定' : '赛果待补';
   const esc = M.escape, states = new Map(), PAGE_SIZE = 20;
   const STAGE_NAMES = ['第一阶段', '第二阶段', '第三阶段', '第四阶段'];
   const STAGE_GAP_DAYS = 10;
@@ -235,7 +237,7 @@
   function formatNongshimResult(g) {
     if (!g) return {text: '—', html: '<span>—</span>'};
     if (!g.isDecided) {
-      const text = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : '赛果待补';
+      const text = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : pendingText();
       return {text, html: `<span>${esc(text)}</span>`};
     }
     const rawDetail = g.match?.result_detail || '';
@@ -282,7 +284,7 @@
     if (g.isNoResult || g.isPending) {
       const p1 = g.player1?.name_zh || g.team1?.name_zh || '—';
       const p2 = g.player2?.name_zh || g.team2?.name_zh || '—';
-      const stateText = g.isNoResult ? '无胜负' : '赛果待补';
+      const stateText = g.isNoResult ? '无胜负' : pendingText();
       return `第${g.tieNumber}局${datePart}：${p1} 对 ${p2} · ${stateText}${g.hasSgf ? ' · 有棋谱' : ''}`;
     }
     const colorPart = g.color ? `（执${g.color === 'black' ? '黑' : '白'}）` : ' ';
@@ -1031,7 +1033,7 @@
               const g = col.game;
               if (rIdx === 0) {
                 if (!g.isDecided) {
-                  const resLabel = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : '赛果待补';
+                  const resLabel = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : pendingText();
                   return `<td rowspan="${col.spanRows}" class="nongshim-step-cell"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}><span class="nongshim-step-meta">${esc(resLabel)}</span></td>`;
                 }
                 const title = `第${g.tieNumber}局（${M.dateLabel(g.date)}）：${g.winnerPlayer?.name_zh || '—'} 胜 ${g.loserPlayer?.name_zh || '—'}（${M.matchResult(g.match)}）`;
@@ -1251,7 +1253,7 @@
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(r.round_name)}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'overview') {
       const stats = [['赛段', s.rounds.length], [fieldCoverage ? '场次' : '已录场次', recordedTies(s.ties.length)], [fieldCoverage ? '对局' : '已录对局', s.games.length], ['已录赛果', completed],
-        [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ['赛果待补', s.counts.pending], ['已有棋谱', s.counts.sgf]];
+        [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
       block.insertAdjacentHTML('beforeend', `<h2 class="team-view-title">赛季总览</h2><div class="team-season-stats">${stats.map(([label, value]) => `<div class="${value === 0 || value === '—' ? 'is-zero' : ''}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
         ${s.loose.length ? `<p class="team-scope-note">${s.loose.length} 局未归入团体场次，可在对应轮次查看。</p>` : ''}`);
       const snapshots = data.team_competition?.standings || [];
@@ -1322,7 +1324,7 @@
             const winner = g?.winner?.id || g?.winner_id;
             const symbol = status === 'no_result' ? '—' : status === 'scheduled' ? '…' : status !== 'decided'
               || ![b.team_1_player_id, b.team_2_player_id].includes(winner) ? '?' : winner === b.team_1_player_id ? '○' : '×';
-            const label = `第${b.board_number}台：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? '赛果待补' : symbol === '○' ? '上方队伍胜' : '上方队伍负'}`;
+            const label = `第${b.board_number}台：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '上方队伍胜' : '上方队伍负'}`;
             const useText = typeof document !== 'undefined' && document.body?.dataset?.seriesMarkStyle === 'text';
             const markHtml = (symbol === '○' || symbol === '×')
               ? (useText

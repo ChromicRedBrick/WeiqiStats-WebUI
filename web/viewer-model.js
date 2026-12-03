@@ -112,20 +112,25 @@
     if (isSingleGameFinal(data, meta)) return sizeLabel;
     return `${sizeLabel || '对阵'} · ${data?.edition?.finals_type || '番棋'}`;
   }
+  const isPublicMode = () => typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public';
   const isNoResult = m => m.result_method === 'no_result' || m.result_detail === '无胜负' || m.result_type === '无胜负';
   const STATUS_LABELS = {scheduled:'待赛', decided:'有胜负', no_result:'无胜负', pending:'赛果待补'};
-  // An explicit status keeps 待赛 and 赛果待补 apart; 无胜负 is never a missing winner.
+  const pendingLabel = () => isPublicMode() ? '待定' : '赛果待补';
   const matchStatus = m => isNoResult(m) || m.match_status === 'no_result' ? 'no_result'
     : m.winner?.id || m.winner_id || m.match_status === 'decided' ? 'decided'
     : m.match_status === 'scheduled' ? 'scheduled' : 'pending';
-  const statusLabel = m => STATUS_LABELS[matchStatus(m)];
+  const statusLabel = m => {
+    const status = matchStatus(m);
+    if (status === 'pending') return pendingLabel();
+    return {scheduled: '待赛', decided: '有胜负', no_result: '无胜负'}[status];
+  };
   const winnerId = m => (!m || matchStatus(m) !== 'decided')
     ? ''
     : (m.winner?.id || m.winner_id || m.series_winner_id || '');
   const hasResult = m => matchStatus(m) !== 'pending' && matchStatus(m) !== 'scheduled';
   const matchResult = m => matchStatus(m) === 'no_result' ? '无胜负'
     : matchStatus(m) === 'scheduled' ? '待赛'
-    : matchStatus(m) === 'pending' ? '赛果待补'
+    : matchStatus(m) === 'pending' ? pendingLabel()
     : (m.isSeries || m.series_score) && (!m.result_detail || m.result_detail === '胜' || m.result_detail === `${m.series_score} 胜出`) ? `${m.series_score} 胜出`
     : m.result_detail || m.result_type || '—';
   const winnerLabel = m => !m.winner?.id ? ''
@@ -281,7 +286,7 @@
             winner_score: winnerScore,
             loser_score: loserScore,
             result_detail: numeric ? `${m.series_score} 胜出` : (m.result_detail || `${m.series_score} 胜出`),
-            tooltip: m.tooltip || `${/挑战者决定战|挑戦者決定戦/.test(round?.round_name || '') ? '挑战者决定战' : '半决赛番棋'} (${m.series_score})${m.result_note ? ' · ' + m.result_note : ''}`
+            tooltip: m.tooltip || `${/挑战者决定战|挑戦者決定戦/.test(round?.round_name || '') ? '挑战者决定战' : '半决赛番棋'} (${m.series_score})${!isPublicMode() && m.result_note ? ' · ' + m.result_note : ''}`
           };
         });
       }
@@ -375,7 +380,7 @@
       const won = samePlayer(g.winner, first);
       const known = participants(g).some(p => samePlayer(p, first)) && participants(g).some(p => samePlayer(p, g.winner));
       const label = status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛'
-        : status === 'decided' && known ? (won ? '胜' : '负') : '赛果待补';
+        : status === 'decided' && known ? (won ? '胜' : '负') : pendingLabel();
       const symbol = status === 'no_result' ? '—' : status === 'scheduled' ? '…'
         : status === 'decided' && known ? (won ? '○' : '×') : '?';
       const dateStr = dateKey(g.date);
@@ -409,10 +414,10 @@
   // 复赛或资格赛，赛段篮子的名称（如“决赛”“第1轮”）不能把它算进本赛晋级图。
   // 待核赛段仍按待核处理，不因备注改判。
   const PRELIM_ORIGIN = /原轮次[：:]\s*[^；\n]*(?:预选|预赛|初赛|复赛|予選|예선|资格)/;
-  const PENDING_ROUND_NAME = /^(?:赛果记录|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)/;
+  const PENDING_ROUND_NAME = /^(?:赛果记录|待归类赛段|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)/;
   // 置于待核的赛段若名称本身写明「初赛/复赛/资格赛」，它仍是预选赛段；
   // 只按名称归类，不进本赛晋级图（位置待核的对局不因改名而冒充本赛）。
-  const PARKED_PRELIM_NAME = /^赛段待核\s*[｜|]\s*.*(?:初赛|预选|预赛|复赛|资格赛|予選)/;
+  const PARKED_PRELIM_NAME = /^(?:待归类赛段|赛段待核)\s*[｜|]\s*.*(?:初赛|预选|预赛|复赛|资格赛|予選)/;
   function isPrelimRound(round) {
     // CWI uses *_pq_* IDs; domestic imports carry an explicit stage prefix.
     // Do not classify by a word anywhere in the title (e.g. 正赛资格赛).
@@ -425,7 +430,7 @@
       && matches.every(m => PRELIM_ORIGIN.test(String(m.notes || '')));
   }
   const SIDE_EVENT_RECORD_RE = /^赛果记录[｜|].*(?:（赛外）|\(赛外\)|特别赛|特别对局|特别棋战|特别快棋赛|特别公开赛|特别对抗赛|友谊赛|表演赛|热身赛|备战赛|元老对抗赛|希望之星|少年职业|青少年杯|大学生围棋赛)/;
-  const SIDE_EVENT_EXCLUDE_RE = /跨届待归位|待迁|轮次未定|缺口待补|待核|未载/;
+  const SIDE_EVENT_EXCLUDE_RE = /跨届待归位|待迁|轮次未定|缺口待补|待归类|待核|未载/;
   const isSideEventRound = round => {
     if (!round || isPrelimRound(round)) return false;
     const name = String(round.round_name || '').trim();
@@ -433,7 +438,7 @@
     return SIDE_EVENT_RECORD_RE.test(name) || /^本赛元老组/.test(name);
   };
   const isUnclassifiedRound = round => !isPrelimRound(round) && !isSideEventRound(round) && (
-    /^(?:赛果记录|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)(?:[｜|]|$)/.test(String(round.round_name || '').trim())
+    /^(?:赛果记录|待归类赛段|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)(?:[｜|]|$)/.test(String(round.round_name || '').trim())
     || /^(?:本赛|本戦)[｜|]\d{4}-\d{1,2}-\d{1,2}$/.test(String(round.round_name || '').trim()));
   // 「循环赛｜」是部分韩国赛事沿用的赛段前缀：它也可能出现在本赛淘汰、
   // 挑战者决定战和头衔战之前，不能单凭前缀把整届都当成循环圈。
@@ -1244,7 +1249,7 @@
     const name = String(round.round_name || '').trim();
     // 待核赛段名里已写明预选阶段时，按原轮次名显示在预选分组，不再占待核列表。
     if (PARKED_PRELIM_NAME.test(name)) {
-      const tail = name.replace(/^赛段待核\s*[｜|]\s*/, '').replace(/^本赛\s*[｜|]\s*/, '');
+      const tail = name.replace(/^(?:待归类赛段|赛段待核)\s*[｜|]\s*/, '').replace(/^本赛\s*[｜|]\s*/, '');
       return {...round, source_round_name: name, round_name: '预选/复赛｜' + tail};
     }
     const named = PRELIM_STAGE_PREFIX.test(name)
@@ -2011,9 +2016,9 @@
       const status = matchStatus(match);
       if (status === 'no_result') return {key: 'no_result', label: '无胜负', detail: ''};
       if (status === 'scheduled') return {key: 'scheduled', label: '待赛', detail: ''};
-      if (status === 'pending') return {key: 'pending', label: '赛果待补', detail: ''};
+      if (status === 'pending') return {key: 'pending', label: pendingLabel(), detail: ''};
       const winner = side(match.winner_id, match.winner);
-      if (!winner.id && !winner.name) return {key: 'pending', label: '赛果待补', detail: ''};
+      if (!winner.id && !winner.name) return {key: 'pending', label: pendingLabel(), detail: ''};
       const won = isPlayer(winner);
       return {key: won ? 'win' : 'loss', label: won ? '胜' : '负',
         detail: winnerLabel(singleGamePresentation(match))};
