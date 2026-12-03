@@ -201,7 +201,7 @@
               <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="unclassified">待归类赛段</option></select></label>
               <label><span>年份</span><input type="number" id="gamesYearFilter" min="1950" max="2100" inputmode="numeric" placeholder="如 2024"></label>
               <label><span>对手地区</span><select id="gamesOppCountryFilter"><option value="">全部地区</option><option value="CHN">中国</option><option value="KOR">韩国</option><option value="JPN">日本</option><option value="TPE">中国台北</option><option value="USA">美国</option><option value="EUR">欧洲</option></select></label>
-              <label><span>执色</span><select id="gamesColorFilter"><option value="all">全部</option><option value="black">执黑</option><option value="white">执白</option><option value="unknown">执色未知</option></select></label>
+              <label><span>棋色</span><select id="gamesColorFilter"><option value="all">全部</option><option value="black">黑棋</option><option value="white">白棋</option><option value="unknown">未知</option></select></label>
               <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="scheduled">待赛</option>${publicMode ? '' : '<option value="pending">赛果待补</option>'}</select></label>
               <label class="player-games-check" title="仅含公认个人赛（世界大赛不含中环杯、世界最强／最高棋士战及世界团体赛；其他分类不含团体赛）"><input type="checkbox" id="gamesStrictOnly"><span>严格口径</span></label>
               <label class="player-games-check"><input type="checkbox" id="gamesSgfOnly"><span>仅看有棋谱</span></label>
@@ -753,7 +753,7 @@
     }
     if (unknownColor) {
       const uRate = unknownColor.win_rate != null ? `${Math.round(unknownColor.win_rate * 100)}%` : '—';
-      colorFootParts.push(`<button type="button" class="career-breakdown-foot-btn" data-filter-type="color" data-filter-value="unknown">执色未知 ${unknownColor.wins}胜${unknownColor.losses}负（${uRate}）</button>`);
+      colorFootParts.push(`<button type="button" class="career-breakdown-foot-btn" data-filter-type="color" data-filter-value="unknown">黑白未知 ${unknownColor.wins}胜${unknownColor.losses}负（${uRate}）</button>`);
     }
     const colorFootHtml = colorFootParts.length
       ? `<div class="career-breakdown-foot">${colorFootParts.join('')}</div>`
@@ -827,7 +827,7 @@
         <div id="careerYearDetail" class="career-year-detail" hidden></div>
       </div>
       <div class="career-breakdown-grid">
-        ${breakdownCard('执色胜负', colorRows, 'color', '', colorFootHtml)}
+        ${breakdownCard('黑白胜负', colorRows, 'color', '', colorFootHtml)}
         ${breakdownCard('赛事类别', catRows, 'category', strictToggleHtml)}
         ${breakdownCard('对手国家／地区', countryRows, 'opp_country', '', smallCountriesHtml)}
       </div>`;
@@ -1083,12 +1083,12 @@
         }
         if (yUnknownColor) {
           const uRate = yUnknownColor.win_rate != null ? `${Math.round(yUnknownColor.win_rate * 100)}%` : '—';
-          yColorFootParts.push(`<button type="button" class="career-breakdown-foot-btn" data-filter-type="color" data-filter-value="unknown" data-filter-year="${item.year}">执色未知 ${yUnknownColor.wins}胜${yUnknownColor.losses}负（${uRate}）</button>`);
+          yColorFootParts.push(`<button type="button" class="career-breakdown-foot-btn" data-filter-type="color" data-filter-value="unknown" data-filter-year="${item.year}">黑白未知 ${yUnknownColor.wins}胜${yUnknownColor.losses}负（${uRate}）</button>`);
         }
         const yColorFootHtml = yColorFootParts.length
           ? `<div class="career-breakdown-foot">${yColorFootParts.join('')}</div>`
           : '';
-        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">执色胜负</h5>${breakdownListHtml(yColors, 'color', item.year)}${yColorFootHtml}</div>`);
+        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">黑白胜负</h5>${breakdownListHtml(yColors, 'color', item.year)}${yColorFootHtml}</div>`);
       }
       splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">赛事类别</h5>${yCats.length ? breakdownListHtml(yCats, 'category', item.year) : '<p class="career-breakdown-empty">严格口径下无记录</p>'}</div>`);
       if (yCountries.length || ySmallCountries.length) {
@@ -1475,9 +1475,9 @@
     return `<tr data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
       <td data-label="赛事／届次" class="player-games-edition"><a href="index.html?ed=${encodeURIComponent(row.editionId)}">${E(row.tournament || '—')}</a><small>${E(row.editionMeta || '—')}</small></td>
-      <td data-label="轮次">${E(row.roundName || '—')}</td>
+      <td data-label="轮次">${E(M.hideRoundParticipantCount(row.roundName) || '—')}</td>
       <td data-label="对手">${opponent}</td>
-      <td data-label="执色" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
+      <td data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
       <td data-label="赛果" class="player-games-result"><div class="player-games-result-cell"><div class="player-games-result-wrap"><span class="table-status ${tone}">${E(row.outcome.label)}</span></div>${detail}</div></td>
       <td data-label="棋谱" class="player-games-sgf-col">${sgfBtn || '<span class="player-games-sgf-none">—</span>'}</td>
     </tr>`;
@@ -1581,7 +1581,7 @@
       const orderLabel = gamesFilterState.sort === 'asc' ? '按日期升序' : '按日期倒序';
       body.innerHTML = `<div class="player-games-scroll" tabindex="0" role="region" aria-label="${E(activePlayer.name_zh || '')}历史对局，可滚动查看">
         <table class="matches-table player-games-table data-table" aria-label="${E(activePlayer.name_zh || '')}历史对局，${orderLabel}，共 ${filteredCount} 局">
-          <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th><th scope="col">对手</th><th scope="col">执色</th><th scope="col">赛果</th><th scope="col">棋谱</th></tr></thead>
+          <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th><th scope="col">对手</th><th scope="col">黑白</th><th scope="col">赛果</th><th scope="col">棋谱</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table></div>${pagerHtml}`;
     }
@@ -1601,7 +1601,7 @@
     btnExportGamesCsv.onclick = () => {
       if (!lastGamesSlice.length) return;
       const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const header = ['日期', '赛事', '届次', '轮次', '对手', '执色', '赛果', '赛果详情', '棋谱'];
+      const header = ['日期', '赛事', '届次', '轮次', '对手', '黑白', '赛果', '赛果详情', '棋谱'];
       const lines = [header.map(csvCell).join(',')];
       for (const r of lastGamesSlice) {
         lines.push([
@@ -2749,10 +2749,20 @@
       headEl.removeAttribute('aria-busy');
       const metaLine = [window.GoViewerFlags.info(player.nationality).name, player.default_kiin,
         player.birth_date ? `生于 ${player.birth_date}` : ''].filter(Boolean).map(E).join(' · ');
+      const affiliations = player.affiliations || [];
+      const affiliationLine = affiliations.map(({kiin, role, start_date, end_before}, index) => {
+        const dates = [
+          start_date && `${E(start_date)} 起`,
+          end_before && end_before !== affiliations[index + 1]?.start_date && `${E(end_before)} 前`,
+        ].filter(Boolean).join('，');
+        const details = [role && E(role), dates].filter(Boolean).join('，');
+        return details ? `${E(kiin)}（${details}）` : E(kiin);
+      }).join(' · ');
       headEl.innerHTML = `
         <h1>${window.GoViewerFlags.html(player.nationality)}${E(player.name_zh)}</h1>
         ${M.nativeNameHtml(player)}
         <p class="player-page-meta">${metaLine}</p>
+        ${affiliationLine ? `<p class="player-page-note">棋院沿革　${affiliationLine}</p>` : ''}
         ${!publicMode && player.profile_note ? `<p class="player-page-note">${E(player.profile_note)}</p>` : ''}`;
     }
     if (loadedOpponents.length) renderOpponentsList();

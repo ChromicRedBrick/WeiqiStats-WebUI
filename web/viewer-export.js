@@ -44,6 +44,9 @@
   const nongshimDetailField = document.getElementById('exportNongshimDetailField');
   const showNongshimDetail = document.getElementById('exportShowNongshimDetail');
   const showNongshimDetailHint = document.getElementById('exportShowNongshimDetailHint');
+  const teamGridField = document.getElementById('exportTeamGridField');
+  const teamGridSelect = document.getElementById('exportTeamGrid');
+  const teamGridHint = document.getElementById('exportTeamGridHint');
   const HEADER_STYLE_KEY = 'go_bracket_export_header_style_v1';
   const SCOPE_KEY = 'go_bracket_export_scope_v1';
   const ORIENTATION_KEY = 'go_bracket_export_orientation_v1';
@@ -53,6 +56,7 @@
   const SHOW_MATCH_NUMBER_KEY = 'go_bracket_export_show_match_number_v1';
   const SHOW_SERIES_DATES_KEY = 'go_bracket_export_show_series_dates_v1';
   const NONGSHIM_DETAIL_KEY = 'go_bracket_export_nongshim_detail_v1';
+  const TEAM_GRID_KEY = 'go_bracket_export_team_grid_v1';
   let busy = false;
   function updateOrientationHint() {
     if (!exportOrientation || !exportOrientationHint) return;
@@ -112,15 +116,60 @@
   omitNote?.addEventListener('change', () => {
     try { localStorage.setItem(OMIT_NOTE_KEY, omitNote.checked ? '1' : '0'); } catch (_) {}
   });
+  function teamGridLayouts(count) {
+    const layouts = [];
+    const seenCols = new Set();
+    for (let rows = 1; rows <= count; rows += 1) {
+      const cols = Math.ceil(count / rows);
+      if (seenCols.has(cols)) continue;
+      seenCols.add(cols);
+      layouts.push({rows: Math.ceil(count / cols), cols});
+    }
+    return layouts;
+  }
+  function updateTeamGridHint(count) {
+    if (!teamGridSelect || !teamGridHint) return;
+    const cols = Number(teamGridSelect.value);
+    if (Number.isInteger(cols) && cols >= 1 && count > 1) {
+      const rows = Math.ceil(count / cols);
+      teamGridHint.textContent = `导出时按 ${rows} 行 ${cols} 列排列本轮 ${count} 场对阵，不影响当前页面视图。`;
+    } else {
+      teamGridHint.textContent = '按当前页面宽度自动排列各场次。';
+    }
+  }
+  function syncTeamGridOptions(count) {
+    if (!teamGridField || !teamGridSelect) return;
+    if (count <= 1) {
+      teamGridField.hidden = true;
+      return;
+    }
+    teamGridField.hidden = false;
+    const layouts = teamGridLayouts(count);
+    teamGridSelect.replaceChildren(new Option('自动排布', 'auto'));
+    for (const {rows, cols} of layouts) {
+      teamGridSelect.add(new Option(`${rows} × ${cols}（${rows}行${cols}列）`, String(cols)));
+    }
+    let saved = 'auto';
+    try { saved = localStorage.getItem(TEAM_GRID_KEY) || 'auto'; } catch (_) {}
+    const validValues = new Set(['auto', ...layouts.map(item => String(item.cols))]);
+    teamGridSelect.value = validValues.has(saved) ? saved : 'auto';
+    updateTeamGridHint(count);
+  }
+  teamGridSelect?.addEventListener('change', () => {
+    updateTeamGridHint(exportUiKinds().teamTieCount);
+    try { localStorage.setItem(TEAM_GRID_KEY, teamGridSelect.value); } catch (_) {}
+  });
   function exportUiKinds() {
     const isGroupDouble = Boolean(document.querySelector('#canvas .group-double-section'));
     const isLeague = Boolean(document.querySelector('#canvas .league-results'));
     const hasKnockout = Boolean(document.querySelector('#canvas .stage-knockout, #canvas .league-knockout'));
     const isNongshimLanes = Boolean(document.querySelector('#canvas .nongshim-bracket[data-nongshim-layout="lanes"]'));
-    return {isGroupDouble, isLeague, hasKnockout, isNongshimLanes};
+    const teamTieCount = document.querySelectorAll('#canvas .team-results[data-team-view="round"] .team-ties-grid > .team-tie').length;
+    return {isGroupDouble, isLeague, hasKnockout, isNongshimLanes, teamTieCount};
   }
   function syncScopeOptions(kinds = exportUiKinds()) {
     if (nongshimDetailField) nongshimDetailField.hidden = !kinds.isNongshimLanes;
+    syncTeamGridOptions(kinds.teamTieCount);
     if (!scopeField || !scopeSelect) return;
     scopeField.hidden = !((kinds.isGroupDouble || kinds.isLeague) && kinds.hasKnockout);
     const optAll = scopeSelect.querySelector('option[value="all"]');
@@ -332,6 +381,32 @@
     };
     return {restore, knockoutOnly};
   }
+  function applyTeamGridExport(canvas) {
+    if (!teamGridField || teamGridField.hidden) return null;
+    const cols = Number(teamGridSelect?.value);
+    if (!Number.isInteger(cols) || cols < 1) return null;
+    const teamResults = canvas.querySelector('.round-col.team-results[data-team-view="round"]');
+    const grid = teamResults?.querySelector('.team-ties-grid');
+    if (!teamResults || !grid) return null;
+    const hasLineup = Boolean(grid.querySelector('.team-lineup'));
+    const cardRem = hasLineup ? 26 : 18;
+    const targetRem = Math.max(hasLineup ? 34 : 26, cols * cardRem + Math.max(0, cols - 1) * 1 + 3);
+    const prevWidth = teamResults.style.width;
+    const prevMinWidth = teamResults.style.minWidth;
+    const prevMaxWidth = teamResults.style.maxWidth;
+    const prevGridCols = grid.style.gridTemplateColumns;
+    teamResults.style.width = `${targetRem}rem`;
+    teamResults.style.minWidth = `${targetRem}rem`;
+    teamResults.style.maxWidth = 'none';
+    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    const restore = () => {
+      teamResults.style.width = prevWidth;
+      teamResults.style.minWidth = prevMinWidth;
+      teamResults.style.maxWidth = prevMaxWidth;
+      grid.style.gridTemplateColumns = prevGridCols;
+    };
+    return {restore};
+  }
   function exportViewTag(canvas, context, {isDraw, knockoutOnly}) {
     const teamBlock = canvas.querySelector('.team-results');
     if (teamBlock) {
@@ -399,6 +474,7 @@
     if (hideNongshimDetail) document.body.classList.add('export-hide-nongshim-detail');
     let leagueExport = null;
     let groupDoubleExport = null;
+    let teamGridExport = null;
     let switchedOrient = false;
     try {
       const targetOrient = exportOrientation?.value;
@@ -414,6 +490,7 @@
       canvas.style.zoom = '1';
       leagueExport = applyLeagueExport(canvas, context);
       groupDoubleExport = applyGroupDoubleExport(canvas);
+      teamGridExport = applyTeamGridExport(canvas);
       await frame(); window.prepareBracketExport();
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
@@ -529,6 +606,7 @@
       ].filter(Boolean).join('_').replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, '_');
       return {svg, width, height: totalHeight, filename};
     } finally {
+      teamGridExport?.restore?.();
       groupDoubleExport?.restore?.();
       leagueExport?.restore?.();
       document.body.classList.remove('export-capture', 'export-force-light', 'export-hide-round-number', 'export-hide-match-number', 'export-show-series-dates', 'export-hide-nongshim-detail');
@@ -565,6 +643,7 @@
     if (showMatchNumber) showMatchNumber.disabled = true;
     if (showSeriesDates) showSeriesDates.disabled = true;
     if (showNongshimDetail) showNongshimDetail.disabled = true;
+    if (teamGridSelect) teamGridSelect.disabled = true;
     if (exportOrientation) exportOrientation.disabled = true;
     if (exportScale) exportScale.disabled = true;
     if (scopeSelect) scopeSelect.disabled = true;
@@ -580,6 +659,7 @@
       if (showMatchNumber) showMatchNumber.disabled = false;
       if (showSeriesDates) showSeriesDates.disabled = false;
       if (showNongshimDetail) showNongshimDetail.disabled = false;
+      if (teamGridSelect) teamGridSelect.disabled = false;
       if (exportOrientation) exportOrientation.disabled = false;
       if (exportScale) exportScale.disabled = false;
       if (scopeSelect) scopeSelect.disabled = false;

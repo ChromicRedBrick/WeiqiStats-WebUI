@@ -335,8 +335,8 @@ body.annual-page {
 }
 } /* end @layer page */
 
-/* 防剧透模式（非分层高优先级覆盖）：以不透明中性色块遮蔽年度对局赛果，点击单行赛果可单独揭示 */
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-result-cell:not(.spoiler-revealed) {
+/* 防剧透模式（非分层高优先级覆盖）：以不透明中性色块遮蔽年度对局赛果（豁免未开赛行），点击单行赛果可单独揭示 */
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) .annual-result-cell:not(.spoiler-revealed) {
   background: var(--spoiler-mask-bg, color-mix(in srgb, var(--border-color) 62%, var(--bg-secondary)));
   color: transparent;
   border-radius: var(--radius-sm);
@@ -344,14 +344,18 @@ body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-resu
   user-select: none;
 }
 
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-result-cell:not(.spoiler-revealed):hover {
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) .annual-result-cell:not(.spoiler-revealed) > * {
+  visibility: hidden;
+}
+
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) .annual-result-cell:not(.spoiler-revealed):hover {
   background: var(--spoiler-mask-hover, color-mix(in srgb, var(--accent) 22%, var(--bg-secondary)));
 }
 
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner {
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) .annual-player-link.is-winner {
   font-weight: 400;
 }
 
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed) .annual-player-link.is-winner:not(:hover):not(:focus-visible) {
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) .annual-player-link.is-winner:not(:hover):not(:focus-visible) {
   color: var(--table-body-text);
 }

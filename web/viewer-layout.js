@@ -67,9 +67,14 @@
   // 只有届次资料给出的参赛人数与「首轮局数 + 2×第二轮局数」相符、或明确记录过
   // 轮空时才允许这种整场轮空（allowByeTargets），缺局不会被当成轮空；此时每场
   // R2 至多一路 R1 来源，用紧凑槽位（目标序号）而不是双槽位排布。
-  function orderByeHead(stages, edges, options = {}) {
-    if (stages.length < 3 || !stages[0].length) return null;
-    const suffix = orderBinaryStages(stages.slice(1), edges);
+  function orderByeHead(stages, edges, options = {}, partial = false) {
+    if (!stages[0]?.length) return null;
+    if (partial) {
+      // Only the two published rounds of a documented first-round bye bracket.
+      if (stages.length !== 2 || !options.allowByeTargets ||
+          stages[0].length !== stages[1].length) return null;
+    } else if (stages.length < 3) return null;
+    const suffix = partial ? [stages[1].slice()] : orderBinaryStages(stages.slice(1), edges);
     if (!suffix) return null;
 
     const r0Ids = new Set();
@@ -78,10 +83,18 @@
       r0Ids.add(node.id);
     }
     const r1Ids = new Set(suffix[0].map(node => node.id));
+    if (partial && (r1Ids.size !== suffix[0].length ||
+        [...r1Ids].some(id => !id || r0Ids.has(id)))) return null;
+    const visible = partial ? new Set([...r0Ids, ...r1Ids]) : null;
     const successor = new Map();
     const feeders = new Map();
     for (const edge of edges) {
-      if (!r0Ids.has(edge.sourceId) || !r1Ids.has(edge.targetId)) continue;
+      if (!r0Ids.has(edge.sourceId) || !r1Ids.has(edge.targetId)) {
+        if (visible?.has(edge.sourceId) && visible.has(edge.targetId)) return null;
+        continue;
+      }
+      if (partial && (edge.kind !== 'winner' ||
+          successor.has(edge.sourceId) || feeders.has(edge.targetId))) return null;
       if (edge.kind && !['winner', 'scheduled'].includes(edge.kind)) return null;
       if (successor.has(edge.sourceId) && successor.get(edge.sourceId) !== edge.targetId) return null;
       successor.set(edge.sourceId, edge.targetId);
@@ -91,7 +104,7 @@
     if (successor.size !== stages[0].length) return null;
     // 首轮轮空里第二轮每场都至少有一路来自首轮。若第二轮存在整场没有来源的对局，
     // 说明首段只是上游片段，不能当成淘汰树的根层；只有资料确认存在轮空时才例外。
-    if (feeders.size !== suffix[0].length && !options.allowByeTargets) return null;
+    if (feeders.size !== suffix[0].length && (partial || !options.allowByeTargets)) return null;
     let maxFeeders = 0;
     for (const set of feeders.values()) {
       if (set.size > 2) return null;
@@ -121,6 +134,8 @@
       };
       const group = [...sourceIds].map(id => r0ById.get(id)).sort((a, b) =>
         rank(a) - rank(b) || originalOrder.get(a.id) - originalOrder.get(b.id));
+      if (partial && (!slots[0] || !slots[1] || slots[0] === slots[1] ||
+          rank(group[0]) === 2)) return null;
       orderedR0.push(...group);
       if (group.length === 2) {
         r0Slots.set(group[0].id, targetIndex * 2);
@@ -315,6 +330,60 @@
     return null;
   }
 
+  // A documented field can seed entrants in more than one round. Accept this
+  // only for a complete single-final tree: every real match feeds the next
+  // stage via its stored winner/target, and every unfilled feeder is a unique
+  // named entrant, not a missing match or a placeholder.
+  function orderDeclaredSeededStages(stages, edges, entrantCount) {
+    if (stages.length < 3 || stages.length > 12 ||
+        stages.some(s => !s.length) || stages.at(-1).length !== 1 ||
+        !Number.isInteger(entrantCount) || entrantCount !== stages.flat().length + 1) return null;
+    const nodes = new Map(), stageOf = new Map(), feeder = new Map(), outgoing = new Set();
+    const players = n => [n.black_player?.id || n.black_player_id || n.participant_1?.id || n.participant_1_id,
+      n.white_player?.id || n.white_player_id || n.participant_2?.id || n.participant_2_id];
+    const winner = n => n.winner?.id || n.winner_id;
+    for (let i = 0; i < stages.length; i++) {
+      for (const n of stages[i]) {
+        const [p1, p2] = players(n);
+        if (!n.id || nodes.has(n.id) || !p1 || !p2 || p1 === p2 || ![p1,p2].includes(winner(n))) return null;
+        nodes.set(n.id, n);
+        stageOf.set(n.id, i);
+        feeder.set(n.id, [null, null]);
+      }
+    }
+    for (const edge of edges) {
+      const source = nodes.get(edge.sourceId), target = nodes.get(edge.targetId);
+      if (!source && !target) continue;
+      if (!source || !target || edge.kind !== 'winner' || outgoing.has(source.id) ||
+          source.next_match_id !== target.id || stageOf.get(target.id) !== stageOf.get(source.id) + 1) return null;
+      const slot = players(target).indexOf(winner(source));
+      const slots = feeder.get(target.id);
+      if (slot < 0 || slots[slot]) return null;
+      slots[slot] = source;
+      outgoing.add(source.id);
+    }
+    if (outgoing.size !== nodes.size - 1) return null;
+    const entrantIds = new Set();
+    const mergeIdx = stages.length - 1;
+    const ordered = stages.map(() => []);
+    const stageSlots = stages.slice(0,-1).map(() => new Map());
+    const put = (n, i, index) => {
+      ordered[i].push(n);
+      if (i < mergeIdx) stageSlots[i].set(n.id, index);
+      const slots = feeder.get(n.id);
+      return players(n).every((p, s) => {
+        if (slots[s]) return put(slots[s], i - 1, index * 2 + s);
+        if (entrantIds.has(p)) return false;
+        entrantIds.add(p);
+        return true;
+      });
+    };
+    ordered[mergeIdx] = [];
+    if (!put(stages[mergeIdx][0], mergeIdx, 0) || entrantIds.size !== entrantCount ||
+        ordered.some((s,i) => s.length !== stages[i].length)) return null;
+    return {stages: ordered, hasByeFirstRound: false, r0Slots: null, byeCompact: false, mergeIdx, stageSlots};
+  }
+
   // Order a confirmed single-elimination knockout bracket. Full 2-to-1 trees
   // use orderBinaryStages directly; brackets whose only non-2-to-1 step is a
   // bye-populated opening round still order R1..Final as a binary tree and
@@ -323,6 +392,10 @@
   function orderKnockoutStages(stages, edges, options = {}) {
     const full = orderBinaryStages(stages, edges);
     if (full) return {stages: full, hasByeFirstRound: false, r0Slots: null, byeCompact: false};
+    if (stages.length === 2 && stages[1].length > 1) {
+      const partialByeHead = orderByeHead(stages, edges, options, true);
+      if (partialByeHead) return partialByeHead;
+    }
     const tailStart = splitTitleTail(stages, edges);
     const hasTail = tailStart < stages.length;
     const head = hasTail ? stages.slice(0, tailStart) : stages;
@@ -337,6 +410,10 @@
     const multiBye = orderMultiStageByeHead(head, edges, options);
     if (multiBye) return {...multiBye, stages: [...multiBye.stages, ...tail]};
     const crossRelay = orderCrossRelayStages(head, edges);
+    if (!crossRelay && !hasTail) {
+      const seeded = orderDeclaredSeededStages(head, edges, options.entrantCount);
+      if (seeded) return seeded;
+    }
     if (crossRelay) return {...crossRelay, stages: [...crossRelay.stages, ...tail]};
     return null;
   }

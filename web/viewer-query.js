@@ -262,7 +262,7 @@
       const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
       return `<tr data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
         <td>${E(row.meta.tournament_short)} ${E(M.editionLabel(row.meta))}<br><span class="table-muted">${row.meta.year}</span></td>
-        <td>${E(row.roundName)}</td>
+        <td>${E(M.hideRoundParticipantCount(row.roundName))}</td>
         <td>${E(row.code)}</td>
         <td>${playerCell(p1, p1Win)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
         <td>${playerCell(p2, p2Win)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
@@ -441,7 +441,7 @@
     }
     select.disabled = false;
     select.innerHTML = '<option value="">全部轮次</option>' + scopedRounds(data).map(round =>
-      `<option value="${E(round.id)}">${E(round.round_name)}</option>`).join('');
+      `<option value="${E(round.id)}">${E(M.hideRoundParticipantCount(round.round_name))}</option>`).join('');
     select.value = [...select.options].some(option => option.value === previous) ? previous : '';
     populateRoundStrip();
   }
@@ -454,7 +454,7 @@
     strip.hidden = false;
     const current = $('tableRound').value;
     strip.innerHTML = `<button type="button" class="round-chip${current ? '' : ' active'}" data-table-round="">全部轮次</button>` +
-      scopedRounds(data).map(round => `<button type="button" class="round-chip${current === round.id ? ' active' : ''}" data-table-round="${E(round.id)}">${E(round.round_name)}<small>${round.matches.length}局</small></button>`).join('');
+      scopedRounds(data).map(round => `<button type="button" class="round-chip${current === round.id ? ' active' : ''}" data-table-round="${E(round.id)}">${E(M.hideRoundParticipantCount(round.round_name))}<small>${round.matches.length}局</small></button>`).join('');
   }
   function routeFilters() {
     const state = Object.fromEntries(Object.entries(tableFields).map(([key, id]) => [key, $(id)?.value.trim() || '']));

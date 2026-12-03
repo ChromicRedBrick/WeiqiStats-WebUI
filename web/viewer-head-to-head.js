@@ -72,7 +72,7 @@
   const isPublicMode = () => Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
 
   function colorLabel(color) {
-    return color === 'black' ? '黑' : color === 'white' ? '白' : (isPublicMode() ? '未知执色' : '执色未载');
+    return color === 'black' ? '黑' : color === 'white' ? '白' : '黑白未知';
   }
 
   function editionText(item) {
@@ -373,21 +373,59 @@
     return `<span class="${className}" aria-hidden="true">${segments.join('')}</span>`;
   }
 
+  function distinctMonograms(nameA, nameB) {
+    const aChars = Array.from(String(nameA || '').trim());
+    const bChars = Array.from(String(nameB || '').trim());
+    if (!aChars.length || !bChars.length) {
+      return {a: aChars[0] || '左', b: bChars[0] || '右', disambiguated: false};
+    }
+    if (aChars[0] !== bChars[0]) {
+      return {a: aChars[0], b: bChars[0], disambiguated: false};
+    }
+    const maxLen = Math.max(aChars.length, bChars.length);
+    for (let i = 1; i < maxLen; i += 1) {
+      const ca = aChars[i] || '';
+      const cb = bChars[i] || '';
+      if (ca === cb) continue;
+      const tailA = aChars.slice(i).join('');
+      const tailB = bChars.slice(i).join('');
+      // 同名带两位年份/数字后缀（如 王硕94 vs 王硕03）
+      if (/^\d{2}$/.test(tailA) || /^\d{2}$/.test(tailB)) {
+        const labA = /^\d{2}$/.test(tailA) ? tailA : (ca || aChars[aChars.length - 1]);
+        const labB = /^\d{2}$/.test(tailB) ? tailB : (cb || bChars[bChars.length - 1]);
+        if (labA !== labB) return {a: labA, b: labB, disambiguated: true};
+      }
+      const labA = ca || aChars[aChars.length - 1];
+      const labB = cb || bChars[bChars.length - 1];
+      if (labA && labB && labA !== labB) {
+        return {a: labA, b: labB, disambiguated: true};
+      }
+    }
+    return {a: '甲', b: '乙', disambiguated: true};
+  }
+
   function recentFormHtml(items, a, b) {
     if (!items.length) return '';
+    const mono = distinctMonograms(a, b);
     const latest = items[0].winner_side;
     const firstBreak = latest ? items.findIndex(item => item.winner_side !== latest) : 0;
     const streak = firstBreak < 0 ? items.length : firstBreak;
     const dots = items.slice().reverse().map(item => {
       const winner = item.winner_side === 'a' ? a : item.winner_side === 'b' ? b : '';
       const tone = winner ? item.winner_side : 'nr';
+      const glyph = item.winner_side === 'a' ? mono.a : item.winner_side === 'b' ? mono.b : '—';
+      const twoCharCls = Array.from(glyph).length > 1 ? ' is-two-char' : '';
       const outcome = winner ? `${winner} 胜` : item.outcome === 'no_result' ? '无胜负' : '其他完成结果';
       const tip = [dateText(item), editionText(item), outcome].filter(Boolean).join(' · ');
-      return `<span class="recent-form-dot h2h-dot--${tone}" role="img" title="${E(tip)}" aria-label="${E(tip)}">${E(Array.from(winner)[0] || '—')}</span>`;
+      return `<span class="recent-form-dot h2h-dot--${tone}${twoCharCls}" role="img" title="${E(tip)}" aria-label="${E(tip)}">${E(glyph)}</span>`;
     }).join('');
+    const legendHtml = mono.disambiguated
+      ? `<span class="h2h-mono-legend" aria-hidden="true"><b class="h2h-mono-key h2h-dot--a">${E(mono.a)}</b>${E(a)}<span class="h2h-mono-sep">·</span><b class="h2h-mono-key h2h-dot--b">${E(mono.b)}</b>${E(b)}</span>`
+      : '';
     return `<div class="h2h-recent-form" aria-label="近期交锋，从旧到新">
       <span class="recent-form-label">近期 ${items.length} 局</span><span class="recent-form-dots">${dots}</span>
       ${streak > 1 ? `<span class="recent-form-streak h2h-streak h2h-dot--${latest}">${E(latest === 'a' ? a : b)} ${streak} 连胜</span>` : ''}
+      ${legendHtml}
     </div>`;
   }
 
@@ -452,17 +490,17 @@
       </tr>`;
     }).join('');
     dom.colors.innerHTML = `
-      <h2 id="h2hColorsTitle">执色胜负统计</h2>
+      <h2 id="h2hColorsTitle">黑白胜负统计</h2>
       <div class="h2h-table-wrap" tabindex="0" role="region" aria-labelledby="h2hColorsTitle">
         <table class="h2h-table h2h-color-table data-table" aria-labelledby="h2hColorsTitle">
-          <thead><tr><th scope="col">执色</th><th scope="col">局数</th><th scope="col">比例</th>
+          <thead><tr><th scope="col">黑白</th><th scope="col">局数</th><th scope="col">比例</th>
             <th scope="col" class="h2h-color-result h2h-color-win-heading">${E(a)} 胜</th><th scope="col" class="h2h-color-result h2h-color-win-heading">${E(b)} 胜</th>
             ${showNoResult ? '<th scope="col" class="h2h-color-result">无胜负</th>' : ''}
             ${showOther ? '<th scope="col" class="h2h-color-result">其他</th>' : ''}</tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
-      ${groups.some(group => group.key === 'unknown') ? `<p class="h2h-color-note">未知执色单独计入“${E(colorLabel('unknown'))}”。</p>` : ''}`;
+      ${groups.some(group => group.key === 'unknown') ? `<p class="h2h-color-note">未记录黑白的对局单独计入“${E(colorLabel('unknown'))}”。</p>` : ''}`;
   }
 
   // -------------------------------------------------------------------------
@@ -502,9 +540,9 @@
       key: item.key, label: `${item.label}（${number(item.games)}）`,
     }))), state.competition, '赛事范围');
 
-    fillSelect(dom.color, [{key: 'all', label: '全部执色'}].concat((facets.colors || []).map(item => ({
+    fillSelect(dom.color, [{key: 'all', label: '全部'}].concat((facets.colors || []).map(item => ({
       key: item.key, label: playerColorLabel(item.key, payload.players.a.name_zh),
-    }))), state.color, '执色');
+    }))), state.color, '棋色');
 
     fillSelect(dom.result, [{key: 'all', label: '全部结果'}].concat((facets.result_filters || []).map(item => ({
       key: item.key, label: item.label,
@@ -522,10 +560,10 @@
       if (control) control.disabled = seriesView;
     }
     dom.listHint.textContent = seriesView
-      ? '系列赛页签继承赛事类别、赛事与个人／团体范围，并按系列赛时间区间筛选；执色、赛段与单局结果筛选不适用。'
+      ? '系列赛页签继承赛事类别、赛事与个人／团体范围，并按系列赛时间区间筛选；棋色、赛段与单局结果筛选不适用。'
       : '结果与“仅看有棋谱”只筛选下方记录，不改变概览。';
     const notes = [];
-    if (seriesView) notes.push('当前为系列赛页签：执色、赛段、单局结果筛选已停用。');
+    if (seriesView) notes.push('当前为系列赛页签：棋色、赛段、单局结果筛选已停用。');
     if (state.exclude || state.excludePrelim) {
       const count = state.exclude ? state.exclude.split(',').length : 0;
       notes.push(`对比筛选已排除${[count ? `${count} 项赛事` : '', state.excludePrelim ? '预选赛' : ''].filter(Boolean).join('和')}。`);
@@ -560,7 +598,7 @@
     const a = payload.players?.a || {};
     const b = payload.players?.b || {};
     const colorText = item.color_a === 'black' ? `${E(a.name_zh)} 执黑`
-      : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '执色未知';
+      : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '黑白未知';
     const winner = item.winner_side === 'a' ? `${E(a.name_zh)} 胜`
       : item.winner_side === 'b' ? `${E(b.name_zh)} 胜`
       : (item.outcome === 'no_result' ? '无胜负' : item.outcome === 'scheduled' ? '待赛'
@@ -579,8 +617,8 @@
       <td data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span><small>${E(precisionHint(item))}</small></td>
       <td data-label="赛事／届次"><a href="index.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
-      <td data-label="轮次"><span>${E(item.round_name || '—')}</span><small>${E(item.stage_label || '')}</small></td>
-      <td data-label="执色"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
+      <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(item.round_name) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
+      <td data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
         <small>${E(colorText)}</small></td>
       <td data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${winner}</span>
         ${detailHtml}</td>
@@ -609,7 +647,7 @@
       <table class="h2h-table h2h-games-table data-table">
         <caption class="h2h-visually-hidden">逐局交锋记录，最新在前</caption>
         <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th>
-          <th scope="col">双方执色</th><th scope="col">胜者</th><th scope="col">赛果</th><th scope="col">记录</th></tr></thead>
+          <th scope="col">黑白</th><th scope="col">胜者</th><th scope="col">赛果</th><th scope="col">记录</th></tr></thead>
         <tbody>${items.map(item => gameRow(item, payload)).join('')}</tbody>
       </table></div>`;
   }
@@ -635,7 +673,7 @@
       <header>
         <div>
           <h3><a href="index.html?ed=${encodeURIComponent(entry.edition_id)}${sample}">${E(entry.tournament_short || '')} ${E(entry.edition_label || '')}</a></h3>
-          <p class="h2h-series-meta">${E(entry.round_name || '—')}${entry.finals_type ? ` · ${E(entry.finals_type)}` : ''}${entry.single_game_final ? ' · 单局决赛' : ''}${entry.is_team ? ' · 团体赛' : ''}</p>
+          <p class="h2h-series-meta">${E(M.hideRoundParticipantCount(entry.round_name) || '—')}${entry.finals_type ? ` · ${E(entry.finals_type)}` : ''}${entry.single_game_final ? ' · 单局决赛' : ''}${entry.is_team ? ' · 团体赛' : ''}</p>
           <p class="h2h-series-date">${E(entry.date_label || '日期未知')}</p>
         </div>
         <div class="h2h-series-score">
@@ -720,7 +758,7 @@
       ${!isPublic && coverage.scope_note ? `<p class="h2h-section-note">${E(coverage.scope_note)}</p>` : ''}
       <ul class="h2h-note-list">
         <li>当前范围：${E(scope.category_label || '全部赛事')} · ${E(scope.stage_label || '全部赛段')} ·
-          ${E(scope.competition_label || '全部')}${state.strict ? ' · 严格口径' : ''} · ${E(state.color === 'all' ? '全部执色' : playerColorLabel(state.color, payload.players.a.name_zh))}${state.from || state.to
+          ${E(scope.competition_label || '全部')}${state.strict ? ' · 严格口径' : ''} · ${E(state.color === 'all' ? '全部棋色' : playerColorLabel(state.color, payload.players.a.name_zh))}${state.from || state.to
             ? ` · 日期 ${E(state.from || '不限')} 至 ${E(state.to || '不限')}` : ''}${state.unknown ? '（含未知日期）' : '（不含未知日期）'}。</li>
         ${list}
         <li>胜率只按已有明确胜负计算：无胜负、待赛及其他结果不计入分母。</li>

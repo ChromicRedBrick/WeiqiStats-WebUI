@@ -398,8 +398,18 @@
     return !code || INTERNAL_BRACKET_CODE.test(code) ? `第${index + 1}局` : code;
   }
   const PRELIM_STAGE_PREFIX = /^预选(?:赛)?(?:[\/／]复赛)?[｜|]/;
+  // 人数是赛段资料，不作为轮次名称的一部分展示。
+  function hideRoundParticipantCount(name) {
+    return String(name || '').replace(/\s*(?:（\s*[0-9０-９一二三四五六七八九十百千]+\s*人\s*）|\(\s*[0-9０-９一二三四五六七八九十百千]+\s*人\s*\))\s*$/, '').trim();
+  }
+  function participantDisplayName(player) {
+    const name = String(player?.name_zh || '');
+    if (player?.id) return name;
+    const feeder = /^(.*?)(第[0-9０-９一二三四五六七八九十百千]+(?:局|场)\s*(?:胜者|负者|败者))$/.exec(name);
+    return feeder ? hideRoundParticipantCount(feeder[1]) + feeder[2] : name;
+  }
   function roundDisplayName(round) {
-    const name = String(round.round_name || '').trim()
+    const name = hideRoundParticipantCount(round.round_name)
       .replace(LEAGUE_STAGE_PREFIX, '')
       .replace(/^本赛\s*[｜|]\s*/, '')
       // 届次已由页头给出；“本赛8强/本赛4强/本赛挑战者决定战”只保留阶段名。
@@ -1794,7 +1804,7 @@
     const allowByeTargets = Number.isInteger(bracketSize) && bracketSize > 0
       ? bracketSize === impliedPlayers
       : Number(data?.edition?.bye_count) > 0;
-    const plan = layout?.orderKnockoutStages?.(stageNodes, edges, {allowByeTargets}) || null;
+    const plan = layout?.orderKnockoutStages?.(stageNodes, edges, {allowByeTargets, entrantCount: bracketSize}) || null;
     if (plan) return {ok: true, reason: 'ok', plan};
     if (opts.allowLadder && isConfirmedLadder(stageNodes, edges)) {
       return {ok: true, reason: 'confirmed_ladder', plan: null};
@@ -2106,7 +2116,7 @@
     return `<div class="profile-native-name"><span>原文姓名（${escape(language)}）：</span><strong>${escape(value)}</strong>${pending && p.name_native ? ' <span class="profile-name-note">（待核）</span>' : ''}${link}${spelling}${note}</div>`;
   }
   const api = {escape, raw, html, samePlayer, participants, formatRank, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionLabel, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
-    isPrelimRound, isSideEventRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName,
+    isPrelimRound, isSideEventRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, evaluateMainBracket, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
     matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,

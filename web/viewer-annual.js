@@ -231,7 +231,11 @@
     if ($('annualQuery')) $('annualQuery').value = state.q;
     const status = $('annualStatusFilter');
     if (status) {
-      status.querySelector('[value="scheduled"]').disabled = !state.showScheduled;
+      const scheduledOption = status.querySelector('[value="scheduled"]');
+      if (scheduledOption) {
+        scheduledOption.disabled = !state.showScheduled;
+        scheduledOption.hidden = !state.showScheduled;
+      }
       status.value = state.status;
     }
     if ($('annualShowScheduled')) $('annualShowScheduled').checked = state.showScheduled;
@@ -284,15 +288,14 @@
     state.page = currentPage;
 
     if (!items.length) {
-      body.innerHTML = '<tr><td colspan="8" class="table-empty">当前年份下没有符合筛选条件的对局。</td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="table-empty">当前年份下没有符合筛选条件的对局。</td></tr>';
     } else {
       body.innerHTML = items.map(item => {
         const players = M.participants(item);
         const status = M.matchStatus(item);
-        const statusText = (M.STATUS_LABELS && M.STATUS_LABELS[status]) || status || '—';
         const resultText = M.matchResult(item) || '—';
         const dateText = M.dateLabel(item.date) || '—';
-        const roundText = item.round_name || '—';
+        const roundText = M.hideRoundParticipantCount(item.round_name) || '—';
         const hasSgf = Boolean(item.has_sgf || (item.sgf && item.sgf.present));
         const locateHref = `index.html?ed=${encodeURIComponent(item.edition_id || '')}&match=${encodeURIComponent(item.id || '')}`;
         const sgfHref = `${locateHref}&tab=sgf`;
@@ -301,14 +304,26 @@
         const winnerId = M.winnerId(item);
         const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
         const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
-        return `<tr data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}">
+        let resultHtml;
+        if (status === 'no_result') {
+          const titleAttr = resultText && resultText !== '无胜负' && resultText !== '—'
+            ? ` title="${E(resultText)}"`
+            : '';
+          resultHtml = `<span class="table-status table-status-no_result"${titleAttr}>无胜负</span>`;
+        } else if (status === 'scheduled') {
+          resultHtml = '<span class="table-status table-status-scheduled">未开赛</span>';
+        } else if (status === 'pending') {
+          resultHtml = '<span class="table-status table-status-pending">待补</span>';
+        } else {
+          resultHtml = E(resultText);
+        }
+        return `<tr data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}" data-match-status="${E(status)}">
           <td class="annual-date-cell" data-label="日期">${E(dateText)}</td>
           <td data-label="赛事／届次">${editionCellHtml(item)}</td>
           <td data-label="轮次">${E(roundText)}</td>
           <td data-label="黑方">${playerCellHtml(p1, p1Win)}${item.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
           <td data-label="白方">${playerCellHtml(p2, p2Win)}${item.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
-          <td class="annual-result-cell" data-label="赛果">${E(resultText)}</td>
-          <td data-label="状态"><span class="table-status table-status-${E(status)}">${E(statusText)}</span></td>
+          <td class="annual-result-cell" data-label="赛果">${resultHtml}</td>
           <td class="table-actions" data-label="操作">
             <a class="btn btn-sm" href="${locateHref}">定位</a>
             ${hasSgf ? `<a class="btn btn-sm" href="${sgfHref}" data-sgf-link="1">棋谱</a>` : ''}

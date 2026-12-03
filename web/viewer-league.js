@@ -233,7 +233,7 @@
     const gameButton = (entry, p, withOpponent = false) => {
       const g = entry.game, result = outcome(g, p), opponent = M.participants(g).find(q => q.id !== p.id);
       const color = g.black_player_id === p.id ? 'black' : g.white_player_id === p.id ? 'white' : '';
-      const colorLabel = color ? `执${color === 'black' ? '黑' : '白'}` : '执色未知';
+      const colorLabel = color ? `执${color === 'black' ? '黑' : '白'}` : '黑白未知';
       const label = `${p.name_zh || p.id} 对 ${opponent?.name_zh || '—'}：${result.label}，${colorLabel}，${M.dateLabel(g.date)}`;
       return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span></span>${withOpponent ? `<span class="league-opponent">${opponent?.id ? playerName(opponent) : '—'}</span>${group.byDate ? `<small class="league-game-date">${esc(M.dateKey(g.date)?.slice(5) || M.dateLabel(g.date))}</small>` : ''}` : ''}</button>`;
     };

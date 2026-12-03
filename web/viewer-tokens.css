@@ -282,9 +282,9 @@ body {
   --trend-down: var(--result-loss);
   --trend-flat: var(--text-muted);
 
-  /* 对阵双方身份色（脱离红绿） */
+  /* 对阵双方身份色（冷暖互补、脱离红绿） */
   --side-a: var(--indigo-600);
-  --side-b: #0891b2;
+  --side-b: #c2511a;
 
   /* 状态语义（与胜负分离：成功=绿，危险=红，信息=蓝，警示=琥珀） */
   --tone-success-bg: rgba(31, 122, 77, 0.12);
@@ -498,7 +498,7 @@ body[data-theme="dark"]:not(.export-force-light) {
   --result-loss-soft: color-mix(in srgb, var(--result-loss) 14%, var(--surface-card));
 
   --side-a: var(--indigo-300);
-  --side-b: #22d3ee;
+  --side-b: #f59e56;
 
   --tone-success-bg: rgba(111, 211, 176, 0.14);
   --tone-success-border: rgba(111, 211, 176, 0.45);

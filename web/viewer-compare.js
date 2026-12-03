@@ -498,7 +498,7 @@
       <span>${E(period)} · <strong>${scopeLabels[data.query.scope]}</strong>${data.query.strict ? ' · 严格口径' : ''}</span>
       <span>已完成对局 <strong>${t.appearances_total || 0}</strong> 人次，去重后 <strong>${t.unique_matches_total || 0}</strong> 局，群内互战 <strong>${t.internal_unique_matches || 0}</strong> 局</span>
       <span>合计胜率 <strong>${fmtPct(t.win_rate)}</strong></span>
-      ${t.unknown_color_excluded ? `<span>执色未知 <strong>${t.unknown_color_excluded}</strong> 人次，未计入黑白对比</span>` : ''}
+      ${t.unknown_color_excluded ? `<span>黑白未知 <strong>${t.unknown_color_excluded}</strong> 人次，未计入黑白对比</span>` : ''}
     `;
 
     $('compareLeadersGrid').innerHTML = (data.leaderboards || []).map(item => `

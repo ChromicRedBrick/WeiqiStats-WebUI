@@ -377,7 +377,7 @@
         <span class="sgf-vs">VS</span>
         <span class="sgf-player${winnerColor === 'W' ? ' winner' : ''}"><span class="sgf-stone-dot white" aria-hidden="true"></span>白：${E(players.white.name)}<small class="sgf-source-badge">（来自棋谱）</small>${winnerColor === 'W' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>`;
     } else {
-      titleHtml = `<span class="sgf-player">参赛者：${E(players.p1)} VS ${E(players.p2)}<small class="sgf-source-badge">（执色未知）</small></span>`;
+      titleHtml = `<span class="sgf-player">参赛者：${E(players.p1)} VS ${E(players.p2)}<small class="sgf-source-badge">（黑白未知）</small></span>`;
     }
 
     const dateVal = g?.date || match.date || sgf?.meta?.date || '';
@@ -724,7 +724,7 @@
         <div class="sgf-control-group sgf-control-group--history">
           <button class="btn" type="button" data-sgf-trial-action="undo" ${canUndo ? '' : 'disabled'} title="悔棋一步（Ctrl+Z）">${svgIcon('undo')}悔棋</button>
           <button class="btn" type="button" data-sgf-trial-action="redo" ${canRedo ? '' : 'disabled'} title="重做一步（Ctrl+Y）">${svgIcon('redo')}重做</button>
-          <button class="btn" type="button" data-sgf-trial-action="pass" title="当前执色方停一手">${svgIcon('pass')}停一手</button>
+          <button class="btn" type="button" data-sgf-trial-action="pass" title="当前行棋方停一手">${svgIcon('pass')}停一手</button>
           <button class="btn" type="button" data-sgf-trial-action="reset" ${hasMoves ? '' : 'disabled'} title="清空试下，重置回研究起点">${svgIcon('reset')}重置试下</button>
         </div>
         <div class="sgf-control-group sgf-control-group--display">

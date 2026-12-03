@@ -271,6 +271,37 @@ body[data-theme="dark"].h2h-page {
   color: var(--h2h-a);
   border-color: var(--h2h-a);
 }
+.h2h-summary-footer .h2h-dot--b {
+  background: color-mix(in srgb, var(--h2h-b) 12%, var(--bg-secondary));
+  color: var(--h2h-b);
+  border-color: var(--h2h-b);
+}
+.h2h-summary-footer .recent-form-dot.is-two-char {
+  font-size: 10px;
+  letter-spacing: -0.04em;
+}
+.h2h-mono-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.h2h-mono-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 .18rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.h2h-mono-sep { opacity: .55; margin-inline: .1rem; }
 .h2h-streak { padding: .15rem .45rem; border-radius: var(--ui-chip-radius); font-weight: 600; }
 .h2h-method { margin-inline-start: auto; }
 .h2h-method summary { color: var(--text-muted); font-size: var(--text-xs); cursor: pointer; list-style: none; }

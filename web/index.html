@@ -417,6 +417,15 @@
         </label>
         <p class="export-setting-hint" id="exportShowNongshimDetailHint">在泳道进程图下方保留紧凑逐局明细表。</p>
       </div>
+      <div id="exportTeamGridField" hidden>
+        <label class="export-setting" for="exportTeamGrid">
+          <span>场次排布（行 × 列）</span>
+          <select id="exportTeamGrid" aria-describedby="exportTeamGridHint">
+            <option value="auto">自动排布</option>
+          </select>
+        </label>
+        <p class="export-setting-hint" id="exportTeamGridHint">按当前页面宽度自动排列各场次。</p>
+      </div>
       <div id="exportOrientationField">
         <label class="export-setting" for="exportOrientation">
           <span>导出排布方向</span>

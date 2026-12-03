@@ -8,32 +8,52 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
 .player-page-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; }
 .player-page-nav a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
 .player-page-nav span { flex: 1 1 auto; min-width: 0; color: var(--text-muted); }
-.player-page-main { max-width: 1500px; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 4rem) 4rem; }
+.player-page-main {
+  max-width: 1500px;
+  margin: auto;
+  padding: 1.5rem clamp(1rem, 4vw, 4rem) 4rem;
+  container-type: inline-size;
+  container-name: player-main;
+}
 .player-page-identity, .player-career-section, .player-page-titles { margin-bottom: 1.5rem; padding: clamp(1rem, 2.5vw, 2rem); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--ui-card-radius); box-shadow: var(--ui-card-shadow); min-width: 0; }
 .player-hero { display: flex; flex-direction: column; gap: 1.25rem; }
 .player-hero-main { min-width: 0; }
 .player-hero-aside { display: flex; flex-direction: column; justify-content: space-between; gap: .85rem; min-width: 0; }
-@media (min-width: 1440px) {
-  .player-hero { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: stretch; gap: 1.5rem; }
+@container player-main (min-width: 1180px) {
+  .player-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: stretch; gap: 1.5rem; }
   .player-hero-aside { border-left: 1px solid var(--border-color); padding-left: 1.5rem; }
 }
 .player-identity-head { min-height: 4.5rem; }
 .player-page-identity h1 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .65rem; font-size: clamp(1.7rem, 4vw, 2.25rem); }
 .player-page-meta, .player-career-heading p { color: var(--text-muted); margin: .25rem 0; }
 .player-page-note { margin: .35rem 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
-.player-page-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 1.15rem; border-top: 1px solid var(--border-color); padding-top: 1rem; gap: .75rem .9rem; }
-.player-page-stats > div { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.player-page-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 1.15rem;
+  border-top: 1px solid var(--border-color);
+  padding-top: 1rem;
+  gap: .75rem 1.35rem;
+}
+.player-page-stats > div {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  min-width: 0;
+}
 .player-page-stats a,
 .player-page-stats .player-kpi-btn { display: flex; flex-direction: column; gap: .25rem; color: inherit; text-decoration: none; background: transparent; border: none; padding: 0; text-align: left; font: inherit; cursor: pointer; min-width: 0; }
 .player-page-stats a:hover strong,
 .player-page-stats .player-kpi-btn:hover strong { color: var(--accent); }
-.player-page-stats strong { font-size: clamp(.98rem, 1.7vw, 1.32rem); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player-page-stats span { color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1150px) {
-  .player-page-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 760px) {
-  .player-page-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.player-page-stats strong { font-size: clamp(1rem, 1.5vw, 1.28rem); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.player-page-stats span { color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
+@media (max-width: 600px) {
+  .player-page-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem .9rem; }
+  .player-page-stats strong,
+  .player-page-stats span { white-space: normal; }
 }
 .player-hero-sparkline { display: flex; flex-direction: column; gap: .35rem; padding: .75rem .9rem; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-main); text-decoration: none; }
 .player-hero-sparkline:hover { border-color: var(--accent); }
@@ -137,7 +157,6 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
   .player-page-nav { gap: .75rem; }
   .player-page-nav span { font-size: var(--text-sm); }
   .player-page-main { padding-top: 1rem; }
-  .player-page-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .career-matrix tr > th:first-child { min-width: 6.5rem; max-width: 8rem; }
 }
 

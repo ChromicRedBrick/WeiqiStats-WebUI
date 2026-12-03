@@ -36,7 +36,7 @@
     };
     const keys = {world_all: '世界大赛全部赛段', world: '世界大赛本赛',
       women_world: '女子世界大赛', international: '其他国际赛', domestic: '国内赛'};
-    const color = {black: '执黑', white: '执白', unknown: '执色未知'};
+    const color = {black: '执黑', white: '执白', unknown: '黑白未知'};
     for (const player of data.players) {
       const name = player.name_zh;
       const id = player.id;
@@ -57,7 +57,7 @@
       push('等级分', name, '对榜单前 50', s.vs_top50, meta);
       for (const [key, label] of Object.entries(tiers)) push('赛事层级', name, label, player.by_tier[key], meta);
       for (const [key, label] of Object.entries(keys)) push('赛事类别', name, label, player.by_category[key], meta);
-      for (const [key, label] of Object.entries(color)) push('执色', name, label, player.by_color[key], meta);
+      for (const [key, label] of Object.entries(color)) push('黑白', name, label, player.by_color[key], meta);
       for (const [key, bucket] of Object.entries(player.by_country)) push('对手地区', name, nation(key), bucket, meta);
       if (player.main_arena) push('主战场', name, nation(player.main_arena.code), {total: player.main_arena.games},
         {...meta, note: '共 ' + player.main_arena.total + ' 局'});

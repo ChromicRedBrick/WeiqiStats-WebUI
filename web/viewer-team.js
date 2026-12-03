@@ -835,7 +835,7 @@
         <div class="nongshim-sec-title"><h3 id="nongshimLanesTitle">擂台进程</h3><span class="nongshim-sec-sub is-interactive">点击局次或节点可定位明细</span></div>
         <div class="nongshim-legend">
           <span><span class="nongshim-legend-badge">N连胜</span>守擂连胜</span>
-          <span>${stoneHtml('black')}${stoneHtml('white')}胜方执色</span>
+          <span>${stoneHtml('black')}${stoneHtml('white')}胜方棋色</span>
           <span>✕ 被淘汰</span>
         </div>
       </div>
@@ -1230,7 +1230,7 @@
     const tiedRounds = new Map(s.rounds.map(r => [r.id, r]));
     const fieldCoverage = s.games.length > 0 && !s.loose.length;
     const recordedTies = n => n || '—';
-    const roundOption = r => `<option value="${esc(r.id)}"${r.id === round?.id ? ' selected' : ''}>${esc(r.round_name || '—')}${r.date_range ? ` · ${esc(r.date_range)}` : ''}</option>`;
+    const roundOption = r => `<option value="${esc(r.id)}"${r.id === round?.id ? ' selected' : ''}>${esc(M.hideRoundParticipantCount(r.round_name) || '—')}${r.date_range ? ` · ${esc(r.date_range)}` : ''}</option>`;
     const roundOptions = () => {
       if (data.tournament.id !== 'cwql') return s.rounds.map(roundOption).join('');
       const groups = new Map();
@@ -1250,7 +1250,7 @@
     if (state.view === 'bracket' && nongshimMode) {
       renderNongshimBracket({data, block, state, flag, showPlayer, showMatch, rerender});
     } else if (state.view === 'schedule' && s.schedule.length) {
-      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(r.round_name)}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.hideRoundParticipantCount(r.round_name))}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'overview') {
       const stats = [['赛段', s.rounds.length], [fieldCoverage ? '场次' : '已录场次', recordedTies(s.ties.length)], [fieldCoverage ? '对局' : '已录对局', s.games.length], ['已录赛果', completed],
         [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
@@ -1299,12 +1299,12 @@
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
       block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th><th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player', page, s.players.length)}</section>`);
-      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h3>轮次目录</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次 / 赛段</th><th>日期</th><th>已录场次</th><th>已录对局</th><th>已录赛果</th></tr></thead><tbody>${s.rounds.map(r => `<tr><td><button type="button" class="team-round-link" data-team-round="${esc(r.id)}">${esc(r.round_name || '—')}</button></td><td>${esc(r.date_range || '—')}</td><td>${recordedTies(s.ties.filter(t => t.round_id === r.id).length)}</td><td>${r.matches.length}</td><td>${r.matches.filter(M.hasResult).length}</td></tr>`).join('')}</tbody></table></div></section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h3>轮次目录</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次 / 赛段</th><th>日期</th><th>已录场次</th><th>已录对局</th><th>已录赛果</th></tr></thead><tbody>${s.rounds.map(r => `<tr><td><button type="button" class="team-round-link" data-team-round="${esc(r.id)}">${esc(M.hideRoundParticipantCount(r.round_name) || '—')}</button></td><td>${esc(r.date_range || '—')}</td><td>${recordedTies(s.ties.filter(t => t.round_id === r.id).length)}</td><td>${r.matches.length}</td><td>${r.matches.filter(M.hasResult).length}</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'teams' && hasTeamDetail) {
       block.insertAdjacentHTML('beforeend', renderTeamDirectory({data, s, flag}));
     } else if (round) {
       const groups = s.ties.filter(t => t.round_id === round.id), loose = round.matches.filter(g => !s.assigned.has(g.id));
-      block.insertAdjacentHTML('beforeend', `<div class="team-round-controls team-controls">${button('prev', '上一轮', roundIndex <= 0)}<label>轮次<select class="team-round-select" aria-label="选择轮次">${roundOptions()}</select></label>${button('next', '下一轮', roundIndex === s.rounds.length - 1)}</div><section class="team-round"><h2 class="team-view-title">${esc(round.round_name || '—')}</h2><p class="team-round-meta">${esc(round.date_range || '—')}${groups.length ? ` · ${groups.length} 场` : ''} · ${groups.length && !loose.length ? '' : '已录 '}${round.matches.length} 局${round.location ? ` · ${esc(round.location)}` : ''}</p><div class="team-ties-grid"></div></section>`);
+      block.insertAdjacentHTML('beforeend', `<div class="team-round-controls team-controls">${button('prev', '上一轮', roundIndex <= 0)}<label>轮次<select class="team-round-select" aria-label="选择轮次">${roundOptions()}</select></label>${button('next', '下一轮', roundIndex === s.rounds.length - 1)}</div><section class="team-round"><h2 class="team-view-title">${esc(M.hideRoundParticipantCount(round.round_name) || '—')}</h2><p class="team-round-meta">${esc(round.date_range || '—')}${groups.length ? ` · ${groups.length} 场` : ''} · ${groups.length && !loose.length ? '' : '已录 '}${round.matches.length} 局${round.location ? ` · ${esc(round.location)}` : ''}</p><div class="team-ties-grid"></div></section>`);
       const grid = block.querySelector('.team-ties-grid');
       for (const tie of groups) {
         const open = state.expanded.has(tie.id), article = document.createElement('article');
