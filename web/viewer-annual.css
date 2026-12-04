@@ -15,6 +15,9 @@ body.annual-page {
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem 1.25rem;
+  box-shadow: inset 0 2.5px 0 var(--accent);
+  background: var(--accent-tint-bg);
+  border-bottom-color: var(--accent-border);
 }
 
 .annual-nav-title {
@@ -98,6 +101,8 @@ body.annual-page {
 
 .annual-heading {
   margin: 0;
+  padding-left: .55rem;
+  border-left: 3px solid var(--accent);
   font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
   line-height: 1.25;
@@ -280,6 +285,11 @@ body.annual-page {
   font-weight: 700;
 }
 
+.annual-table .annual-player-link.is-loser {
+  color: var(--result-loss);
+  font-weight: 400;
+}
+
 .annual-table .annual-player-link:hover,
 .annual-table .annual-player-link:focus-visible {
   color: var(--accent);
@@ -356,6 +366,6 @@ body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-ma
   font-weight: 400;
 }
 
-body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) .annual-player-link.is-winner:not(:hover):not(:focus-visible) {
+body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) :is(.annual-player-link.is-winner, .annual-player-link.is-loser):not(:hover):not(:focus-visible) {
   color: var(--table-body-text);
 }

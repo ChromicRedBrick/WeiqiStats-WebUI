@@ -277,7 +277,7 @@ body:not(.export-capture) .draw-winner-box.highlight-player {
 }
 
 .draw-fork-branch.is-winner-branch {
-  stroke: var(--text-secondary);
+  stroke: var(--result-win);
   stroke-width: 2;
 }
 
@@ -318,9 +318,15 @@ body:not(.export-capture) .draw-player-slip:hover:not(.is-empty) {
 }
 
 .draw-player-slip.is-winner {
-  border-color: var(--border-light);
-  color: var(--text-main);
-  font-weight: 600;
+  border-color: var(--result-win-border);
+  background: var(--result-win-soft);
+  color: var(--result-win);
+  font-weight: 700;
+}
+
+.draw-player-slip.is-loser {
+  color: var(--result-loss);
+  font-weight: 400;
 }
 
 body:not(.export-capture) .draw-player-slip.highlight-player {
@@ -373,11 +379,6 @@ body:not(.export-capture) .draw-player-slip.highlight-player {
   color: var(--text-muted);
   font-size: 0.625rem;
   line-height: 1.15;
-}
-
-.draw-slip-rank {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 
 .draw-unit-actions {
@@ -502,9 +503,15 @@ body:not(.export-capture) .draw-player-slip.highlight-player {
 }
 
 .draw-final-player.is-winner {
-  border-color: var(--border-light);
-  color: var(--text-main);
+  border-color: var(--result-win-border);
+  background: var(--result-win-soft);
+  color: var(--result-win);
   font-weight: 700;
+}
+
+.draw-final-player.is-loser {
+  color: var(--result-loss);
+  font-weight: 400;
 }
 
 body:not(.export-capture) .draw-final-player.highlight-player {

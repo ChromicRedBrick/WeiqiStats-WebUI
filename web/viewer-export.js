@@ -21,6 +21,95 @@
     }
   }
   window.GoViewerExportStyle = {copyElementStyle};
+  function associationCountry(value) {
+    const name = String(value || '').trim();
+    if (/海峰棋院|台湾棋院|台灣棋院|臺灣棋院|中国围棋会|中國圍棋會|中華職業圍棋協會/.test(name)) return 'TPE';
+    if (/日本棋院|关西棋院|関西棋院/.test(name)) return 'JPN';
+    if (/韩国棋院|韓國棋院/.test(name)) return 'KOR';
+    if (/中国围棋协会|中國圍棋協會|中国棋院|中國棋院/.test(name)) return 'CHN';
+    return '';
+  }
+  function dateBounds(value) {
+    const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(value || '').trim());
+    if (!match) return null;
+    const year = Number(match[1]), month = Number(match[2] || 1), day = Number(match[3] || 1);
+    const start = new Date(Date.UTC(year, month - 1, day));
+    if (start.getUTCFullYear() !== year || start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) return null;
+    const end = match[3] ? new Date(start) : match[2] ? new Date(Date.UTC(year, month, 0)) : new Date(Date.UTC(year, 11, 31));
+    return [start.getTime(), end.getTime()];
+  }
+  function datedAssociations(periods, date) {
+    const when = dateBounds(date);
+    if (!when) return [];
+    return (periods || []).filter(period => {
+      if (!period.start_date && !period.end_before) return false;
+      const start = period.start_date ? dateBounds(period.start_date) : null;
+      const end = period.end_before ? dateBounds(period.end_before) : null;
+      if ((period.start_date && !start) || (period.end_before && !end)) return false;
+      return (!start || when[0] >= start[1]) && (!end || when[1] < end[0]);
+    }).map(period => period.kiin).filter(Boolean);
+  }
+  async function affiliationNotes(data, canvas) {
+    const flags = window.GoViewerFlags;
+    if (!flags || !data?.rounds) return [];
+    const visible = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const playerIds = new Set([...canvas.querySelectorAll('[data-player-id]')].filter(visible).map(el => el.dataset.playerId).filter(Boolean));
+    const matchIds = new Set([...canvas.querySelectorAll('[data-match-id], [data-final-game-id]')].filter(visible)
+      .map(el => el.dataset.matchId || el.dataset.finalGameId).filter(Boolean));
+    const games = data.rounds.flatMap(round => round.matches || []).filter(game => matchIds.has(game.id));
+    const players = new Map();
+    const histories = new Map();
+    for (const game of games) {
+      for (const player of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
+        if (player?.id && playerIds.has(player.id)) {
+          players.set(player.id, player);
+          if (Array.isArray(player.affiliations)) histories.set(player.id, player.affiliations);
+        }
+      }
+    }
+    const needsHistory = [...players.values()].filter(player => games.some(game =>
+      dateBounds(game.date) && [game.black_player, game.white_player, game.participant_1, game.participant_2]
+        .some(participant => participant?.id === player.id)));
+    let cursor = 0;
+    async function loadHistory() {
+      while (cursor < needsHistory.length) {
+        const player = needsHistory[cursor++];
+        if (histories.has(player.id) || !window.GoStatsDataClient?.player) continue;
+        try {
+          const profile = await window.GoStatsDataClient.player(player.id, {page_size: 1});
+          if (Array.isArray(profile?.player?.affiliations)) histories.set(player.id, profile.player.affiliations);
+        } catch (_) { /* 离线导出仍可使用对局自身的棋院信息。 */ }
+      }
+    }
+    await Promise.all(Array.from({length: Math.min(8, needsHistory.length)}, loadHistory));
+    const notes = new Map();
+    for (const game of games) {
+      for (const participant of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
+        if (!participant?.id || !playerIds.has(participant.id)) continue;
+        const player = participant;
+        const country = flags.normalize(player.nationality);
+        const nation = flags.info(country);
+        if (!country || nation.name === '—' || nation.name === country) continue;
+        const explicit = game.black_player?.id === player.id ? game.black_association
+          : game.white_player?.id === player.id ? game.white_association : '';
+        const dated = datedAssociations(player.affiliations || histories.get(player.id), game.date);
+        // 旧导入在调整黑白棋手时可能遗漏棋院字段，单独的对局棋院不能证明归属。
+        // 有可确认的同期沿革时优先采用；否则仅使用与棋手档案相互印证的对局棋院。
+        const current = String(player.default_kiin || '').trim();
+        const recorded = String(explicit || '').trim();
+        const associations = dated.length ? dated : (recorded && recorded === current ? [recorded] : []);
+        for (const association of associations) {
+          const kiinCountry = associationCountry(association);
+          if (!kiinCountry || kiinCountry === country) continue;
+          const name = player.name_zh || '';
+          if (!name) continue;
+          const note = `${name}国籍（${nation.name}）与所属棋院（${association}）不一致，晋级图中表示的是其国籍（${nation.name}）。`;
+          notes.set(`${player.id}\u0000${country}\u0000${association}`, note);
+        }
+      }
+    }
+    return [...notes.values()];
+  }
   if (!document.getElementById('exportDialog')) return;
   const escape = window.GoViewerModel.escape;
   const dialog = document.getElementById('exportDialog'), status = document.getElementById('exportStatus');
@@ -492,6 +581,7 @@
       groupDoubleExport = applyGroupDoubleExport(canvas);
       teamGridExport = applyTeamGridExport(canvas);
       await frame(); window.prepareBracketExport();
+      const notes = await affiliationNotes(context.data, canvas);
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
@@ -586,12 +676,24 @@
       Object.assign(header.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
       document.body.appendChild(header); const headerHeight = Math.ceil(header.getBoundingClientRect().height); header.remove();
       Object.assign(header.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
-      const totalHeight = headerHeight + height;
+      const footer = document.createElement('div');
+      footer.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+      Object.assign(footer.style, {width: width + 'px', boxSizing: 'border-box', padding: notes.length ? '0 24px 20px' : '0',
+        color: text, background, fontFamily: font, fontSize: '13px', lineHeight: '1.6', overflowWrap: 'anywhere'});
+      for (const note of notes) {
+        const line = document.createElement('div');
+        line.textContent = note;
+        footer.appendChild(line);
+      }
+      Object.assign(footer.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
+      document.body.appendChild(footer); const footerHeight = Math.ceil(footer.getBoundingClientRect().height); footer.remove();
+      Object.assign(footer.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
+      const totalHeight = headerHeight + height + footerHeight;
       const wrapper = document.createElement('div'); wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
       Object.assign(wrapper.style, {width: width + 'px', height: totalHeight + 'px', background, color: text, fontFamily: font, margin: '0', padding: '0', overflow: 'hidden'});
       const crop = document.createElement('div');
       Object.assign(crop.style, {width: width + 'px', height: height + 'px', position: 'relative', overflow: 'hidden'});
-      crop.append(copy); wrapper.append(header, crop);
+      crop.append(copy); wrapper.append(header, crop, footer);
       const serialized = new XMLSerializer().serializeToString(wrapper);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalHeight}" viewBox="0 0 ${width} ${totalHeight}">
         <title>${escape(context.title)}</title><rect width="100%" height="100%" fill="${background}"/>

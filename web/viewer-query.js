@@ -168,9 +168,10 @@
     return list.slice().sort(cmp);
   }
   function flag(nat) { return nat ? window.GoViewerFlags.html(nat) : ''; }
-  function playerCell(p, isWinner = false) {
+  function playerCell(p, isWinner = false, isLoser = false) {
     if (!p?.id) return '<span class="table-muted">待定</span>';
-    return `<button type="button" class="table-player${isWinner ? ' is-winner' : ''}" data-table-player="${E(p.id)}">${flag(p.nationality)}${E(p.name_zh || p.id)}</button>`;
+    const cls = isWinner ? ' is-winner' : (isLoser ? ' is-loser' : '');
+    return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag(p.nationality)}${E(p.name_zh || p.id)}${M.currentRankHtml(p, 'games')}</button>`;
   }
   function render() {
     if (active && !restoringFilters) window.dispatchEvent(new Event('go:table-filters-changed'));
@@ -254,18 +255,22 @@
     const slice = serverTotal == null ? list.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE) : list;
     $('matchesTableBody').innerHTML = slice.map(row => {
       const m = row.match;
+      const labels = M.matchListLabels(row.meta, row.roundName, m.display_round);
       const hasSgf = Boolean(m.has_sgf || m.sgf?.present);
       const p1 = row.players[0];
       const p2 = row.players[1];
       const winnerId = M.winnerId(m);
       const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
       const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
+      const hasWinner = Boolean(winnerId && (p1Win || p2Win));
+      const p1Lose = Boolean(hasWinner && !p1Win && p1?.id);
+      const p2Lose = Boolean(hasWinner && !p2Win && p2?.id);
       return `<tr data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
-        <td>${E(row.meta.tournament_short)} ${E(M.editionLabel(row.meta))}<br><span class="table-muted">${row.meta.year}</span></td>
-        <td>${E(M.hideRoundParticipantCount(row.roundName))}</td>
+        <td>${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
+        <td>${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
         <td>${E(row.code)}</td>
-        <td>${playerCell(p1, p1Win)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-        <td>${playerCell(p2, p2Win)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
+        <td>${playerCell(p1, p1Win, p1Lose)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
+        <td>${playerCell(p2, p2Win, p2Lose)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
         <td>${E(row.result)}</td>
         <td>${E(M.dateLabel(m.date))}</td>
         <td><span class="table-status table-status-${E(row.status)}">${E(statusLabel(row.status))}</span></td>

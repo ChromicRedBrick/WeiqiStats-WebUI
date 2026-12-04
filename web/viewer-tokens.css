@@ -70,8 +70,25 @@
   --blue-300: #93b4ff;
   --blue-700: #1d4ed8;
 
+  --teal-300: #5eead4;
+  --teal-700: #0f766e;
+
+  --violet-300: #c4b5fd;
+  --violet-600: #7c3aed;
+
+  --plum-300: #f0abfc;
+  --plum-700: #a21caf;
+
+  --ochre-300: #f2ba68;
+  --ochre-700: #9a5b13;
+
   --ink-300: #cbd5e1;
   --ink-700: #374151;
+
+  --win-light: #c81e1e;
+  --win-dark: #ff8585;
+  --loss-light: #137333;
+  --loss-dark: #5ce09e;
 
   --gold-50: #fbf5e6;
   --gold-100: #fff3c4;
@@ -232,10 +249,14 @@ body {
   --text-muted: var(--gray-9);
   --text-subtle: var(--text-muted);
 
-  /* 品牌主色（默认靛） */
+  /* 品牌主色（默认靛青，随 --accent 自动派生底染、边框与表面层次） */
   --accent: var(--indigo-600);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, #000000);
-  --accent-soft: color-mix(in srgb, var(--accent) 11%, var(--surface-card));
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface-card));
+  --accent-soft-strong: color-mix(in srgb, var(--accent) 15%, var(--surface-card));
+  --accent-border: color-mix(in srgb, var(--accent) 34%, var(--border-color));
+  --accent-tint-bg: color-mix(in srgb, var(--accent) 4.5%, var(--bg-secondary));
+  --accent-surface: color-mix(in srgb, var(--accent) 7%, var(--bg-tertiary));
   --accent-text: var(--accent);
   --on-accent: var(--gray-0);
   --selected-bg: var(--accent-soft);
@@ -271,25 +292,33 @@ body {
   --career-ongoing-bg: var(--tone-info-bg);
   --career-result-text: #24252a;
 
-  /* 胜负与涨跌（红胜绿负、红涨绿跌） */
-  --result-win: var(--red-700);
-  --result-win-soft: color-mix(in srgb, var(--result-win) 10%, var(--surface-card));
-  --result-loss: var(--green-700);
-  --result-loss-soft: color-mix(in srgb, var(--result-loss) 10%, var(--surface-card));
+  /* 统计、近期战绩与涨跌趋势（固定纵横网红胜绿负、红涨绿跌） */
+  --stat-win: var(--win-light);
+  --stat-win-soft: color-mix(in srgb, var(--stat-win) 9%, var(--surface-card));
+  --stat-loss: var(--loss-light);
+  --stat-loss-soft: color-mix(in srgb, var(--stat-loss) 9%, var(--surface-card));
+
+  /* 对局胜负呈现（默认素色，data-result-color="on" 时切红胜绿负） */
+  --result-win: var(--text-main);
+  --result-win-soft: color-mix(in srgb, var(--text-main) 7%, var(--surface-card));
+  --result-win-border: var(--border-strong);
+  --result-loss: var(--text-secondary);
+  --result-loss-soft: color-mix(in srgb, var(--text-muted) 8%, var(--surface-card));
+  --result-loss-border: var(--border-color);
   --result-void: var(--text-muted);
   --result-pending: var(--text-muted);
-  --trend-up: var(--result-win);
-  --trend-down: var(--result-loss);
+  --trend-up: var(--stat-win);
+  --trend-down: var(--stat-loss);
   --trend-flat: var(--text-muted);
 
-  /* 对阵双方身份色（冷暖互补、脱离红绿） */
-  --side-a: var(--indigo-600);
+  /* 对阵双方身份色（A 方随当前主色联动，B 方保持暖赭互补） */
+  --side-a: var(--accent);
   --side-b: #c2511a;
 
-  /* 状态语义（与胜负分离：成功=绿，危险=红，信息=蓝，警示=琥珀） */
-  --tone-success-bg: rgba(31, 122, 77, 0.12);
-  --tone-success-border: rgba(31, 122, 77, 0.45);
-  --tone-success-text: var(--green-700);
+  /* 状态语义（与红胜绿负分离：成功/已决=青绿，危险=红，信息=蓝，警示=琥珀） */
+  --tone-success-bg: color-mix(in srgb, var(--teal-700) 11%, var(--surface-card));
+  --tone-success-border: color-mix(in srgb, var(--teal-700) 42%, var(--border-color));
+  --tone-success-text: var(--teal-700);
   --tone-warning-bg: var(--amber-100);
   --tone-warning-border: var(--amber-600);
   --tone-warning-text: var(--amber-900);
@@ -418,7 +447,7 @@ body {
   --chart-grid: rgba(32, 33, 36, 0.06);
   --chart-grid-dashed: rgba(32, 33, 36, 0.12);
   --chart-axis: var(--border-light);
-  --chart-series-1: #4f46e5;
+  --chart-series-1: var(--accent);
   --chart-series-2: #0891b2;
   --chart-series-3: #d97706;
   --chart-series-4: #7c3aed;
@@ -461,6 +490,10 @@ body[data-theme="dark"]:not(.export-force-light) {
   --accent: var(--indigo-300);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, #ffffff);
   --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--surface-card));
+  --accent-soft-strong: color-mix(in srgb, var(--accent) 26%, var(--surface-card));
+  --accent-border: color-mix(in srgb, var(--accent) 42%, var(--border-color));
+  --accent-tint-bg: color-mix(in srgb, var(--accent) 6.5%, var(--bg-secondary));
+  --accent-surface: color-mix(in srgb, var(--accent) 11%, var(--bg-tertiary));
   --on-accent: #14151a;
 
   --award: #dbbd7c;
@@ -491,18 +524,25 @@ body[data-theme="dark"]:not(.export-force-light) {
   --career-ongoing-bg: var(--tone-info-bg);
   --career-result-text: #fff7e8;
 
-  /* 红胜绿负、红涨绿跌（深色高对比浅色系） */
-  --result-win: var(--red-300);
-  --result-win-soft: color-mix(in srgb, var(--result-win) 14%, var(--surface-card));
-  --result-loss: var(--green-300);
-  --result-loss-soft: color-mix(in srgb, var(--result-loss) 14%, var(--surface-card));
+  /* 统计/趋势保持高对比红绿；对局默认素色，data-result-color="on" 时切红绿 */
+  --stat-win: var(--win-dark);
+  --stat-win-soft: color-mix(in srgb, var(--stat-win) 14%, var(--surface-card));
+  --stat-loss: var(--loss-dark);
+  --stat-loss-soft: color-mix(in srgb, var(--stat-loss) 14%, var(--surface-card));
 
-  --side-a: var(--indigo-300);
+  --result-win: var(--text-main);
+  --result-win-soft: color-mix(in srgb, var(--text-main) 10%, var(--surface-card));
+  --result-win-border: var(--border-strong);
+  --result-loss: var(--text-secondary);
+  --result-loss-soft: color-mix(in srgb, var(--text-muted) 11%, var(--surface-card));
+  --result-loss-border: var(--border-color);
+
+  --side-a: var(--accent);
   --side-b: #f59e56;
 
-  --tone-success-bg: rgba(111, 211, 176, 0.14);
-  --tone-success-border: rgba(111, 211, 176, 0.45);
-  --tone-success-text: var(--green-300);
+  --tone-success-bg: color-mix(in srgb, var(--teal-300) 14%, var(--surface-card));
+  --tone-success-border: color-mix(in srgb, var(--teal-300) 45%, var(--border-color));
+  --tone-success-text: var(--teal-300);
   --tone-warning-bg: #332c1f;
   --tone-warning-border: #8a6a33;
   --tone-warning-text: #f2d6a2;
@@ -574,7 +614,7 @@ body[data-theme="dark"]:not(.export-force-light) {
 
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-grid-dashed: rgba(255, 255, 255, 0.14);
-  --chart-series-1: #a5a0ff;
+  --chart-series-1: var(--accent);
   --chart-series-2: #22d3ee;
   --chart-series-3: #fbbf24;
   --chart-series-4: #c4b5fd;
@@ -589,8 +629,26 @@ body[data-theme="dark"]:not(.export-force-light) {
   color-scheme: dark;
 }
 
+/* 开启对局配色（红绿模式）：全站对局列表与对阵图启用纵横网红胜绿负 */
+body[data-result-color="on"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --result-win: var(--win-light);
+  --result-win-soft: color-mix(in srgb, var(--result-win) 9%, var(--surface-card));
+  --result-win-border: color-mix(in srgb, var(--result-win) 38%, var(--border-color));
+  --result-loss: var(--loss-light);
+  --result-loss-soft: color-mix(in srgb, var(--result-loss) 9%, var(--surface-card));
+  --result-loss-border: color-mix(in srgb, var(--result-loss) 36%, var(--border-color));
+}
+body[data-theme="dark"]:not(.export-force-light)[data-result-color="on"] {
+  --result-win: var(--win-dark);
+  --result-win-soft: color-mix(in srgb, var(--result-win) 14%, var(--surface-card));
+  --result-win-border: color-mix(in srgb, var(--result-win) 42%, var(--border-color));
+  --result-loss: var(--loss-dark);
+  --result-loss-soft: color-mix(in srgb, var(--result-loss) 14%, var(--surface-card));
+  --result-loss-border: color-mix(in srgb, var(--result-loss) 40%, var(--border-color));
+}
+
 /* ==========================================================================
-   4. 主色变体（靛 / 蓝 / 墨）
+   4. 主色变体（靛青 / 群青 / 天青 / 松石 / 紫棠 / 梅绛 / 榧木 / 水墨）
    ========================================================================== */
 
 body[data-accent="blue"]:is(:not([data-theme="dark"]), .export-force-light) {
@@ -598,6 +656,41 @@ body[data-accent="blue"]:is(:not([data-theme="dark"]), .export-force-light) {
 }
 body[data-theme="dark"]:not(.export-force-light)[data-accent="blue"] {
   --accent: var(--blue-300);
+}
+
+body[data-accent="sky"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--sky-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="sky"] {
+  --accent: var(--sky-300);
+}
+
+body[data-accent="teal"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--teal-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="teal"] {
+  --accent: var(--teal-300);
+}
+
+body[data-accent="violet"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--violet-600);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="violet"] {
+  --accent: var(--violet-300);
+}
+
+body[data-accent="plum"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--plum-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="plum"] {
+  --accent: var(--plum-300);
+}
+
+body[data-accent="amber"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--ochre-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="amber"] {
+  --accent: var(--ochre-300);
 }
 
 body[data-accent="ink"]:is(:not([data-theme="dark"]), .export-force-light) {
@@ -739,9 +832,15 @@ body {
   flex-direction: column;
   color: var(--text-main);
   background: var(--bg-primary);
+  accent-color: var(--accent);
   font-family: var(--font-ui);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
+}
+
+::selection {
+  background: var(--accent-soft-strong);
+  color: var(--text-main);
 }
 
 button,

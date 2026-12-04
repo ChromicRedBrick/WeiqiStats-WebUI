@@ -14,7 +14,8 @@
     'nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'huanglongshi',
     'cn_jp_super', 'bw_t_e4481646f0', 'bw_t_951332c48b', 'bw_t_216db9a7f0'
   ]);
-  const isNongshim = data => RELAY_TOURNAMENTS.has(data?.tournament?.id);
+  const isNongshim = data => RELAY_TOURNAMENTS.has(data?.tournament?.id)
+    && !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011);
   const hasNongshimTies = data => isNongshim(data) && (data?.team_competition?.ties?.length || 0) > 0;
   const isScheduledRound = r => !r.matches?.length && /^待赛(?:[｜|]|$)/.test(r.schedule_note || '');
   const isDateArchive = r => /赛段未载|来源未记?载赛段|赛果记录/.test(r.round_name || '')
@@ -231,7 +232,7 @@
   function conciseResult(match) {
     if (!match) return '—';
     if (M.matchStatus(match) !== 'decided') return M.matchResult(match);
-    return String(match.result_detail || match.result_type || '胜').replace(/^(?:执)?[黑白](?:方)?/, '') || '胜';
+    return String(match.result_detail || match.result_type || '胜').replace(/^(?:执)?[黑白](?:棋方|棋|方)?/, '') || '胜';
   }
 
   function formatNongshimResult(g) {
@@ -244,7 +245,8 @@
     const colorLabel = g.color === 'black' ? '黑'
       : g.color === 'white' ? '白'
       : (/^(?:执)?黑/.test(rawDetail) ? '黑' : /^(?:执)?白/.test(rawDetail) ? '白' : '');
-    const core = colorLabel + (g.conciseResult || '胜');
+    const core = /^(?:执)?[黑白](?:棋方|棋|方)(?:因对手|不战)/.test(rawDetail)
+      ? rawDetail : colorLabel + (g.conciseResult || '胜');
     const moves = g.movesCount ? `${g.movesCount}手` : '';
     const text = [core, moves].filter(Boolean).join(' · ');
     const html = `${stoneHtml(g.color)}<span>${esc(core)}${moves ? `<span class="nongshim-detail-moves"> · ${esc(moves)}</span>` : ''}</span>`;
@@ -922,7 +924,7 @@
     const playerBtn = (player, extraClass = '') => {
       const name = player?.name_zh || '—';
       if (!player?.id) return `<span class="nongshim-player-name ${extraClass}">${esc(name)}</span>`;
-      return `<button type="button" class="nongshim-player-btn ${extraClass}" data-player-id="${esc(player.id)}" data-nongshim-player="${esc(player.id)}">${esc(name)}</button>`;
+      return `<button type="button" class="nongshim-player-btn ${extraClass}" data-player-id="${esc(player.id)}" data-nongshim-player="${esc(player.id)}">${esc(name)}${M.currentRankHtml(player, 'events')}</button>`;
     };
 
     const layoutControls = [['lanes', '擂台进程图'], ['table', '逐局连胜表'], ['ladder', '阶梯对阵']].map(([key, label]) =>
@@ -1189,7 +1191,7 @@
         const role = row.player.role
           ? `<span class="team-member-role${row.player.role === '外援' ? ' is-foreign' : row.player.role.includes('未来') ? ' is-futures' : ''}">${esc(row.player.role)}</span>` : '';
         const numCell = v => `<td class="${v ? '' : 'is-zero'}">${v}</td>`;
-        return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${numCell(row.noResult)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
+        return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}${M.currentRankHtml(row.player, 'events')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${numCell(row.noResult)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
       }).join('');
       return `<article class="team-card${rank === 1 ? ' is-champion' : ''}" data-team-id="${esc(team.id)}">
         <header class="team-card-header">
@@ -1298,7 +1300,7 @@
         ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>场胜 / 平 / 负</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
-      block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th><th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player', page, s.players.length)}</section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th><th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}${M.currentRankHtml(r.player, 'events')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player', page, s.players.length)}</section>`);
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h3>轮次目录</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次 / 赛段</th><th>日期</th><th>已录场次</th><th>已录对局</th><th>已录赛果</th></tr></thead><tbody>${s.rounds.map(r => `<tr><td><button type="button" class="team-round-link" data-team-round="${esc(r.id)}">${esc(M.hideRoundParticipantCount(r.round_name) || '—')}</button></td><td>${esc(r.date_range || '—')}</td><td>${recordedTies(s.ties.filter(t => t.round_id === r.id).length)}</td><td>${r.matches.length}</td><td>${r.matches.filter(M.hasResult).length}</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'teams' && hasTeamDetail) {
       block.insertAdjacentHTML('beforeend', renderTeamDirectory({data, s, flag}));
@@ -1416,7 +1418,8 @@
         const playerCell = player => {
           const color = game.black_player_id === player.id ? 'black' : game.white_player_id === player.id ? 'white' : '';
           const stone = color ? `<span class="team-lineup-stone" role="img" aria-label="执${color === 'black' ? '黑' : '白'}">${stoneHtml(color)}</span>` : '';
-          return `<td class="team-lineup-player${winner === player.id ? ' is-winner' : ''}"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player.nationality)}${esc(player.name_zh || '—')}</button>${stone}</td>`;
+          const wlCls = winner === player.id ? ' is-winner' : (winner && player.id ? ' is-loser' : '');
+          return `<td class="team-lineup-player${wlCls}"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player.nationality)}${esc(player.name_zh || '—')}${M.currentRankHtml(player, 'events')}</button>${stone}</td>`;
         };
         row.className = 'team-lineup-game';
         row.dataset.matchId = row.dataset.objectId = match.id;

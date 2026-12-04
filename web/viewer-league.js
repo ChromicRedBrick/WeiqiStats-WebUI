@@ -32,6 +32,9 @@
     if (game.result_method === 'draw' || /^(和棋|持碁|平局)$/.test(game.result_type || game.result_detail || '')) return {kind: 'draw', label: '和棋'};
     if (game.match_status === 'bye' || game.result_method === 'bye' || game.result_type === '轮空') return {kind: 'bye', label: '轮空'};
     if (winner && pair.some(p => p.id === winner) && pair.filter(p => p.id).length === 2) {
+      if (game.result_method === 'forfeit' || /弃权|不战/.test(game.result_type || '')) {
+        return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '不战胜' : '弃权'};
+      }
       return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '胜' : '负'};
     }
     const pendingText = (typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public') ? '待定' : '赛果待补';
@@ -48,6 +51,8 @@
     group.formatNote = (data?.tournament?.id === 'jp_kisei' && /^C循环圈/.test(group.label))
       ? '32人 · 5轮积分循环（5连胜优胜，3败淘汰）'
       : '';
+    // C 级只公布胜负和升降级，不给所有棋手排列官方名次。
+    group.noRank = Boolean(group.formatNote);
     group.entries.sort((a, b) => (M.dateKey(a.game.date) || '9999').localeCompare(M.dateKey(b.game.date) || '9999')
       || Number(a.round.round_order || 0) - Number(b.round.round_order || 0)
       || Number(a.game.match_number || 0) - Number(b.game.match_number || 0));
@@ -124,7 +129,7 @@
       p.rankNote = row ? row.note : '';
     }
     group.players = standings;
-    group.hasOfficialRanks = official.size > 0;
+    group.hasOfficialRanks = [...players.keys()].some(id => official.has(id));
     group.qualifiers = qualifiers || new Set();
     group.pairs = pairs;
     group.byDate = byDate;
@@ -155,13 +160,14 @@
         if (!groups.has(label)) groups.set(label, {id: label, label, entries: []});
       }
     }
-    const grade = g => {const hit = /^([SABC])(?:循环|循環|リーグ)/.exec(g.label); return hit ? 'SABC'.indexOf(hit[1]) : 4;};
+    const grade = g => {const hit = /^([SABC])[12]?(?:循环|循環|リーグ)/.exec(g.label); return hit ? 'SABC'.indexOf(hit[1]) : 4;};
     // 分组出线名单只看下一阶段实际出现的棋手，不凭战绩推测晋级。
     const qualifiers = new Set();
     for (const match of rest[0]?.matches || []) {
       for (const p of M.participants(match)) if (p && p.id) qualifiers.add(p.id);
     }
-    return {groups: [...groups.values()].sort((a, b) => grade(a) - grade(b))
+    return {groups: [...groups.values()].sort((a, b) => grade(a) - grade(b)
+      || (/^B[12]循环圈/.test(a.label) && /^B[12]循环圈/.test(b.label) ? a.label.localeCompare(b.label) : 0))
       .map(group => {
         buildGroup(group, data, qualifiers);
         // 第六届最高棋士决定战的原始轮名沿用了“循环赛”。赛事公告确认
@@ -205,7 +211,7 @@
   }
   // 单个分组的展示副本：牌面、备注与表格集中生成，屏幕渲染与导出共用。
   function groupView(group, state) {
-    const playerName = p => esc(p.name_zh || p.id);
+    const playerName = p => esc(p.name_zh || p.id) + M.currentRankHtml(p, 'events');
     const playerButton = p => `<button class="league-player" type="button" data-league-player="${esc(p.id)}">${playerName(p)}</button>`;
     if (group.doubleElimination) {
       const stages = group.doubleElimination;
@@ -222,7 +228,7 @@
         viewLabel: '双败赛程', sortNote: '', tableHtml, looseHtml: '', doubleElimination: true};
     }
     const kind = group.kind === 'group' ? 'group' : 'league';
-    const rankBadge = r => `<span class="league-rank" title="${esc(kind === 'group' ? `战绩第${r.rank}位` : r.rankNote ? `第${r.rank}名（${r.rankNote}）` : `第${r.rank}名`)}">${r.rank}</span>`;
+    const rankBadge = r => group.noRank ? '' : `<span class="league-rank" title="${esc(kind === 'group' ? `战绩第${r.rank}位` : r.rankNote ? `第${r.rank}名（${r.rankNote}）` : `第${r.rank}名`)}">${r.rank}</span>`;
     const qualifiedBadge = r => kind === 'group' && group.qualifiers.has(r.player.id)
       ? '<span class="league-qualified">出线</span>' : '';
     const nameKey = r => String(r.player.name_zh || r.player.id);
@@ -235,12 +241,12 @@
       const color = g.black_player_id === p.id ? 'black' : g.white_player_id === p.id ? 'white' : '';
       const colorLabel = color ? `执${color === 'black' ? '黑' : '白'}` : '黑白未知';
       const label = `${p.name_zh || p.id} 对 ${opponent?.name_zh || '—'}：${result.label}，${colorLabel}，${M.dateLabel(g.date)}`;
-      return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span></span>${withOpponent ? `<span class="league-opponent">${opponent?.id ? playerName(opponent) : '—'}</span>${group.byDate ? `<small class="league-game-date">${esc(M.dateKey(g.date)?.slice(5) || M.dateLabel(g.date))}</small>` : ''}` : ''}</button>`;
+      return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span></span>${withOpponent ? `<span class="league-opponent">${opponent?.id ? playerName(opponent) : '—'}</span>${M.dateKey(g.date) ? `<small class="league-game-date">${esc(M.dateKey(g.date).slice(5))}</small>` : ''}` : ''}</button>`;
     };
     const summary = r => `${r.win}胜 ${r.loss}负${r.draw ? ` ${r.draw}和` : ''}`;
     const remaining = r => [r['no-result'] ? `${r['no-result']}无胜负` : '', r.scheduled ? `${r.scheduled}待赛` : '', r.pending ? `${r.pending}待补` : '', r.bye ? `${r.bye}轮空` : ''].filter(Boolean).join(' · ');
     const sortNote = state.sort === 'name'
-      ? '棋手按姓名排列；数字为战绩名次。格内胜负以所在行棋手为准。'
+      ? `棋手按姓名排列；${group.noRank ? '' : '数字为战绩名次。'}格内胜负以所在行棋手为准。`
       : kind === 'group'
         ? `棋手按${group.hasOfficialRanks ? '官方顺位' : '出线及战绩（胜→负→交手）'}排列，格内胜负以所在行棋手为准。`
         : `棋手按${group.hasOfficialRanks ? '官方顺位' : '战绩（胜→负→交手）'}排列，格内胜负以所在行棋手为准。`;

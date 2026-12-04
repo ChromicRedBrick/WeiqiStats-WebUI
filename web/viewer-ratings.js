@@ -2592,6 +2592,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   };
   window.addEventListener('go:theme-changed', redrawRatings);
   window.addEventListener('go:ui-style-changed', redrawRatings);
+  window.addEventListener('go:prefs-changed', redrawRatings);
 
   if (isStandalonePage()) {
     const state = readRatingsUrlState();

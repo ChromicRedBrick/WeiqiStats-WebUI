@@ -22,7 +22,7 @@
   const VALID_THEMES = ['light', 'dark', 'auto'];
   const VALID_STYLES = ['traditional', 'modern'];
   const VALID_DENSITIES = ['compact', 'standard', 'comfortable'];
-  const VALID_ACCENTS = ['indigo', 'blue', 'ink'];
+  const VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
   const VALID_BOARDS = ['wood', 'plain', 'contrast'];
   const VALID_SPOILERS = ['visible', 'hidden'];
   const VALID_PRESENTATIONS = ['table', 'cards', 'board'];
@@ -91,6 +91,8 @@
       width: null,
       accent: 'indigo',
       board: 'wood',
+      resultColor: false,
+      currentRank: {enabled: true, profiles: true, events: false, games: false},
       spoiler: 'visible',
       exportLight: false,
       bracket: {presentation: 'table', orientation: 'horizontal'},
@@ -149,6 +151,10 @@
     if (src.width !== undefined) base.width = normalizeWidth(src.width);
     if (VALID_ACCENTS.includes(src.accent)) base.accent = src.accent;
     if (VALID_BOARDS.includes(src.board)) base.board = src.board;
+    if (src.resultColor !== undefined) base.resultColor = Boolean(src.resultColor);
+    for (const key of Object.keys(base.currentRank)) {
+      if (typeof src.currentRank?.[key] === 'boolean') base.currentRank[key] = src.currentRank[key];
+    }
     if (VALID_SPOILERS.includes(src.spoiler)) base.spoiler = src.spoiler;
     base.exportLight = Boolean(src.exportLight);
     if (src.bracket && typeof src.bracket === 'object') {
@@ -255,6 +261,9 @@
     if (VALID_ACCENTS.includes(qAccent)) out.accent = qAccent;
     const qBoard = params.get('board');
     if (VALID_BOARDS.includes(qBoard)) out.board = qBoard;
+    const qResultColor = params.get('resultColor');
+    if (qResultColor === '0' || qResultColor === 'off' || qResultColor === 'false') out.resultColor = false;
+    else if (qResultColor === '1' || qResultColor === 'on' || qResultColor === 'true') out.resultColor = true;
     const qSpoiler = params.get('spoiler');
     if (qSpoiler === '1' || qSpoiler === 'hidden') out.spoiler = 'hidden';
     else if (qSpoiler === '0' || qSpoiler === 'visible') out.spoiler = 'visible';
@@ -339,6 +348,10 @@
       root.dataset.density = prefs.density;
       root.dataset.accent = prefs.accent;
       root.dataset.board = prefs.board;
+      root.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
+      for (const scope of ['profiles', 'events', 'games']) {
+        root.toggleAttribute('data-rank-' + scope, prefs.currentRank.enabled && prefs.currentRank[scope]);
+      }
       root.dataset.preset = prefs.preset;
       root.style.setProperty('--ui-font-scale', String(prefs.fontScale));
       if (prefs.width !== null) {
@@ -359,6 +372,7 @@
       body.dataset.density = prefs.density;
       body.dataset.accent = prefs.accent;
       body.dataset.board = prefs.board;
+      body.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
       body.dataset.preset = prefs.preset;
       body.dataset.spoiler = prefs.spoiler;
     }
@@ -390,6 +404,11 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+    target.querySelectorAll('[data-result-color-option]').forEach(btn => {
+      const active = (btn.dataset.resultColorOption !== 'off') === Boolean(current.resultColor);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
 
     const pct = Math.round(current.fontScale * 100);
     target.querySelectorAll('[data-font-scale-range]').forEach(input => {
@@ -405,6 +424,12 @@
     target.querySelectorAll('[data-export-light-toggle]').forEach(cb => {
       cb.checked = Boolean(current.exportLight);
     });
+    target.querySelectorAll('[data-current-rank-pref]').forEach(input => {
+      input.checked = current.currentRank[input.dataset.currentRankPref];
+    });
+    target.querySelectorAll('[data-current-rank-scopes]').forEach(group => {
+      group.disabled = !current.currentRank.enabled;
+    });
   }
 
   function emitChanged(source) {
@@ -416,7 +441,7 @@
   function update(patch, options) {
     const opts = options || {};
     const prev = current;
-    const next = sanitizePrefs(Object.assign({}, prev, patch || {}));
+    const next = sanitizePrefs({...prev, ...patch, currentRank: {...prev.currentRank, ...patch?.currentRank}});
     if (!opts.keepPreset) {
       const touchedPresetField = ['theme', 'style', 'density', 'fontScale', 'width', 'board', 'exportLight'].some(
         k => patch && Object.prototype.hasOwnProperty.call(patch, k) && next[k] !== prev[k]
@@ -489,6 +514,9 @@
     target.querySelectorAll('[data-board-option]').forEach(btn => {
       btn.onclick = () => update({board: btn.dataset.boardOption}, {controlsRoot: target});
     });
+    target.querySelectorAll('[data-result-color-option]').forEach(btn => {
+      btn.onclick = () => update({resultColor: btn.dataset.resultColorOption !== 'off'}, {controlsRoot: target});
+    });
     target.querySelectorAll('[data-font-scale-range]').forEach(input => {
       const onVal = () => update({fontScale: Number(input.value) / 100}, {controlsRoot: target});
       input.oninput = onVal;
@@ -499,6 +527,9 @@
     });
     target.querySelectorAll('[data-export-light-toggle]').forEach(cb => {
       cb.onchange = () => update({exportLight: Boolean(cb.checked)}, {controlsRoot: target});
+    });
+    target.querySelectorAll('[data-current-rank-pref]').forEach(input => {
+      input.onchange = () => update({currentRank: {[input.dataset.currentRankPref]: input.checked}}, {controlsRoot: target});
     });
     syncControls(target);
   }
@@ -529,6 +560,7 @@
     get: () => Object.assign({}, current, {
       bracket: Object.assign({}, current.bracket),
       sidebar: Object.assign({}, current.sidebar),
+      currentRank: {...current.currentRank},
     }),
     update,
     applyPreset,

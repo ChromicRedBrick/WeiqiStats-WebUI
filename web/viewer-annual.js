@@ -133,6 +133,12 @@
         categories.push(t.category);
       }
     }
+    const order = ['world', 'women_world', 'international', 'domestic'];
+    categories.sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
     const html = ['<option value="">全部大类</option>'];
     for (const cat of categories) {
       const label = typeof M.categoryLabel === 'function' ? M.categoryLabel(cat) : cat;
@@ -249,12 +255,12 @@
     renderYearHeading();
   }
 
-  function playerCellHtml(player, isWinner = false) {
+  function playerCellHtml(player, isWinner = false, isLoser = false) {
     if (!player || !player.id) return '<span class="table-muted">—</span>';
     const flagHtml = player.nationality ? flags.html(player.nationality) : '';
     const href = `player.html?id=${encodeURIComponent(player.id)}`;
-    const cls = isWinner ? 'annual-player-link is-winner' : 'annual-player-link';
-    return `<a class="${cls}" href="${href}">${flagHtml}${E(player.name_zh || player.id)}</a>`;
+    const cls = isWinner ? 'annual-player-link is-winner' : (isLoser ? 'annual-player-link is-loser' : 'annual-player-link');
+    return `<a class="${cls}" href="${href}">${flagHtml}${E(player.name_zh || player.id)}${M.currentRankHtml(player, 'games')}</a>`;
   }
 
   function editionCellHtml(item) {
@@ -266,8 +272,10 @@
       edition_number: item.edition_number ?? null,
       year: item.year ?? null,
     };
-    const edLabel = M.editionLabel(meta);
-    const title = [meta.tournament_short, edLabel].filter(Boolean).join(' ') || item.edition_id || '—';
+    const labels = M.matchListLabels(meta, item.round_name);
+    const edLabel = labels.smallCompilation ? '' : M.editionLabel(meta);
+    const title = labels.smallCompilation ? (labels.tournament || '—')
+      : ([meta.tournament_short, edLabel].filter(Boolean).join(' ') || item.edition_id || '—');
     const href = `index.html?ed=${encodeURIComponent(item.edition_id || '')}`;
     return `<a class="annual-edition-link" href="${href}">${E(title)}</a>`;
   }
@@ -295,7 +303,7 @@
         const status = M.matchStatus(item);
         const resultText = M.matchResult(item) || '—';
         const dateText = M.dateLabel(item.date) || '—';
-        const roundText = M.hideRoundParticipantCount(item.round_name) || '—';
+        const roundText = M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—';
         const hasSgf = Boolean(item.has_sgf || (item.sgf && item.sgf.present));
         const locateHref = `index.html?ed=${encodeURIComponent(item.edition_id || '')}&match=${encodeURIComponent(item.id || '')}`;
         const sgfHref = `${locateHref}&tab=sgf`;
@@ -304,6 +312,9 @@
         const winnerId = M.winnerId(item);
         const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
         const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
+        const hasWinner = Boolean(winnerId && (p1Win || p2Win));
+        const p1Lose = Boolean(hasWinner && !p1Win && p1?.id);
+        const p2Lose = Boolean(hasWinner && !p2Win && p2?.id);
         let resultHtml;
         if (status === 'no_result') {
           const titleAttr = resultText && resultText !== '无胜负' && resultText !== '—'
@@ -321,8 +332,8 @@
           <td class="annual-date-cell" data-label="日期">${E(dateText)}</td>
           <td data-label="赛事／届次">${editionCellHtml(item)}</td>
           <td data-label="轮次">${E(roundText)}</td>
-          <td data-label="黑方">${playerCellHtml(p1, p1Win)}${item.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-          <td data-label="白方">${playerCellHtml(p2, p2Win)}${item.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
+          <td data-label="黑方">${playerCellHtml(p1, p1Win, p1Lose)}${item.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
+          <td data-label="白方">${playerCellHtml(p2, p2Win, p2Lose)}${item.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
           <td class="annual-result-cell" data-label="赛果">${resultHtml}</td>
           <td class="table-actions" data-label="操作">
             <a class="btn btn-sm" href="${locateHref}">定位</a>

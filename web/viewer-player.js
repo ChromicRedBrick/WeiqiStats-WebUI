@@ -656,14 +656,13 @@
 
     const maxTotal = Math.max(1, ...years.map(y => y.wins + y.losses + (y.no_result || 0)));
     const w = Math.max(840, years.length * 46 + 88);
-    const h = 236;
-    const padL = 40, padR = 44, padT = 26, padB = 30;
+    const h = 248;
+    const padL = 40, padR = 44, padT = 26, padB = 42;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const barStep = plotW / years.length;
     const barW = Math.max(10, Math.min(28, barStep * 0.56));
     const isFluid = years.length <= 20;
-    const showBarTotals = barStep >= 34;
 
     const validRates = years.filter(y => y.win_rate != null).map(y => y.win_rate * 100);
     let rateMin = 0;
@@ -701,8 +700,6 @@
       const drawWinY = padT + plotH - drawWinH;
       const drawLossH = item.losses ? Math.max(2, lossH - gap / 2) : 0;
       const drawLossY = drawWinY - gap - drawLossH;
-      const topY = item.losses ? drawLossY : (item.wins ? drawWinY : padT + plotH);
-      const totalN = item.wins + item.losses + (item.no_result || 0);
       const ratePct = formatRatePct(item.win_rate);
       const tip = `${item.year}年：${item.wins} 胜 ${item.losses} 负${item.no_result ? ` · 无胜负 ${item.no_result}` : ''}（胜率 ${ratePct}）`;
       const showTick = years.length <= 18 || i === 0 || i === years.length - 1 || item.year % 5 === 0;
@@ -714,8 +711,8 @@
           <rect class="career-bar-hit" x="${(cx - barStep / 2).toFixed(1)}" y="${padT}" width="${barStep.toFixed(1)}" height="${h - padT}" fill="transparent"/>
           ${item.losses ? `<rect class="career-bar-loss" x="${x.toFixed(1)}" y="${drawLossY.toFixed(1)}" width="${barW.toFixed(1)}" height="${drawLossH.toFixed(1)}" rx="2.5"/>` : ''}
           ${item.wins ? `<rect class="career-bar-win" x="${x.toFixed(1)}" y="${drawWinY.toFixed(1)}" width="${barW.toFixed(1)}" height="${drawWinH.toFixed(1)}" rx="2.5"/>` : ''}
-          ${showBarTotals && totalN > 0 ? `<text class="career-bar-total" x="${cx.toFixed(1)}" y="${Math.max(12, topY - 4).toFixed(1)}" text-anchor="middle">${totalN}</text>` : ''}
-          ${showTick ? `<text class="career-bar-xlabel" x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle">${item.year}</text>` : ''}
+          ${showTick ? `<text class="career-bar-xlabel" x="${cx.toFixed(1)}" y="${h - 22}" text-anchor="middle">${item.year}</text>
+          <text class="career-bar-rate-label" x="${cx.toFixed(1)}" y="${h - 8}" text-anchor="middle">${ratePct}</text>` : ''}
         </g>`;
     }).join('');
 
@@ -1456,6 +1453,8 @@
   }
 
   function gamesRowHtml(row) {
+    const labels = M.matchListLabels(row, row.roundName);
+    const editionMeta = labels.smallCompilation ? String(row.editionMeta || '').replace(/^第[^ ·]+届\s*(?:·\s*)?/, '') : row.editionMeta;
     const flag = row.opponent.nationality ? window.GoViewerFlags.html(row.opponent.nationality) : '';
     const name = E(row.opponent.name_zh || '—');
     const opponent = row.opponent.id
@@ -1464,6 +1463,8 @@
     const stone = row.color === 'black' ? 'player-games-stone-black'
       : row.color === 'white' ? 'player-games-stone-white' : 'player-games-stone-none';
     const stoneText = row.color === 'black' ? '黑' : row.color === 'white' ? '白' : '—';
+    const rankText = record => record?.label
+      ? ` <small class="player-games-detail"${record.fromHistory ? ' title="段位履历"' : ''}>${E(record.label)}</small>` : '';
     const tone = row.outcome.key === 'loss' ? 'player-games-loss'
       : row.outcome.key === 'win' ? '' : `table-status-${row.outcome.key}`;
     const detail = row.outcome.detail && row.outcome.detail !== row.outcome.label
@@ -1474,10 +1475,10 @@
       : '';
     return `<tr data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
-      <td data-label="赛事／届次" class="player-games-edition"><a href="index.html?ed=${encodeURIComponent(row.editionId)}">${E(row.tournament || '—')}</a><small>${E(row.editionMeta || '—')}</small></td>
-      <td data-label="轮次">${E(M.hideRoundParticipantCount(row.roundName) || '—')}</td>
-      <td data-label="对手">${opponent}</td>
-      <td data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
+      <td data-label="赛事／届次" class="player-games-edition"><a href="index.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
+      <td data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
+      <td data-label="对手">${opponent}${M.currentRankHtml(row.opponent, 'games')}${rankText(row.opponentRank)}</td>
+      <td data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span>${rankText(row.playerRank)}</td>
       <td data-label="赛果" class="player-games-result"><div class="player-games-result-cell"><div class="player-games-result-wrap"><span class="table-status ${tone}">${E(row.outcome.label)}</span></div>${detail}</div></td>
       <td data-label="棋谱" class="player-games-sgf-col">${sgfBtn || '<span class="player-games-sgf-none">—</span>'}</td>
     </tr>`;
@@ -1604,11 +1605,12 @@
       const header = ['日期', '赛事', '届次', '轮次', '对手', '黑白', '赛果', '赛果详情', '棋谱'];
       const lines = [header.map(csvCell).join(',')];
       for (const r of lastGamesSlice) {
+        const labels = M.matchListLabels(r, r.roundName);
         lines.push([
           M.dateKey(r.date) || r.date || '',
-          r.tournament || '',
-          r.editionMeta || '',
-          r.roundName || '',
+          labels.tournament || '',
+          labels.smallCompilation ? String(r.editionMeta || '').replace(/^第[^ ·]+届\s*(?:·\s*)?/, '') : (r.editionMeta || ''),
+          labels.round || '',
           r.opponent?.name_zh || '',
           r.color === 'black' ? '黑' : r.color === 'white' ? '白' : '',
           r.outcome?.label || '',
@@ -2758,12 +2760,25 @@
         const details = [role && E(role), dates].filter(Boolean).join('，');
         return details ? `${E(kiin)}（${details}）` : E(kiin);
       }).join(' · ');
+      const rankHistory = (player.rank_history || []).map(record => {
+        const rank = ['','初','二','三','四','五','六','七','八','九'][record.dan];
+        if (!rank) return '';
+        const dates = record.through ? `${E(record.date)} 至 ${E(record.through)}` : E(record.date);
+        const label = record.kind === 'observation' ? '等级分月榜'
+          : record.kind === 'entry' ? '入段' : '升段';
+        const authority = record.authority || label;
+        const source = /^https?:\/\//i.test(record.source_url || '')
+          ? `<a href="${E(record.source_url)}" target="_blank" rel="noopener noreferrer">${E(authority)}</a>`
+          : E(authority);
+        return `<li>${dates} · ${rank}段 · ${label} · ${source}</li>`;
+      }).filter(Boolean).join('');
       headEl.innerHTML = `
-        <h1>${window.GoViewerFlags.html(player.nationality)}${E(player.name_zh)}</h1>
+        <h1>${window.GoViewerFlags.html(player.nationality)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}</h1>
         ${M.nativeNameHtml(player)}
         <p class="player-page-meta">${metaLine}</p>
         ${affiliationLine ? `<p class="player-page-note">棋院沿革　${affiliationLine}</p>` : ''}
-        ${!publicMode && player.profile_note ? `<p class="player-page-note">${E(player.profile_note)}</p>` : ''}`;
+        ${!publicMode && player.profile_note ? `<p class="player-page-note">${E(player.profile_note)}</p>` : ''}
+        ${rankHistory ? `<details class="player-page-note"><summary>段位履历</summary><ul>${rankHistory}</ul></details>` : ''}`;
     }
     if (loadedOpponents.length) renderOpponentsList();
     if (careerRequested) openCareer();

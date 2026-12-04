@@ -1419,6 +1419,11 @@
       });
     }
 
+    function onAppearanceChange() {
+      if (state.destroyed || !state.payload) return;
+      renderCharts(state.payload);
+    }
+
     function setupLazyLoad() {
       const urlState = readUrlState();
       const hasDeepLink = Boolean(urlState.system || isNum(urlState.from) || isNum(urlState.to));
@@ -1453,6 +1458,9 @@
       if (state.themeObserver) state.themeObserver.disconnect();
       state.themeObserver = null;
       window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('go:prefs-changed', onAppearanceChange);
+      window.removeEventListener('go:ui-style-changed', onAppearanceChange);
+      window.removeEventListener('go:theme-changed', onAppearanceChange);
       if (navLink && state.navHandler) navLink.removeEventListener('click', state.navHandler);
       destroyCharts();
       container.innerHTML = '';
@@ -1463,6 +1471,9 @@
 
     bindTabs();
     window.addEventListener('popstate', onPopState);
+    window.addEventListener('go:prefs-changed', onAppearanceChange);
+    window.addEventListener('go:ui-style-changed', onAppearanceChange);
+    window.addEventListener('go:theme-changed', onAppearanceChange);
     if (typeof MutationObserver !== 'undefined' && document.body) {
       state.themeObserver = new MutationObserver(onThemeChange);
       state.themeObserver.observe(document.body, {attributes: true, attributeFilter: ['data-theme']});

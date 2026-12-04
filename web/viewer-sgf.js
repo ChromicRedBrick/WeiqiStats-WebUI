@@ -369,13 +369,17 @@
       : g?.winner_id && g.winner_id === g.white_player_id ? 'W' : (g ? '' : resultColor);
     let titleHtml = '';
     if (players.mode === 'known') {
-      titleHtml = `<span class="sgf-player${winnerColor === 'B' ? ' winner' : ''}"><span class="sgf-stone-dot black" aria-hidden="true"></span>黑：${E(players.black.name)}${winnerColor === 'B' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>
+      const bCls = winnerColor === 'B' ? ' winner' : (winnerColor === 'W' ? ' loser' : '');
+      const wCls = winnerColor === 'W' ? ' winner' : (winnerColor === 'B' ? ' loser' : '');
+      titleHtml = `<span class="sgf-player${bCls}"><span class="sgf-stone-dot black" aria-hidden="true"></span>黑：${E(players.black.name)}${winnerColor === 'B' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>
         <span class="sgf-vs">VS</span>
-        <span class="sgf-player${winnerColor === 'W' ? ' winner' : ''}"><span class="sgf-stone-dot white" aria-hidden="true"></span>白：${E(players.white.name)}${winnerColor === 'W' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>`;
+        <span class="sgf-player${wCls}"><span class="sgf-stone-dot white" aria-hidden="true"></span>白：${E(players.white.name)}${winnerColor === 'W' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>`;
     } else if (players.mode === 'sgf_color') {
-      titleHtml = `<span class="sgf-player${winnerColor === 'B' ? ' winner' : ''}"><span class="sgf-stone-dot black" aria-hidden="true"></span>黑：${E(players.black.name)}<small class="sgf-source-badge">（来自棋谱）</small>${winnerColor === 'B' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>
+      const bCls = winnerColor === 'B' ? ' winner' : (winnerColor === 'W' ? ' loser' : '');
+      const wCls = winnerColor === 'W' ? ' winner' : (winnerColor === 'B' ? ' loser' : '');
+      titleHtml = `<span class="sgf-player${bCls}"><span class="sgf-stone-dot black" aria-hidden="true"></span>黑：${E(players.black.name)}<small class="sgf-source-badge">（来自棋谱）</small>${winnerColor === 'B' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>
         <span class="sgf-vs">VS</span>
-        <span class="sgf-player${winnerColor === 'W' ? ' winner' : ''}"><span class="sgf-stone-dot white" aria-hidden="true"></span>白：${E(players.white.name)}<small class="sgf-source-badge">（来自棋谱）</small>${winnerColor === 'W' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>`;
+        <span class="sgf-player${wCls}"><span class="sgf-stone-dot white" aria-hidden="true"></span>白：${E(players.white.name)}<small class="sgf-source-badge">（来自棋谱）</small>${winnerColor === 'W' ? '<small class="sgf-winner-mark">胜</small>' : ''}</span>`;
     } else {
       titleHtml = `<span class="sgf-player">参赛者：${E(players.p1)} VS ${E(players.p2)}<small class="sgf-source-badge">（黑白未知）</small></span>`;
     }

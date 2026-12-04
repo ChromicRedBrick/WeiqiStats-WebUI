@@ -227,7 +227,7 @@ function show(playerNameOrId) {
     ${pInfo?.id && window.GoViewerEditor?.enabled() ? '<div class="inline-editor-shell"><div id="playerInlineEditor" class="player-inline-editor"></div><div class="inline-editor-actions"><button class="btn btn-gold" type="button" data-inline-save id="playerInlineSave">保存棋手档案</button><span class="editor-help">修改档案不会影响已收录赛事的历史快照。</span></div></div>' : ''}
     <div class="stat-card stat-card--center">
       <div class="drawer-kiin-label">所属代表棋院</div>
-      <div class="drawer-kiin-value">${getFlagSvg(pInfo?.nationality)} ${esc(pInfo?.default_kiin || '—')} · ${esc(window.GoViewerFlags.info(pInfo?.nationality).name)}</div>
+      <div class="drawer-kiin-value">${getFlagSvg(pInfo?.nationality)} ${esc(pInfo?.default_kiin || '—')} · ${esc(window.GoViewerFlags.info(pInfo?.nationality).name)}${M.currentRankHtml(pInfo, 'profiles')}</div>
     </div>
 
     ${M.nativeNameHtml(pInfo)}

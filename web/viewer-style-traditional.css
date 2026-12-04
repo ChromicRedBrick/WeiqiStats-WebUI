@@ -40,7 +40,7 @@ body[data-ui-style="traditional"] {
   --chart-grid: rgba(32, 33, 36, 0.09);
   --chart-grid-dashed: rgba(32, 33, 36, 0.16);
 
-  --trad-thead-bg: var(--gray-3);
+  --trad-thead-bg: color-mix(in srgb, var(--accent) 8%, var(--gray-3));
   --trad-zebra-bg: var(--gray-2);
 }
 
@@ -63,7 +63,7 @@ body[data-ui-style="traditional"][data-theme="dark"]:not(.export-force-light) {
   --text-muted: #a4aab9;
   --surface-glass: var(--night-2);
 
-  --trad-thead-bg: #2a2d36;
+  --trad-thead-bg: color-mix(in srgb, var(--accent) 12%, var(--night-3));
   --trad-zebra-bg: #20232a;
   --chart-grid: rgba(255, 255, 255, 0.11);
   --chart-grid-dashed: rgba(255, 255, 255, 0.18);
@@ -110,16 +110,29 @@ body[data-ui-style="traditional"] .data-table tbody tr:hover {
   background: var(--accent-soft);
 }
 
-/* 胜者高亮（不改动负者常规色，全站统一红胜） */
+/* 胜负高亮（默认素色，data-result-color="on" 时红胜绿负；棋手历史对局胜/负徽标始终红胜绿负） */
 body[data-ui-style="traditional"] :is(
   .table-player.is-winner,
   .annual-player-link.is-winner,
   .player-row.winner .player-name,
   .h2h-status-win
-),
-body[data-ui-style="traditional"] .player-games-result .table-status:not(.player-games-loss):not([class*="table-status-"]) {
+) {
   color: var(--result-win);
   font-weight: 700;
+}
+
+body[data-ui-style="traditional"] .player-games-result .table-status:not(.player-games-loss):not([class*="table-status-"]) {
+  color: var(--stat-win);
+  font-weight: 700;
+}
+
+body[data-ui-style="traditional"] :is(
+  .table-player.is-loser,
+  .annual-player-link.is-loser,
+  .player-row.loser .player-name
+) {
+  color: var(--result-loss);
+  font-weight: 400;
 }
 
 body[data-ui-style="traditional"] .ui-chip {
@@ -220,16 +233,20 @@ body[data-ui-style="traditional"] :is(
   color: var(--tone-danger-text);
 }
 
-/* 中性（含棋手历史对局“负”标签） */
+/* 中性 */
 body[data-ui-style="traditional"] :is(
   .table-status-no_result,
   .table-status-neutral,
-  .player-games-loss,
   .match-status-pill,
   .h2h-status-no_result,
   .players-status-badge--unverified
 ) {
   color: var(--tone-neutral-text);
+}
+
+/* 棋手历史对局“负”标签：固定绿字无底色，置于 .table-status 之后确保生效 */
+body[data-ui-style="traditional"] .player-games-loss {
+  color: var(--stat-loss);
 }
 
 /* ==========================================================================

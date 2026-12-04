@@ -5,7 +5,7 @@
 
 @layer page {
 body.player-profile-page { height: auto; min-height: 100%; overflow: visible; display: block; }
-.player-page-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; }
+.player-page-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.25rem; box-shadow: inset 0 2.5px 0 var(--accent); background: var(--accent-tint-bg); border-bottom-color: var(--accent-border); }
 .player-page-nav a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
 .player-page-nav span { flex: 1 1 auto; min-width: 0; color: var(--text-muted); }
 .player-page-main {
@@ -16,6 +16,7 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
   container-name: player-main;
 }
 .player-page-identity, .player-career-section, .player-page-titles { margin-bottom: 1.5rem; padding: clamp(1rem, 2.5vw, 2rem); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--ui-card-radius); box-shadow: var(--ui-card-shadow); min-width: 0; }
+.player-page-identity { border-top: 2.5px solid var(--accent); }
 .player-hero { display: flex; flex-direction: column; gap: 1.25rem; }
 .player-hero-main { min-width: 0; }
 .player-hero-aside { display: flex; flex-direction: column; justify-content: space-between; gap: .85rem; min-width: 0; }
@@ -76,12 +77,12 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
 .recent-form-dots.is-compact { gap: .22rem; }
 .recent-form-dots.is-compact .recent-form-dot { width: 1.28rem; height: 1.28rem; font-size: var(--text-2xs); }
 .recent-form-dot:hover { transform: scale(1.12); }
-.recent-form-dot--win { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
-.recent-form-dot--loss { background: var(--state-danger-bg); color: var(--danger-fill); border: 1px solid var(--danger-border); }
+.recent-form-dot--win { background: var(--stat-win-soft); color: var(--stat-win); border: 1px solid var(--stat-win); }
+.recent-form-dot--loss { background: var(--stat-loss-soft); color: var(--stat-loss); border: 1px solid var(--stat-loss); }
 .recent-form-tail { color: var(--text-muted); font-size: var(--text-sm); }
 .recent-form-streak { padding: .1rem .5rem; border-radius: var(--ui-chip-radius); font-size: var(--text-sm); font-weight: 700; }
-.recent-form-streak--win { background: var(--accent-soft); color: var(--accent); }
-.recent-form-streak--loss { background: var(--state-danger-bg); color: var(--danger-fill); }
+.recent-form-streak--win { background: var(--stat-win-soft); color: var(--stat-win); }
+.recent-form-streak--loss { background: var(--stat-loss-soft); color: var(--stat-loss); }
 
 /* 骨架屏占位（避免异步加载产生布局偏移 CLS） */
 @keyframes player-skeleton-pulse { 0%, 100% { opacity: .55; } 50% { opacity: .9; } }
@@ -104,7 +105,7 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
 .player-nav-rating { font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: .25rem; }
 .player-page-nav .subpage-bar-label { display: inline-flex; align-items: center; gap: .4rem; }
 .player-career-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.player-career-heading h2, .player-page-titles h2 { font-size: var(--text-xl); margin: 0 0 .4rem; }
+.player-career-heading h2, .player-page-titles h2 { font-size: var(--text-xl); margin: 0 0 .4rem; padding-left: .55rem; border-left: 3px solid var(--accent); }
 .player-career-heading p { margin: 0; }
 .player-career-disclosure { margin-block-end: 1.5rem; }
 .player-career-disclosure > summary {
@@ -324,10 +325,10 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .player-games-stone-none { background: var(--bg-tertiary); color: var(--text-muted); }
 .player-games-result small { display: block; margin-top: .15rem; color: var(--text-secondary); font-size: var(--text-sm); }
 .player-games-result .table-status:not(.player-games-loss):not([class*="table-status-"]) {
-  background: var(--result-win-soft);
-  color: var(--result-win);
+  background: var(--stat-win-soft);
+  color: var(--stat-win);
 }
-.player-games-loss { background: var(--state-neutral-bg); color: var(--state-neutral-text); }
+.player-games-loss { background: var(--stat-loss-soft); color: var(--stat-loss); }
 .player-games-sgf-col { width: 3.75rem; white-space: nowrap; text-align: center; }
 .player-games-sgf-none { color: var(--text-muted); }
 .player-games-actions { white-space: nowrap; }
@@ -484,8 +485,8 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.player-h2h-diff--pos { background: var(--accent-soft); color: var(--accent); }
-.player-h2h-diff--neg { background: var(--state-danger-bg); color: var(--state-danger-text); }
+.player-h2h-diff--pos { background: var(--stat-win-soft); color: var(--stat-win); }
+.player-h2h-diff--neg { background: var(--stat-loss-soft); color: var(--stat-loss); }
 .player-h2h-diff--even { background: var(--state-neutral-bg); color: var(--state-neutral-text); }
 .player-h2h-nr { color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .player-h2h-pending { color: var(--text-muted); }
@@ -997,6 +998,7 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .career-year-bar:focus .career-bar-win { opacity: .85; }
 .career-year-bar.is-selected .career-bar-xlabel { fill: var(--text-main); font-weight: 700; }
 .career-bar-xlabel, .career-bar-ylabel { font-size: var(--text-2xs); fill: var(--text-muted); font-variant-numeric: tabular-nums; }
+.career-bar-rate-label { font-size: calc(var(--text-2xs) - 2px); fill: var(--research-fill); font-variant-numeric: tabular-nums; }
 .career-bar-ylabel-rate { fill: var(--research-fill); opacity: .85; }
 .career-rate-line { stroke: var(--research-fill); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .career-rate-dot { fill: var(--bg-secondary); stroke: var(--research-fill); stroke-width: 1.75; opacity: .9; pointer-events: none; transition: opacity var(--dur-fast) ease; }
@@ -1139,8 +1141,8 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 /* 对手交锋胜率条与排序 */
 .player-h2h-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .player-h2h-sorts { display: flex; gap: .3rem; }
-.player-h2h-bar { flex-basis: 100%; height: 4px; background: var(--bg-secondary); border-radius: var(--radius-xs); overflow: hidden; }
-.player-h2h-bar > span { display: block; height: 100%; background: var(--accent); }
+.player-h2h-bar { flex-basis: 100%; height: 4px; background: color-mix(in srgb, var(--stat-loss) 35%, var(--bg-secondary)); border-radius: var(--radius-xs); overflow: hidden; }
+.player-h2h-bar > span { display: block; height: 100%; background: var(--stat-win); }
 
 .player-ratings-chart-scroll .ratings-chart-empty {
   min-width: 0;
@@ -1754,12 +1756,6 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
-}
-.career-bar-total {
-  font-size: var(--text-2xs);
-  fill: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
 }
 .career-rate-ref50 {
   stroke: var(--research-fill);

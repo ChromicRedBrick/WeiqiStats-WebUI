@@ -2042,7 +2042,8 @@
 .sgf-head-main { flex: 0 0 auto; min-width: 0; }
 .sgf-event-eyebrow { display: inline-flex; padding: .2rem .55rem; border-radius: var(--radius-pill); background: var(--accent-soft); }
 .sgf-player { padding: .2rem .45rem; border: 1px solid var(--border-default); border-radius: var(--radius-pill); background: var(--surface-page); }
-.sgf-player.winner { border-color: var(--result-win); background: var(--result-win-soft); }
+.sgf-player.winner { border-color: var(--result-win); background: var(--result-win-soft); color: var(--result-win); }
+.sgf-player.loser { border-color: var(--result-loss-border); background: var(--result-loss-soft); color: var(--result-loss); }
 .sgf-winner-mark { padding: .05rem .25rem; border-radius: var(--radius-pill); background: var(--result-win); color: var(--surface-card); font-size: var(--text-2xs); }
 .sgf-match-meta span { padding: .05rem .4rem; border-radius: var(--radius-pill); background: var(--surface-page); }
 .sgf-stone-dot.black { background: var(--sgf-stone-dot-black-bg); box-shadow: var(--sgf-stone-dot-black-shadow); }

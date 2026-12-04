@@ -341,9 +341,10 @@
 }
 
 .data-table thead th {
+  background: var(--accent-surface);
   color: var(--text-main);
   font-weight: var(--weight-bold);
-  border-bottom: 1px solid var(--table-divider);
+  border-bottom: 1px solid var(--accent-border);
 }
 
 .data-table.is-sticky-head thead th {
@@ -707,8 +708,9 @@ textarea:focus {
   gap: var(--space-1-5) var(--space-3);
   min-height: 3.25rem;
   padding: 0.375rem var(--space-5);
-  border-bottom: 1px solid var(--border-default);
-  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--accent-border);
+  background: var(--accent-tint-bg);
+  box-shadow: inset 0 2.5px 0 var(--accent);
 }
 
 .header-brand {
@@ -725,7 +727,7 @@ textarea:focus {
   width: 2rem;
   height: 2rem;
   place-items: center;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--accent-border);
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
@@ -793,6 +795,7 @@ a.nav-link {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .header-center {
@@ -908,8 +911,8 @@ body.edit-mode .edit-switch__dot {
   flex-direction: column;
   width: var(--sidebar-width);
   min-height: 0;
-  border-right: 1px solid var(--border-color);
-  background: var(--bg-primary);
+  border-right: 1px solid var(--accent-border);
+  background: var(--accent-tint-bg);
   transition: flex-basis 0.16s ease, width 0.16s ease;
 }
 
@@ -1730,7 +1733,7 @@ body[data-content-view="table"] .bracket-rounds { display: none; }
 }
 
 .edition-item.active {
-  border-color: var(--border-color);
+  border-color: var(--accent-border);
   border-left: 3px solid var(--accent);
   padding-left: calc(var(--space-2-5) - 2px);
   background: var(--accent-soft);
@@ -1806,8 +1809,8 @@ body[data-content-view="table"] .bracket-rounds { display: none; }
   justify-content: space-between;
   gap: var(--space-1-5) var(--space-3);
   padding: 0.375rem var(--space-5);
-  border-bottom: 1px solid var(--border-default);
-  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--accent-border);
+  background: var(--accent-tint-bg);
 }
 
 .workspace-toolbar {
@@ -2465,16 +2468,25 @@ body.edit-mode .match-top-bar .match-details-btn {
 }
 
 .player-row.winner {
+  background: var(--result-win-soft);
   box-shadow: inset 3px 0 0 var(--result-win);
 }
 
 .player-row.winner .player-name {
-  color: var(--text-main);
+  color: var(--result-win);
   font-weight: 700;
 }
 
+.player-row.loser {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--result-loss) 55%, transparent);
+}
+
+body:not([data-result-color="on"]) .player-row.loser {
+  box-shadow: none;
+}
+
 .player-row.loser .player-name {
-  color: var(--table-body-text);
+  color: var(--result-loss);
   font-weight: 400;
 }
 
@@ -2498,7 +2510,7 @@ body.edit-mode .match-top-bar .match-details-btn {
 }
 
 .player-row.loser .player-outcome {
-  color: var(--table-body-text);
+  color: var(--result-loss);
   font-weight: 400;
 }
 
@@ -3239,7 +3251,7 @@ body[data-view-mode="wiki"] .round-col.wiki-col-finals {
   overflow: hidden;
   padding: 0.35rem 0.25rem 0.4rem;
   border: 0;
-  border-bottom: 2px solid var(--control-border);
+  border-bottom: 2px solid var(--accent-border);
   background: transparent;
   color: var(--text-main);
   font-size: var(--text-md);
@@ -3356,7 +3368,7 @@ body:not([data-show-record-numbers], .export-capture) .numbering-badge { display
 }
 
 .wiki-player-row.winner .wiki-name-td {
-  color: var(--text-main);
+  color: var(--result-win);
   font-weight: 700;
 }
 
@@ -3365,8 +3377,8 @@ body:not([data-show-record-numbers], .export-capture) .numbering-badge { display
   font-weight: 400;
 }
 
-body:not([data-ui-style="traditional"]) .wiki-player-row.is-loser .wiki-name-td {
-  color: var(--elim-text);
+.wiki-player-row.is-loser .wiki-name-td {
+  color: var(--result-loss);
 }
 
 .wiki-score-td {
@@ -3379,7 +3391,7 @@ body:not([data-ui-style="traditional"]) .wiki-player-row.is-loser .wiki-name-td 
 }
 
 .wiki-score-td.winner-score {
-  color: var(--text-main);
+  color: var(--result-win);
   font-weight: 700;
 }
 
@@ -3392,7 +3404,7 @@ body:not([data-ui-style="traditional"]) .wiki-player-row.is-loser .wiki-name-td 
 }
 
 .wiki-r1-player.winner {
-  color: var(--text-main);
+  color: var(--result-win);
   font-weight: 700;
 }
 
@@ -3401,8 +3413,8 @@ body:not([data-ui-style="traditional"]) .wiki-player-row.is-loser .wiki-name-td 
   font-weight: 400;
 }
 
-body:not([data-ui-style="traditional"]) .wiki-r1-player.is-loser {
-  color: var(--elim-text);
+.wiki-r1-player.is-loser {
+  color: var(--result-loss);
 }
 
 body:not([data-ui-style="traditional"]) :is(.wiki-player-row.is-loser, .wiki-r1-player.is-loser) .country-flag {
@@ -3895,9 +3907,11 @@ body[data-view-mode] .round-col.team-results {
 .team-lineup-stone .stone-icon { width: .75rem; height: .75rem; }
 .team-lineup-result { color: var(--text-secondary); }
 body:not([data-spoiler="hidden"]) .team-lineup-player.is-winner,
-.team-lineup-game.spoiler-revealed .team-lineup-player.is-winner { background: var(--accent-soft); }
+.team-lineup-game.spoiler-revealed .team-lineup-player.is-winner { background: var(--result-win-soft); }
 body:not([data-spoiler="hidden"]) .team-lineup-player.is-winner .team-player,
-.team-lineup-game.spoiler-revealed .team-lineup-player.is-winner .team-player { font-weight: 700; }
+.team-lineup-game.spoiler-revealed .team-lineup-player.is-winner .team-player { color: var(--result-win); font-weight: 700; }
+body:not([data-spoiler="hidden"]) .team-lineup-player.is-loser .team-player,
+.team-lineup-game.spoiler-revealed .team-lineup-player.is-loser .team-player { color: var(--result-loss); font-weight: 400; }
 .edit-mode .team-lineup-edit.edit-only { display: table-row; }
 .team-lineup-edit td { text-align: right; }
 .team-tie-note { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-muted); }
@@ -4963,11 +4977,11 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
 .nongshim-detail-player.is-winner .nongshim-player-btn,
 .nongshim-detail-player.is-winner .nongshim-player-name {
   font-weight: 700;
-  color: var(--text-main);
+  color: var(--result-win);
 }
 .nongshim-detail-player.is-loser .nongshim-player-btn,
 .nongshim-detail-player.is-loser .nongshim-player-name {
-  color: var(--table-body-text);
+  color: var(--result-loss);
   font-weight: 400;
 }
 .nongshim-detail-badge {
@@ -5119,8 +5133,8 @@ body[data-view-mode] .round-col.league-results {
 .league-result { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
 .league-round-game { display: grid; grid-template-columns: auto 1fr; min-width: 6.25rem; }
 .league-game-date { grid-column: 1 / -1; color: var(--table-date-text); font-size: var(--text-sm); }
-.league-win { color: var(--result-win); font-weight: 700; background: color-mix(in srgb, var(--result-win) 8%, var(--canvas-bg)); }
-.league-loss { color: var(--table-body-text); font-weight: 400; }
+.league-win { color: var(--result-win); font-weight: 700; background: var(--result-win-soft); }
+.league-loss { color: var(--result-loss); font-weight: 400; background: var(--result-loss-soft); }
 .league-draw, .league-no-result { background: var(--bg-tertiary); }
 .league-pending, .league-scheduled { color: var(--text-secondary); font-size: var(--text-sm); }
 .league-game:hover { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -5840,6 +5854,11 @@ body[data-view-mode] .round-col.league-results {
 .table-player.is-winner {
   color: var(--result-win);
   font-weight: 700;
+}
+
+.table-player.is-loser {
+  color: var(--result-loss);
+  font-weight: 400;
 }
 
 .table-player:hover {
@@ -8114,6 +8133,8 @@ tr.batch-row-dirty {
 
 .prelim-player.is-winner,
 .main-list-player.is-winner { color: var(--result-win); font-weight: 700; }
+.prelim-player.is-loser,
+.main-list-player.is-loser { color: var(--result-loss); font-weight: 400; }
 .prelim-player.is-empty,
 .main-list-player.is-empty { color: var(--text-muted); cursor: default; }
 .prelim-player.is-empty:hover,
@@ -8301,7 +8322,7 @@ body.sidebar-resizing .sidebar-resizer::before {
 /* 7b. 工作区与对阵缩放工具栏 */
 .app-header,
 .workspace-toolbar {
-  background: var(--surface-glass);
+  background: color-mix(in srgb, var(--accent-tint-bg) 88%, transparent);
   backdrop-filter: blur(16px);
 }
 .view-toggle-group[data-segmented] {
@@ -8315,7 +8336,7 @@ body.sidebar-resizing .sidebar-resizer::before {
   bottom: 3px;
   left: 0;
   width: var(--segment-width, 0px);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--accent-border);
   border-radius: var(--ui-chip-radius);
   background: var(--surface-card);
   box-shadow: var(--shadow-control);
@@ -8706,9 +8727,9 @@ html.standalone-document { height: auto; min-height: 100%; overflow: auto; }
 }
 
 .recent-form-dot--win {
-  background: var(--result-win-soft);
-  color: var(--result-win);
-  border: 1px solid var(--result-win);
+  background: var(--stat-win-soft);
+  color: var(--stat-win);
+  border: 1px solid var(--stat-win);
 }
 
 .h2h-dot--a {
@@ -8718,9 +8739,9 @@ html.standalone-document { height: auto; min-height: 100%; overflow: auto; }
 }
 
 .recent-form-dot--loss {
-  background: var(--result-loss-soft);
-  color: var(--result-loss);
-  border: 1px solid var(--result-loss);
+  background: var(--stat-loss-soft);
+  color: var(--stat-loss);
+  border: 1px solid var(--stat-loss);
 }
 
 .h2h-dot--b {
@@ -9338,12 +9359,12 @@ html.standalone-document { height: auto; min-height: 100%; overflow: auto; }
 }
 
 .gsl-player-row.is-winner .gsl-player-name {
-  color: var(--text-main);
+  color: var(--result-win);
   font-weight: 700;
 }
 
 .gsl-player-row.is-loser .gsl-player-name {
-  color: var(--text-muted);
+  color: var(--result-loss);
   font-weight: 400;
 }
 
@@ -9677,6 +9698,7 @@ body[data-view-mode="wiki"] .drop-ref-badge {
 .double-lane-divider.is-horizontal .double-lane-label.is-loser {
   left: 0;
   top: 0.35rem;
+  color: var(--result-loss);
 }
 
 .double-lane-divider.is-vertical .double-lane-label.is-winner {
@@ -9688,6 +9710,7 @@ body[data-view-mode="wiki"] .drop-ref-badge {
 .double-lane-divider.is-vertical .double-lane-label.is-loser {
   top: 0;
   left: 0.4rem;
+  color: var(--result-loss);
 }
 
 /* 「界面设置」统一下拉组件（现代与传统样式共用） */
@@ -9743,9 +9766,10 @@ body[data-view-mode="wiki"] .drop-ref-badge {
 }
 
 .ui-settings-accents {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem 0.55rem;
 }
 
 .ui-accent-dot {
@@ -9759,9 +9783,19 @@ body[data-view-mode="wiki"] .drop-ref-badge {
 }
 
 .ui-accent-dot[data-accent-option="blue"] { background: var(--blue-700); }
+.ui-accent-dot[data-accent-option="sky"] { background: var(--sky-700); }
+.ui-accent-dot[data-accent-option="teal"] { background: var(--teal-700); }
+.ui-accent-dot[data-accent-option="violet"] { background: var(--violet-600); }
+.ui-accent-dot[data-accent-option="plum"] { background: var(--plum-700); }
+.ui-accent-dot[data-accent-option="amber"] { background: var(--ochre-700); }
 .ui-accent-dot[data-accent-option="ink"] { background: var(--ink-700); }
 body[data-theme="dark"] .ui-accent-dot[data-accent-option="indigo"] { background: var(--indigo-300); }
 body[data-theme="dark"] .ui-accent-dot[data-accent-option="blue"] { background: var(--blue-300); }
+body[data-theme="dark"] .ui-accent-dot[data-accent-option="sky"] { background: var(--sky-300); }
+body[data-theme="dark"] .ui-accent-dot[data-accent-option="teal"] { background: var(--teal-300); }
+body[data-theme="dark"] .ui-accent-dot[data-accent-option="violet"] { background: var(--violet-300); }
+body[data-theme="dark"] .ui-accent-dot[data-accent-option="plum"] { background: var(--plum-300); }
+body[data-theme="dark"] .ui-accent-dot[data-accent-option="amber"] { background: var(--ochre-300); }
 body[data-theme="dark"] .ui-accent-dot[data-accent-option="ink"] { background: var(--ink-300); }
 
 .ui-accent-dot[aria-pressed="true"] {
@@ -9781,6 +9815,41 @@ body[data-theme="dark"] .ui-accent-dot[data-accent-option="ink"] { background: v
 
 .ui-settings-check input {
   accent-color: var(--accent);
+}
+
+.ui-rank-settings {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ui-rank-scopes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.25rem 0.5rem;
+  border: 0;
+  margin: 0;
+  padding: 0 0 0 1rem;
+}
+
+.ui-rank-scopes[disabled] {
+  opacity: 0.6;
+}
+
+html:not([data-rank-profiles]) [data-current-rank="profiles"],
+html:not([data-rank-events]) [data-current-rank="events"],
+html:not([data-rank-games]) [data-current-rank="games"],
+html[data-rank-events] .historical-rank-label {
+  display: none !important;
+}
+
+.current-rank-label,
+.historical-rank-label {
+  display: inline-block;
+  margin-inline-start: 0.35em;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .ui-settings-row {
@@ -10238,11 +10307,11 @@ body.export-capture #canvas .gsl-grid[data-group-count="3"] {
 }
 
 .export-capture #canvas .gsl-player-row.is-winner .gsl-player-name {
-  color: var(--text-main);
+  color: var(--result-win);
 }
 
 .export-capture #canvas .gsl-player-row.is-loser .gsl-player-name {
-  color: var(--text-muted);
+  color: var(--result-loss);
 }
 
 .export-capture #canvas .gsl-qual-chip {
@@ -10354,9 +10423,11 @@ body[data-spoiler="hidden"] :is(
   opacity: 0;
 }
 
-body[data-spoiler="hidden"] .sgf-head-main:not(.spoiler-revealed) .sgf-player.winner {
+body[data-spoiler="hidden"] .sgf-head-main:not(.spoiler-revealed) .sgf-player.winner,
+body[data-spoiler="hidden"] .sgf-head-main:not(.spoiler-revealed) .sgf-player.loser {
   background: var(--surface-page);
   border-color: var(--border-default);
+  color: var(--text-main);
 }
 
 body[data-spoiler="hidden"] .sgf-head-main:not(.spoiler-revealed) .sgf-winner-mark {
@@ -10400,10 +10471,13 @@ body[data-spoiler="hidden"] .career-matrix td.career-sum-col:not(.spoiler-reveal
 body[data-spoiler="hidden"] .wiki-match-table:not(.spoiler-revealed) .wiki-player-row.winner,
 body[data-spoiler="hidden"] .wiki-r1-row:not(.spoiler-revealed) .wiki-r1-player.winner,
 body[data-spoiler="hidden"] .gsl-match:not(.spoiler-revealed) .gsl-player-row.is-winner,
-body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) .player-row.winner,
+body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) :is(.player-row.winner, .player-row.loser),
 body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) .player-row.is-finals-champion,
-body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player-slip.is-winner {
+body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player-slip:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .draw-final-unit:not(.spoiler-revealed) .draw-final-player:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .draw-third-unit:not(.spoiler-revealed) .draw-final-player:is(.is-winner, .is-loser) {
   background: transparent;
+  border-color: var(--border-color);
   box-shadow: none;
 }
 
@@ -10411,20 +10485,23 @@ body[data-spoiler="hidden"] .wiki-match-table:not(.spoiler-revealed) .wiki-playe
 body[data-spoiler="hidden"] .wiki-match-table:not(.spoiler-revealed) .wiki-player-row.is-loser .wiki-name-td,
 body[data-spoiler="hidden"] .wiki-r1-row:not(.spoiler-revealed) .wiki-r1-player.winner .wiki-pname,
 body[data-spoiler="hidden"] .wiki-r1-row:not(.spoiler-revealed) .wiki-r1-player.is-loser,
-body[data-spoiler="hidden"] .gsl-match:not(.spoiler-revealed) .gsl-player-row.is-winner .gsl-player-name,
-body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) .player-row.winner .player-name,
-body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) .player-row.loser .player-name,
-body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player-slip.is-winner,
-body[data-spoiler="hidden"] .main-list-match:not(.spoiler-revealed) .main-list-player.is-winner {
+body[data-spoiler="hidden"] .gsl-match:not(.spoiler-revealed) :is(.gsl-player-row.is-winner, .gsl-player-row.is-loser) .gsl-player-name,
+body[data-spoiler="hidden"] :is(.match-card, .finals-container):not(.spoiler-revealed) :is(.player-row.winner, .player-row.loser) .player-name,
+body[data-spoiler="hidden"] .draw-match-unit:not(.spoiler-revealed) .draw-player-slip:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .draw-final-unit:not(.spoiler-revealed) .draw-final-player:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .draw-third-unit:not(.spoiler-revealed) .draw-final-player:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .main-list-match:not(.spoiler-revealed) .main-list-player:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .prelim-match:not(.spoiler-revealed) .prelim-player:is(.is-winner, .is-loser),
+body[data-spoiler="hidden"] .nongshim-detail-row:not(.spoiler-revealed) .nongshim-detail-player:is(.is-winner, .is-loser) :is(.nongshim-player-btn, .nongshim-player-name) {
   color: var(--text-secondary);
   font-weight: 400;
 }
 
-body[data-spoiler="hidden"] #matchesTableBody tr:not(.spoiler-revealed) .table-player.is-winner {
+body[data-spoiler="hidden"] #matchesTableBody tr:not(.spoiler-revealed) .table-player:is(.is-winner, .is-loser) {
   font-weight: 400;
 }
 
-body[data-spoiler="hidden"] #matchesTableBody tr:not(.spoiler-revealed) .table-player.is-winner:not(:hover):not(:focus-visible) {
+body[data-spoiler="hidden"] #matchesTableBody tr:not(.spoiler-revealed) .table-player:is(.is-winner, .is-loser):not(:hover):not(:focus-visible) {
   color: var(--table-body-text);
 }
 

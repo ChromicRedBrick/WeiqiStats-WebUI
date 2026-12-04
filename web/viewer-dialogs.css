@@ -542,8 +542,8 @@
   font-size: var(--text-xs);
   font-weight: 600;
 }
-.badge-cat-up { background: var(--result-win-soft); color: var(--trend-up); }
-.badge-cat-down { background: var(--result-loss-soft); color: var(--trend-down); }
+.badge-cat-up { background: var(--stat-win-soft); color: var(--trend-up); }
+.badge-cat-down { background: var(--stat-loss-soft); color: var(--trend-down); }
 .badge-cat-equal { background: var(--state-neutral-bg); color: var(--state-neutral-text); }
 .badge-cat-new { background: var(--state-info-bg); color: var(--state-info-text); }
 .badge-cat-dropped { background: var(--state-warning-bg); color: var(--state-warning-text); }

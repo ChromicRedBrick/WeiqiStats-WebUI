@@ -76,7 +76,9 @@
   }
 
   function editionText(item) {
-    return `${item.tournament_short || ''} ${item.edition_label || ''}`.trim();
+    const labels = M.matchListLabels(item, item.round_name);
+    return labels.smallCompilation ? (labels.tournament || '—')
+      : `${item.tournament_short || ''} ${item.edition_label || ''}`.trim();
   }
 
   // -------------------------------------------------------------------------
@@ -198,7 +200,6 @@
     const meta = [...new Set([
       region?.name !== '—' && region?.name,
       player.default_kiin,
-      M.formatRank(player.default_rank),
     ].filter(Boolean))].join(' · ');
     const link = player.id && player.known !== false
       ? `<a href="player.html?id=${encodeURIComponent(player.id)}" class="h2h-player-link">${E(name)}</a>`
@@ -206,7 +207,7 @@
     return `
       <div class="h2h-player-identity">
         ${region?.file ? `<span class="h2h-player-flag">${flag(player.nationality)}</span>` : ''}
-        <strong data-player-name="${side}">${link}</strong>
+        <strong data-player-name="${side}">${link}${M.currentRankHtml(player, 'profiles')}</strong>
       </div>
       ${meta ? `<p class="h2h-player-meta">${E(meta)}</p>` : ''}
       <button type="button" class="btn h2h-player-change" data-change="${side}" aria-label="${E(changeLabel)}"
@@ -617,7 +618,7 @@
       <td data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span><small>${E(precisionHint(item))}</small></td>
       <td data-label="赛事／届次"><a href="index.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
-      <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(item.round_name) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
+      <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
       <td data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
         <small>${E(colorText)}</small></td>
       <td data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${winner}</span>
@@ -672,8 +673,8 @@
     return `<article class="h2h-series" data-series-id="${E(entry.series_id)}">
       <header>
         <div>
-          <h3><a href="index.html?ed=${encodeURIComponent(entry.edition_id)}${sample}">${E(entry.tournament_short || '')} ${E(entry.edition_label || '')}</a></h3>
-          <p class="h2h-series-meta">${E(M.hideRoundParticipantCount(entry.round_name) || '—')}${entry.finals_type ? ` · ${E(entry.finals_type)}` : ''}${entry.single_game_final ? ' · 单局决赛' : ''}${entry.is_team ? ' · 团体赛' : ''}</p>
+          <h3><a href="index.html?ed=${encodeURIComponent(entry.edition_id)}${sample}">${E(editionText(entry))}</a></h3>
+          <p class="h2h-series-meta">${E(M.hideRoundParticipantCount(M.matchListLabels(entry, entry.round_name).round) || '—')}${entry.finals_type ? ` · ${E(entry.finals_type)}` : ''}${entry.single_game_final ? ' · 单局决赛' : ''}${entry.is_team ? ' · 团体赛' : ''}</p>
           <p class="h2h-series-date">${E(entry.date_label || '日期未知')}</p>
         </div>
         <div class="h2h-series-score">

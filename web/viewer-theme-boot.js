@@ -8,7 +8,9 @@
   var uiAccent = 'indigo';
   var uiBoard = 'wood';
   var uiPreset = 'archive';
+  var resultColor = false;
   var spoiler = 'visible';
+  var VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
   var isIndex = Boolean(document.body && document.body.dataset && document.body.dataset.bootIndex === '1');
   var presentation = 'wiki';
   var orientation = 'horizontal';
@@ -39,8 +41,9 @@
         var pw = parseInt(v2.width, 10);
         if (isFinite(pw) && pw >= 60 && pw <= 100) uiWidth = String(pw);
       }
-      if (v2.accent === 'indigo' || v2.accent === 'blue' || v2.accent === 'ink') uiAccent = v2.accent;
+      if (VALID_ACCENTS.indexOf(v2.accent) >= 0) uiAccent = v2.accent;
       if (v2.board === 'wood' || v2.board === 'plain' || v2.board === 'contrast') uiBoard = v2.board;
+      if (typeof v2.resultColor === 'boolean') resultColor = v2.resultColor;
       if (v2.spoiler === 'hidden' || v2.spoiler === 'visible') spoiler = v2.spoiler;
       if (isIndex && v2.bracket) {
         if (v2.bracket.presentation) presentation = mapPresToAttr(v2.bracket.presentation);
@@ -123,10 +126,14 @@
   if (isFinite(qScale) && qScale >= 0.9 && qScale <= 1.25) fontScale = Math.round(qScale * 100) / 100;
 
   var qAccent = params.get('accent');
-  if (qAccent === 'indigo' || qAccent === 'blue' || qAccent === 'ink') uiAccent = qAccent;
+  if (qAccent && VALID_ACCENTS.indexOf(qAccent) >= 0) uiAccent = qAccent;
 
   var qBoard = params.get('board');
   if (qBoard === 'wood' || qBoard === 'plain' || qBoard === 'contrast') uiBoard = qBoard;
+
+  var qResultColor = params.get('resultColor');
+  if (qResultColor === '0' || qResultColor === 'off' || qResultColor === 'false') resultColor = false;
+  else if (qResultColor === '1' || qResultColor === 'on' || qResultColor === 'true') resultColor = true;
 
   var qWidth = params.get('width');
   if (qWidth === 'auto' || qWidth === 'default') {
@@ -154,6 +161,7 @@
   document.documentElement.dataset.density = density;
   document.documentElement.dataset.accent = uiAccent;
   document.documentElement.dataset.board = uiBoard;
+  document.documentElement.dataset.resultColor = resultColor ? 'on' : 'off';
   document.documentElement.dataset.preset = uiPreset;
   document.documentElement.style.setProperty('--ui-font-scale', String(fontScale));
   if (uiWidth) {
@@ -169,6 +177,7 @@
     document.body.dataset.density = density;
     document.body.dataset.accent = uiAccent;
     document.body.dataset.board = uiBoard;
+    document.body.dataset.resultColor = resultColor ? 'on' : 'off';
     document.body.dataset.preset = uiPreset;
     document.body.style.colorScheme = resolved;
     document.body.dataset.spoiler = spoiler;

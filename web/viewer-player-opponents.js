@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  const E = window.GoViewerModel.escape;
+  const M = window.GoViewerModel;
+  const E = M.escape;
   const flags = window.GoViewerFlags;
   const client = window.GoStatsDataClient;
   const $ = id => document.getElementById('opponents' + id);
@@ -70,7 +71,7 @@
     return `<tr>
       <th scope="row"><div class="opponents-name">
         ${opponent.nationality ? flags.html(opponent.nationality) : ''}
-        <div>${identity}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
+        <div>${identity}${M.currentRankHtml(opponent, 'games')}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
       </div></th>
       <td>${formatNumber.format(opponent.completed)}</td>
       <td>${formatNumber.format(opponent.total)}</td>

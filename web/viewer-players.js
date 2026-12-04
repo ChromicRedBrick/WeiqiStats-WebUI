@@ -465,7 +465,7 @@
           ${item._matchedAlias ? `<span class="players-alias-hit">匹配别名：${highlightText(item._matchedAlias, q)}</span>` : ''}
         </td>
         <td data-label="所属棋院" class="${item.kiin ? '' : 'players-cell-muted'}">${item.kiin ? E(item.kiin) : '—'}</td>
-        <td data-label="默认段位" class="players-rank-cell ${item.rank ? '' : 'players-cell-muted'}">${item.rank ? E(item.rank) : '—'}</td>
+        <td data-label="当前段位" data-current-rank="profiles" class="players-rank-cell ${item.rank ? '' : 'players-cell-muted'}">${item.rank ? E(item.rank) : '—'}</td>
         <td data-label="出生日期" class="players-birth-cell ${item.birthDate ? '' : 'players-cell-muted'}">${item.birthDate ? E(item.birthDate) : '—'}</td>
         ${state.editMode ? `<td data-label="状态" class="players-col-status"><span class="players-status-badge ${statusInfo.cls}">${statusInfo.label}</span></td>` : ''}
         <td class="players-action-cell">
@@ -566,8 +566,7 @@
 
   /* ---------- 事件绑定与启动 ---------- */
   function bindEvents() {
-    els.search.addEventListener('input', event => {
-      if (event.isComposing) return;
+    const updateSearch = () => {
       const val = els.search.value.trim();
       els.searchClear.hidden = !val;
       clearTimeout(state.debounceTimer);
@@ -575,6 +574,13 @@
       state.filters.page = 1;
       state.kbdIndex = -1;
       state.debounceTimer = setTimeout(applyFiltersAndRender, 120);
+    };
+    els.search.addEventListener('compositionstart', () => {
+      clearTimeout(state.debounceTimer);
+    });
+    els.search.addEventListener('compositionend', updateSearch);
+    els.search.addEventListener('input', event => {
+      if (!event.isComposing) updateSearch();
     });
 
     els.searchClear.addEventListener('click', () => {

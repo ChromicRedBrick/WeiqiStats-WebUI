@@ -98,6 +98,14 @@
 
       // Use the same verified local flag on both view modes and all profile surfaces.
       function getFlagSvg(nat) { return window.GoViewerFlags.html(nat); }
+      function eventRank(player, match) {
+        const rank = M.matchRank(match, player?.id);
+        return (rank ? `<span class="historical-rank-label">${esc(rank)}</span>` : '')
+          + M.currentRankHtml(player, 'events');
+      }
+      function eventPlayerName(player, fallback, match) {
+        return esc(M.participantDisplayName(player) || fallback) + eventRank(player, match);
+      }
       function stoneBox(m,p,tag='span') {
         const color=!(m.isSeries || m.series_score) && p.id && (m.black_player_id===p.id?'black':m.white_player_id===p.id?'white':'');
         return color ? `<${tag} class="player-stone${tag==='td'?' wiki-stone-cell':''}" title="执${color==='black'?'黑':'白'}" aria-label="执${color==='black'?'黑':'白'}"><i class="stone-icon stone-${color}"></i></${tag}>` : '';
@@ -139,7 +147,7 @@
         const shown=activePlayers.filter(p=>M.matchesPlayerQuery(p,query,playerAliases));
         document.getElementById('rosterPlayers').innerHTML=shown.map(p=>{
           const sub=teamByPlayer.get(p.id) || (p.name_native && p.name_native!==p.name_zh ? p.name_native : '');
-          return `<button type="button" class="roster-player" data-roster-player="${esc(p.id)}">${getFlagSvg(p.nationality)}<span>${esc(p.name_zh)}${sub?`<small>${esc(sub)}</small>`:''}</span></button>`;
+          return `<button type="button" class="roster-player" data-roster-player="${esc(p.id)}">${getFlagSvg(p.nationality)}<span>${esc(p.name_zh)}${M.currentRankHtml(p, 'events')}${sub?`<small>${esc(sub)}</small>`:''}</span></button>`;
         }).join('') || '<p>没有找到匹配的参赛棋手。</p>';
         document.querySelectorAll('[data-roster-player]').forEach(el=>el.onclick=()=>{document.getElementById('rosterDialog').close();window.showPlayer(el.dataset.rosterPlayer);});
       }
@@ -766,7 +774,8 @@
         if (currentScope === 'side_event' && !sideEvents.length) currentScope = 'main';
         if (btnSide) {
           btnSide.hidden = !sideEvents.length;
-          btnSide.innerHTML = `附设赛<small> ${sideEvents.reduce((n, r) => n + r.matches.length, 0)}局</small>`;
+          const label = sideEvents.length && sideEvents.every(M.isPlacementRound) ? '排位赛' : '附设赛';
+          btnSide.innerHTML = `${label}<small> ${sideEvents.reduce((n, r) => n + r.matches.length, 0)}局</small>`;
           btnSide.classList.toggle('active', currentScope === 'side_event');
         }
         const unclassified = effectiveUnclassifiedRounds(data);
@@ -874,7 +883,8 @@
         const sponsorTitle = String(data.edition.sponsor_title || '').trim();
         const sponsorHistory = String(data.tournament.sponsor_history || '').trim();
         const tournName = String(data.tournament.name_zh || '').trim();
-        const sponsorLabel = sponsorTitle
+        const sponsorAlreadyInTitle = sponsorTitle && sponsorTitle === M.editionTournamentTitle(data.edition, meta);
+        const sponsorLabel = sponsorTitle && !sponsorAlreadyInTitle
           ? (tournName && sponsorTitle.length > tournName.length && sponsorTitle.endsWith(tournName)
             ? `冠名：${sponsorTitle.slice(0, -tournName.length)}`
             : sponsorTitle)
@@ -1048,6 +1058,7 @@
           drawConnectors(); if (activeHighlightPlayer) highlightPlayer(activeHighlightPlayer);
         });
       }
+      window.addEventListener('go:prefs-changed', requestDraw);
       function applyLoserLinesPref(show, {persist = false} = {}) {
         showLoserLines = Boolean(show);
         canvas.dataset.loserLines = showLoserLines ? 'show' : 'hover';
@@ -1116,11 +1127,13 @@
           svg.innerHTML = '';
           svg.removeAttribute('width'); svg.removeAttribute('height');
           svg.style.width = '0px'; svg.style.height = '0px';
-          const sideRounds = (M.sourceRoundsForView(data).sideEventRounds || []).map(r => ({
+          const sourceSideRounds = M.sourceRoundsForView(data).sideEventRounds || [];
+          const sideLabel = sourceSideRounds.length && sourceSideRounds.every(M.isPlacementRound) ? '排位赛' : '附设赛';
+          const sideRounds = sourceSideRounds.map(r => ({
             ...r,
-            round_name: String(r.round_name || '').replace(/^赛果记录[｜|]\s*/, '') || r.round_name,
+            round_name: String(r.round_name || '').replace(/^(?:赛果记录|排位赛)[｜|]\s*/, '') || r.round_name,
           }));
-          renderMainMatchList(data, {mainRounds: sideRounds, thirdPlaceRound: null}, {scopeLabel: '附设赛'});
+          renderMainMatchList(data, {mainRounds: sideRounds, thirdPlaceRound: null}, {scopeLabel: sideLabel});
           syncViewModeButtons(data);
           updateLoserToggle();
           renderRoundNav();
@@ -1396,24 +1409,26 @@
           : winnerColor === 'white' ? (m.black_player_id ? 'black' : '') : '';
         const method = winId ? (M.winnerLabel(m) || '胜') : M.matchResult(m);
         const date = m.date ? esc(M.dateLabel(m.date)) : '<span class="is-empty">—</span>';
-        const playerCell = (p, won) => {
+        const playerCell = (p, won, lost = false) => {
           if (!p.id && !p.name_zh) return '<span class="prelim-player is-empty">对手待定</span>';
           const displayName = M.participantDisplayName(p) || p.id;
-          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="prelim-player-name" title="${esc(displayName)}">${esc(displayName)}</span>`;
+          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="prelim-player-name" title="${esc(displayName)}">${esc(displayName)}${M.currentRankHtml(p, 'games')}</span>`;
+          const cls = won ? ' is-winner' : (lost ? ' is-loser' : '');
           return p.id
-            ? `<button type="button" class="prelim-player${won ? ' is-winner' : ''}" data-player-id="${esc(p.id)}">${label}</button>`
-            : `<span class="prelim-player${won ? ' is-winner' : ''}">${label}</span>`;
+            ? `<button type="button" class="prelim-player${cls}" data-player-id="${esc(p.id)}">${label}</button>`
+            : `<span class="prelim-player${cls}">${label}</span>`;
         };
         const colorCell = color => color
           ? `<span class="prelim-color" title="执${color === 'black' ? '黑' : '白'}" aria-label="执${color === 'black' ? '黑' : '白'}"><i class="stone-icon stone-${color}" aria-hidden="true"></i></span>`
           : '<span class="prelim-color is-empty" title="黑白未知" aria-label="黑白未知"><span aria-hidden="true">—</span></span>';
         const noColor = !winnerColor && !loserColor;
+        const isDecided = Boolean(winId);
         return `<div class="prelim-match${noColor ? ' prelim-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
           <span class="prelim-match-date">${date}</span>
-          ${playerCell(winner, true)}
+          ${playerCell(winner, isDecided, false)}
           ${colorCell(winnerColor)}
           <span class="prelim-method" title="${esc(method)}">${esc(method)}</span>
-          ${playerCell(loser, false)}
+          ${playerCell(loser, false, isDecided)}
           ${colorCell(loserColor)}
         </div>`;
       }
@@ -1482,25 +1497,27 @@
         const method = m.series_score ? String(m.series_score) : (winId ? (M.winnerLabel(m) || '胜') : M.matchResult(m));
         const rawDate = m.date || m.subgames?.[0]?.date || '';
         const date = rawDate ? esc(M.dateLabel(rawDate)) : '<span class="is-empty">—</span>';
-        const playerCell = (p, won) => {
+        const playerCell = (p, won, lost = false) => {
           if (!p.id && !p.name_zh) return '<span class="main-list-player is-empty">—</span>';
           const name = p.name_zh || p.id;
           const displayName = M.participantDisplayName(p) || name;
-          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="main-list-player-name" title="${esc(displayName)}">${esc(displayName)}</span>`;
+          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="main-list-player-name" title="${esc(displayName)}">${esc(displayName)}${M.currentRankHtml(p, 'games')}</span>`;
+          const cls = won ? ' is-winner' : (lost ? ' is-loser' : '');
           return p.id
-            ? `<button type="button" class="main-list-player${won ? ' is-winner' : ''}" data-player-id="${esc(p.id)}" data-player-name="${esc(name)}">${label}</button>`
-            : `<span class="main-list-player${won ? ' is-winner' : ''}" data-player-name="${esc(name)}">${label}</span>`;
+            ? `<button type="button" class="main-list-player${cls}" data-player-id="${esc(p.id)}" data-player-name="${esc(name)}">${label}</button>`
+            : `<span class="main-list-player${cls}" data-player-name="${esc(name)}">${label}</span>`;
         };
         const colorCell = color => color
           ? `<span class="main-list-color" title="执${color === 'black' ? '黑' : '白'}" aria-label="执${color === 'black' ? '黑' : '白'}"><i class="stone-icon stone-${color}" aria-hidden="true"></i></span>`
           : '<span class="main-list-color is-empty" aria-hidden="true"><span>—</span></span>';
         const noColor = !winnerColor && !loserColor;
+        const isDecided = Boolean(winId);
         return `<div class="main-list-match${noColor ? ' main-list-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-object-table="matches" data-object-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
           <span class="main-list-match-date">${date}</span>
-          ${playerCell(winner, true)}
+          ${playerCell(winner, isDecided, false)}
           ${colorCell(winnerColor)}
           <span class="main-list-method" title="${esc(method)}">${esc(method)}</span>
-          ${playerCell(loser, false)}
+          ${playerCell(loser, false, isDecided)}
           ${colorCell(loserColor)}
         </div>`;
       }
@@ -1942,7 +1959,7 @@
                 const award = finalsAwardFor(p, finalsAwards);
                 const roleClass = award ? (award.role === 'champion' ? ' is-finals-champion' : ' is-finals-runner') : '';
                 return `<div class="player-row finals-matchup-row${won ? ' winner' : lost ? ' loser' : ''}${roleClass}" data-player-name="${esc(p.name_zh || '待定')}" data-player-id="${esc(p.id || '')}" role="button" tabindex="0">
-                  <div class="player-info">${p.id ? getFlagSvg(p.nationality) : ''}<span class="player-name">${esc(M.participantDisplayName(p) || '待定')}</span>${originBadgeHtml(p, finalOrigin)}</div>
+                  <div class="player-info">${p.id ? getFlagSvg(p.nationality) : ''}<span class="player-name">${eventPlayerName(p, '待定', summary)}</span>${originBadgeHtml(p, finalOrigin)}</div>
                   ${award ? award.html : ''}<span class="player-outcome">${esc(sc ?? '')}</span></div>`;
               }).join('');
               group.appendChild(matchup);
@@ -2082,7 +2099,7 @@
           const roleClass = award ? (award.role === 'champion' ? ' is-finals-champion' : ' is-finals-runner') : '';
           return `<div class="player-row${won ? ' winner' : lost ? ' loser' : ''}${roleClass}" data-player-name="${esc(p.name_zh || '轮空 / 待定')}" data-player-id="${esc(p.id || '')}" role="button" tabindex="0">
             <div class="player-info">
-              ${p.id ? getFlagSvg(p.nationality) : ''}<span class="player-name">${esc(M.participantDisplayName(p) || '轮空 / 待定')}</span>${originBadge}${dstBadge}</div>
+              ${p.id ? getFlagSvg(p.nationality) : ''}<span class="player-name">${eventPlayerName(p, '轮空 / 待定', m)}</span>${originBadge}${dstBadge}</div>
             ${award ? award.html : ''}<span class="player-outcome">${srcBadge || esc(score ?? '')}</span>${stoneBox(m,p)}</div>`;
         };
         // 决赛逐局卡片按顺序显示“第N局”；导入用的 SRC- 来源编号只用于溯源，不当标题。
@@ -2565,12 +2582,12 @@
             return `
               <tr class="wiki-r1-row wiki-bye-match-row" data-match-id="${m.id}" id="wiki-match-${m.id}" data-next-id="${targetMatch.id}" data-object-table="matches" data-object-id="${m.id}">
                 <td class="wiki-r1-player wiki-col-p1 ${isDecided ? 'winner' : ''}" data-player-name="${esc(advName)}" data-player-id="${esc(advancing.id || '')}">
-                  ${getFlagSvg(advNat)}<span class="wiki-pname">${esc(M.participantDisplayName(advancing) || advName)}</span>${originBadgeHtml(advancing, originMap)}
+                  ${getFlagSvg(advNat)}<span class="wiki-pname">${eventPlayerName(advancing, advName, m)}</span>${originBadgeHtml(advancing, originMap)}
                 </td>
                 ${advStoneTd}
                 <td class="wiki-r1-score wiki-col-res ${isDecided ? 'winner-score' : ''}" title="${esc(resultRaw)}">${esc(resultText)}</td>
                 <td class="wiki-r1-player wiki-col-p2 wiki-r1-opponent${isDecided ? ' is-loser' : ''}" data-player-name="${esc(oppName)}" data-player-id="${esc(opponent.id || '')}">
-                  ${getFlagSvg(oppNat)}<span class="wiki-pname">${esc(M.participantDisplayName(opponent) || oppName)}</span>${originBadgeHtml(opponent, originMap)}
+                  ${getFlagSvg(oppNat)}<span class="wiki-pname">${eventPlayerName(opponent, oppName, m)}</span>${originBadgeHtml(opponent, originMap)}
                 </td>
                 ${oppStoneTd}
               </tr>
@@ -2593,7 +2610,7 @@
             return `
               <tr class="wiki-r1-row wiki-bye-empty-row" data-bye-id="${byeSourceId}" id="wiki-match-${byeSourceId}" data-next-id="${targetMatch.id}" data-player-name="${esc(pName)}">
                 <td colspan="2" class="wiki-r1-player wiki-col-p1 wiki-bye-player" data-player-name="${esc(pName)}" data-player-id="${esc(p.id || '')}">
-                  ${p.id ? getFlagSvg(pNat) : ''}<span class="wiki-pname">${esc(M.participantDisplayName(p) || pName)}</span>
+                  ${p.id ? getFlagSvg(pNat) : ''}<span class="wiki-pname">${eventPlayerName(p, pName)}</span>
                 </td>
                 <td class="wiki-r1-score wiki-col-res wiki-bye-empty-score"></td>
                 <td colspan="2" class="wiki-r1-player wiki-col-p2 wiki-bye-cell text-muted">
@@ -2679,14 +2696,14 @@
           return `
             <tr class="wiki-r1-row" data-match-id="${m.id}" id="wiki-match-${m.id}" data-next-id="${m.next_match_id || ''}" data-object-table="matches" data-object-id="${m.id}">
               <td class="wiki-r1-player wiki-col-p1 ${isDecided ? 'winner' : ''}" data-player-name="${esc(advName)}" data-player-id="${esc(adv.id || '')}">
-                ${getFlagSvg(advNat)}<span class="wiki-pname">${esc(M.participantDisplayName(adv) || advName)}</span>${originBadgeHtml(adv, originMap)}
+                ${getFlagSvg(advNat)}<span class="wiki-pname">${eventPlayerName(adv, advName, m)}</span>${originBadgeHtml(adv, originMap)}
               </td>
               ${advStoneTd}
               <td class="wiki-r1-score wiki-col-res ${isDecided ? 'winner-score' : ''}" title="${esc(resultRaw)}">
                 ${esc(resultText)}
               </td>
               <td class="wiki-r1-player wiki-col-p2 wiki-r1-opponent${isDecided ? ' is-loser' : ''}" data-player-name="${esc(oppName)}" data-player-id="${esc(opp.id || '')}">
-                ${getFlagSvg(oppNat)}<span class="wiki-pname">${esc(M.participantDisplayName(opp) || oppName)}</span>${originBadgeHtml(opp, originMap)}
+                ${getFlagSvg(oppNat)}<span class="wiki-pname">${eventPlayerName(opp, oppName, m)}</span>${originBadgeHtml(opp, originMap)}
               </td>
               ${oppStoneTd}
             </tr>
@@ -2776,11 +2793,11 @@
 
         table.innerHTML = `
           <tr class="wiki-player-row ${isP1Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p1Name)}" data-player-id="${esc(p1.id || '')}">
-            <td class="wiki-name-td">${p1.id ? getFlagSvg(p1Nat) : ''}<span class="wiki-pname">${esc(M.participantDisplayName(p1) || p1Name)}</span>${p1Origin}${p1Dst}</td>
+            <td class="wiki-name-td">${p1.id ? getFlagSvg(p1Nat) : ''}<span class="wiki-pname">${eventPlayerName(p1, p1Name, m)}</span>${p1Origin}${p1Dst}</td>
             <td class="wiki-score-td ${isP1Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p1Src || esc(p1Score)}</td>${stoneBox(m,p1,'td')}
           </tr>
           <tr class="wiki-player-row ${isP2Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
-            <td class="wiki-name-td">${p2.id ? getFlagSvg(p2Nat) : ''}<span class="wiki-pname">${esc(M.participantDisplayName(p2) || p2Name)}</span>${p2Origin}${p2Dst}</td>
+            <td class="wiki-name-td">${p2.id ? getFlagSvg(p2Nat) : ''}<span class="wiki-pname">${eventPlayerName(p2, p2Name, m)}</span>${p2Origin}${p2Dst}</td>
             <td class="wiki-score-td ${isP2Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p2Src || esc(p2Score)}</td>${stoneBox(m,p2,'td')}
           </tr>
         `;
@@ -2836,11 +2853,11 @@
           <div class="wiki-third-title">三四名决赛${dateStr}</div>
           <table class="wiki-match-table wiki-third-table" id="wiki-match-${m.id}" data-match-id="${m.id}" data-next-id="" data-object-table="matches" data-object-id="${m.id}">
             <tr class="wiki-player-row ${isP1Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p1Name)}" data-player-id="${esc(p1.id || '')}">
-              <td class="wiki-name-td">${getFlagSvg(p1Nat)}<span class="wiki-pname">${esc(M.participantDisplayName(p1) || p1Name)}</span></td>
+              <td class="wiki-name-td">${getFlagSvg(p1Nat)}<span class="wiki-pname">${eventPlayerName(p1, p1Name, m)}</span></td>
               <td class="wiki-score-td ${isP1Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${esc(isP1Win ? M.winnerLabel(m) : '')}</td>${stoneBox(m,p1,'td')}
             </tr>
             <tr class="wiki-player-row ${isP2Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
-              <td class="wiki-name-td">${getFlagSvg(p2Nat)}<span class="wiki-pname">${esc(M.participantDisplayName(p2) || p2Name)}</span></td>
+              <td class="wiki-name-td">${getFlagSvg(p2Nat)}<span class="wiki-pname">${eventPlayerName(p2, p2Name, m)}</span></td>
               <td class="wiki-score-td ${isP2Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${esc(isP2Win ? M.winnerLabel(m) : '')}</td>${stoneBox(m,p2,'td')}
             </tr>
           </table>
@@ -2933,18 +2950,18 @@
         const name = p?.name_zh || '—';
         const displayName = M.participantDisplayName(p) || '—';
         const won = Boolean(winnerId && p?.id && winnerId === p.id);
+        const lost = Boolean(winnerId && hasPlayer && p?.id && winnerId !== p.id);
         const color = !(m.isSeries || m.series_score) && p?.id
           ? (m.black_player_id === p.id ? 'black' : m.white_player_id === p.id ? 'white' : '') : '';
-        const rank = M.formatRank(color ? m[color + '_rank'] : '');
         const tag = p?.id ? 'button' : 'div';
         const horizontal = isHorizontalDrawName(displayName);
         const attrs = p?.id
           ? `type="button" data-player-id="${esc(p.id)}" data-player-name="${esc(name)}"`
           : `data-player-name="${esc(hasPlayer ? name : '')}"`;
-        return `<${tag} class="draw-player-slip${won ? ' is-winner' : ''}${!hasPlayer ? ' is-empty' : ''}" ${attrs}>
+        return `<${tag} class="draw-player-slip${won ? ' is-winner' : (lost ? ' is-loser' : '')}${!hasPlayer ? ' is-empty' : ''}" ${attrs}>
           <span class="draw-slip-flag">${p?.id ? getFlagSvg(p.nationality) : ''}</span>
           <span class="draw-slip-name${horizontal ? ' is-horizontal-name' : ''}" title="${esc(displayName)}">${esc(displayName)}</span>
-          <span class="draw-slip-meta">${color ? `<i class="stone-icon stone-${color}" title="执${color === 'black' ? '黑' : '白'}" aria-label="执${color === 'black' ? '黑' : '白'}"></i>` : ''}${rank ? `<span class="draw-slip-rank">${esc(rank)}</span>` : ''}</span>
+          <span class="draw-slip-meta">${color ? `<i class="stone-icon stone-${color}" title="执${color === 'black' ? '黑' : '白'}" aria-label="执${color === 'black' ? '黑' : '白'}"></i>` : ''}${eventRank(p, m)}</span>
         </${tag}>`;
       }
 
@@ -3007,8 +3024,9 @@
                   ${pairPlayers.map(p => {
                     const pName = p?.name_zh || '—';
                     const isChamp = Boolean(champion?.id && p?.id === champion.id);
+                    const isLost = Boolean(champion?.id && p?.id && p.id !== champion.id);
                     const tag = p?.id ? 'button' : 'span';
-                    return `<${tag} ${p?.id ? `type="button" data-player-id="${esc(p.id)}"` : ''} class="draw-final-player${isChamp ? ' is-winner' : ''}${!p?.id && !p?.name_zh ? ' is-empty' : ''}" data-player-name="${esc(p?.id ? pName : '')}">${p?.id ? getFlagSvg(p.nationality) : ''}<span>${esc(M.participantDisplayName(p) || pName)}</span></${tag}>`;
+                    return `<${tag} ${p?.id ? `type="button" data-player-id="${esc(p.id)}"` : ''} class="draw-final-player${isChamp ? ' is-winner' : (isLost ? ' is-loser' : '')}${!p?.id && !p?.name_zh ? ' is-empty' : ''}" data-player-name="${esc(p?.id ? pName : '')}">${p?.id ? getFlagSvg(p.nationality) : ''}<span>${eventPlayerName(p, pName, targetMatch)}</span></${tag}>`;
                   }).join('<span class="draw-final-vs">vs</span>')}
                 </div>
                 ${games.length ? `<div class="draw-final-games">${games.map((g, idx) => {
@@ -3063,8 +3081,10 @@
                 <div class="draw-final-pair">
                   ${[tp1, tp2].map(p => {
                     const pName = p?.name_zh || '—';
+                    const isThirdWin = Boolean(tw.id && p?.id === tw.id);
+                    const isThirdLose = Boolean(tw.id && p?.id && p.id !== tw.id);
                     const tag = p?.id ? 'button' : 'span';
-                    return `<${tag} ${p?.id ? `type="button" data-player-id="${esc(p.id)}"` : ''} class="draw-final-player${tw.id && p?.id === tw.id ? ' is-winner' : ''}" data-player-name="${esc(p?.id ? pName : '')}">${p?.id ? getFlagSvg(p.nationality) : ''}<span>${esc(M.participantDisplayName(p) || pName)}</span></${tag}>`;
+                    return `<${tag} ${p?.id ? `type="button" data-player-id="${esc(p.id)}"` : ''} class="draw-final-player${isThirdWin ? ' is-winner' : (isThirdLose ? ' is-loser' : '')}" data-player-name="${esc(p?.id ? pName : '')}">${p?.id ? getFlagSvg(p.nationality) : ''}<span>${eventPlayerName(p, pName, tm)}</span></${tag}>`;
                   }).join('<span class="draw-final-vs">vs</span>')}
                 </div>
                 <div class="draw-unit-actions"><button type="button" class="match-details-btn">详情</button></div>`;
@@ -3829,7 +3849,7 @@ window.showPlayer = function(playerNameOrId) {
             ? `番棋概览（比分 ${esc(m.series_score || '')}）· ${esc(M.dateLabel(g.date))}`
             : `第${i + 1}局 · ${esc(M.dateLabel(g.date))}${!publicMode && M.dateConflictInEdition(g, data) ? ' · 日期待核' : ''}`;
           return `<article class="game-detail"><h4>${heading}</h4>
-            <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a.nationality) : ''}${esc(M.participantDisplayName(a) || '待定')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b.nationality) : ''}${esc(M.participantDisplayName(b) || '待定')}</p>
+            <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a.nationality) : ''}${esc(M.participantDisplayName(a) || '待定')}${M.currentRankHtml(a, 'games')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b.nationality) : ''}${esc(M.participantDisplayName(b) || '待定')}${M.currentRankHtml(b, 'games')}</p>
             <p>比赛状态：${esc(special ? outcome.label : M.statusLabel(g))}${M.matchStatus(g)==='no_result'?'（不记录胜者）':''}</p>
             <p>${special ? `赛果：${esc(outcome.label)}` : M.isNoResult(g) ? '赛果：无胜负' : `胜者：${esc(g.winner?.name_zh || '待定')} · ${esc(M.matchResult(g))}`}</p>
             ${!publicMode && g.result_format_status === 'color_conflict' ? '<p class="game-note">赛果文字的黑白与胜者记录不一致，待核查。</p>' : ''}
@@ -4589,6 +4609,7 @@ window.showPlayer = function(playerNameOrId) {
           }
         }
         return {mode: currentViewMode, orientation: currentOrientation, zoom: zoomLevel, year: meta.year, shortName: meta.tournament_short, editionNumber: meta.edition_number,
+          data,
           scope: currentScope,
           prelimGroup: currentScope === 'prelim' ? (activePrelimGroupKey || '') : '',
           prelimView: currentScope === 'prelim' ? prelimViewMode : '',

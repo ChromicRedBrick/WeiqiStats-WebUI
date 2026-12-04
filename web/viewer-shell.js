@@ -40,6 +40,7 @@
       edit: '<path d="m5 19 3.5-.7L19 7.8 16.2 5 5.7 15.5 5 19Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m14.5 6.7 2.8 2.8" stroke="currentColor" stroke-width="1.6"/>',
       eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.6"/>',
       sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 4.5v15" stroke="currentColor" stroke-width="1.6"/>',
+      palette: '<circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.6"/><circle cx="9.2" cy="9.5" r="1.1" fill="currentColor"/><circle cx="14.2" cy="9" r="1.1" fill="currentColor"/><circle cx="8.6" cy="13.5" r="1.1" fill="currentColor"/><circle cx="14.5" cy="14.2" r="1.5" fill="currentColor"/>',
       arrow: '<path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'
     };
     return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || paths.arrow}</svg>`;
@@ -339,6 +340,25 @@
       keywords,
       run: () => window.GoViewerUiStyle?.set(key),
     }));
+    const currentAccent = () => window.GoViewerPrefs?.get?.().accent || document.body.dataset.accent || 'indigo';
+    const accentCommands = [
+      ['indigo', '主色：靛青', 'palette', '主色 靛青 默认 indigo accent'],
+      ['blue', '主色：群青', 'palette', '主色 群青 蓝 blue accent'],
+      ['sky', '主色：天青', 'palette', '主色 天青 sky accent'],
+      ['teal', '主色：松石', 'palette', '主色 松石 青绿 teal accent'],
+      ['violet', '主色：紫棠', 'palette', '主色 紫棠 紫 violet accent'],
+      ['plum', '主色：梅绛', 'palette', '主色 梅绛 粉紫 plum accent'],
+      ['amber', '主色：榧木', 'palette', '主色 榧木 琥珀 amber accent'],
+      ['ink', '主色：水墨', 'palette', '主色 水墨 灰墨 ink accent'],
+    ].map(([key, label, icon, keywords]) => ({
+      section: 'view',
+      id: `accent-${key}`,
+      label,
+      meta: currentAccent() === key ? '当前' : '',
+      icon,
+      keywords,
+      run: () => window.GoViewerPrefs?.update?.({accent: key}),
+    }));
     const currentPreset = () => window.GoViewerPrefs?.get?.().preset || document.body.dataset.preset || 'archive';
     const presetCommands = [
       ['archive', '预设：档案', 'table', '预设 档案 默认 archive'],
@@ -400,8 +420,17 @@
         {section: 'nav', label: '等级分', icon: 'trophy', keywords: '等级分 榜单', run: () => { location.href = 'ratings.html'; }},
         ...themeCommands,
         ...uiStyleCommands,
+        ...accentCommands,
         ...presetCommands,
-        ...presetCommands,
+        {
+          section: 'view',
+          id: 'result-color-toggle',
+          label: document.body.dataset.resultColor === 'on' ? '关闭对局配色（恢复素色）' : '开启对局红胜绿负配色',
+          meta: document.body.dataset.resultColor === 'on' ? '当前：红胜绿负' : '当前：素色',
+          icon: 'palette',
+          keywords: '对局 胜负 配色 红绿 素色 颜色 result color',
+          run: () => window.GoViewerPrefs?.update?.({resultColor: document.body.dataset.resultColor !== 'on'}),
+        },
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
       ];
       const isPublic = window.GO_STATS_DATA_MODE === 'public';
@@ -430,7 +459,17 @@
         {section: 'view', id: 'theme-dark', label: '切换为深色外观', meta: themePref() === 'dark' ? '当前' : '分层炭灰', icon: 'moon', keywords: '深色 主题 外观 theme dark', run: () => window.GoViewerTheme?.setPreference('dark')},
         {section: 'view', id: 'theme-auto', label: '跟随系统外观', meta: themePref() === 'auto' ? '当前' : '随系统明暗自动切换', icon: 'monitor', keywords: '跟随 系统 自动 主题 theme auto', run: () => window.GoViewerTheme?.setPreference('auto')},
         ...uiStyleCommands,
+        ...accentCommands,
         ...presetCommands,
+        {
+          section: 'view',
+          id: 'result-color-toggle',
+          label: document.body.dataset.resultColor === 'on' ? '关闭对局配色（恢复素色）' : '开启对局红胜绿负配色',
+          meta: document.body.dataset.resultColor === 'on' ? '当前：红胜绿负' : '当前：素色',
+          icon: 'palette',
+          keywords: '对局 胜负 配色 红绿 素色 颜色 result color',
+          run: () => window.GoViewerPrefs?.update?.({resultColor: document.body.dataset.resultColor !== 'on'}),
+        },
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
         ...(!isPublic ? [{section: 'view', id: 'edit-mode', label: editMode() ? '关闭编辑模式' : '开启编辑模式', meta: editMode() ? '退出编辑' : '允许修改资料与棋谱关联', icon: 'edit', keywords: '编辑 模式 edit', run: () => click('btnEditMode'), element: 'btnEditMode'}] : [])
       ];
@@ -815,9 +854,21 @@
           <div class="ui-settings-row">
             <span class="ui-settings-label">主色</span>
             <div class="ui-settings-accents" role="group" aria-label="主色">
-              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="靛" aria-pressed="true" title="靛"></button>
-              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="蓝" aria-pressed="false" title="蓝"></button>
-              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="墨" aria-pressed="false" title="墨"></button>
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="靛青" aria-pressed="true" title="靛青"></button>
+              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="群青" aria-pressed="false" title="群青"></button>
+              <button class="ui-accent-dot" data-accent-option="sky" type="button" aria-label="天青" aria-pressed="false" title="天青"></button>
+              <button class="ui-accent-dot" data-accent-option="teal" type="button" aria-label="松石" aria-pressed="false" title="松石"></button>
+              <button class="ui-accent-dot" data-accent-option="violet" type="button" aria-label="紫棠" aria-pressed="false" title="紫棠"></button>
+              <button class="ui-accent-dot" data-accent-option="plum" type="button" aria-label="梅绛" aria-pressed="false" title="梅绛"></button>
+              <button class="ui-accent-dot" data-accent-option="amber" type="button" aria-label="榧木" aria-pressed="false" title="榧木"></button>
+              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="水墨" aria-pressed="false" title="水墨"></button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">对局配色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="对局配色">
+              <button class="view-toggle-btn" data-result-color-option="off" type="button" aria-pressed="true" title="对局列表与对阵图默认使用素色，仅以字重区分胜者">素色</button>
+              <button class="view-toggle-btn" data-result-color-option="on" type="button" aria-pressed="false" title="对局列表与对阵图以红胜绿负标示">红绿</button>
             </div>
           </div>
           <div class="ui-settings-row">
@@ -856,6 +907,18 @@
 
   function initUiSettingsMenu() {
     const menu = document.getElementById('uiSettingsMenu');
+    const panel = menu?.querySelector('.ui-settings-panel');
+    if (panel && !panel.querySelector('[data-current-rank-pref]')) {
+      panel.querySelector('[data-export-light-toggle]').closest('.ui-settings-row').insertAdjacentHTML('beforebegin', `
+        <div class="ui-rank-settings">
+          <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="enabled">显示当前段位</label>
+          <fieldset class="ui-rank-scopes" data-current-rank-scopes aria-label="显示场合">
+            <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="profiles">棋手资料与名录</label>
+            <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="events">参赛名单与对阵图</label>
+            <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="games">对局与交锋记录</label>
+          </fieldset>
+        </div>`);
+    }
     if (document.body?.dataset.standalonePage) {
       window.GoViewerTheme?.init?.({buttonsRoot: menu || document});
     }
