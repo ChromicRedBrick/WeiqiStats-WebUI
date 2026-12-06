@@ -20,8 +20,10 @@
   };
 
   const VALID_THEMES = ['light', 'dark', 'auto'];
-  const VALID_STYLES = ['traditional', 'modern'];
+  const VALID_STYLES = ['archive', 'traditional', 'modern'];
   const VALID_DENSITIES = ['compact', 'standard', 'comfortable'];
+  const VALID_UI_FONTS = ['sans', 'serif', 'kai'];
+  const VALID_TITLE_FONTS = ['inherit', 'serif', 'kai', 'sans'];
   const VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
   const VALID_BOARDS = ['wood', 'plain', 'contrast'];
   const VALID_SPOILERS = ['visible', 'hidden'];
@@ -36,7 +38,7 @@
     archive: {
       label: '档案',
       theme: 'light',
-      style: 'traditional',
+      style: 'archive',
       density: 'compact',
       width: null,
       fontScale: 1,
@@ -46,7 +48,7 @@
     reading: {
       label: '阅读',
       theme: 'auto',
-      style: 'modern',
+      style: 'archive',
       density: 'standard',
       width: null,
       fontScale: 1,
@@ -56,7 +58,7 @@
     present: {
       label: '演示',
       theme: 'dark',
-      style: 'modern',
+      style: 'archive',
       density: 'comfortable',
       width: 100,
       fontScale: 1.15,
@@ -72,7 +74,7 @@
     print: {
       label: '打印',
       theme: 'light',
-      style: 'traditional',
+      style: 'archive',
       density: 'compact',
       width: 100,
       fontScale: 1,
@@ -85,14 +87,17 @@
     return {
       preset: 'archive',
       theme: 'light',
-      style: 'traditional',
+      style: 'archive',
       density: 'compact',
+      tableZebra: true,
       fontScale: 1,
+      uiFont: 'serif',
+      titleFont: 'inherit',
       width: null,
       accent: 'indigo',
       board: 'wood',
       resultColor: false,
-      currentRank: {enabled: true, profiles: true, events: false, games: false},
+      currentRank: {enabled: true, profiles: true, events: true, games: false},
       spoiler: 'visible',
       exportLight: false,
       bracket: {presentation: 'table', orientation: 'horizontal'},
@@ -140,14 +145,15 @@
       base.preset = src.preset;
     }
     if (VALID_THEMES.includes(src.theme)) base.theme = src.theme;
-    if (VALID_STYLES.includes(src.style)) {
-      base.style = src.style;
-      if (!VALID_DENSITIES.includes(src.density)) {
-        base.density = src.style === 'modern' ? 'standard' : 'compact';
-      }
+    if (VALID_STYLES.includes(src.style) && !VALID_DENSITIES.includes(src.density)) {
+      base.density = src.style === 'modern' ? 'standard' : 'compact';
     }
+    base.style = 'archive';
     if (VALID_DENSITIES.includes(src.density)) base.density = src.density;
+    if (src.tableZebra !== undefined) base.tableZebra = Boolean(src.tableZebra);
     if (src.fontScale !== undefined) base.fontScale = normalizeFontScale(src.fontScale);
+    if (VALID_UI_FONTS.includes(src.uiFont)) base.uiFont = src.uiFont;
+    if (VALID_TITLE_FONTS.includes(src.titleFont)) base.titleFont = src.titleFont;
     if (src.width !== undefined) base.width = normalizeWidth(src.width);
     if (VALID_ACCENTS.includes(src.accent)) base.accent = src.accent;
     if (VALID_BOARDS.includes(src.board)) base.board = src.board;
@@ -179,9 +185,10 @@
       else if (legacyMode === 'modern') { base.theme = 'dark'; hasAnyLegacy = true; }
 
       const s = storage.getItem(LEGACY_KEYS.style);
-      if (VALID_STYLES.includes(s)) {
-        base.style = s;
+      let migratedFromModern = false;
+      if (s === 'modern' || s === 'traditional') {
         base.density = s === 'modern' ? 'standard' : 'compact';
+        migratedFromModern = s === 'modern';
         hasAnyLegacy = true;
       }
 
@@ -204,7 +211,7 @@
       const sc = storage.getItem(LEGACY_KEYS.sidebarCollapsed);
       if (sc === '1' || sc === '0') { base.sidebar.collapsed = sc === '1'; hasAnyLegacy = true; }
 
-      if (hasAnyLegacy && base.style === 'modern') {
+      if (hasAnyLegacy && migratedFromModern) {
         base.preset = base.theme === 'auto' && base.width === null ? 'reading' : 'custom';
       } else if (hasAnyLegacy && (base.theme !== 'light' || base.width !== null)) {
         base.preset = 'custom';
@@ -242,15 +249,21 @@
     if (VALID_THEMES.includes(qTheme)) out.theme = qTheme;
     const qStyle = params.get('style');
     if (VALID_STYLES.includes(qStyle)) {
-      out.style = qStyle;
-      if (!params.has('density') && !params.has('preset')) {
+      if ((qStyle === 'modern' || qStyle === 'traditional') && !params.has('density') && !params.has('preset')) {
         out.density = qStyle === 'modern' ? 'standard' : 'compact';
       }
     }
     const qDensity = params.get('density');
     if (VALID_DENSITIES.includes(qDensity)) out.density = qDensity;
+    const qZebra = params.get('zebra');
+    if (qZebra === '0' || qZebra === 'off' || qZebra === 'false') out.tableZebra = false;
+    else if (qZebra === '1' || qZebra === 'on' || qZebra === 'true') out.tableZebra = true;
     const qScale = params.get('fontScale');
     if (qScale !== null) out.fontScale = normalizeFontScale(qScale);
+    const qUiFont = params.get('uiFont');
+    if (VALID_UI_FONTS.includes(qUiFont)) out.uiFont = qUiFont;
+    const qTitleFont = params.get('titleFont');
+    if (VALID_TITLE_FONTS.includes(qTitleFont)) out.titleFont = qTitleFont;
     const qWidth = params.get('width');
     if (qWidth === 'auto' || qWidth === 'default') out.width = null;
     else if (qWidth !== null) {
@@ -293,7 +306,7 @@
     try {
       storage.setItem(PREFS_KEY, JSON.stringify(clean));
       storage.setItem(LEGACY_KEYS.theme, clean.theme);
-      storage.setItem(LEGACY_KEYS.style, clean.style);
+      storage.setItem(LEGACY_KEYS.style, clean.density === 'compact' ? 'traditional' : 'modern');
       if (clean.width !== null) storage.setItem(LEGACY_KEYS.width, String(clean.width));
       else storage.removeItem(LEGACY_KEYS.width);
       storage.setItem(LEGACY_KEYS.spoiler, clean.spoiler);
@@ -307,6 +320,8 @@
     VALID_THEMES,
     VALID_STYLES,
     VALID_DENSITIES,
+    VALID_UI_FONTS,
+    VALID_TITLE_FONTS,
     VALID_ACCENTS,
     VALID_BOARDS,
     defaultPrefs,
@@ -344,8 +359,11 @@
     const resolved = resolveTheme(prefs.theme);
     if (root) {
       root.dataset.themePref = prefs.theme;
-      root.dataset.uiStyle = prefs.style;
+      root.dataset.uiStyle = 'archive';
       root.dataset.density = prefs.density;
+      root.dataset.tableZebra = prefs.tableZebra ? 'on' : 'off';
+      root.dataset.uiFont = prefs.uiFont;
+      root.dataset.titleFont = prefs.titleFont;
       root.dataset.accent = prefs.accent;
       root.dataset.board = prefs.board;
       root.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
@@ -368,8 +386,11 @@
       body.dataset.themePref = prefs.theme;
       body.dataset.theme = resolved;
       body.style.colorScheme = resolved;
-      body.dataset.uiStyle = prefs.style;
+      body.dataset.uiStyle = 'archive';
       body.dataset.density = prefs.density;
+      body.dataset.tableZebra = prefs.tableZebra ? 'on' : 'off';
+      body.dataset.uiFont = prefs.uiFont;
+      body.dataset.titleFont = prefs.titleFont;
       body.dataset.accent = prefs.accent;
       body.dataset.board = prefs.board;
       body.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
@@ -391,6 +412,21 @@
     });
     target.querySelectorAll('[data-density-option]').forEach(btn => {
       const active = btn.dataset.densityOption === current.density;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    target.querySelectorAll('[data-table-zebra-option]').forEach(btn => {
+      const active = (btn.dataset.tableZebraOption !== 'off') === Boolean(current.tableZebra);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    target.querySelectorAll('[data-ui-font-option]').forEach(btn => {
+      const active = btn.dataset.uiFontOption === current.uiFont;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    target.querySelectorAll('[data-title-font-option]').forEach(btn => {
+      const active = btn.dataset.titleFontOption === current.titleFont;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
@@ -507,6 +543,15 @@
     });
     target.querySelectorAll('[data-density-option]').forEach(btn => {
       btn.onclick = () => update({density: btn.dataset.densityOption}, {controlsRoot: target});
+    });
+    target.querySelectorAll('[data-table-zebra-option]').forEach(btn => {
+      btn.onclick = () => update({tableZebra: btn.dataset.tableZebraOption !== 'off'}, {controlsRoot: target});
+    });
+    target.querySelectorAll('[data-ui-font-option]').forEach(btn => {
+      btn.onclick = () => update({uiFont: btn.dataset.uiFontOption}, {controlsRoot: target});
+    });
+    target.querySelectorAll('[data-title-font-option]').forEach(btn => {
+      btn.onclick = () => update({titleFont: btn.dataset.titleFontOption}, {controlsRoot: target});
     });
     target.querySelectorAll('[data-accent-option]').forEach(btn => {
       btn.onclick = () => update({accent: btn.dataset.accentOption}, {controlsRoot: target});

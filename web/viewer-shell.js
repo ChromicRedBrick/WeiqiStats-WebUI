@@ -321,28 +321,53 @@
     let items = [], active = -1, lastFocus = null;
     let remoteQuery = '', remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
     const standalone = !document.getElementById('mainView');
-    const uiStylePref = () => document.body.dataset.uiStyle || 'traditional';
+    const currentDensity = () => window.GoViewerPrefs?.get?.().density || document.body.dataset.density || 'compact';
+    const currentZebra = () => (window.GoViewerPrefs?.get?.().tableZebra ?? (document.body.dataset.tableZebra !== 'off'));
     const themeCommands = [
       ['light', '浅色外观', 'sun', '浅色 主题 外观 light'],
       ['dark', '深色外观', 'moon', '深色 主题 外观 dark'],
       ['auto', '跟随系统外观', 'monitor', '跟随 系统 自动 主题 auto'],
     ].map(([key, label, icon, keywords]) => ({section: 'view', label, icon, keywords,
       run: () => window.GoViewerTheme?.setPreference(key)}));
-    const uiStyleCommands = [
-      ['traditional', '界面样式：传统', 'table', '界面 样式 传统 高密度 style traditional'],
-      ['modern', '界面样式：现代', 'table', '界面 样式 现代 style modern'],
+    const densityCommands = [
+      ['compact', '界面密度：紧凑', 'table', '界面 密度 紧凑 高密度 compact'],
+      ['standard', '界面密度：标准', 'table', '界面 密度 标准 standard'],
+      ['comfortable', '界面密度：宽松', 'table', '界面 密度 宽松 comfortable'],
     ].map(([key, label, icon, keywords]) => ({
       section: 'view',
-      id: `ui-style-${key}`,
+      id: `density-${key}`,
       label,
-      meta: uiStylePref() === key ? '当前' : '',
+      meta: currentDensity() === key ? '当前' : '',
       icon,
       keywords,
-      run: () => window.GoViewerUiStyle?.set(key),
+      run: () => window.GoViewerPrefs?.update?.({density: key}),
+    }));
+    const zebraCommand = {
+      section: 'view',
+      id: 'table-zebra-toggle',
+      label: currentZebra() ? '表格底色：关闭双色交错' : '表格底色：开启双色交错',
+      meta: currentZebra() ? '当前：交错' : '当前：纯色',
+      icon: 'table',
+      keywords: '表格 列表 底色 交错 斑马纹 纯色 zebra',
+      run: () => window.GoViewerPrefs?.update?.({tableZebra: !currentZebra()}),
+    };
+    const currentUiFont = () => window.GoViewerPrefs?.get?.().uiFont || document.body.dataset.uiFont || 'serif';
+    const uiFontCommands = [
+      ['serif', '界面字体：思源宋体', 'table', '界面 字体 宋体 思源宋体 serif font'],
+      ['sans', '界面字体：系统黑体', 'table', '界面 字体 黑体 sans font'],
+      ['kai', '界面字体：霞鹜文楷', 'table', '界面 字体 楷体 霞鹜文楷 kai font'],
+    ].map(([key, label, icon, keywords]) => ({
+      section: 'view',
+      id: `ui-font-${key}`,
+      label,
+      meta: currentUiFont() === key ? '当前' : '',
+      icon,
+      keywords,
+      run: () => window.GoViewerPrefs?.update?.({uiFont: key}),
     }));
     const currentAccent = () => window.GoViewerPrefs?.get?.().accent || document.body.dataset.accent || 'indigo';
     const accentCommands = [
-      ['indigo', '主色：靛青', 'palette', '主色 靛青 默认 indigo accent'],
+      ['indigo', '主色：黛蓝', 'palette', '主色 黛蓝 靛青 默认 indigo accent'],
       ['blue', '主色：群青', 'palette', '主色 群青 蓝 blue accent'],
       ['sky', '主色：天青', 'palette', '主色 天青 sky accent'],
       ['teal', '主色：松石', 'palette', '主色 松石 青绿 teal accent'],
@@ -419,7 +444,9 @@
         {section: 'nav', label: '对手交锋', icon: 'person', keywords: '对手 交锋', run: () => { location.href = 'head-to-head.html'; }},
         {section: 'nav', label: '等级分', icon: 'trophy', keywords: '等级分 榜单', run: () => { location.href = 'ratings.html'; }},
         ...themeCommands,
-        ...uiStyleCommands,
+        ...densityCommands,
+        zebraCommand,
+        ...uiFontCommands,
         ...accentCommands,
         ...presetCommands,
         {
@@ -458,7 +485,9 @@
         {section: 'view', id: 'theme-light', label: '切换为浅色外观', meta: themePref() === 'light' ? '当前' : '暖灰浅色', icon: 'sun', keywords: '浅色 主题 外观 theme light', run: () => window.GoViewerTheme?.setPreference('light')},
         {section: 'view', id: 'theme-dark', label: '切换为深色外观', meta: themePref() === 'dark' ? '当前' : '分层炭灰', icon: 'moon', keywords: '深色 主题 外观 theme dark', run: () => window.GoViewerTheme?.setPreference('dark')},
         {section: 'view', id: 'theme-auto', label: '跟随系统外观', meta: themePref() === 'auto' ? '当前' : '随系统明暗自动切换', icon: 'monitor', keywords: '跟随 系统 自动 主题 theme auto', run: () => window.GoViewerTheme?.setPreference('auto')},
-        ...uiStyleCommands,
+        ...densityCommands,
+        zebraCommand,
+        ...uiFontCommands,
         ...accentCommands,
         ...presetCommands,
         {
@@ -791,11 +820,10 @@
       {key: 'tournaments', label: '赛事资料', href: 'index.html'},
       {key: 'annual', label: '年度对局', href: 'annual.html'},
       {key: 'players', label: '人物档案', href: 'players.html'},
-      {key: 'ratings', label: '等级分', href: 'ratings.html'},
-      {key: 'h2h', label: '对手交锋', href: 'head-to-head.html'}
+      {key: 'ratings', label: '等级分', href: 'ratings.html'}
     ];
     const navHtml = navItems.map(item => {
-      const isCurrent = item.key === active || (item.key === 'players' && active === 'player');
+      const isCurrent = item.key === active || (item.key === 'players' && ['player', 'h2h', 'compare'].includes(active));
       return `<a class="nav-link${isCurrent ? ' is-active' : ''}" href="${item.href}"${isCurrent ? ' aria-current="page"' : ''}>${item.label}</a>`;
     }).join('');
     const settingsMenuHtml = `
@@ -803,28 +831,11 @@
         <summary class="btn btn-sm ui-settings-trigger" id="btnUiSettings" aria-haspopup="true">界面设置</summary>
         <div class="ui-settings-panel" role="group" aria-label="界面设置">
           <div class="ui-settings-row">
-            <span class="ui-settings-label">预设</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
-              <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（传统浅色）">档案</button>
-              <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（现代随系统）">阅读</button>
-              <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
-              <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
-              <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
             <span class="ui-settings-label">外观主题</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
               <button class="view-toggle-btn" id="btnThemeLight" data-theme-option="light" type="button" aria-pressed="false" title="浅色外观">浅色</button>
               <button class="view-toggle-btn" id="btnThemeDark" data-theme-option="dark" type="button" aria-pressed="false" title="深色外观">深色</button>
               <button class="view-toggle-btn" id="btnThemeAuto" data-theme-option="auto" type="button" aria-pressed="false" title="跟随系统外观">跟随系统</button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
-            <span class="ui-settings-label">界面样式</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面样式">
-              <button class="view-toggle-btn" id="btnUiStyleTraditional" data-ui-style-option="traditional" type="button" aria-pressed="true" title="传统界面样式">传统</button>
-              <button class="view-toggle-btn" id="btnUiStyleModern" data-ui-style-option="modern" type="button" aria-pressed="false" title="现代界面样式">现代</button>
             </div>
           </div>
           <div class="ui-settings-row">
@@ -843,18 +854,18 @@
               <button class="btn btn-sm ui-settings-reset" data-font-scale-reset type="button" title="恢复默认字号" disabled>重置</button>
             </div>
           </div>
-          <div class="ui-settings-row ui-settings-row--width">
-            <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
-            <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
-              <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
-              <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">界面字体</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面字体">
+              <button class="view-toggle-btn" data-ui-font-option="serif" type="button" aria-pressed="true" title="全站默认使用思源宋体">思源宋体</button>
+              <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="false" title="系统黑体">系统黑体</button>
+              <button class="view-toggle-btn" data-ui-font-option="kai" type="button" aria-pressed="false" title="全站使用霞鹜文楷">霞鹜文楷</button>
             </div>
           </div>
           <div class="ui-settings-row">
             <span class="ui-settings-label">主色</span>
             <div class="ui-settings-accents" role="group" aria-label="主色">
-              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="靛青" aria-pressed="true" title="靛青"></button>
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="黛蓝" aria-pressed="true" title="黛蓝"></button>
               <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="群青" aria-pressed="false" title="群青"></button>
               <button class="ui-accent-dot" data-accent-option="sky" type="button" aria-label="天青" aria-pressed="false" title="天青"></button>
               <button class="ui-accent-dot" data-accent-option="teal" type="button" aria-label="松石" aria-pressed="false" title="松石"></button>
@@ -872,16 +883,55 @@
             </div>
           </div>
           <div class="ui-settings-row">
-            <span class="ui-settings-label">棋盘</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
-              <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
-              <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
-              <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+            <span class="ui-settings-label">表格底色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="表格底色">
+              <button class="view-toggle-btn" data-table-zebra-option="on" type="button" aria-pressed="true" title="启用奇偶双色交错底色，便于横向核对长行">交错</button>
+              <button class="view-toggle-btn" data-table-zebra-option="off" type="button" aria-pressed="false" title="使用统一纯白或纯黑底色">纯色</button>
             </div>
           </div>
-          <div class="ui-settings-row">
-            <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
-          </div>
+          <details class="ui-settings-advanced" id="uiSettingsAdvanced">
+            <summary class="ui-settings-advanced-summary">更多设置</summary>
+            <div class="ui-settings-advanced-body">
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">预设</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
+                  <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（浅色紧凑）">档案</button>
+                  <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（随系统标准）">阅读</button>
+                  <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
+                  <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
+                  <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">标题字体</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="标题字体">
+                  <button class="view-toggle-btn" data-title-font-option="inherit" type="button" aria-pressed="true" title="标题跟随正文字体">同正文</button>
+                  <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="false" title="标题使用思源宋体">宋体</button>
+                  <button class="view-toggle-btn" data-title-font-option="kai" type="button" aria-pressed="false" title="标题使用霞鹜文楷">文楷</button>
+                  <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用系统黑体">黑体</button>
+                </div>
+              </div>
+              <div class="ui-settings-row ui-settings-row--width">
+                <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
+                <div class="ui-settings-slider-wrap">
+                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
+                  <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
+                  <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">棋盘</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
+                  <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
+                  <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
+                  <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
+              </div>
+            </div>
+          </details>
         </div>
       </details>`;
     const header = document.createElement('header');
@@ -911,7 +961,7 @@
     if (panel && !panel.querySelector('[data-current-rank-pref]')) {
       panel.querySelector('[data-export-light-toggle]').closest('.ui-settings-row').insertAdjacentHTML('beforebegin', `
         <div class="ui-rank-settings">
-          <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="enabled">显示当前段位</label>
+          <label class="ui-settings-check" title="对局优先显示赛时段位，未载时回退当前段位"><input type="checkbox" data-current-rank-pref="enabled">显示段位</label>
           <fieldset class="ui-rank-scopes" data-current-rank-scopes aria-label="显示场合">
             <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="profiles">棋手资料与名录</label>
             <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="events">参赛名单与对阵图</label>

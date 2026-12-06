@@ -155,7 +155,7 @@
       const countryCode = Flags ? Flags.normalize(p.nationality) : String(p.nationality || '').trim().toUpperCase();
       const countryInfo = Flags ? Flags.info(p.nationality) : {code: countryCode || 'UNK', name: countryCode || '—'};
       const kiin = String(p.default_kiin || '').trim();
-      const rank = String(p.default_rank || '').trim();
+      const rank = M.currentRankLabel(p);
       const birthDate = String(p.birth_date || '').trim();
       const birthYear = parseBirthYear(birthDate);
       const statusKey = normalizeStatus(p.verification_status);

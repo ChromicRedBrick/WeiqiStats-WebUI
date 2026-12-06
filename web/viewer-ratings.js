@@ -127,9 +127,9 @@ function buildStandaloneUrl() {
   }
   const themePref = document.body.dataset.themePref || window.GoViewerTheme?.getPreference?.();
   if (themePref) url.searchParams.set('theme', themePref);
-  const style = document.body.dataset.uiStyle;
-  if (style === 'modern' || (style && new URLSearchParams(window.location.search).has('style'))) {
-    url.searchParams.set('style', style);
+  const density = document.body.dataset.density;
+  if (density && new URLSearchParams(window.location.search).has('density')) {
+    url.searchParams.set('density', density);
   }
   return url;
 }
@@ -783,7 +783,7 @@ function displayRanking() {
     <tr>
       <td class="cell-rank">${rankHtml}</td>
       <td class="cell-player">${flagHtml}<a href="javascript:void(0)" class="player-link" data-player="${esc(e.player_clean)}" title="查看该棋手走势">${esc(e.player_clean)}</a>${subName}${playerProfileLinkHtml(e.player_id, e.player_clean)}</td>
-      ${isGoRatings ? '' : `<td class="cell-dan">${esc(e.dan || '-')}</td>`}
+      ${isGoRatings ? '' : `<td class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
       <td class="cell-age col-age">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
       <td class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
       <td class="cell-diff">${formatDiff(e.rating_change, false)}</td>
@@ -1644,7 +1644,7 @@ async function searchPlayerDirectory(query) {
     detail: [
       player.romanized || player.name_native,
       player.nationality && (window.GoViewerFlags?.info(player.nationality)?.name || player.nationality),
-      player.default_rank,
+      window.GoViewerModel.currentRankLabel(player),
       player.birth_date
     ].filter(Boolean).join(' · ')
   }));
@@ -2443,7 +2443,7 @@ function renderTrendTable(tableWrap, chartData) {
       <tr>
         <td class="cell-month"><strong>${esc(h.date || h.month_str)}</strong></td>
         <td class="cell-rank">${h.rank !== null && h.rank !== undefined ? h.rank : '-'}</td>
-        <td class="cell-dan">${esc(h.dan || '-')}</td>
+        <td class="cell-dan">${esc(window.GoViewerModel.formatRank(h.dan, true) || '-')}</td>
         <td class="cell-age">${esc(h.age !== null && h.age !== undefined ? h.age : '-')}</td>
         <td class="cell-rating"><strong>${h.public_rating !== null && h.public_rating !== undefined ? h.public_rating.toFixed(1) : '-'}</strong></td>
         <td class="cell-diff">${formatDiff(h.rating_change, false)}</td>

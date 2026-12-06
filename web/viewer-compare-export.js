@@ -146,6 +146,17 @@
     if (forceLight) document.body.classList.add('export-force-light');
     let snapshot, width, height;
     try {
+      const names = [...frame.querySelectorAll('.dumbbell-name')];
+      if (names.length) {
+        const nameWidth = Math.min(Math.floor(frame.clientWidth * 0.4),
+          Math.max(120, ...names.map(name => name.scrollWidth + 8)));
+        for (const row of frame.querySelectorAll('.dumbbell-axis-row, .dumbbell-row')) {
+          row.style.gridTemplateColumns = `${nameWidth}px minmax(10rem, 1fr) 14.5rem`;
+        }
+        for (const name of names) Object.assign(name.style, {
+          whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere', minWidth: '0'
+        });
+      }
       const missingWidth = Math.max(0, ...[...frame.querySelectorAll('.compare-table-scroll')]
         .map(table => table.scrollWidth - table.clientWidth));
       if (missingWidth) frame.style.width = (frame.offsetWidth + missingWidth + 4) + 'px';

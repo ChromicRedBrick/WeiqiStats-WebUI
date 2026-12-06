@@ -99,9 +99,7 @@
       // Use the same verified local flag on both view modes and all profile surfaces.
       function getFlagSvg(nat) { return window.GoViewerFlags.html(nat); }
       function eventRank(player, match) {
-        const rank = M.matchRank(match, player?.id);
-        return (rank ? `<span class="historical-rank-label">${esc(rank)}</span>` : '')
-          + M.currentRankHtml(player, 'events');
+        return M.matchRankHtml(match, player, 'events');
       }
       function eventPlayerName(player, fallback, match) {
         return esc(M.participantDisplayName(player) || fallback) + eventRank(player, match);
@@ -764,6 +762,13 @@
         }
         return `${view.mainRounds.length+(view.thirdPlaceRound ? 1 : 0)} 轮 · ${decided} 局已录赛果`;
       }
+      function sideScopeLabel(data, rounds) {
+        if (!rounds.length) return '附设赛';
+        if (rounds.every(M.isPlacementRound)) return '排位赛';
+        if (data.edition?.id === 'jp_k_open_001' && rounds.every(r => /^分组淘汰赛/.test(r.round_name || ''))) return 'A–D组正赛';
+        if (data.tournament?.id === 'jp_kisei' && rounds.every(r => /^(?:全段争霸战|帕拉马斯战)/.test(r.round_name || ''))) return '前置赛段';
+        return '附设赛';
+      }
       function updateScopeButtons(data) {
         const group = document.getElementById('scopeToggleGroup');
         if (!group) return;
@@ -774,7 +779,7 @@
         if (currentScope === 'side_event' && !sideEvents.length) currentScope = 'main';
         if (btnSide) {
           btnSide.hidden = !sideEvents.length;
-          const label = sideEvents.length && sideEvents.every(M.isPlacementRound) ? '排位赛' : '附设赛';
+          const label = sideScopeLabel(data, sideEvents);
           btnSide.innerHTML = `${label}<small> ${sideEvents.reduce((n, r) => n + r.matches.length, 0)}局</small>`;
           btnSide.classList.toggle('active', currentScope === 'side_event');
         }
@@ -1128,7 +1133,7 @@
           svg.removeAttribute('width'); svg.removeAttribute('height');
           svg.style.width = '0px'; svg.style.height = '0px';
           const sourceSideRounds = M.sourceRoundsForView(data).sideEventRounds || [];
-          const sideLabel = sourceSideRounds.length && sourceSideRounds.every(M.isPlacementRound) ? '排位赛' : '附设赛';
+          const sideLabel = sideScopeLabel(data, sourceSideRounds);
           const sideRounds = sourceSideRounds.map(r => ({
             ...r,
             round_name: String(r.round_name || '').replace(/^(?:赛果记录|排位赛)[｜|]\s*/, '') || r.round_name,
@@ -1412,7 +1417,7 @@
         const playerCell = (p, won, lost = false) => {
           if (!p.id && !p.name_zh) return '<span class="prelim-player is-empty">对手待定</span>';
           const displayName = M.participantDisplayName(p) || p.id;
-          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="prelim-player-name" title="${esc(displayName)}">${esc(displayName)}${M.currentRankHtml(p, 'games')}</span>`;
+          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="prelim-player-name" title="${esc(displayName)}">${esc(displayName)}${M.matchRankHtml(m, p, 'games')}</span>`;
           const cls = won ? ' is-winner' : (lost ? ' is-loser' : '');
           return p.id
             ? `<button type="button" class="prelim-player${cls}" data-player-id="${esc(p.id)}">${label}</button>`
@@ -1501,7 +1506,7 @@
           if (!p.id && !p.name_zh) return '<span class="main-list-player is-empty">—</span>';
           const name = p.name_zh || p.id;
           const displayName = M.participantDisplayName(p) || name;
-          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="main-list-player-name" title="${esc(displayName)}">${esc(displayName)}${M.currentRankHtml(p, 'games')}</span>`;
+          const label = `${p.id ? getFlagSvg(p.nationality) : ''}<span class="main-list-player-name" title="${esc(displayName)}">${esc(displayName)}${M.matchRankHtml(m, p, 'games')}</span>`;
           const cls = won ? ' is-winner' : (lost ? ' is-loser' : '');
           return p.id
             ? `<button type="button" class="main-list-player${cls}" data-player-id="${esc(p.id)}" data-player-name="${esc(name)}">${label}</button>`
@@ -3849,7 +3854,7 @@ window.showPlayer = function(playerNameOrId) {
             ? `番棋概览（比分 ${esc(m.series_score || '')}）· ${esc(M.dateLabel(g.date))}`
             : `第${i + 1}局 · ${esc(M.dateLabel(g.date))}${!publicMode && M.dateConflictInEdition(g, data) ? ' · 日期待核' : ''}`;
           return `<article class="game-detail"><h4>${heading}</h4>
-            <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a.nationality) : ''}${esc(M.participantDisplayName(a) || '待定')}${M.currentRankHtml(a, 'games')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b.nationality) : ''}${esc(M.participantDisplayName(b) || '待定')}${M.currentRankHtml(b, 'games')}</p>
+            <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a.nationality) : ''}${esc(M.participantDisplayName(a) || '待定')}${M.matchRankHtml(g, a, 'games')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b.nationality) : ''}${esc(M.participantDisplayName(b) || '待定')}${M.matchRankHtml(g, b, 'games')}</p>
             <p>比赛状态：${esc(special ? outcome.label : M.statusLabel(g))}${M.matchStatus(g)==='no_result'?'（不记录胜者）':''}</p>
             <p>${special ? `赛果：${esc(outcome.label)}` : M.isNoResult(g) ? '赛果：无胜负' : `胜者：${esc(g.winner?.name_zh || '待定')} · ${esc(M.matchResult(g))}`}</p>
             ${!publicMode && g.result_format_status === 'color_conflict' ? '<p class="game-note">赛果文字的黑白与胜者记录不一致，待核查。</p>' : ''}

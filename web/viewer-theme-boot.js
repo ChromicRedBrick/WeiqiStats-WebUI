@@ -1,16 +1,22 @@
 /* 首屏防闪屏引导：统一解析 go_viewer_prefs_v2 与旧键及 URL 偏好；首页额外恢复视图呈现、排布方向与侧栏宽度。 */
 (function () {
   var pref = 'light';
-  var uiStyle = 'traditional';
+  var uiStyle = 'archive';
   var density = 'compact';
+  var tableZebra = true;
   var fontScale = 1;
+  var uiFont = 'serif';
+  var titleFont = 'inherit';
   var uiWidth = '';
   var uiAccent = 'indigo';
   var uiBoard = 'wood';
   var uiPreset = 'archive';
   var resultColor = false;
+  var currentRank = {enabled: true, profiles: true, events: true, games: false};
   var spoiler = 'visible';
   var VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
+  var VALID_UI_FONTS = ['sans', 'serif', 'kai'];
+  var VALID_TITLE_FONTS = ['inherit', 'serif', 'kai', 'sans'];
   var isIndex = Boolean(document.body && document.body.dataset && document.body.dataset.bootIndex === '1');
   var presentation = 'wiki';
   var orientation = 'horizontal';
@@ -29,14 +35,16 @@
     if (v2 && typeof v2 === 'object') {
       if (v2.preset) uiPreset = v2.preset;
       if (v2.theme === 'light' || v2.theme === 'dark' || v2.theme === 'auto') pref = v2.theme;
-      if (v2.style === 'modern' || v2.style === 'traditional') uiStyle = v2.style;
       if (v2.density === 'compact' || v2.density === 'standard' || v2.density === 'comfortable') {
         density = v2.density;
-      } else {
-        density = uiStyle === 'modern' ? 'standard' : 'compact';
+      } else if (v2.style === 'modern' || v2.style === 'traditional') {
+        density = v2.style === 'modern' ? 'standard' : 'compact';
       }
+      if (typeof v2.tableZebra === 'boolean') tableZebra = v2.tableZebra;
       var fs = parseFloat(v2.fontScale);
       if (isFinite(fs) && fs >= 0.9 && fs <= 1.25) fontScale = Math.round(fs * 100) / 100;
+      if (VALID_UI_FONTS.indexOf(v2.uiFont) >= 0) uiFont = v2.uiFont;
+      if (VALID_TITLE_FONTS.indexOf(v2.titleFont) >= 0) titleFont = v2.titleFont;
       if (v2.width !== null && v2.width !== undefined) {
         var pw = parseInt(v2.width, 10);
         if (isFinite(pw) && pw >= 60 && pw <= 100) uiWidth = String(pw);
@@ -44,6 +52,11 @@
       if (VALID_ACCENTS.indexOf(v2.accent) >= 0) uiAccent = v2.accent;
       if (v2.board === 'wood' || v2.board === 'plain' || v2.board === 'contrast') uiBoard = v2.board;
       if (typeof v2.resultColor === 'boolean') resultColor = v2.resultColor;
+      if (v2.currentRank && typeof v2.currentRank === 'object') {
+        ['enabled', 'profiles', 'events', 'games'].forEach(function (k) {
+          if (typeof v2.currentRank[k] === 'boolean') currentRank[k] = v2.currentRank[k];
+        });
+      }
       if (v2.spoiler === 'hidden' || v2.spoiler === 'visible') spoiler = v2.spoiler;
       if (isIndex && v2.bracket) {
         if (v2.bracket.presentation) presentation = mapPresToAttr(v2.bracket.presentation);
@@ -65,8 +78,9 @@
       else if (isIndex && legacy === 'modern') pref = 'dark';
 
       var storedStyle = localStorage.getItem('go_viewer_ui_style_v1');
-      if (storedStyle === 'modern' || storedStyle === 'traditional') uiStyle = storedStyle;
-      density = uiStyle === 'modern' ? 'standard' : 'compact';
+      if (storedStyle === 'modern' || storedStyle === 'traditional') {
+        density = storedStyle === 'modern' ? 'standard' : 'compact';
+      }
 
       var storedWidth = parseInt(localStorage.getItem('go_viewer_ui_width_v1'), 10);
       if (isFinite(storedWidth) && storedWidth >= 60 && storedWidth <= 100) uiWidth = String(storedWidth);
@@ -88,11 +102,11 @@
   } catch (_) {}
 
   var PRESET_DEFAULTS = {
-    archive: {theme: 'light', style: 'traditional', density: 'compact', width: '', fontScale: 1, board: 'wood'},
-    reading: {theme: 'auto', style: 'modern', density: 'standard', width: '', fontScale: 1, board: 'wood'},
-    present: {theme: 'dark', style: 'modern', density: 'comfortable', width: '100', fontScale: 1.15, board: 'contrast', mode: 'draw'},
+    archive: {theme: 'light', density: 'compact', width: '', fontScale: 1, board: 'wood'},
+    reading: {theme: 'auto', density: 'standard', width: '', fontScale: 1, board: 'wood'},
+    present: {theme: 'dark', density: 'comfortable', width: '100', fontScale: 1.15, board: 'contrast', mode: 'draw'},
     spoiler: {spoiler: 'hidden'},
-    print: {theme: 'light', style: 'traditional', density: 'compact', width: '100', fontScale: 1, board: 'plain'}
+    print: {theme: 'light', density: 'compact', width: '100', fontScale: 1, board: 'plain'}
   };
   var qPreset = params.get('preset');
   if (qPreset && PRESET_DEFAULTS[qPreset]) {
@@ -102,7 +116,6 @@
     } else {
       uiPreset = qPreset;
       pref = pdef.theme;
-      uiStyle = pdef.style;
       density = pdef.density;
       uiWidth = pdef.width;
       fontScale = pdef.fontScale;
@@ -115,15 +128,24 @@
   if (qTheme === 'light' || qTheme === 'dark' || qTheme === 'auto') pref = qTheme;
 
   var qStyle = params.get('style');
-  if (qStyle === 'modern' || qStyle === 'traditional') {
-    uiStyle = qStyle;
-    if (!params.has('density') && !qPreset) density = uiStyle === 'modern' ? 'standard' : 'compact';
+  if ((qStyle === 'modern' || qStyle === 'traditional') && !params.has('density') && !qPreset) {
+    density = qStyle === 'modern' ? 'standard' : 'compact';
   }
   var qDensity = params.get('density');
   if (qDensity === 'compact' || qDensity === 'standard' || qDensity === 'comfortable') density = qDensity;
 
+  var qZebra = params.get('zebra');
+  if (qZebra === '0' || qZebra === 'off' || qZebra === 'false') tableZebra = false;
+  else if (qZebra === '1' || qZebra === 'on' || qZebra === 'true') tableZebra = true;
+
   var qScale = parseFloat(params.get('fontScale'));
   if (isFinite(qScale) && qScale >= 0.9 && qScale <= 1.25) fontScale = Math.round(qScale * 100) / 100;
+
+  var qUiFont = params.get('uiFont');
+  if (qUiFont && VALID_UI_FONTS.indexOf(qUiFont) >= 0) uiFont = qUiFont;
+
+  var qTitleFont = params.get('titleFont');
+  if (qTitleFont && VALID_TITLE_FONTS.indexOf(qTitleFont) >= 0) titleFont = qTitleFont;
 
   var qAccent = params.get('accent');
   if (qAccent && VALID_ACCENTS.indexOf(qAccent) >= 0) uiAccent = qAccent;
@@ -159,9 +181,15 @@
   document.documentElement.dataset.themePref = pref;
   document.documentElement.dataset.uiStyle = uiStyle;
   document.documentElement.dataset.density = density;
+  document.documentElement.dataset.tableZebra = tableZebra ? 'on' : 'off';
+  document.documentElement.dataset.uiFont = uiFont;
+  document.documentElement.dataset.titleFont = titleFont;
   document.documentElement.dataset.accent = uiAccent;
   document.documentElement.dataset.board = uiBoard;
   document.documentElement.dataset.resultColor = resultColor ? 'on' : 'off';
+  ['profiles', 'events', 'games'].forEach(function (scope) {
+    document.documentElement.toggleAttribute('data-rank-' + scope, Boolean(currentRank.enabled && currentRank[scope]));
+  });
   document.documentElement.dataset.preset = uiPreset;
   document.documentElement.style.setProperty('--ui-font-scale', String(fontScale));
   if (uiWidth) {
@@ -175,6 +203,9 @@
     document.body.dataset.theme = resolved;
     document.body.dataset.uiStyle = uiStyle;
     document.body.dataset.density = density;
+    document.body.dataset.tableZebra = tableZebra ? 'on' : 'off';
+    document.body.dataset.uiFont = uiFont;
+    document.body.dataset.titleFont = titleFont;
     document.body.dataset.accent = uiAccent;
     document.body.dataset.board = uiBoard;
     document.body.dataset.resultColor = resultColor ? 'on' : 'off';

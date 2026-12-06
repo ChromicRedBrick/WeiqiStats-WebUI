@@ -168,10 +168,10 @@
     return list.slice().sort(cmp);
   }
   function flag(nat) { return nat ? window.GoViewerFlags.html(nat) : ''; }
-  function playerCell(p, isWinner = false, isLoser = false) {
+  function playerCell(p, match, isWinner = false, isLoser = false) {
     if (!p?.id) return '<span class="table-muted">待定</span>';
     const cls = isWinner ? ' is-winner' : (isLoser ? ' is-loser' : '');
-    return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag(p.nationality)}${E(p.name_zh || p.id)}${M.currentRankHtml(p, 'games')}</button>`;
+    return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag(p.nationality)}<span>${E(p.name_zh || p.id)}${M.matchRankHtml(match, p, 'games')}</span></button>`;
   }
   function render() {
     if (active && !restoringFilters) window.dispatchEvent(new Event('go:table-filters-changed'));
@@ -269,8 +269,8 @@
         <td>${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
         <td>${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
         <td>${E(row.code)}</td>
-        <td>${playerCell(p1, p1Win, p1Lose)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-        <td>${playerCell(p2, p2Win, p2Lose)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
+        <td>${playerCell(p1, m, p1Win, p1Lose)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
+        <td>${playerCell(p2, m, p2Win, p2Lose)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
         <td>${E(row.result)}</td>
         <td>${E(M.dateLabel(m.date))}</td>
         <td><span class="table-status table-status-${E(row.status)}">${E(statusLabel(row.status))}</span></td>

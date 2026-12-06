@@ -552,7 +552,7 @@
     dom.from.value = state.from;
     dom.to.value = state.to;
     dom.unknown.checked = state.unknown;
-    dom.sgf.checked = state.sgf;
+    if (dom.sgf) dom.sgf.checked = state.sgf;
     if (dom.strict) dom.strict.checked = state.strict;
 
     // 系列赛页签继承赛事类别／赛事／个人团体与日期；其余单局筛选不适用时停用。
@@ -572,8 +572,8 @@
     dom.filterNote.textContent = notes.join(' ');
     dom.filterNote.hidden = !notes.length;
     const presetBar = document.getElementById('h2hQuickPresets');
+    const recent3yFrom = String(new Date().getFullYear() - 2);
     if (presetBar) {
-      const recent3yFrom = String(new Date().getFullYear() - 2);
       const isAll = state.category === 'all' && !state.tournament && state.stage === 'all'
         && state.competition === 'all' && !state.strict && state.color === 'all' && !state.from && !state.to
         && state.unknown && state.result === 'all' && !state.sgf && !state.exclude && !state.excludePrelim;
@@ -588,6 +588,45 @@
         if (key === 'sgf') btn.disabled = seriesView;
       });
     }
+    syncFilterPills(recent3yFrom);
+  }
+
+  function selectedOptionText(select, value) {
+    if (!select) return value;
+    const opt = [...select.options].find(o => o.value === value);
+    return opt ? opt.textContent.replace(/（[\d,]+）$/, '').trim() : value;
+  }
+
+  function syncFilterPills(recent3yFrom) {
+    const pills = [];
+    if (state.category !== 'all') pills.push({key: 'category', label: `类别：${selectedOptionText(dom.category, state.category)}`});
+    if (state.stage !== 'all') pills.push({key: 'stage', label: `赛段：${selectedOptionText(dom.stage, state.stage)}`});
+    if (state.competition !== 'all') pills.push({key: 'competition', label: `范围：${selectedOptionText(dom.competition, state.competition)}`});
+    if (state.strict) pills.push({key: 'strict', label: '严格口径'});
+    if (state.color !== 'all') pills.push({key: 'color', label: `棋色：${selectedOptionText(dom.color, state.color)}`});
+    if (state.from || state.to) {
+      const isRecent3y = state.from === recent3yFrom && !state.to;
+      if (!isRecent3y) {
+        pills.push({key: 'dates', label: `日期：${state.from || '…'} ~ ${state.to || '…'}`});
+      }
+    }
+    if (!state.unknown) pills.push({key: 'unknown', label: '不含未知日期'});
+    if (state.result !== 'all') pills.push({key: 'result', label: `结果：${selectedOptionText(dom.result, state.result)}`});
+
+    const isOpen = dom.filterBody.classList.contains('h2h-filters-open');
+    dom.filterToggle.setAttribute('aria-expanded', String(isOpen));
+    dom.filterToggle.textContent = isOpen ? '收起筛选' : (pills.length ? `更多筛选 (${pills.length})` : '更多筛选');
+
+    if (!dom.activePills) return;
+    if (!pills.length) {
+      dom.activePills.hidden = true;
+      dom.activePills.innerHTML = '';
+      return;
+    }
+    dom.activePills.hidden = false;
+    dom.activePills.innerHTML = pills.map(p =>
+      `<button type="button" class="h2h-active-pill" data-h2h-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} <span aria-hidden="true">×</span></button>`
+    ).join('');
   }
 
   // -------------------------------------------------------------------------
@@ -600,17 +639,19 @@
     const b = payload.players?.b || {};
     const colorText = item.color_a === 'black' ? `${E(a.name_zh)} 执黑`
       : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '黑白未知';
-    const winner = item.winner_side === 'a' ? `${E(a.name_zh)} 胜`
-      : item.winner_side === 'b' ? `${E(b.name_zh)} 胜`
-      : (item.outcome === 'no_result' ? '无胜负' : item.outcome === 'scheduled' ? '待赛'
-        : '待定');
+    const winner = item.winner_side === 'a' ? E(a.name_zh)
+      : item.winner_side === 'b' ? E(b.name_zh) : '—';
     const review = !isPublic && item.outcome === 'review'
       ? `<p class="h2h-review">待核：${E((item.review_labels || []).join('；') || '需人工确认')}</p>` : '';
     const protect = !isPublic && item.protected
       ? '<span class="h2h-badge h2h-badge-protect" title="已锁定记录，按现有赛果展示">保留</span>' : '';
-    // 赛果文字与状态标签重复时只保留一处，避免“无胜负 无胜负”。
     const detail = String(item.result_text || '').trim();
-    const detailHtml = detail && detail !== item.outcome_label && detail !== item.status_label
+    const genericWin = /^(?:(?:执)?[黑白](?:棋方|棋|方)?)?(?:胜|获胜)$|^胜法未载$/.test(detail);
+    const result = item.outcome === 'win'
+      ? (!detail || genericWin ? (item.result_method_label || '—') : detail)
+      : ['no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
+        ? item.outcome_label : (detail || item.outcome_label || '—');
+    const reviewDetail = item.outcome === 'review' && detail && detail !== result && !genericWin
       ? `<small>${E(detail)}</small>` : '';
     const edition = `index.html?ed=${encodeURIComponent(item.edition_id)}&amp;match=${encodeURIComponent(item.match_id)}`;
     const sgfHref = `${edition}&amp;tab=sgf`;
@@ -621,11 +662,8 @@
       <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
       <td data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
         <small>${E(colorText)}</small></td>
-      <td data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${winner}</span>
-        ${detailHtml}</td>
-      <td data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(item.outcome_label)}</span>
-        ${item.result_method_label && item.result_method_label !== item.outcome_label
-          ? `<small>${E(item.result_method_label)}</small>` : ''}${protect}</td>
+      <td data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${winner}</span></td>
+      <td data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(result)}</span>${reviewDetail}${protect}</td>
       <td data-label="棋谱" class="h2h-actions">
         ${item.has_sgf
           ? `<a class="btn h2h-btn-sgf" href="${sgfHref}" data-sgf-link="1">棋谱</a>`
@@ -748,25 +786,14 @@
   }
 
   function renderNotes(payload) {
-    const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const coverage = payload.coverage || {};
-    const notes = isPublic ? [] : (coverage.notes || []);
-    const scope = payload.scope || {};
+    const notes = coverage.notes || [];
     const list = notes.map(note => `<li data-note="${E(note.key)}"><strong>${E(note.label)}：${number(note.count)}</strong>
       <span>${E(note.detail)}</span></li>`).join('');
     dom.notes.innerHTML = `
       <h2 id="h2hNotesTitle">资料说明</h2>
-      ${!isPublic && coverage.scope_note ? `<p class="h2h-section-note">${E(coverage.scope_note)}</p>` : ''}
-      <ul class="h2h-note-list">
-        <li>当前范围：${E(scope.category_label || '全部赛事')} · ${E(scope.stage_label || '全部赛段')} ·
-          ${E(scope.competition_label || '全部')}${state.strict ? ' · 严格口径' : ''} · ${E(state.color === 'all' ? '全部棋色' : playerColorLabel(state.color, payload.players.a.name_zh))}${state.from || state.to
-            ? ` · 日期 ${E(state.from || '不限')} 至 ${E(state.to || '不限')}` : ''}${state.unknown ? '（含未知日期）' : '（不含未知日期）'}。</li>
-        ${list}
-        <li>胜率只按已有明确胜负计算：无胜负、待赛及其他结果不计入分母。</li>
-        <li>系列赛优先采用总比分与冠军；摘要与逐局记录分别显示。</li>
-        <li>逐局记录均可在赛事页定位到对应对局；棋谱按钮只在已有谱时可用。</li>
-      </ul>
-      ${!isPublic ? `<p class="h2h-revision">数据修订 <code>${E(payload.data_revision || '')}</code></p>` : ''}`;
+      <p class="h2h-section-note">胜率按有胜负的对局计算；系列赛总比分单列。</p>
+      ${list ? `<ul class="h2h-note-list">${list}</ul>` : ''}`;
   }
 
   // -------------------------------------------------------------------------
@@ -895,10 +922,27 @@
       switchView(next.dataset.view);
     });
     dom.filterToggle.addEventListener('click', () => {
-      const open = dom.filterBody.classList.toggle('h2h-filters-open');
-      dom.filterToggle.setAttribute('aria-expanded', String(open));
-      dom.filterToggle.textContent = open ? '收起筛选' : '展开筛选';
+      dom.filterBody.classList.toggle('h2h-filters-open');
+      syncFilterPills(String(new Date().getFullYear() - 2));
     });
+    if (dom.activePills) {
+      dom.activePills.addEventListener('click', event => {
+        const btn = event.target.closest('[data-h2h-clear]');
+        if (!btn) return;
+        const key = btn.dataset.h2hClear;
+        if (key === 'category') { state.category = 'all'; state.tournament = ''; }
+        else if (key === 'stage') state.stage = 'all';
+        else if (key === 'competition') state.competition = 'all';
+        else if (key === 'strict') state.strict = false;
+        else if (key === 'color') state.color = 'all';
+        else if (key === 'dates') { state.from = ''; state.to = ''; }
+        else if (key === 'unknown') state.unknown = true;
+        else if (key === 'result') state.result = 'all';
+        state.page = 1;
+        writeUrl(true);
+        load();
+      });
+    }
     const reload = (key, value, resetPage) => {
       state[key] = value;
       if (resetPage !== false) state.page = 1;
@@ -916,7 +960,7 @@
     dom.color.addEventListener('change', event => reload('color', event.target.value));
     dom.result.addEventListener('change', event => reload('result', event.target.value));
     dom.unknown.addEventListener('change', event => reload('unknown', event.target.checked));
-    dom.sgf.addEventListener('change', event => reload('sgf', event.target.checked));
+    if (dom.sgf) dom.sgf.addEventListener('change', event => reload('sgf', event.target.checked));
     if (dom.strict) dom.strict.addEventListener('change', event => reload('strict', event.target.checked));
     let dateTimer = 0;
     const dateChanged = () => {
@@ -1002,6 +1046,7 @@
     dom.swap = $('h2hSwap');
     dom.filterToggle = $('h2hFilterToggle');
     dom.filterBody = $('h2hFilterBody');
+    dom.activePills = $('h2hActivePills');
     dom.filterNote = $('h2hFilterNote');
     dom.reset = $('h2hReset');
     dom.category = $('h2hCategory');

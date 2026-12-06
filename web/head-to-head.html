@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="viewer-h2h.css">
   <link rel="stylesheet" href="viewer-sgf.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
-  <link rel="stylesheet" href="viewer-style-traditional.css">
 </head>
 <body class="h2h-page" data-standalone-page="h2h">
   <script src="viewer-theme-boot.js"></script>
@@ -42,21 +41,23 @@
       <section class="h2h-card h2h-colors" id="h2hColors" aria-labelledby="h2hColorsTitle"></section>
 
       <section class="h2h-card h2h-filters" id="h2hFilters" aria-label="筛选条件">
-        <div class="h2h-filter-head">
-          <h2>筛选</h2>
-          <button type="button" class="btn h2h-filter-toggle" id="h2hFilterToggle" aria-expanded="false" aria-controls="h2hFilterBody">展开筛选</button>
-          <button type="button" class="btn" id="h2hReset">重置</button>
+        <div class="h2h-filter-bar">
+          <div class="h2h-quick-presets" id="h2hQuickPresets" role="group" aria-label="快捷筛选预设">
+            <button type="button" class="h2h-preset-chip" data-h2h-preset="all">全部</button>
+            <button type="button" class="h2h-preset-chip" data-h2h-preset="world">世界大赛</button>
+            <button type="button" class="h2h-preset-chip" data-h2h-preset="recent3y">近三年</button>
+            <button type="button" class="h2h-preset-chip" data-h2h-preset="sgf">仅看有棋谱</button>
+          </div>
+          <div class="h2h-filter-controls">
+            <label class="h2h-inline-field">赛事<select id="h2hTournament"></select></label>
+            <button type="button" class="btn h2h-filter-toggle" id="h2hFilterToggle" aria-expanded="false" aria-controls="h2hFilterBody">更多筛选</button>
+            <button type="button" class="btn" id="h2hReset">重置</button>
+          </div>
         </div>
-        <div class="h2h-quick-presets" id="h2hQuickPresets" role="group" aria-label="快捷筛选预设">
-          <button type="button" class="h2h-preset-chip" data-h2h-preset="all">全部</button>
-          <button type="button" class="h2h-preset-chip" data-h2h-preset="world">世界大赛</button>
-          <button type="button" class="h2h-preset-chip" data-h2h-preset="recent3y">近三年</button>
-          <button type="button" class="h2h-preset-chip" data-h2h-preset="sgf">仅看有棋谱</button>
-        </div>
+        <div class="h2h-active-pills" id="h2hActivePills" hidden></div>
         <div class="h2h-filter-body" id="h2hFilterBody">
           <p class="h2h-filter-note" id="h2hFilterNote"></p>
           <label>赛事类别<select id="h2hCategory"></select></label>
-          <label>赛事<select id="h2hTournament"></select></label>
           <label>赛段<select id="h2hStage"></select></label>
           <label>赛事范围<select id="h2hCompetition"></select></label>
           <label>棋色<select id="h2hColor"></select></label>
@@ -65,8 +66,7 @@
           <label>截止日期<input type="text" id="h2hTo" placeholder="YYYY[-MM[-DD]]" autocomplete="off" spellcheck="false"></label>
           <label class="h2h-check"><input type="checkbox" id="h2hUnknown" checked>含未知日期</label>
           <label class="h2h-list-filter">结果<select id="h2hResult"></select></label>
-          <label class="h2h-check h2h-list-filter"><input type="checkbox" id="h2hSgf">仅看有棋谱</label>
-          <span class="h2h-list-hint" id="h2hListHint">结果与棋谱筛选仅作用于下方对局列表。</span>
+          <span class="h2h-list-hint" id="h2hListHint">结果筛选仅作用于下方对局列表。</span>
         </div>
       </section>
 

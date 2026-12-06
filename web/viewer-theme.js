@@ -179,20 +179,13 @@
   };
 })();
 
-/* 界面样式状态模块：统一管理 modern（现代）/ traditional（传统）偏好与跨页同步。 */
+/* 界面样式兼容垫片：已合并为统一档案风格（archive），保留 GoViewerUiStyle API 将旧 style 值映射为密度档位。 */
 (function () {
   'use strict';
 
   const STYLE_KEY = 'go_viewer_ui_style_v1';
-  const VALID = ['modern', 'traditional'];
-  let currentStyle = 'traditional';
-  let currentRoot = null;
-  let listenersBound = false;
-
-  function normalize(value, fallback) {
-    if (VALID.includes(value)) return value;
-    return VALID.includes(fallback) ? fallback : 'traditional';
-  }
+  const VALID = ['archive', 'modern', 'traditional'];
+  let currentStyle = 'archive';
 
   function getStoredStyle() {
     try {
@@ -212,105 +205,39 @@
     }
   }
 
-  function get(options) {
-    const opts = options || {};
-    if (!opts.ignoreUrl) {
-      const fromUrl = getUrlStyle();
-      if (fromUrl) return fromUrl;
-    }
-    const stored = getStoredStyle();
-    if (stored) return stored;
-    return normalize(opts.fallback, 'traditional');
-  }
-
-  function syncButtons(root) {
-    const target = root || currentRoot || document;
-    if (!target || !target.querySelectorAll) return;
-    target.querySelectorAll('[data-ui-style-option]').forEach(button => {
-      const active = button.dataset.uiStyleOption === currentStyle;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-  }
-
-  function syncUrlParam(style) {
-    try {
-      const url = new URL(window.location.href);
-      if (!url.searchParams.has('style')) return;
-      url.searchParams.set('style', style);
-      if (url.search !== window.location.search) {
-        window.history.replaceState(window.history.state, '', url);
-      }
-    } catch (_) {}
+  function get() {
+    return currentStyle;
   }
 
   function apply(style, options) {
     const opts = options || {};
-    const next = normalize(style, opts.fallback);
-    currentStyle = next;
+    currentStyle = 'archive';
+    const mappedDensity = style === 'modern' ? 'standard' : (style === 'traditional' ? 'compact' : '');
     if (document.documentElement) {
-      document.documentElement.dataset.uiStyle = next;
+      document.documentElement.dataset.uiStyle = 'archive';
+      if (mappedDensity) document.documentElement.dataset.density = mappedDensity;
     }
     if (document.body) {
-      document.body.dataset.uiStyle = next;
+      document.body.dataset.uiStyle = 'archive';
+      if (mappedDensity) document.body.dataset.density = mappedDensity;
     }
-    if (opts.persist) {
-      try {
-        localStorage.setItem(STYLE_KEY, next);
-      } catch (_) {}
-      if (window.GoViewerPrefs?.update) {
-        const cur = window.GoViewerPrefs.get();
-        const prevDefault = cur.style === 'modern' ? 'standard' : 'compact';
-        const nextPatch = {style: next};
-        if (cur.density === prevDefault) {
-          nextPatch.density = next === 'modern' ? 'standard' : 'compact';
-        }
-        window.GoViewerPrefs.update(nextPatch);
-      }
+    if (opts.persist && mappedDensity && window.GoViewerPrefs?.update) {
+      window.GoViewerPrefs.update({density: mappedDensity});
     }
-    if (opts.syncUrl) {
-      syncUrlParam(next);
-    }
-    syncButtons(opts.buttonsRoot);
     try {
-      window.dispatchEvent(new CustomEvent('go:ui-style-changed', {detail: {style: next}}));
+      window.dispatchEvent(new CustomEvent('go:ui-style-changed', {detail: {style: 'archive'}}));
     } catch (_) {}
-    return next;
+    return 'archive';
   }
 
   function set(style, options) {
-    return apply(style, Object.assign({}, options || {}, {persist: true, syncUrl: true}));
+    return apply(style, Object.assign({}, options || {}, {persist: true}));
   }
 
-  function bindButtons(root) {
-    const target = root || document;
-    currentRoot = target;
-    if (!target || !target.querySelectorAll) return;
-    target.querySelectorAll('[data-ui-style-option]').forEach(button => {
-      button.onclick = () => set(button.dataset.uiStyleOption, {buttonsRoot: target});
-    });
-    syncButtons(target);
-  }
+  function bindButtons() {}
 
-  function ensureListeners() {
-    if (listenersBound) return;
-    listenersBound = true;
-    window.addEventListener('storage', event => {
-      if (event.key !== STYLE_KEY || !VALID.includes(event.newValue)) return;
-      apply(event.newValue, {persist: false});
-    });
-  }
-
-  function init(options) {
-    const opts = options || {};
-    ensureListeners();
-    const style = get(opts);
-    if (opts.buttonsRoot !== false) {
-      currentRoot = opts.buttonsRoot || document;
-    }
-    const result = apply(style, {persist: false, buttonsRoot: currentRoot, fallback: opts.fallback});
-    if (opts.buttonsRoot !== false) bindButtons(currentRoot);
-    return result;
+  function init() {
+    return apply(get(), {persist: false});
   }
 
   window.GoViewerUiStyle = {
@@ -346,8 +273,7 @@
   }
 
   function defaultKnobValue() {
-    const style = document.documentElement?.dataset?.uiStyle || document.body?.dataset?.uiStyle || 'traditional';
-    return style === 'traditional' ? 100 : 75;
+    return 100;
   }
 
   function getStoredWidth() {

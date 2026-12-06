@@ -410,9 +410,24 @@
     const multiBye = orderMultiStageByeHead(head, edges, options);
     if (multiBye) return {...multiBye, stages: [...multiBye.stages, ...tail]};
     const crossRelay = orderCrossRelayStages(head, edges);
-    if (!crossRelay && !hasTail) {
-      const seeded = orderDeclaredSeededStages(head, edges, options.entrantCount);
-      if (seeded) return seeded;
+    if (!crossRelay) {
+      const headIds = new Set(head.flat().map(node => node.id));
+      const tailIds = new Set(tail.flat().map(node => node.id));
+      // The defending titleholder is not part of the challenger-field count.
+      // Pass only the documented challenge advancement out of the seeded tree.
+      const cross = edges.filter(e => (headIds.has(e.sourceId) && tailIds.has(e.targetId))
+        || (tailIds.has(e.sourceId) && headIds.has(e.targetId)));
+      const qualifier = head.at(-1)?.[0], title = tail[0]?.[0];
+      const winner = qualifier?.winner?.id || qualifier?.winner_id;
+      const titlePlayers = [title?.black_player?.id || title?.black_player_id || title?.participant_1?.id || title?.participant_1_id,
+        title?.white_player?.id || title?.white_player_id || title?.participant_2?.id || title?.participant_2_id];
+      if (!hasTail || (head.at(-1)?.length === 1 && cross.length === 1 && cross[0].kind === 'winner'
+          && cross[0].sourceId === qualifier.id && cross[0].targetId === title?.id
+          && qualifier.next_match_id === title.id && winner && titlePlayers.includes(winner))) {
+        const seeded = orderDeclaredSeededStages(head, edges.filter(e =>
+          !tailIds.has(e.sourceId) && !tailIds.has(e.targetId)), options.entrantCount);
+        if (seeded) return {...seeded, stages: [...seeded.stages, ...tail]};
+      }
     }
     if (crossRelay) return {...crossRelay, stages: [...crossRelay.stages, ...tail]};
     return null;

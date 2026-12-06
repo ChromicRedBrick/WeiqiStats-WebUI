@@ -11,6 +11,78 @@
     "height": "500"
   },
   {
+    "code": "AUS",
+    "file": "AUS.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/au.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/au.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "bd6f1a9373e02ac0f0ae46622e60e752b408a2183d7ea40dd575f901e869aed5",
+    "bytes": 1309,
+    "viewBox": "0 0 10080 5040",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "AUT",
+    "file": "AUT.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/at.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/at.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "28306a3d65e26dd0720063b4825ffdf3d86c306360a77351b78caacc09401d96",
+    "bytes": 137,
+    "viewBox": "0 0 9 6",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "AZE",
+    "file": "AZE.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/az.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/az.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "1a04b7f55b879b568a82b419dad78b7943d60788370f85731a82bbe772e5f3f2",
+    "bytes": 524,
+    "viewBox": "0 0 1200 600",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "BEL",
+    "file": "BEL.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/be.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/be.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "cedd0a665a0ab17ba183e8e41694e097db4c9c1c06040ed62924ca9292f24e4e",
+    "bytes": 171,
+    "viewBox": "0 0 45 39",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "BIH",
+    "file": "BIH.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ba.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ba.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "1c097dff94ee5da3f2ec073c2a6700bfe7d85699fd6eef6f2a690f5268e7d605",
+    "bytes": 504,
+    "viewBox": "0 0 16 8",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "BLR",
+    "file": "BLR.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/by.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/by.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "e23393e407d5ab20cece67b85595707da0644f4f63cb57efc9ce54734cc60de3",
+    "bytes": 1374,
+    "viewBox": "0 0 900 450",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "BRA",
     "file": "BRA.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Brazil.svg",
@@ -22,6 +94,30 @@
     "height": "700"
   },
   {
+    "code": "BRN",
+    "file": "BRN.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/bn.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/bn.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "dee8a70779d349117403546dc51ef29de21b15639810848d80a2c83dda9e5018",
+    "bytes": 24205,
+    "viewBox": "0 0 1440 720",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "BUL",
+    "file": "BUL.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/bg.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/bg.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "345bc76ab317872c76a1192949d8ca9e4f562e9fe22c808785b770fe4d4fa105",
+    "bytes": 175,
+    "viewBox": "0 0 5 3",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "CAN",
     "file": "CAN.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Canada.svg",
@@ -30,6 +126,18 @@
     "sha256": "5e20d135da10da02888954ba621c0ae58135776ab17b67c8c69d83c9dcc5b2e1",
     "bytes": 621,
     "viewBox": "0 0 9600 4800",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "CHI",
+    "file": "CHI.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/cl.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/cl.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "bac827bc619f621335f34ebdd4ecb5c9d6fddae8a980eb108aa9e22a446c9be3",
+    "bytes": 526,
+    "viewBox": "-4 -4 24 16",
     "width": null,
     "height": null
   },
@@ -45,6 +153,30 @@
     "height": "600"
   },
   {
+    "code": "CRC",
+    "file": "CRC.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/cr.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/cr.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "271e538f8cee5b2a605ef121e5a7067136d96c96e78266466b8bf9e66ddbdfd9",
+    "bytes": 70389,
+    "viewBox": "0 0 1000 600",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "CRO",
+    "file": "CRO.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/hr.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/hr.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "ecd619e1013f1de98ab10d4693d8d17ff1924494c099aaef02b0700636b51339",
+    "bytes": 68044,
+    "viewBox": "0 0 1200 600",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "CZE",
     "file": "CZE.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Czech_Republic.svg",
@@ -54,6 +186,54 @@
     "viewBox": null,
     "width": "900",
     "height": "600"
+  },
+  {
+    "code": "DEN",
+    "file": "DEN.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/dk.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/dk.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "dc4827058fb343b6fa6383fb5e3471f4ab744a82d0f6ec9d895e8ce5d2a969ff",
+    "bytes": 222,
+    "viewBox": "0 0 370 280",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "ECU",
+    "file": "ECU.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ec.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ec.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "f6f0389ea432698999e82ad40917c06369c569d8abec100292d5c2142271fc53",
+    "bytes": 176992,
+    "viewBox": "0 0 1440 960",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "ESP",
+    "file": "ESP.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/es.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/es.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "e6ce1922eba61c4ac26f70845b8c54ff8f29e33ef64aa35a150c719c07f76ef3",
+    "bytes": 50149,
+    "viewBox": "0 0 750 500",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "FIN",
+    "file": "FIN.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/fi.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/fi.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "2f57f5b4ec3968d3127d25c1ba8973b593df0bfa8171a12d7c9f399a038ca071",
+    "bytes": 233,
+    "viewBox": "0 0 1800 1100",
+    "width": null,
+    "height": null
   },
   {
     "code": "FRA",
@@ -104,6 +284,18 @@
     "height": null
   },
   {
+    "code": "HUN",
+    "file": "HUN.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/hu.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/hu.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "1c231bfcc2251da4ef6cd785ee4f67f602ce64a2a46c0b54539f0b8a16f3e5ab",
+    "bytes": 175,
+    "viewBox": "0 0 6 3",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "INA",
     "file": "INA.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Indonesia.svg",
@@ -116,6 +308,30 @@
     "height": null
   },
   {
+    "code": "IND",
+    "file": "IND.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/in.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/in.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "ef3efcee216612ae7520cf5eb09013901d21de4a20a63aa3c9c62c1ba0f6bd90",
+    "bytes": 762,
+    "viewBox": "0 0 900 600",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "IRL",
+    "file": "IRL.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ie.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ie.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "82847f565fd12516c8f53fb6a46e9e0e85b477f8a9a307d49fc72e441995327f",
+    "bytes": 175,
+    "viewBox": "0 0 6 3",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "ISR",
     "file": "ISR.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Israel.svg",
@@ -124,6 +340,18 @@
     "sha256": "14a4df274e784e760d44219b813e1b2849b16d373b5d945fb169d27cccc47dc7",
     "bytes": 306,
     "viewBox": "0 0 1100 800",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "ITA",
+    "file": "ITA.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/it.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/it.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "15777a0dc5a5dd8af5d75deacec27d2d6dab190aa7295d61db601a28a71b5c6f",
+    "bytes": 175,
+    "viewBox": "0 0 3 2",
     "width": null,
     "height": null
   },
@@ -152,6 +380,54 @@
     "height": null
   },
   {
+    "code": "LTU",
+    "file": "LTU.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/lt.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/lt.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "429d40e370103a47cb2fa03e143136308ce0ad387fc05acfff349d40406440a2",
+    "bytes": 178,
+    "viewBox": "0 0 5 3",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "LUX",
+    "file": "LUX.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/lu.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/lu.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "3ad3137b8b0d6218d0a9b3a4d7b572b5b9f594f5a60b52b5139b313db085640a",
+    "bytes": 179,
+    "viewBox": "0 0 10 6",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "MAC",
+    "file": "MAC.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/mo.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/mo.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "a20a5e002eead128bd18f2846ef6ca01a52b4ea50304a801f4bc4cad54f62cdb",
+    "bytes": 2286,
+    "viewBox": "0 0 660 440",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "MAR",
+    "file": "MAR.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ma.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ma.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "bde8b96d19af8ffbe3d5e861f019385b728233cb0e43a7880cf55d72416e29b6",
+    "bytes": 213,
+    "viewBox": "0 0 9 6",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "MAS",
     "file": "MAS.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Malaysia.svg",
@@ -160,6 +436,30 @@
     "sha256": "9fa2004394439d9537440b5962f19116523f787bbb9814e242cb5f2b6d176535",
     "bytes": 578,
     "viewBox": "0 0 13440 6720",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "MEX",
+    "file": "MEX.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/mx.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/mx.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "0c57c70b48c496060fdf81230870a860011901720c0788f1e838b320c8f13f47",
+    "bytes": 159738,
+    "viewBox": "0 0 980 560",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "MNG",
+    "file": "MNG.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/mn.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/mn.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "c9a6196e563c60601b2a60c4e090565abc9ae7f549ca440681f160083c7d3609",
+    "bytes": 2116,
+    "viewBox": "0 0 1200 600",
     "width": null,
     "height": null
   },
@@ -176,6 +476,30 @@
     "height": null
   },
   {
+    "code": "NOR",
+    "file": "NOR.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/no.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/no.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "24aea913a6dee250a7d34a85ecc449169ebb51b7bca3e93e8c7d0484ee5dedb8",
+    "bytes": 243,
+    "viewBox": "0 0 22 16",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "NZL",
+    "file": "NZL.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/nz.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/nz.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "521f4614597aa9e5a292cf62aa1174645bc09ed383879169c53008ab9deb73cc",
+    "bytes": 1743,
+    "viewBox": "0 0 1200 600",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "POL",
     "file": "POL.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Poland.svg",
@@ -187,6 +511,30 @@
     "height": "400"
   },
   {
+    "code": "POR",
+    "file": "POR.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/pt.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/pt.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "0cee5f059ba5f2c6fbdbfdd682d955f7695239a40fa9300ba99ccbe3f144565a",
+    "bytes": 11565,
+    "viewBox": "0 0 600 400",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "PRK",
+    "file": "PRK.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/kp.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/kp.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "e691f1bd5630092174084b727d30497da300c699085d10b21134f1acb1cf5d3a",
+    "bytes": 791,
+    "viewBox": "0 0 72 36",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "ROM",
     "file": "ROM.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Romania.svg",
@@ -195,6 +543,18 @@
     "sha256": "ea3e3c17cfd414a403313ddc73a62a264cbc205d962214e272321566e0d78ce8",
     "bytes": 178,
     "viewBox": "0 0 3 2",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "RSA",
+    "file": "RSA.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/za.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/za.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "4d0b6e3bec69cd3387c0c7518c06074768797650581614c59f084104d96a204e",
+    "bytes": 530,
+    "viewBox": "0 0 9 6",
     "width": null,
     "height": null
   },
@@ -223,6 +583,42 @@
     "height": null
   },
   {
+    "code": "SLO",
+    "file": "SLO.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/si.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/si.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "cb5fec5ac8527646e5e4afe2896b2bf6b978555ade411edc50d512ad296d6936",
+    "bytes": 2369,
+    "viewBox": "0 0 12 6",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "SRB",
+    "file": "SRB.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/rs.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/rs.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "a985cc8f262e923dc1d83eeff6c495281bdb4f8ce6df38ccaa1e0f94e2cdb3c1",
+    "bytes": 74421,
+    "viewBox": "0 0 756.13 504.09",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "SUI",
+    "file": "SUI.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ch.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ch.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "4c6adad3941f5a3188b3bcf3a64f9ab6b351c504f5b7c4d01548c74e72fa5149",
+    "bytes": 162,
+    "viewBox": "0 0 32 32",
+    "width": null,
+    "height": null
+  },
+  {
     "code": "SVK",
     "file": "SVK.svg",
     "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Slovakia.svg",
@@ -231,6 +627,18 @@
     "sha256": "7061dea3193d89e0d9b10f7fe07076af43c4a901249c7c2d8f71b1eebfc52996",
     "bytes": 1670,
     "viewBox": "0 0 900 600",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "SWE",
+    "file": "SWE.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/se.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/se.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "1d7c3fc0594c8fb856d9fd0a13a752dfaf8643c8b073582909c88be24e7e416f",
+    "bytes": 216,
+    "viewBox": "0 0 16 10",
     "width": null,
     "height": null
   },
@@ -280,6 +688,18 @@
     "sha256": "6b234bd17b00d498ac8d1c645a00025817e624641289fe4faec164c52eb43f20",
     "bytes": 741,
     "viewBox": "0 0 7410 3900",
+    "width": null,
+    "height": null
+  },
+  {
+    "code": "VEN",
+    "file": "VEN.svg",
+    "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ve.svg",
+    "download_url": "https://raw.githubusercontent.com/hampusborgos/country-flags/c09927e63705529bbf59ca6684cd9b23225dddad/svg/ve.svg",
+    "mirror_provenance": "https://github.com/hampusborgos/country-flags",
+    "sha256": "ec24f2dce147ca51112c7825ffa1ca6c00845ad95d0447f5c0a945cedf8cc358",
+    "bytes": 812,
+    "viewBox": "0 0 180 120",
     "width": null,
     "height": null
   },

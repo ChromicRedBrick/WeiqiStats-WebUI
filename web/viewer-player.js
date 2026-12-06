@@ -1452,6 +1452,16 @@
     document.getElementById('playerGamesSection')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
 
+  function gamesResultDetail(outcome) {
+    const detail = String(outcome?.detail || '').trim();
+    if (!detail || !['win', 'loss'].includes(outcome?.key)) return detail;
+    const label = detail
+      .replace(/^(?:执)?[黑白](?:棋方|棋|方)?/, '')
+      .replace(/^棋?(?:因)?(?:对手)+/, '')
+      .replace(/获胜$/, '胜');
+    return outcome.key === 'loss' ? label.replace(/胜$/, '负') : label;
+  }
+
   function gamesRowHtml(row) {
     const labels = M.matchListLabels(row, row.roundName);
     const editionMeta = labels.smallCompilation ? String(row.editionMeta || '').replace(/^第[^ ·]+届\s*(?:·\s*)?/, '') : row.editionMeta;
@@ -1463,12 +1473,15 @@
     const stone = row.color === 'black' ? 'player-games-stone-black'
       : row.color === 'white' ? 'player-games-stone-white' : 'player-games-stone-none';
     const stoneText = row.color === 'black' ? '黑' : row.color === 'white' ? '白' : '—';
-    const rankText = record => record?.label
-      ? ` <small class="player-games-detail"${record.fromHistory ? ' title="段位履历"' : ''}>${E(record.label)}</small>` : '';
+    const rank = M.formatRank(row.opponentRank?.label);
+    const opponentRank = row.opponentRank
+      ? rank ? ` <span class="historical-rank-label" data-rank-scope="games">${E(rank)}</span>` : ''
+      : M.currentRankHtml(row.opponent, 'games');
     const tone = row.outcome.key === 'loss' ? 'player-games-loss'
       : row.outcome.key === 'win' ? '' : `table-status-${row.outcome.key}`;
-    const detail = row.outcome.detail && row.outcome.detail !== row.outcome.label
-      ? `<small class="player-games-detail">${row.outcome.key === 'loss' ? '对手' : ''}${E(row.outcome.detail)}</small>` : '';
+    const resultDetail = gamesResultDetail(row.outcome);
+    const detail = resultDetail && resultDetail !== row.outcome.label
+      ? `<small class="player-games-detail">${E(resultDetail)}</small>` : '';
     const link = `index.html?ed=${encodeURIComponent(row.editionId)}&amp;match=${encodeURIComponent(row.id)}`;
     const sgfBtn = row.hasSgf
       ? `<a class="btn btn-small player-games-sgf-btn" href="${link}&amp;tab=sgf" data-sgf-link="1" aria-label="查看棋谱" title="查看棋谱">棋谱</a>`
@@ -1477,8 +1490,8 @@
       <td data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
       <td data-label="赛事／届次" class="player-games-edition"><a href="index.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
       <td data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
-      <td data-label="对手">${opponent}${M.currentRankHtml(row.opponent, 'games')}${rankText(row.opponentRank)}</td>
-      <td data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span>${rankText(row.playerRank)}</td>
+      <td data-label="对手">${opponent}${opponentRank}</td>
+      <td data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
       <td data-label="赛果" class="player-games-result"><div class="player-games-result-cell"><div class="player-games-result-wrap"><span class="table-status ${tone}">${E(row.outcome.label)}</span></div>${detail}</div></td>
       <td data-label="棋谱" class="player-games-sgf-col">${sgfBtn || '<span class="player-games-sgf-none">—</span>'}</td>
     </tr>`;
@@ -1614,7 +1627,7 @@
           r.opponent?.name_zh || '',
           r.color === 'black' ? '黑' : r.color === 'white' ? '白' : '',
           r.outcome?.label || '',
-          r.outcome?.detail || '',
+          gamesResultDetail(r.outcome),
           r.hasSgf ? '有' : '无'
         ].map(csvCell).join(','));
       }
@@ -2229,6 +2242,29 @@
       el.style.removeProperty('height');
       el.style.maxWidth = 'none';
     }
+    // 复制的计算尺寸来自页面原宽度；导出时文字和页脚必须按新宽度重新排版。
+    for (const el of copy.querySelectorAll('.career-annual-head, .career-annual-title, .career-annual-title h3, .career-annual-meta, .career-annual-controls, .career-annual-legend, .career-month-col, .career-month-label, .career-month-nums, .career-breakdown-head, .career-breakdown-head h3, .career-breakdown-foot, .career-breakdown-foot-btn, .career-small-sample-label, .career-small-sample-chip, .career-color-diff, .career-year-section-title')) {
+      el.style.removeProperty('width');
+      el.style.removeProperty('min-width');
+      el.style.removeProperty('max-width');
+      el.style.removeProperty('height');
+      el.style.removeProperty('min-height');
+      el.style.removeProperty('max-height');
+    }
+    for (const el of copy.querySelectorAll('.career-annual-title h3, .career-annual-legend, .career-month-label, .career-small-sample-label, .career-small-sample-chip')) {
+      el.style.whiteSpace = 'nowrap';
+      el.style.flexShrink = '0';
+    }
+    for (const el of copy.querySelectorAll('.career-breakdown-foot')) {
+      Object.assign(el.style, {height: 'auto', minHeight: '0', flexWrap: 'wrap', alignItems: 'center'});
+    }
+    for (const el of copy.querySelectorAll('.career-breakdown-foot-btn, .career-small-sample-chip')) {
+      Object.assign(el.style, {height: 'auto', minHeight: '0', maxWidth: '100%', lineHeight: '1.5'});
+    }
+    // 选中年份的背景不应遮弱深色图表中的网格与参照线。
+    for (const el of copy.querySelectorAll('.career-year-bar.is-selected .career-bar-bg')) {
+      el.style.opacity = '0.35';
+    }
     for (const el of copy.querySelectorAll('.career-winbar')) {
       el.style.width = '100%';
       el.style.maxWidth = 'none';
@@ -2245,6 +2281,9 @@
       el.style.removeProperty('width');
       el.style.removeProperty('height');
       el.style.minWidth = '0';
+      el.style.whiteSpace = 'normal';
+      el.style.overflow = 'visible';
+      el.style.textOverflow = 'clip';
     }
     for (const el of copy.querySelectorAll('.career-breakdown-nums')) {
       el.style.removeProperty('width');
@@ -2359,9 +2398,10 @@
       wrapper.appendChild(copy);
       await inlineExportImages(wrapper);
       document.body.appendChild(wrapper);
+      await nextFrame();
       const rect = wrapper.getBoundingClientRect();
-      const exportWidth = Math.ceil(rect.width);
-      const exportHeight = Math.ceil(rect.height);
+      const exportWidth = Math.ceil(Math.max(rect.width, wrapper.scrollWidth));
+      const exportHeight = Math.ceil(Math.max(rect.height, wrapper.scrollHeight));
       wrapper.remove();
       Object.assign(wrapper.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
 
@@ -2761,7 +2801,7 @@
         return details ? `${E(kiin)}（${details}）` : E(kiin);
       }).join(' · ');
       const rankHistory = (player.rank_history || []).map(record => {
-        const rank = ['','初','二','三','四','五','六','七','八','九'][record.dan];
+        const rank = M.formatRank(record.dan, true);
         if (!rank) return '';
         const dates = record.through ? `${E(record.date)} 至 ${E(record.through)}` : E(record.date);
         const label = record.kind === 'observation' ? '等级分月榜'
@@ -2770,7 +2810,7 @@
         const source = /^https?:\/\//i.test(record.source_url || '')
           ? `<a href="${E(record.source_url)}" target="_blank" rel="noopener noreferrer">${E(authority)}</a>`
           : E(authority);
-        return `<li>${dates} · ${rank}段 · ${label} · ${source}</li>`;
+        return `<li>${dates} · ${E(rank)} · ${label} · ${source}</li>`;
       }).filter(Boolean).join('');
       headEl.innerHTML = `
         <h1>${window.GoViewerFlags.html(player.nationality)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}</h1>

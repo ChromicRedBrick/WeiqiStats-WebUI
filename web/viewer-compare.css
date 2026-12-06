@@ -15,10 +15,9 @@ body.compare-page {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
-  padding: 0.85rem clamp(1rem, 4vw, 3.5rem);
-  border-bottom: 1px solid var(--accent-border);
-  background: var(--accent-tint-bg);
-  box-shadow: inset 0 2.5px 0 var(--accent);
+  padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
 }
 
 .compare-nav-title {
@@ -128,35 +127,39 @@ body.compare-page {
   display: grid;
   gap: 14px;
 }
-.compare-export-frame h1 { margin: 0; }
+.compare-export-frame h1 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .compare-export-frame .compare-table-scroll { overflow: visible; max-width: none; }
 .compare-export-frame .compare-card { min-width: 0; }
 .compare-export-frame .compare-dumbbell-list { display: grid; }
+.compare-export-frame .heat-cell-link.heat-t6 { color: var(--on-accent); }
 
 .compare-main {
-  max-width: 1440px;
+  max-width: none;
   margin: 0 auto;
-  padding: 1.25rem clamp(1rem, 3.5vw, 2.5rem) 3.5rem;
+  padding: 0.65rem clamp(0.75rem, 2vw, 1.5rem) 2.5rem;
   display: flex;
   flex-direction: column;
   gap: var(--ui-card-gap);
 }
 
 .compare-card {
-  padding: var(--ui-card-pad);
-  border: 1px solid var(--border-color);
-  border-radius: var(--ui-card-radius);
-  background: var(--bg-secondary);
-  box-shadow: var(--ui-card-shadow);
+  padding: 0.75rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   min-width: 0;
+}
+
+.compare-card:last-child {
+  border-bottom: 0;
 }
 
 .compare-card h2 {
   margin: 0 0 0.75rem;
-  padding-left: 0.55rem;
-  border-left: 3px solid var(--accent);
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-main);
 }
 
@@ -194,9 +197,10 @@ body.compare-page {
 
 .compare-search-input {
   width: 100%;
-  padding: 0.4rem 0.7rem;
+  height: 1.75rem;
+  padding: 0.18rem 0.45rem;
   border: 1px solid var(--control-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-control-radius);
   background: var(--bg-primary);
   color: var(--text-main);
   font-size: var(--text-sm);
@@ -320,7 +324,6 @@ body.compare-page {
   margin: 0;
   padding: 0.65rem 0.9rem;
   border: 1px solid var(--border-color);
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--bg-secondary);
   color: var(--text-secondary);
@@ -357,11 +360,11 @@ body.compare-page {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--border-color);
-  border-top: 2px solid var(--award);
-  border-radius: var(--radius-md);
-  background: var(--bg-primary);
+  padding: 0.25rem 0 0.25rem 0.65rem;
+  border: 0;
+  border-left: 2px solid var(--border-color);
+  border-radius: 0;
+  background: transparent;
 }
 
 .compare-leader-label {
@@ -421,7 +424,7 @@ body.compare-page {
 
 .compare-rate-track {
   width: 4.5rem;
-  height: 0.45rem;
+  height: 4px;
   border-radius: var(--ui-chip-radius);
   background: var(--bg-tertiary);
   overflow: hidden;

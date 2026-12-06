@@ -9,9 +9,9 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  box-shadow: inset 0 2.5px 0 var(--accent);
-  background: var(--accent-tint-bg);
-  border-bottom-color: var(--accent-border);
+  padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
+  background: var(--bg-secondary);
+  border-bottom-color: var(--border-color);
 }
 
 .players-page-nav-left {
@@ -23,8 +23,9 @@
 
 .players-page-title {
   margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
   color: var(--text-main);
   line-height: 1.3;
 }
@@ -42,12 +43,13 @@
 }
 
 .players-main {
-  width: calc(100% - 2rem);
-  max-width: 78rem;
-  margin: var(--space-4) auto var(--space-8);
+  width: 100%;
+  max-width: none;
+  margin: 0.65rem auto 2.5rem;
+  padding-inline: clamp(0.75rem, 2vw, 1.5rem);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--ui-card-gap);
 }
 
 .players-status-bar {
@@ -75,11 +77,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--ui-card-radius);
-  background: var(--bg-secondary);
-  box-shadow: var(--ui-card-shadow);
+  padding: 0.55rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0;
+  background: var(--bg-primary);
+  box-shadow: none;
 }
 
 .players-toolbar-row {
@@ -109,9 +112,10 @@
 
 .players-search-input {
   width: 100%;
-  padding: 0.5rem 2.25rem 0.5rem 2.25rem;
+  height: 1.75rem;
+  padding: 0.18rem 2rem 0.18rem 2.1rem;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-control-radius);
   background: var(--bg-primary);
   color: var(--text-main);
   font: inherit;
@@ -159,13 +163,14 @@
 
 .players-select-field select,
 .players-filter-select {
-  padding: 0.4rem 0.6rem;
+  height: 1.75rem;
+  padding: 0.18rem 0.45rem;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-control-radius);
   background: var(--bg-primary);
   color: var(--text-main);
   font: inherit;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 
 .players-country-pills {
@@ -176,10 +181,10 @@
 }
 
 .players-pill {
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--border-color);
+  padding: 0.28rem 0.65rem;
+  border: 1px solid transparent;
   border-radius: var(--ui-chip-radius);
-  background: var(--bg-primary);
+  background: transparent;
   color: var(--text-muted);
   font: inherit;
   font-size: var(--text-xs);
@@ -189,13 +194,14 @@
 
 .players-pill:hover {
   color: var(--text-main);
-  border-color: var(--text-muted);
+  background: var(--bg-tertiary);
+  border-color: transparent;
 }
 
 .players-pill.is-active {
-  background: var(--text-main);
-  color: var(--bg-primary);
-  border-color: var(--text-main);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
   font-weight: 600;
 }
 
@@ -227,35 +233,39 @@
 
 /* ---------- 结构化数据表 ---------- */
 .players-table-wrap {
-  border: 1px solid var(--border-color);
-  border-radius: var(--ui-card-radius);
-  background: var(--bg-primary);
-  box-shadow: var(--ui-card-shadow);
+  border: 0;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   overflow: clip;
 }
 
 .players-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
+  color: var(--table-body-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .players-table thead th {
   position: sticky;
   top: calc(var(--space-2) + var(--players-toolbar-height, 0px));
   z-index: var(--z-raised);
-  padding: 0.65rem 0.75rem;
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  padding: 0.35rem 0.55rem;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1.5px solid var(--border-strong);
+  background: var(--table-head-bg);
+  color: var(--text-main);
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
 }
 
 .players-table tbody tr {
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--table-divider);
   cursor: pointer;
   transition: background-color var(--dur-fast) ease;
   scroll-margin-top: calc(var(--players-toolbar-height, 0px) + 3rem);
@@ -265,8 +275,12 @@
   border-bottom: 0;
 }
 
+.players-table tbody tr:nth-child(even):not(:hover, .is-kbd-active) {
+  background: var(--table-zebra-bg);
+}
+
 .players-table tbody tr:hover {
-  background: var(--bg-secondary);
+  background: var(--accent-soft);
 }
 
 .players-table tbody tr.is-kbd-active {
@@ -276,29 +290,26 @@
 }
 
 .players-table tbody td {
-  padding: 0.55rem 0.75rem;
+  padding: var(--ui-table-cell-pad);
   vertical-align: middle;
   color: var(--text-main);
 }
 
-/* 固定地区列宽度，确保姓名左缘对齐 */
+/* 固定地区列宽度，完整展示机构简称不截断 */
 .players-col-country {
-  width: 4.5rem;
+  width: 5.75rem;
 }
 
 .players-country-box {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  width: 3.5rem;
-  min-width: 3.5rem;
+  width: auto;
+  min-width: 2rem;
   flex-shrink: 0;
 }
 
 .players-country-box .country-label {
-  max-width: 3.5rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -374,26 +385,25 @@
 .players-status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.12rem 0.5rem;
-  border-radius: var(--ui-chip-radius);
-  font-size: var(--text-2xs, 0.72rem);
-  font-weight: 600;
-  line-height: 1.4;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .players-status-badge--verified {
-  background: var(--tone-success-bg);
   color: var(--tone-success-text);
 }
 
 .players-status-badge--pending {
-  background: var(--state-warning-bg);
-  color: var(--state-warning-text);
+  color: var(--tone-warning-text);
 }
 
 .players-status-badge--unverified {
-  background: var(--state-neutral-bg);
-  color: var(--state-neutral-text);
+  color: var(--tone-neutral-text);
 }
 
 .players-col-action,
@@ -442,15 +452,15 @@
 }
 
 .players-page-btn {
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0 0.55rem;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0.18rem 0.45rem;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--ui-control-radius);
   background: var(--bg-primary);
   color: var(--text-main);
   font: inherit;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }

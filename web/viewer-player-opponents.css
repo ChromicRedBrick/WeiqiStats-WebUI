@@ -6,7 +6,9 @@
   align-items: center;
   gap: .6rem;
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -15,6 +17,37 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+
+.h2h-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem 2rem;
+  margin: 0.85rem 0 0.65rem;
+  padding: 0.85rem 0 0;
+  border-top: 1px solid var(--border-color);
+  list-style: none;
+}
+
+.h2h-figures li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.h2h-figures strong {
+  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.h2h-figures span {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .opponents-controls {
@@ -29,12 +62,14 @@
 .opponents-controls label:first-child { flex: 1 1 16rem; }
 .opponents-controls input[type="search"] { width: 100%; min-width: 0; }
 .opponents-controls :is(input[type="search"], select) {
-  padding: .48rem .65rem;
+  height: 1.75rem;
+  padding: .18rem .45rem;
   color: var(--text-main);
   background: var(--surface-input);
   border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--ui-control-radius);
   font: inherit;
+  font-size: var(--text-sm);
 }
 
 .opponents-all { cursor: pointer; white-space: nowrap; }
@@ -43,8 +78,9 @@
 .opponents-range { margin: .5rem 0; }
 .opponents-table-wrap {
   overflow: auto;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0;
 }
 
 .opponents-table {

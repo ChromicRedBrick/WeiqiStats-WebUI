@@ -15,7 +15,6 @@
   <link rel="stylesheet" href="viewer-bracket-orient.css">
   <link rel="stylesheet" href="viewer-sgf.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
-  <link rel="stylesheet" href="viewer-style-traditional.css">
 </head>
 <body data-view-mode="wiki" data-boot-index="1">
   <script src="viewer-theme-boot.js"></script>
@@ -47,28 +46,11 @@
         <summary class="btn btn-sm ui-settings-trigger" id="btnUiSettings" aria-haspopup="true">界面设置</summary>
         <div class="ui-settings-panel" role="group" aria-label="界面设置">
           <div class="ui-settings-row">
-            <span class="ui-settings-label">预设</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
-              <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（传统浅色）">档案</button>
-              <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（现代随系统）">阅读</button>
-              <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
-              <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
-              <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
             <span class="ui-settings-label">外观主题</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
               <button class="view-toggle-btn" id="btnThemeLight" data-theme-option="light" type="button" aria-pressed="false" title="浅色外观">浅色</button>
               <button class="view-toggle-btn" id="btnThemeDark" data-theme-option="dark" type="button" aria-pressed="false" title="深色外观">深色</button>
               <button class="view-toggle-btn" id="btnThemeAuto" data-theme-option="auto" type="button" aria-pressed="false" title="跟随系统外观">跟随系统</button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
-            <span class="ui-settings-label">界面样式</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面样式">
-              <button class="view-toggle-btn" id="btnUiStyleTraditional" data-ui-style-option="traditional" type="button" aria-pressed="true" title="传统界面样式">传统</button>
-              <button class="view-toggle-btn" id="btnUiStyleModern" data-ui-style-option="modern" type="button" aria-pressed="false" title="现代界面样式">现代</button>
             </div>
           </div>
           <div class="ui-settings-row">
@@ -87,18 +69,18 @@
               <button class="btn btn-sm ui-settings-reset" data-font-scale-reset type="button" title="恢复默认字号" disabled>重置</button>
             </div>
           </div>
-          <div class="ui-settings-row ui-settings-row--width">
-            <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
-            <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
-              <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
-              <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">界面字体</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面字体">
+              <button class="view-toggle-btn" data-ui-font-option="serif" type="button" aria-pressed="true" title="全站默认使用思源宋体">思源宋体</button>
+              <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="false" title="系统黑体">系统黑体</button>
+              <button class="view-toggle-btn" data-ui-font-option="kai" type="button" aria-pressed="false" title="全站使用霞鹜文楷">霞鹜文楷</button>
             </div>
           </div>
           <div class="ui-settings-row">
             <span class="ui-settings-label">主色</span>
             <div class="ui-settings-accents" role="group" aria-label="主色">
-              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="靛青" aria-pressed="true" title="靛青"></button>
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="黛蓝" aria-pressed="true" title="黛蓝"></button>
               <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="群青" aria-pressed="false" title="群青"></button>
               <button class="ui-accent-dot" data-accent-option="sky" type="button" aria-label="天青" aria-pressed="false" title="天青"></button>
               <button class="ui-accent-dot" data-accent-option="teal" type="button" aria-label="松石" aria-pressed="false" title="松石"></button>
@@ -116,16 +98,55 @@
             </div>
           </div>
           <div class="ui-settings-row">
-            <span class="ui-settings-label">棋盘</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
-              <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
-              <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
-              <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+            <span class="ui-settings-label">表格底色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="表格底色">
+              <button class="view-toggle-btn" data-table-zebra-option="on" type="button" aria-pressed="true" title="启用奇偶双色交错底色，便于横向核对长行">交错</button>
+              <button class="view-toggle-btn" data-table-zebra-option="off" type="button" aria-pressed="false" title="使用统一纯白或纯黑底色">纯色</button>
             </div>
           </div>
-          <div class="ui-settings-row">
-            <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
-          </div>
+          <details class="ui-settings-advanced" id="uiSettingsAdvanced">
+            <summary class="ui-settings-advanced-summary">更多设置</summary>
+            <div class="ui-settings-advanced-body">
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">预设</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
+                  <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（浅色紧凑）">档案</button>
+                  <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（随系统标准）">阅读</button>
+                  <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
+                  <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
+                  <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">标题字体</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="标题字体">
+                  <button class="view-toggle-btn" data-title-font-option="inherit" type="button" aria-pressed="true" title="标题跟随正文字体">同正文</button>
+                  <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="false" title="标题使用思源宋体">宋体</button>
+                  <button class="view-toggle-btn" data-title-font-option="kai" type="button" aria-pressed="false" title="标题使用霞鹜文楷">文楷</button>
+                  <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用系统黑体">黑体</button>
+                </div>
+              </div>
+              <div class="ui-settings-row ui-settings-row--width">
+                <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
+                <div class="ui-settings-slider-wrap">
+                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
+                  <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
+                  <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">棋盘</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
+                  <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
+                  <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
+                  <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
+              </div>
+            </div>
+          </details>
         </div>
       </details>
       <button class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" type="button" aria-pressed="false" title="开启后隐藏胜负赛果，点击单局可单独揭示">防剧透</button>
@@ -211,8 +232,8 @@
         <button class="btn mobile-catalog-toggle" id="openEditionCatalog" type="button" aria-controls="editionCatalog" aria-expanded="false">赛事目录</button>
         <div class="workspace-actions">
           <div class="view-toggle-group" data-segmented aria-label="内容视图">
-            <button class="view-toggle-btn active" id="btnViewChart" data-content="chart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v5H4zM14 5h6v5h-6zM9 14h6v5H9zM7 10v4m10-4v4M7 14h10"/></svg>对阵图</button>
-            <button class="view-toggle-btn" id="btnViewTable" data-content="table" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14h16M10 5v14"/></svg>对局表格</button>
+            <button class="view-toggle-btn active" id="btnViewChart" data-content="chart" type="button">对阵图</button>
+            <button class="view-toggle-btn" id="btnViewTable" data-content="table" type="button">对局表格</button>
             <span class="segment-indicator" aria-hidden="true"></span>
           </div>
           <button class="btn view-tool-btn" id="btnExpandAll" type="button" data-expand-all hidden>展开全部</button>
@@ -220,14 +241,14 @@
           <div class="workspace-more" id="workspaceMore">
           <span class="toolbar-divider" aria-hidden="true"></span>
           <div class="view-toggle-group" data-segmented aria-label="对阵呈现">
-            <button class="view-toggle-btn active" id="btnViewWiki" data-mode="wiki" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16M8 5v15"/></svg>紧凑表格式</button>
-            <button class="view-toggle-btn" id="btnViewModern" data-mode="modern" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>卡片式</button>
-            <button class="view-toggle-btn" id="btnViewDraw" data-mode="draw" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h5v-4H4zM15 19h5v-4h-5zM9.5 10h5V6h-5zM6.5 15v-2.5h11V15M12 12.5V10"/></svg>抽签展板式</button>
+            <button class="view-toggle-btn active" id="btnViewWiki" data-mode="wiki" type="button">紧凑表格式</button>
+            <button class="view-toggle-btn" id="btnViewModern" data-mode="modern" type="button">卡片式</button>
+            <button class="view-toggle-btn" id="btnViewDraw" data-mode="draw" type="button" hidden>抽签展板式</button>
             <span class="segment-indicator" aria-hidden="true"></span>
           </div>
           <div class="view-toggle-group" id="orientationToggleGroup" data-segmented aria-label="排布方向">
-            <button class="view-toggle-btn active" id="btnOrientHorizontal" data-orient="horizontal" type="button" aria-pressed="true" title="轮次自左向右排列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4v12H4zM10 8h4v8h-4zM16 10h4v4h-4z"/></svg>横版</button>
-            <button class="view-toggle-btn" id="btnOrientVertical" data-orient="vertical" type="button" aria-pressed="false" title="轮次自上而下排列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v4H6zM8 10h8v4H8zM10 16h4v4h-4z"/></svg>竖版</button>
+            <button class="view-toggle-btn active" id="btnOrientHorizontal" data-orient="horizontal" type="button" aria-pressed="true" title="轮次自左向右排列">横版</button>
+            <button class="view-toggle-btn" id="btnOrientVertical" data-orient="vertical" type="button" aria-pressed="false" title="轮次自上而下排列">竖版</button>
             <span class="segment-indicator" aria-hidden="true"></span>
           </div>
           <button class="btn view-tool-btn is-active" id="btnChampionPath" type="button" aria-pressed="true" title="突出显示本届冠军的晋级连线">冠军路线</button>
@@ -271,7 +292,7 @@
             </div>
             <div class="banner-actions">
               <button class="btn btn-small" id="toggleBannerCompactBtn" type="button" aria-pressed="false">收起横幅</button>
-              <button class="btn" id="btnHof" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="9" r="4.5" stroke="currentColor" stroke-width="1.6"/><path d="m9 13-1.5 7L12 17l4.5 3L15 13" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>冠军榜</button>
+              <button class="btn" id="btnHof" type="button">冠军榜</button>
             </div>
           </div>
           <div class="banner-chips" id="bannerChips"></div>

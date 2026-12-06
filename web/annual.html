@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="viewer-annual.css">
   <link rel="stylesheet" href="viewer-sgf.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
-  <link rel="stylesheet" href="viewer-style-traditional.css">
 </head>
 <body class="annual-page" data-standalone-page="annual">
   <script src="viewer-theme-boot.js"></script>
@@ -40,22 +39,82 @@
     </section>
 
     <section class="annual-card annual-filters" id="annualFilters" aria-label="筛选条件">
-      <div class="annual-filter-grid">
-        <label>
-          <span>赛事大类</span>
+      <div class="annual-filter-bar">
+        <label class="annual-query-field">
+          <span class="sr-only">棋手或编号</span>
+          <input type="search" id="annualQuery" placeholder="搜棋手（空格分隔查交锋）、编号" autocomplete="off">
+        </label>
+        <div class="annual-quick-presets" id="annualQuickPresets" role="group" aria-label="快捷筛选">
+          <button type="button" class="annual-preset-chip is-active" data-annual-preset="all" aria-pressed="true">全部</button>
+          <button type="button" class="annual-preset-chip" data-annual-preset="world" aria-pressed="false">世界大赛</button>
+          <button type="button" class="annual-preset-chip" data-annual-preset="main" aria-pressed="false">本赛</button>
+          <button type="button" class="annual-preset-chip" data-annual-preset="sgf" aria-pressed="false">有棋谱</button>
+        </div>
+        <label class="annual-inline-field">
+          <span>大类</span>
           <select id="annualCategory">
             <option value="">全部大类</option>
           </select>
         </label>
-        <label>
+        <label class="annual-inline-field">
           <span>赛事</span>
           <select id="annualTournament">
             <option value="">全部赛事</option>
           </select>
         </label>
-        <label class="annual-query-field">
-          <span>棋手或编号</span>
-          <input type="search" id="annualQuery" placeholder="姓名、别名或对局编号" autocomplete="off">
+        <div class="annual-filter-actions">
+          <button type="button" class="btn annual-filter-toggle" id="annualFilterToggle" aria-expanded="false" aria-controls="annualFilterBody">更多筛选</button>
+          <button type="button" class="btn" id="annualReset">重置</button>
+        </div>
+      </div>
+      <div class="annual-active-pills" id="annualActivePills" hidden></div>
+      <div class="annual-filter-body" id="annualFilterBody">
+        <label>
+          <span>赛段</span>
+          <select id="annualStage">
+            <option value="all">全部赛段</option>
+            <option value="main">本赛</option>
+            <option value="prelim">预选</option>
+            <option value="final">决赛</option>
+          </select>
+        </label>
+        <label>
+          <span>月份</span>
+          <select id="annualMonth">
+            <option value="">全年</option>
+            <option value="1">1 月</option>
+            <option value="2">2 月</option>
+            <option value="3">3 月</option>
+            <option value="4">4 月</option>
+            <option value="5">5 月</option>
+            <option value="6">6 月</option>
+            <option value="7">7 月</option>
+            <option value="8">8 月</option>
+            <option value="9">9 月</option>
+            <option value="10">10 月</option>
+            <option value="11">11 月</option>
+            <option value="12">12 月</option>
+          </select>
+        </label>
+        <label>
+          <span>起始日期</span>
+          <input type="text" id="annualFrom" placeholder="YYYY-MM[-DD]" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          <span>截止日期</span>
+          <input type="text" id="annualTo" placeholder="YYYY-MM[-DD]" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          <span>棋手地区</span>
+          <select id="annualCountry">
+            <option value="">全部地区</option>
+            <option value="CHN">中国</option>
+            <option value="KOR">韩国</option>
+            <option value="JPN">日本</option>
+            <option value="TPE">中国台北</option>
+            <option value="USA">美国</option>
+            <option value="EUR">欧洲</option>
+          </select>
         </label>
         <label>
           <span>赛果</span>
@@ -74,6 +133,14 @@
             <option value="date_asc">日期：旧→新</option>
           </select>
         </label>
+        <label>
+          <span>每页</span>
+          <select id="annualPageSize">
+            <option value="25">25 局</option>
+            <option value="50" selected>50 局</option>
+            <option value="100">100 局</option>
+          </select>
+        </label>
         <label class="annual-check">
           <input type="checkbox" id="annualSgfOnly">
           <span>仅看有棋谱</span>
@@ -82,9 +149,6 @@
           <input type="checkbox" id="annualShowScheduled">
           <span>显示待赛</span>
         </label>
-        <div class="annual-filter-actions">
-          <button type="button" class="btn" id="annualReset">重置筛选</button>
-        </div>
       </div>
     </section>
 
@@ -100,8 +164,8 @@
               <th>日期</th>
               <th>赛事与届次</th>
               <th>轮次</th>
-              <th>黑方</th>
-              <th>白方</th>
+              <th>棋手一</th>
+              <th>棋手二</th>
               <th>赛果</th>
               <th>操作</th>
             </tr>

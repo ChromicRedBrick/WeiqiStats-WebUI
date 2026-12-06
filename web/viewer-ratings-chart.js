@@ -80,7 +80,7 @@ function getThemeColors(forceTheme = null) {
   const isDark = forceTheme === 'dark'
     ? true
     : (forceTheme === 'light' ? false : activeDark);
-  const traditional = document.body?.dataset.uiStyle === 'traditional';
+  const traditional = true;
   const useDomTokens = Boolean(document.body && (forceTheme === null || isDark === activeDark));
   const tokens = useDomTokens ? getComputedStyle(document.body) : null;
   const token = (name, fallback) => tokens?.getPropertyValue(name).trim() || fallback;
@@ -3362,7 +3362,7 @@ class ComparisonChartRenderer {
   }
 
   _text(parent, x, y, text, attrs = {}) {
-    parent.appendChild(this._svgEl('text', {
+    return parent.appendChild(this._svgEl('text', {
       x, y, fill: 'inherit', 'font-size': 12, 'text-anchor': 'middle', ...attrs
     }, text));
   }
@@ -3570,7 +3570,14 @@ class ComparisonChartRenderer {
       bar.appendChild(this._svgEl('title', {}, `${label} · ${count} 人`));
       svg.appendChild(bar);
       if (count) this._text(svg, x, py - 6, count, {fill: colors.text});
-      this._text(svg, x, bottom + 20, label, {'font-size': 9});
+      const parts = label.split(' 至 ');
+      const tickLabel = this._text(svg, x, bottom + 17, '', {'font-size': 9, 'data-bin-label': label});
+      if (parts.length === 2) {
+        tickLabel.appendChild(this._svgEl('tspan', {x, dy: 0}, parts[0] + ' 至'));
+        tickLabel.appendChild(this._svgEl('tspan', {x, dy: 11}, parts[1]));
+      } else {
+        tickLabel.textContent = label;
+      }
     });
     if (!diffs.length) this._text(svg, (left + right) / 2, middle, '无分值变动记录');
     return card;

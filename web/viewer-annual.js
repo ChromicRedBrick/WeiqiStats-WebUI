@@ -10,10 +10,14 @@
 
   const E = M.escape;
   const $ = id => document.getElementById(id);
-  const PAGE_SIZE = 50;
+  const DEFAULT_PAGE_SIZE = 50;
+  const VALID_PAGE_SIZES = new Set([25, 50, 100]);
   const QUICK_YEAR_LIMIT = 10;
   const VALID_STATUSES = new Set(['decided', 'no_result', 'scheduled', 'pending']);
   const VALID_SORTS = new Set(['date_desc', 'date_asc']);
+  const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final']);
+  const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台北', USA: '美国', EUR: '欧洲'};
+  const STAGE_LABELS = {main: '本赛', prelim: '预选', final: '决赛'};
 
   const state = {
     yearsData: null,
@@ -21,17 +25,24 @@
     year: '',
     category: '',
     tournament: '',
+    stage: 'all',
+    month: '',
+    dateFrom: '',
+    dateTo: '',
+    country: '',
     q: '',
     status: '',
     showScheduled: false,
     sgf: false,
     sort: 'date_desc',
     page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
   };
 
   let requestToken = 0;
   let activeController = null;
   let queryTimer = 0;
+  let dateTimer = 0;
 
   function formatNumber(n) {
     return Number(n || 0).toLocaleString('zh-CN');
@@ -77,6 +88,14 @@
     return '';
   }
 
+  function monthBounds(yearStr, monthStr) {
+    const m = parseInt(monthStr, 10);
+    if (!/^\d{4}$/.test(yearStr) || !Number.isFinite(m) || m < 1 || m > 12) return null;
+    const mm = String(m).padStart(2, '0');
+    const lastDay = new Date(Number(yearStr), m, 0).getDate();
+    return {from: `${yearStr}-${mm}-01`, to: `${yearStr}-${mm}-${String(lastDay).padStart(2, '0')}`};
+  }
+
   function readUrlState() {
     const params = new URLSearchParams(window.location.search);
     const validYears = validYearKeys();
@@ -84,6 +103,16 @@
     const year = validYears.has(rawYear) ? rawYear : defaultYearKey();
     const category = (params.get('category') || '').trim();
     const tournament = (params.get('tournament') || '').trim();
+    const rawStage = (params.get('stage') || 'all').trim();
+    const stage = VALID_STAGES.has(rawStage) ? rawStage : 'all';
+    const rawMonth = (params.get('month') || '').trim();
+    const parsedMonth = parseInt(rawMonth, 10);
+    const month = (/^\d{4}$/.test(year) && Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12)
+      ? String(parsedMonth) : '';
+    const bounds = month ? monthBounds(year, month) : null;
+    const dateFrom = bounds ? bounds.from : (params.get('from') || '').trim();
+    const dateTo = bounds ? bounds.to : (params.get('to') || '').trim();
+    const country = (params.get('country') || '').trim().toUpperCase();
     const q = (params.get('q') || '').trim();
     const rawStatus = (params.get('status') || '').trim();
     const showScheduled = params.get('show_scheduled') === '1';
@@ -95,7 +124,9 @@
     const sort = VALID_SORTS.has(rawSort) ? rawSort : 'date_desc';
     const parsedPage = parseInt(params.get('page') || '1', 10);
     const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
-    return {year, category, tournament, q, status, showScheduled, sgf, sort, page};
+    const parsedSize = parseInt(params.get('page_size') || String(DEFAULT_PAGE_SIZE), 10);
+    const pageSize = VALID_PAGE_SIZES.has(parsedSize) ? parsedSize : DEFAULT_PAGE_SIZE;
+    return {year, category, tournament, stage, month, dateFrom, dateTo, country, q, status, showScheduled, sgf, sort, page, pageSize};
   }
 
   function syncUrl(push = false) {
@@ -104,12 +135,18 @@
       year: state.year || '',
       category: state.category || '',
       tournament: state.tournament || '',
+      stage: state.stage !== 'all' ? state.stage : '',
+      month: state.month || '',
+      from: state.month ? '' : (state.dateFrom || ''),
+      to: state.month ? '' : (state.dateTo || ''),
+      country: state.country || '',
       q: state.q || '',
       status: state.status || '',
       show_scheduled: state.showScheduled ? '1' : '',
       sgf: state.sgf ? '1' : '',
       sort: state.sort !== 'date_desc' ? state.sort : '',
       page: state.page > 1 ? String(state.page) : '',
+      page_size: state.pageSize !== DEFAULT_PAGE_SIZE ? String(state.pageSize) : '',
     };
     for (const [k, v] of Object.entries(entries)) {
       if (v) url.searchParams.set(k, v);
@@ -235,6 +272,16 @@
     if ($('annualCategory')) $('annualCategory').value = state.category;
     populateTournamentOptions();
     if ($('annualQuery')) $('annualQuery').value = state.q;
+    if ($('annualStage')) $('annualStage').value = state.stage;
+    const monthEl = $('annualMonth');
+    if (monthEl) {
+      const canMonth = /^\d{4}$/.test(state.year);
+      monthEl.disabled = !canMonth;
+      monthEl.value = canMonth ? state.month : '';
+    }
+    if ($('annualFrom')) $('annualFrom').value = state.dateFrom;
+    if ($('annualTo')) $('annualTo').value = state.dateTo;
+    if ($('annualCountry')) $('annualCountry').value = state.country;
     const status = $('annualStatusFilter');
     if (status) {
       const scheduledOption = status.querySelector('[value="scheduled"]');
@@ -246,21 +293,94 @@
     }
     if ($('annualShowScheduled')) $('annualShowScheduled').checked = state.showScheduled;
     if ($('annualSort')) $('annualSort').value = state.sort;
+    if ($('annualPageSize')) $('annualPageSize').value = String(state.pageSize);
     if ($('annualSgfOnly')) $('annualSgfOnly').checked = state.sgf;
     document.querySelectorAll('#annualYearChips .annual-year-chip').forEach(btn => {
       const active = btn.dataset.annualYear === state.year;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    const isAll = !state.category && !state.tournament && state.stage === 'all' && !state.month
+      && !state.dateFrom && !state.dateTo && !state.country && !state.q && !state.status
+      && !state.showScheduled && !state.sgf && state.sort === 'date_desc';
+    document.querySelectorAll('#annualQuickPresets [data-annual-preset]').forEach(btn => {
+      const key = btn.dataset.annualPreset;
+      const active = key === 'all' ? isAll
+        : key === 'world' ? state.category === 'world'
+        : key === 'main' ? state.stage === 'main'
+        : key === 'sgf' ? state.sgf : false;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    syncAnnualFilterPills();
     renderYearHeading();
   }
 
-  function playerCellHtml(player, isWinner = false, isLoser = false) {
+  function syncAnnualFilterPills() {
+    const pills = [];
+    if (state.stage !== 'all') pills.push({key: 'stage', label: `赛段：${STAGE_LABELS[state.stage] || state.stage}`});
+    if (state.month) pills.push({key: 'dates', label: `月份：${state.month} 月`});
+    else if (state.dateFrom || state.dateTo) pills.push({key: 'dates', label: `日期：${state.dateFrom || '…'} ~ ${state.dateTo || '…'}`});
+    if (state.country) pills.push({key: 'country', label: `地区：${COUNTRY_LABELS[state.country] || state.country}`});
+    if (state.status) {
+      const statusMap = {decided: '已分胜负', no_result: '无胜负', scheduled: '未开赛', pending: '待补录'};
+      pills.push({key: 'status', label: `赛果：${statusMap[state.status] || state.status}`});
+    }
+    if (state.showScheduled) pills.push({key: 'scheduled', label: '含待赛'});
+    if (state.sgf) pills.push({key: 'sgf', label: '仅看有棋谱'});
+    if (state.sort !== 'date_desc') pills.push({key: 'sort', label: '最早优先'});
+    if (state.pageSize !== DEFAULT_PAGE_SIZE) pills.push({key: 'pageSize', label: `每页 ${state.pageSize} 局`});
+
+    const toggle = $('annualFilterToggle');
+    const body = $('annualFilterBody');
+    if (toggle && body) {
+      const open = body.classList.contains('is-open');
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = open ? '收起筛选' : (pills.length ? `更多筛选 (${pills.length})` : '更多筛选');
+    }
+    const container = $('annualActivePills');
+    if (!container) return;
+    if (!pills.length) {
+      container.hidden = true;
+      container.innerHTML = '';
+      return;
+    }
+    container.hidden = false;
+    container.innerHTML = pills.map(p =>
+      `<button type="button" class="annual-active-pill" data-annual-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} <span aria-hidden="true">×</span></button>`
+    ).join('');
+  }
+
+  function playerCellHtml(player, match, isWinner = false, isLoser = false) {
     if (!player || !player.id) return '<span class="table-muted">—</span>';
     const flagHtml = player.nationality ? flags.html(player.nationality) : '';
     const href = `player.html?id=${encodeURIComponent(player.id)}`;
     const cls = isWinner ? 'annual-player-link is-winner' : (isLoser ? 'annual-player-link is-loser' : 'annual-player-link');
-    return `<a class="${cls}" href="${href}">${flagHtml}${E(player.name_zh || player.id)}${M.currentRankHtml(player, 'games')}</a>`;
+    return `<a class="${cls}" href="${href}">${flagHtml}<span>${E(player.name_zh || player.id)}${M.matchRankHtml(match, player, 'games')}</span></a>`;
+  }
+
+  function annualPlayers(item) {
+    const candidates = [item.black_player, item.white_player, item.participant_1, item.participant_2];
+    const players = [];
+    for (const player of candidates) {
+      if (player?.id && !players.some(other => other.id === player.id)) players.push(player);
+    }
+    return [players[0], players[1]];
+  }
+
+  function annualResult(item, players, winnerId, detail) {
+    if (!winnerId) return detail;
+    const winner = players.find(player => player?.id === winnerId);
+    const blackId = item.black_player_id || item.black_player?.id;
+    const whiteId = item.white_player_id || item.white_player?.id;
+    const prefix = winnerId === blackId ? '黑' : winnerId === whiteId ? '白' : (winner?.name_zh || '');
+    if (!prefix) return detail;
+    if (!detail || detail === '—' || detail === '胜' || detail === '获胜' || detail === '胜法未载') return `${prefix}胜`;
+    // Already qualified results are source text; keep them intact, including conflicts.
+    if (/^(?:执)?[黑白](?:棋方|棋|方)?/.test(detail) || (winner?.name_zh && detail.includes(winner.name_zh))) return detail;
+    if (/^(?:中盘|半目|[\d.]+(?:目|子))胜$/.test(detail)) return `${prefix}${detail}`;
+    if (/^\d+\s*[-：:]\s*\d+\s*胜出$/.test(detail) || !detail.endsWith('胜')) return detail;
+    return `${prefix}胜（${detail.slice(0, -1)}）`;
   }
 
   function editionCellHtml(item) {
@@ -289,9 +409,9 @@
     if (!body) return;
 
     const items = (payload && payload.items) || [];
-    const pageMeta = (payload && payload.page) || {index: state.page, size: PAGE_SIZE, total: items.length, pages: 1};
+    const pageMeta = (payload && payload.page) || {index: state.page, size: state.pageSize, total: items.length, pages: 1};
     const total = Number(pageMeta.total || 0);
-    const pages = Math.max(1, Number(pageMeta.pages || Math.ceil(total / PAGE_SIZE) || 1));
+    const pages = Math.max(1, Number(pageMeta.pages || Math.ceil(total / state.pageSize) || 1));
     const currentPage = Math.min(Math.max(1, Number(pageMeta.index || state.page)), pages);
     state.page = currentPage;
 
@@ -299,7 +419,7 @@
       body.innerHTML = '<tr><td colspan="7" class="table-empty">当前年份下没有符合筛选条件的对局。</td></tr>';
     } else {
       body.innerHTML = items.map(item => {
-        const players = M.participants(item);
+        const players = annualPlayers(item);
         const status = M.matchStatus(item);
         const resultText = M.matchResult(item) || '—';
         const dateText = M.dateLabel(item.date) || '—';
@@ -324,17 +444,26 @@
         } else if (status === 'scheduled') {
           resultHtml = '<span class="table-status table-status-scheduled">未开赛</span>';
         } else if (status === 'pending') {
-          resultHtml = '<span class="table-status table-status-pending">待补</span>';
+          resultHtml = '<span class="table-status table-status-pending">赛果待补</span>';
         } else {
-          resultHtml = E(resultText);
+          resultHtml = E(annualResult(item, players, winnerId, resultText));
         }
+        const blackId = item.black_player_id || item.black_player?.id;
+        const whiteId = item.white_player_id || item.white_player?.id;
+        const colorNote = !blackId && !whiteId ? '黑白未知' : (!blackId || !whiteId ? '执色未全' : '');
+        const playerColor = player => player?.id && player.id === blackId ? '黑'
+          : player?.id && player.id === whiteId ? '白' : '';
+        const playerCell = (player, win, lose) => {
+          const color = playerColor(player);
+          return `${playerCellHtml(player, item, win, lose)}${color ? `<span class="table-flag">${color}</span>` : ''}`;
+        };
         return `<tr data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}" data-match-status="${E(status)}">
           <td class="annual-date-cell" data-label="日期">${E(dateText)}</td>
           <td data-label="赛事／届次">${editionCellHtml(item)}</td>
           <td data-label="轮次">${E(roundText)}</td>
-          <td data-label="黑方">${playerCellHtml(p1, p1Win, p1Lose)}${item.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-          <td data-label="白方">${playerCellHtml(p2, p2Win, p2Lose)}${item.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
-          <td class="annual-result-cell" data-label="赛果">${resultHtml}</td>
+          <td data-label="棋手一">${playerCell(p1, p1Win, p1Lose)}</td>
+          <td data-label="棋手二">${playerCell(p2, p2Win, p2Lose)}</td>
+          <td class="annual-result-cell" data-label="赛果">${resultHtml}${colorNote ? `<small class="annual-color-note">${colorNote}</small>` : ''}</td>
           <td class="table-actions" data-label="操作">
             <a class="btn btn-sm" href="${locateHref}">定位</a>
             ${hasSgf ? `<a class="btn btn-sm" href="${sgfHref}" data-sgf-link="1">棋谱</a>` : ''}
@@ -354,7 +483,7 @@
       $('annualTableBody')?.querySelectorAll('.table-status-scheduled').forEach(cell => cell.closest('tr').remove());
     }
     if (!state.year) {
-      renderRows({items: [], page: {index: 1, size: PAGE_SIZE, total: 0, pages: 1}});
+      renderRows({items: [], page: {index: 1, size: state.pageSize, total: 0, pages: 1}});
       return;
     }
     if (activeController) {
@@ -364,28 +493,39 @@
     activeController = controller;
     const token = ++requestToken;
 
+    const hasDateRange = Boolean(state.dateFrom || state.dateTo);
     const params = client.isPublic ? {
       year: state.year,
       category: state.category || undefined,
       tournament: state.tournament || undefined,
+      stage: state.stage !== 'all' ? state.stage : undefined,
+      country: state.country || undefined,
+      date_from: state.dateFrom || undefined,
+      date_to: state.dateTo || undefined,
+      include_unknown_date: hasDateRange ? '0' : undefined,
       q: state.q || undefined,
       result: state.status || undefined,
       include_scheduled: state.showScheduled ? '1' : '0',
       sgf_only: state.sgf ? '1' : undefined,
       sort: state.sort || 'date_desc',
       page: state.page,
-      page_size: PAGE_SIZE,
+      page_size: state.pageSize,
     } : {
       year: state.year,
       category: state.category || undefined,
       tournament: state.tournament || undefined,
+      stage: state.stage !== 'all' ? state.stage : undefined,
+      country: state.country || undefined,
+      date_from: state.dateFrom || undefined,
+      date_to: state.dateTo || undefined,
+      include_unknown_date: hasDateRange ? '0' : undefined,
       q: state.q || undefined,
       status: state.status || undefined,
       include_scheduled: state.showScheduled ? '1' : '0',
       only_with_sgf: state.sgf ? '1' : undefined,
       sort: state.sort || 'date_desc',
       page: state.page,
-      page_size: PAGE_SIZE,
+      page_size: state.pageSize,
     };
 
     setStatus('正在加载对局列表…', 'loading');
@@ -408,9 +548,23 @@
     loadMatches();
   }
 
+  function syncMonthBoundsForYear() {
+    if (!state.month) return;
+    const bounds = monthBounds(state.year, state.month);
+    if (bounds) {
+      state.dateFrom = bounds.from;
+      state.dateTo = bounds.to;
+    } else {
+      state.month = '';
+      state.dateFrom = '';
+      state.dateTo = '';
+    }
+  }
+
   function bindEvents() {
     $('annualYearSelect')?.addEventListener('change', event => {
       state.year = event.target.value;
+      syncMonthBoundsForYear();
       applyFilterChange({push: true, resetPage: true});
     });
 
@@ -420,6 +574,48 @@
       const nextYear = btn.dataset.annualYear || '';
       if (!nextYear || nextYear === state.year) return;
       state.year = nextYear;
+      syncMonthBoundsForYear();
+      applyFilterChange({push: true, resetPage: true});
+    });
+
+    $('annualQuickPresets')?.addEventListener('click', event => {
+      const btn = event.target instanceof Element ? event.target.closest('[data-annual-preset]') : null;
+      if (!btn) return;
+      const key = btn.dataset.annualPreset;
+      if (key === 'all') {
+        Object.assign(state, {
+          category: '', tournament: '', stage: 'all', month: '', dateFrom: '', dateTo: '',
+          country: '', q: '', status: '', showScheduled: false, sgf: false, sort: 'date_desc',
+        });
+        renderYearControls();
+      } else if (key === 'world') {
+        state.category = state.category === 'world' ? '' : 'world';
+        populateTournamentOptions();
+      } else if (key === 'main') {
+        state.stage = state.stage === 'main' ? 'all' : 'main';
+      } else if (key === 'sgf') {
+        state.sgf = !state.sgf;
+      }
+      applyFilterChange({push: true, resetPage: true});
+    });
+
+    $('annualFilterToggle')?.addEventListener('click', () => {
+      $('annualFilterBody')?.classList.toggle('is-open');
+      syncAnnualFilterPills();
+    });
+
+    $('annualActivePills')?.addEventListener('click', event => {
+      const btn = event.target instanceof Element ? event.target.closest('[data-annual-clear]') : null;
+      if (!btn) return;
+      const key = btn.dataset.annualClear;
+      if (key === 'stage') state.stage = 'all';
+      else if (key === 'dates') { state.month = ''; state.dateFrom = ''; state.dateTo = ''; }
+      else if (key === 'country') state.country = '';
+      else if (key === 'status') state.status = '';
+      else if (key === 'scheduled') { state.showScheduled = false; if (state.status === 'scheduled') state.status = ''; renderYearControls(); }
+      else if (key === 'sgf') state.sgf = false;
+      else if (key === 'sort') state.sort = 'date_desc';
+      else if (key === 'pageSize') state.pageSize = DEFAULT_PAGE_SIZE;
       applyFilterChange({push: true, resetPage: true});
     });
 
@@ -431,6 +627,44 @@
 
     $('annualTournament')?.addEventListener('change', event => {
       state.tournament = event.target.value;
+      applyFilterChange({push: true, resetPage: true});
+    });
+
+    $('annualStage')?.addEventListener('change', event => {
+      const val = event.target.value;
+      state.stage = VALID_STAGES.has(val) ? val : 'all';
+      applyFilterChange({push: true, resetPage: true});
+    });
+
+    $('annualMonth')?.addEventListener('change', event => {
+      const val = event.target.value;
+      state.month = val;
+      if (val) {
+        syncMonthBoundsForYear();
+      } else {
+        state.dateFrom = '';
+        state.dateTo = '';
+      }
+      applyFilterChange({push: true, resetPage: true});
+    });
+
+    const onDateInput = () => {
+      clearTimeout(dateTimer);
+      dateTimer = setTimeout(() => {
+        const nextFrom = $('annualFrom')?.value.trim() || '';
+        const nextTo = $('annualTo')?.value.trim() || '';
+        if (nextFrom === state.dateFrom && nextTo === state.dateTo) return;
+        state.month = '';
+        state.dateFrom = nextFrom;
+        state.dateTo = nextTo;
+        applyFilterChange({push: false, resetPage: true});
+      }, 260);
+    };
+    $('annualFrom')?.addEventListener('input', onDateInput);
+    $('annualTo')?.addEventListener('input', onDateInput);
+
+    $('annualCountry')?.addEventListener('change', event => {
+      state.country = event.target.value;
       applyFilterChange({push: true, resetPage: true});
     });
 
@@ -454,6 +688,12 @@
       applyFilterChange({push: true, resetPage: true});
     });
 
+    $('annualPageSize')?.addEventListener('change', event => {
+      const n = parseInt(event.target.value, 10);
+      state.pageSize = VALID_PAGE_SIZES.has(n) ? n : DEFAULT_PAGE_SIZE;
+      applyFilterChange({push: true, resetPage: true});
+    });
+
     $('annualSgfOnly')?.addEventListener('change', event => {
       state.sgf = Boolean(event.target.checked);
       applyFilterChange({push: true, resetPage: true});
@@ -467,13 +707,11 @@
     });
 
     $('annualReset')?.addEventListener('click', () => {
-      state.category = '';
-      state.tournament = '';
-      state.q = '';
-      state.status = '';
-      state.showScheduled = false;
-      state.sgf = false;
-      state.sort = 'date_desc';
+      Object.assign(state, {
+        category: '', tournament: '', stage: 'all', month: '', dateFrom: '', dateTo: '',
+        country: '', q: '', status: '', showScheduled: false, sgf: false, sort: 'date_desc',
+        pageSize: DEFAULT_PAGE_SIZE,
+      });
       renderYearControls();
       applyFilterChange({push: true, resetPage: true});
     });
@@ -528,7 +766,7 @@
       syncUrl(false);
       if (!state.year) {
         setStatus('当前暂无已收录的对局记录。', 'empty');
-        renderRows({items: [], page: {index: 1, size: PAGE_SIZE, total: 0, pages: 1}});
+        renderRows({items: [], page: {index: 1, size: state.pageSize, total: 0, pages: 1}});
         return;
       }
       await loadMatches();
