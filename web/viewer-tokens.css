@@ -240,6 +240,9 @@
   --space-8: 2.5rem;
   --space-10: 3rem;
 
+  --text-team-secondary: 0.88em;
+  --text-rank-label: 0.8em;
+  --radius-indicator: 1px;
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;

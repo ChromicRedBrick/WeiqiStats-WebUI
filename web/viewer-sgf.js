@@ -140,9 +140,16 @@
   }
   function gameLabel(g, index) {
     const [a, b] = M.participants(g);
-    return `第${index + 1}局 · ${M.dateLabel(g.date)} · ${a?.name_zh || '待定'} / ${b?.name_zh || '待定'}`;
+    return `${g.sourceGameLabel || '第' + (index + 1) + '局'} · ${M.dateLabel(g.date)} · ${a?.name_zh || '待定'} / ${b?.name_zh || '待定'}`;
   }
   function activeGame() { return games.find(g => g.id === matchId) || null; }
+
+  const tabBar = document.getElementById('matchTabs');
+  const matchTabs = tabBar && window.GoViewerUI.tabs(tabBar, {
+    manual: true,
+    onActivate: tab => selectTab(tab === tabSgf ? 'sgf' : 'info'),
+  });
+  matchTabs?.set(tabInfo);
 
   function syncTabClass(active) {
     dialog.classList.toggle('sgf-tab-active', !!active);
@@ -161,7 +168,8 @@
     pendingStudy = false;
     panel.replaceChildren(); panel.hidden = true; body.hidden = false;
     tabInfo?.classList.add('active'); tabSgf?.classList.remove('active');
-    tabInfo?.setAttribute('aria-selected', 'true'); tabSgf?.setAttribute('aria-selected', 'false');
+    if (tabSgf) tabSgf.hidden = false;
+    matchTabs?.set(tabInfo);
     syncTabClass(false);
   }
 
@@ -181,23 +189,20 @@
     pendingStudy = false;
     panel.replaceChildren(); panel.hidden = true; body.hidden = false;
     tabInfo?.classList.add('active'); tabSgf?.classList.remove('active');
-    tabInfo?.setAttribute('aria-selected', 'true'); tabSgf?.setAttribute('aria-selected', 'false');
+    matchTabs?.set(tabInfo);
     syncTabClass(false);
-    if (tabSgf) {
-      const has = games.some(g => g.sgf?.present);
-      tabSgf.textContent = has ? '棋谱 · 已关联' : '棋谱';
-    }
+    updateTabLabel();
   }
 
   function selectTab(name) {
-    const sgf = name === 'sgf';
+    const sgf = name === 'sgf' && !tabSgf?.hidden;
     if (!sgf) {
       // 返回资料页签只切换显示：棋谱面板 DOM、当前节点与试下状态都保留，不重新载入。
       stopAutoplay();
       seq++;
     }
     tabInfo?.classList.toggle('active', !sgf); tabSgf?.classList.toggle('active', sgf);
-    tabInfo?.setAttribute('aria-selected', String(!sgf)); tabSgf?.setAttribute('aria-selected', String(sgf));
+    matchTabs?.set(sgf ? tabSgf : tabInfo);
     syncTabClass(sgf);
     body.hidden = sgf; panel.hidden = !sgf;
     dialog.dispatchEvent(new CustomEvent('go:match-tab', {detail: sgf ? 'sgf' : null}));
@@ -246,7 +251,8 @@
 
   function updateTabLabel() {
     if (!tabSgf) return;
-    const has = games.some(g => g.sgf?.present);
+    tabSgf.hidden = !games.length;
+    const has = games.some(g => g.sgf?.present || g.has_sgf);
     tabSgf.textContent = has ? '棋谱 · 已关联' : '棋谱';
   }
 
@@ -355,7 +361,7 @@
     if (tournamentName) eyebrowParts.push(tournamentName);
     if (edNum) eyebrowParts.push(`第${edNum}届`);
     if (roundName) eyebrowParts.push(roundName);
-    if (matchNum && games.length > 1) eyebrowParts.push(`第${matchNum}局`);
+    if (games.length > 1 && (g?.sourceGameLabel || matchNum)) eyebrowParts.push(g?.sourceGameLabel || `第${matchNum}局`);
     const eyebrow = eyebrowParts.join(' · ') || match.label || '围棋对局';
 
     const players = matchPlayerDisplay(g, data);
@@ -385,7 +391,7 @@
     if (g && M.hasResult(g)) {
       resultStr = M.matchResult(g);
     } else if (match.result_detail || match.result_type) {
-      resultStr = match.result_detail || match.result_type;
+      resultStr = M.shortenTimeoutText(match.result_detail || match.result_type);
     } else if (sgf?.meta?.result) {
       resultStr = `${sgf.meta.result}（棋谱）`;
     }
@@ -540,7 +546,7 @@
     if (tournamentName) eyebrowParts.push(tournamentName);
     if (edNum) eyebrowParts.push(`第${edNum}届`);
     if (roundName) eyebrowParts.push(roundName);
-    if (matchNum && games.length > 1) eyebrowParts.push(`第${matchNum}局`);
+    if (games.length > 1 && (g?.sourceGameLabel || matchNum)) eyebrowParts.push(g?.sourceGameLabel || `第${matchNum}局`);
     const eyebrow = eyebrowParts.join(' · ') || match.label || '围棋对局';
 
     const players = matchPlayerDisplay(g, data);
@@ -563,7 +569,7 @@
     if (g && M.hasResult(g)) {
       resultStr = M.matchResult(g);
     } else if (match.result_detail || match.result_type) {
-      resultStr = match.result_detail || match.result_type;
+      resultStr = M.shortenTimeoutText(match.result_detail || match.result_type);
     } else if (data.sgf?.meta?.result) {
       resultStr = data.sgf.meta.result;
     }
@@ -1771,8 +1777,6 @@ GoViewerSgfFind.submitCoordText(panel.querySelector('#sgfFindCoord')?.value);
     updateAutoplayUi();
   }
 
-  document.getElementById('matchTabInfo')?.addEventListener('click', () => selectTab('info'));
-  document.getElementById('matchTabSgf')?.addEventListener('click', () => selectTab('sgf'));
   dialog.addEventListener('click', event => {
     const button = event.target.closest('[data-sgf-open]');
     if (button) { matchId = button.dataset.sgfOpen; selectTab('sgf'); }
@@ -1803,6 +1807,15 @@ GoViewerSgfFind.submitCoordText(panel.querySelector('#sgfFindCoord')?.value);
       return;
     }
   });
+  const matchModal = window.GoViewerUI.dialog(dialog, {
+    beforeClose() {
+      if (!trialSession?.hasTrialMoves()) return true;
+      if (!confirm('当前有未保存的试下落子，关闭将丢弃试下。是否确认离开？')) return false;
+      trialSession = null;
+      return true;
+    },
+  });
+  dialog.querySelector('.modal-header .close-btn')?.setAttribute('data-ui-dialog-close', '');
 
   window.addEventListener('beforeunload', event => {
     if (trialSession && trialSession.hasTrialMoves()) {
@@ -1949,7 +1962,7 @@ GoViewerSgfFind.submitCoordText(panel.querySelector('#sgfFindCoord')?.value);
       return; // Do not process normal SGF navigation keys in trial mode
     }
 
-    if (target.closest('input,textarea,select,[contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || target.closest('[role="tab"],input,textarea,select,[contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey) return;
     const actions = {ArrowLeft: 'prev', ArrowRight: 'next', Home: 'start', End: 'end'};
     if (!(event.key in actions)) return;
     event.preventDefault(); navigate(actions[event.key]);
@@ -1972,7 +1985,7 @@ find.init({
   renderPosition,
 });
 
-  window.GoViewerSgf = {updateMatchDialog, syncGames, selectTab, load, reset, openStudy,
+  window.GoViewerSgf = {updateMatchDialog, syncGames, selectTab, load, reset, openStudy, openDialog: matchModal.open,
     context: () => ({matchId, loadedFor, hasData: !!data, tabActive: !panel.hidden}),
     openMatch: id => { matchId = id; selectTab('sgf'); }};
 })();

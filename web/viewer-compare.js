@@ -10,15 +10,6 @@
   const HEAT_TIER_UPPER = {t1: 30, t2: 50, t3: 60, t4: 75, t5: 90};
   const MIN_PEAK_DECIDED = 3;
   const GROUP_LABELS = {nationality: '按国籍', generation: '按世代', custom: '自定义'};
-  const PRESETS = {
-    women: [
-      ['唐嘉雯'], ['於之莹', '於之瑩', '于之莹'], ['崔精'], ['金恩持'],
-      ['上野爱咲美', '上野愛咲美'], ['藤泽里菜', '藤澤里菜'],
-    ],
-    china: [['柯洁'], ['李轩豪'], ['丁浩']],
-    korea: [['申真谞'], ['朴廷桓'], ['卞相壹']],
-    'china-korea': [['柯洁'], ['申真谞'], ['丁浩'], ['李轩豪'], ['朴廷桓']],
-  };
 
   const state = {
     players: [],       // [{id, name_zh, nationality}]
@@ -38,7 +29,6 @@
   let lastPayload = null;
   let reqToken = 0;
   let compareController = null;
-  let presetController = null;
 
   const $ = id => document.getElementById(id);
 
@@ -110,16 +100,7 @@
     setStatus((blocked ? '当前服务无法应用所选筛选。' : '当前服务支持基础对比。') + update, blocked);
   }
 
-  function setPresetStatus(message) {
-    const status = $('comparePresetStatus');
-    status.textContent = message;
-    status.hidden = !message;
-  }
-
   function setPlayers(players) {
-    presetController?.abort();
-    $('comparePreset').value = '';
-    setPresetStatus('');
     state.players = players;
     refreshSelection();
   }
@@ -139,7 +120,7 @@
     }
     wrap.innerHTML = state.players.map(p => `
       <span class="compare-chip">
-        ${flagHtml(p.nationality)}
+        ${flagHtml(p)}
         <span>${E(p.name_zh || p.id)}</span>
         <button type="button" class="compare-chip-rm" data-rm="${E(p.id)}" aria-label="移除 ${E(p.name_zh || p.id)}">×</button>
       </span>
@@ -181,7 +162,7 @@
       const strength = p.opponent_strength;
       const wrText = wr && wr.decided ? `${wr.wins}-${wr.losses} (${fmtPct(wr.win_rate)})` : '—';
       return `<tr>
-        <td><a class="compare-leader-player" href="player.html?id=${encodeURIComponent(p.id)}">${flagHtml(p.nationality)}<span>${E(p.name_zh)}</span></a></td>
+        <td><a class="compare-leader-player" href="player.html?id=${encodeURIComponent(p.id)}">${flagHtml(p)}<span>${E(p.name_zh)}</span></a></td>
         <td class="col-num">${ov.total}</td>
         <td class="col-num">${ov.wins}</td>
         <td class="col-num">${ov.losses}</td>
@@ -257,7 +238,7 @@
       const diffStr = diff == null ? '—' : `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}pp`;
       const diffCls = diff != null && Math.abs(diff) >= 5 ? ' is-wide' : '';
       return `<div class="dumbbell-row">
-        <span class="dumbbell-name">${flagHtml(p.nationality)}${E(p.name_zh)}</span>
+        <span class="dumbbell-name">${flagHtml(p)}${E(p.name_zh)}</span>
         <div class="dumbbell-track" title="执黑 ${fmtPct(b.win_rate)} / 执白 ${fmtPct(w.win_rate)}">
           ${midLineHtml}
           ${spanHtml}
@@ -337,7 +318,7 @@
       const eligible = p.by_month.filter(m => m.decided >= MIN_PEAK_DECIDED && m.win_rate != null);
       const peakRate = eligible.length ? Math.max(...eligible.map(m => m.win_rate)) : null;
       return `<tr>
-      <td>${flagHtml(p.nationality)} ${E(p.name_zh)}</td>
+      <td>${flagHtml(p)} ${E(p.name_zh)}</td>
       ${p.by_month.map(m => {
         if (!m.total) return '<td><span class="compare-section-hint">—</span></td>';
         const href = linkTo('player.html', {
@@ -366,7 +347,7 @@
         const arena = p.main_arena;
         const region = arena && codes[arena.code];
         return `<tr>
-        <td>${flagHtml(p.nationality)} ${E(p.name_zh)}</td>
+        <td>${flagHtml(p)} ${E(p.name_zh)}</td>
         ${Object.keys(codes).map(code => {
           const b = p.by_country?.[code];
           return `<td class="col-num">${b && b.decided ? `${b.wins}-${b.losses} (${fmtPct(b.win_rate)})` : '—'}</td>`;
@@ -388,7 +369,7 @@
     const {from, to} = dateBounds(query);
     const head = `<tr><th>行 ＼ 列</th>${players.map(p => `<th>${E(p.name_zh)}</th>`).join('')}</tr>`;
     const body = players.map(pa => `<tr>
-      <td>${flagHtml(pa.nationality)} ${E(pa.name_zh)}</td>
+      <td>${flagHtml(pa)} ${E(pa.name_zh)}</td>
       ${players.map(pb => {
         if (pa.id === pb.id) return '<td class="nxn-diag">—</td>';
         const cell = matrix?.[pa.id]?.[pb.id];
@@ -504,7 +485,7 @@
     $('compareLeadersGrid').innerHTML = (data.leaderboards || []).map(item => `
       <div class="compare-leader-card">
         <span class="compare-leader-label">${E(item.label)}</span>
-        <a class="compare-leader-player" href="player.html?id=${encodeURIComponent(item.player_id)}">${flagHtml(item.nationality)}<span>${E(item.player_name)}</span></a>
+        <a class="compare-leader-player" href="player.html?id=${encodeURIComponent(item.player_id)}">${flagHtml(item)}<span>${E(item.player_name)}</span></a>
         <span class="compare-leader-val">${E(item.display)}</span>
       </div>
     `).join('') || '<span class="compare-section-hint">当前筛选区间暂无有效样本。</span>';
@@ -588,95 +569,20 @@
     }
   }
 
-  async function applyPreset(key) {
-    presetController?.abort();
-    const names = PRESETS[key];
-    if (!names) {
-      setPresetStatus('');
-      return;
-    }
-    const controller = new AbortController();
-    presetController = controller;
-    setPresetStatus('正在读取快捷组合…');
-    try {
-      const resolved = await Promise.all(names.map(async variants => {
-        for (const name of variants) {
-          const result = await client.searchComparePlayers(name, 10, {controller});
-          const matches = result.items.filter(player =>
-            [player.name_zh, player.name_native, ...(player.aliases || [])].includes(name));
-          if (matches.length === 1) return matches[0];
-        }
-        return null;
-      }));
-      if (controller.signal.aborted) return;
-      const players = [...new Map(resolved.filter(Boolean).map(p => [p.id, p])).values()];
-      const missing = names.filter((_, i) => !resolved[i]).map(variants => variants[0]);
-      if (players.length < 2) {
-        setPresetStatus('当前档案中的组合棋手不足两位。');
-        return;
-      }
-      setPresetStatus(missing.length ? `未匹配：${missing.join('、')}` : '');
-      state.players = players;
-      refreshSelection();
-    } catch (err) {
-      if (!controller.signal.aborted) setPresetStatus('快捷组合加载失败。');
-    }
-  }
-
   function bindEvents() {
     const searchInput = $('comparePlayerSearch');
     const resultsBox = $('compareSearchResults');
-    let searchTimer = 0;
-    let searchController = null;
-
-    const hideResults = () => {
-      clearTimeout(searchTimer);
-      searchController?.abort();
-      resultsBox.hidden = true;
-      resultsBox.innerHTML = '';
-    };
-    searchInput.addEventListener('input', () => {
-      const q = searchInput.value.trim();
-      hideResults();
-      if (!q) return;
-      searchTimer = setTimeout(async () => {
-        const controller = new AbortController();
-        searchController = controller;
-        try {
-          const res = await client.searchComparePlayers(q, 10, {controller});
-          if (controller.signal.aborted) return;
-          const items = res.items;
-          if (!items.length) {
-            resultsBox.innerHTML = '<div class="compare-section-hint" style="padding:0.45rem 0.6rem;">未找到匹配棋手</div>';
-            resultsBox.hidden = false;
-            return;
-          }
-          resultsBox.innerHTML = items.map(p => `
-            <button type="button" class="compare-search-item" data-id="${E(p.id)}" data-name="${E(p.name_zh || p.id)}" data-nat="${E(p.nationality || '')}">
-              ${flagHtml(p.nationality)}<span>${E(p.name_zh || p.id)}</span>
-            </button>
-          `).join('');
-          resultsBox.hidden = false;
-          resultsBox.querySelectorAll('.compare-search-item').forEach(btn => {
-            btn.onclick = () => {
-              const id = btn.dataset.id;
-              if (!state.players.some(p => p.id === id) && state.players.length < 12) {
-                setPlayers([...state.players, {id, name_zh: btn.dataset.name, nationality: btn.dataset.nat}]);
-              }
-              searchInput.value = '';
-              hideResults();
-            };
-          });
-        } catch (err) {
-          if (controller.signal.aborted) return;
-          resultsBox.textContent = err?.message || '棋手搜索失败。';
-          resultsBox.hidden = false;
+    const suggestions = window.GoViewerUI.combobox(searchInput, resultsBox, {
+      messageClass: 'compare-section-hint',
+      fetchItems: async (query, signal) => (await client.searchComparePlayers(query, 10, {signal})).items || [],
+      renderOption: player => '<button type="button" class="compare-search-item" data-id="' + E(player.id) + '">'
+        + flagHtml(player) + '<span>' + E(player.name_zh || player.id) + '</span></button>',
+      onSelect(player) {
+        if (!state.players.some(selected => selected.id === player.id) && state.players.length < 12) {
+          setPlayers([...state.players, player]);
         }
-      }, 180);
-    });
-
-    document.addEventListener('pointerdown', ev => {
-      if (!resultsBox.hidden && !searchInput.parentElement?.contains(ev.target)) hideResults();
+        searchInput.value = '';
+      },
     });
 
     $('compareYearSelect').addEventListener('change', ev => {
@@ -693,8 +599,6 @@
         runCompare();
       });
     }
-    $('comparePreset').addEventListener('change', ev => applyPreset(ev.target.value));
-
     $('compareStrictToggle').addEventListener('change', ev => {
       state.strict = ev.target.checked;
       syncUrl();
@@ -716,7 +620,7 @@
 
     $('compareClearPlayers').onclick = () => {
       searchInput.value = '';
-      hideResults();
+      suggestions.hide();
       setPlayers([]);
     };
 

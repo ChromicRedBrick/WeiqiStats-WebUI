@@ -76,7 +76,7 @@
     const key = typeof item === 'string'
       ? item
       : (item?.category || item?.tournament?.category || 'world');
-    return ({world: '世界大赛', women_world: '女子世界大赛', international: '其他国际比赛', domestic: '国内比赛'})[key] || '其他国际比赛';
+    return ({world: '世界大赛', women_world: '女子世界大赛', international: '其他国际比赛', domestic: '国内比赛', archive_only: '仅赛事档案'})[key] || '其他国际比赛';
   };
   const WORLD_BOUNDARY_TOURNAMENTS = new Set(['world_cmc', 'world_masters', 'bw_t_b947b606eb']);
   const WORLD_TEAM_TOURNAMENTS = new Set(['nongshim', 'jinro', 'sbs_world', 'jinlongcheng_team']);
@@ -643,14 +643,17 @@
     ? ''
     : (m.winner?.id || m.winner_id || m.series_winner_id || '');
   const hasResult = m => matchStatus(m) !== 'pending' && matchStatus(m) !== 'scheduled';
-  const matchResult = m => matchStatus(m) === 'no_result' ? '无胜负'
+  const shortenTimeoutText = text => String(text || '')
+    .replace(/^((?:执)?[黑白])(?:棋方|棋|方)?因对手超时获胜/, (_, color) => `${color.replace(/^执/, '')}对手超时胜`)
+    .replace(/因对手超时获胜/g, '对手超时胜');
+  const matchResult = (m, options) => matchStatus(m) === 'no_result' ? '无胜负'
     : matchStatus(m) === 'scheduled' ? '待赛'
     : matchStatus(m) === 'pending' ? pendingLabel()
     : (m.isSeries || m.series_score) && (!m.result_detail || m.result_detail === '胜' || m.result_detail === `${m.series_score} 胜出`) ? `${m.series_score} 胜出`
-    : m.result_detail || m.result_type || '—';
+    : ((options?.full ? (m.result_detail || m.result_type) : shortenTimeoutText(m.result_detail || m.result_type)) || '—');
   const winnerLabel = m => !m.winner?.id ? ''
     : (m.isSeries || m.series_score) && (!m.result_detail || m.result_detail === '胜') ? `${m.series_score} 胜出`
-    : String(m.result_detail || m.result_type || '胜').replace(/^(?:执)?[黑白](?:棋方|棋|方)?/,'') || '胜';
+    : shortenTimeoutText(String(m.result_detail || m.result_type || '胜').replace(/^(?:执)?[黑白](?:棋方|棋|方)?/,'')) || '胜';
   const editionPlayers = data => (data.roster || collectPlayers({edition:data})).slice().sort((a,b)=>a.name_zh.localeCompare(b.name_zh,'zh-CN'));
   const isGroupedPlayerLabel = player => /^(?:(?:[韩韓中日台]|韩国|中国|日本|外援)\s*\d+[-－—]\d+|台第[一二三四五六七八九十]+位|日大三冠)$/.test(player?.name_zh || '');
   function mainStagePlayers(data) {
@@ -862,7 +865,7 @@
           : `${dateLabel(subgames[0].date)} ～ ${dateLabel(subgames.at(-1).date)}`,
         next_match_id: winner.id ? finalId : '', subgames,
         tooltip: `${decider ? '挑战者决定战' : '半决赛番棋'} (${score})${round?.series_advantage_note ? ' · ' + round.series_advantage_note : ''}${round?.date_range ? ' · ' + round.date_range : ''}\n` +
-          subgames.map((g, k) => `第${k + 1}局 (${dateLabel(g.date)}): ${g.winner?.name_zh || '胜者待定'} · ${g.result_detail || g.result_type || '—'}`).join('\n')
+          subgames.map((g, k) => `第${k + 1}局 (${dateLabel(g.date)}): ${g.winner?.name_zh || '胜者待定'} · ${shortenTimeoutText(g.result_detail || g.result_type) || '—'}`).join('\n')
       };
     });
   }
@@ -2533,6 +2536,9 @@
     if (isTeamCompetition(data, opts.meta)) {
       return {mode: 'team', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'team', plan: null};
     }
+    if (foxArchiveDrawView(data)) {
+      return {mode: 'archive_graph', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'fox_archive_verified_advancement', plan: null};
+    }
     const sourceView = sourceRoundsForView(data);
     const view = roundsForView(data);
     const sourceMain = sourceView.mainRounds || [];
@@ -2590,7 +2596,75 @@
     if (!check.ok) return listResult(check.reason);
     return {mode: 'bracket', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: check.reason, plan: check.plan};
   }
+  // Published series summaries are matchup nodes, not extra individual games.
+  // Render the actual staged draw without inventing bracket links for redraws.
+  function foxArchiveDrawView(data) {
+    if (data?.tournament?.id !== 'fox_popularity_open') return null;
+    const summaryCode = /^FOX-(\d+)-(\d+)-SUM$/i;
+    const key = match => participants(match).map(p => p?.id || '').sort().join('|');
+    const roundView = sourceRoundsForView(data);
+    const isSummary = m => summaryCode.test(m.bracket_code || '');
+    const sourceStage = round => Number(summaryCode.exec(
+      (round.matches || []).find(isSummary)?.bracket_code || '')?.[1] || 0);
+    const sourceRounds = (data.rounds || []).filter(r => sourceStage(r) > 0)
+      .sort((a, b) => sourceStage(a) - sourceStage(b) || Number(a.round_order) - Number(b.round_order));
+    const summaries = sourceRounds.flatMap(r => (r.matches || []).filter(isSummary));
+    const pairCount = new Map();
+    for (const m of summaries) pairCount.set(key(m), (pairCount.get(key(m)) || 0) + 1);
+    const rawGames = (data.rounds || []).flatMap(r => (r.matches || []).filter(g => !isSummary(g)));
+    const mainRounds = sourceRounds.flatMap(round => {
+      const source = round.matches || [];
+      const localIds = new Set(source.map(m => m.id));
+      const matches = source.filter(isSummary).map(m => {
+        const prefix = m.bracket_code.replace(/SUM$/i, 'G').toUpperCase();
+        const winner = participants(m).find(p => p?.id === (m.series_winner_id || m.winner_id));
+        const pair = key(m);
+        const subgames = rawGames.filter(g => {
+          const code = (g.bracket_code || '').toUpperCase();
+          if (/^FOX-\d+-\d+-G\d+$/.test(code)) return code.startsWith(prefix);
+          const [a, b] = participants(g);
+          return a?.id && b?.id && a.id !== b.id && pair === key(g) &&
+            (localIds.has(g.id) || pairCount.get(pair) === 1);
+        });
+        return {...m, ...(winner ? {winner, winner_id: winner.id} : {}), subgames};
+      });
+      // Original rounds remain in the edition payload; only published matchup nodes belong in this draw.
+      return matches.length ? [{...round, matches}] : [];
+    });
+    const nested = new Set(mainRounds.flatMap(r => r.matches.flatMap(m => m.subgames.map(g => g.id))));
+    return mainRounds.some(r => r.matches.some(m => summaryCode.test(m.bracket_code || '')))
+      ? {...roundView, mainRounds, thirdPlaceRound: null,
+        unclassifiedRounds: roundView.unclassifiedRounds.map(round => ({
+          ...round, matches: round.matches.filter(m => !nested.has(m.id)),
+        })).filter(round => round.matches.length)} : null;
+  }
+  function isFoxArchiveSummary(data, match) {
+    return data?.tournament?.id === 'fox_popularity_open' &&
+      /^FOX-\d+-\d+-SUM$/i.test(match?.bracket_code || '');
+  }
+  function foxArchiveGameLabel(game) {
+    const number = (game?.notes || '').match(/第([\d一二三四五六七八九十]+)局/)?.[1];
+    return number ? '第' + number + '局' : '局次未注明';
+  }
+  function foxArchiveEdges(view) {
+    if (!view) return [];
+    const rows = new Map();
+    view.mainRounds.forEach((round, stage) => {
+      for (const match of round.matches) rows.set(match.id, {match, stage});
+    });
+    const edges = [];
+    for (const {match, stage} of rows.values()) {
+      const next = rows.get(match.next_match_id);
+      if (!next || next.stage <= stage) continue;
+      const winnerId = match.winner?.id || match.winner_id || match.series_winner_id;
+      if (!winnerId || !participants(next.match).some(player => player?.id === winnerId)) continue;
+      edges.push({sourceId: match.id, targetId: next.match.id,
+        player: match.winner?.name_zh || '', kind: 'winner'});
+    }
+    return edges;
+  }
   function supportsStageDrawView(data) {
+    if (foxArchiveDrawView(data)) return true;
     if (!data || isTeamCompetition(data) || isMixedEliminationDraw(data)) return false;
     const rawMain = sourceRoundsForView(data).mainRounds || [];
     if (rawMain.length < 2) return false;
@@ -2832,9 +2906,9 @@
   }
   const api = {escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
     isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
-    aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
+    aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
-    matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, isRegionalCompetitionCollection, isAsianGamesMultiEvent, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
+    matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, isRegionalCompetitionCollection, isAsianGamesMultiEvent, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, shortenTimeoutText, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
     matchStatus, statusLabel, STATUS_LABELS, winnerId, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerModel = api;

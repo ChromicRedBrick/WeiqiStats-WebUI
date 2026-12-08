@@ -437,7 +437,7 @@
     }
     function currentMatches() {
       const data = currentData();
-      if (!data) return [];
+      if (!data || data.tournament?.category === 'archive_only') return [];
       return (data.rounds || []).flatMap(round => (round.matches || []).map(match => ({round, match})));
     }
     function latestFirst(a, b) {
@@ -565,7 +565,7 @@
             meta: [player.name_native && player.name_native !== player.name_zh ? player.name_native : '',
               player.name_romanized && player.name_romanized !== player.name_native ? player.name_romanized : '',
               flags.info(player.nationality).name || ''].filter(Boolean).join(' · '),
-            iconHtml: player.nationality ? flags.html(player.nationality) : svg('person'),
+            iconHtml: player.nationality ? flags.html({nationality: player.nationality}) : svg('person'),
             run: () => {
               if (standalone) location.href = 'player.html?id=' + encodeURIComponent(player.id);
               else window.showPlayer(player.id);
@@ -609,7 +609,7 @@
           .sort(latestFirst);
         const seenMatchIds = new Set(localMatches.map(({match}) => match.id));
         const extraRemote = (remoteQuery === q ? remoteMatches : [])
-          .filter(item => item && item.id && !seenMatchIds.has(item.id));
+          .filter(item => item && item.id && item.category !== 'archive_only' && !seenMatchIds.has(item.id));
         const matchedMatches = [
           ...localMatches.slice(0, 5).map(({round, match}) => ({
             kind: 'match',
@@ -986,6 +986,28 @@
   function initUiSettingsMenu() {
     const menu = document.getElementById('uiSettingsMenu');
     const panel = menu?.querySelector('.ui-settings-panel');
+    if (panel && window.GoViewerFlags && !panel.querySelector('[data-flag-basis]')) {
+      panel.insertAdjacentHTML('afterbegin', `
+        <div class="ui-settings-row">
+          <span class="ui-settings-label">棋手旗帜</span>
+          <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋手旗帜">
+            <button class="view-toggle-btn" type="button" data-flag-basis="association" title="按当时棋院显示，缺少棋院时使用国籍">棋院</button>
+            <button class="view-toggle-btn" type="button" data-flag-basis="nationality">国籍</button>
+            <button class="view-toggle-btn" type="button" data-flag-basis="hidden">不显示</button>
+          </div>
+        </div>`);
+      const buttons = panel.querySelectorAll('[data-flag-basis]');
+      const sync = () => buttons.forEach(btn => {
+        const active = btn.dataset.flagBasis === window.GoViewerFlags.getBasis();
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      buttons.forEach(btn => btn.addEventListener('click', () => {
+        window.GoViewerFlags.setBasis(btn.dataset.flagBasis);
+      }));
+      window.addEventListener('go:flag-basis-changed', sync);
+      sync();
+    }
     if (panel && !panel.querySelector('[data-current-rank-pref]')) {
       panel.querySelector('[data-export-light-toggle]').closest('.ui-settings-row').insertAdjacentHTML('beforebegin', `
         <div class="ui-rank-settings">

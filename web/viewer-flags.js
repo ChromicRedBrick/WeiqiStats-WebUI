@@ -43,12 +43,120 @@
     if (code === 'EUR') return {code, name:'欧洲', title:'欧洲'};
     return {code:code || 'UNK', name:code && code !== 'UNK' ? code : '—', title:'地区未知'};
   }
-  function html(value) {
+  const preferenceKey = 'go_player_flag_basis_v1';
+  const normalizeBasis = value => value === 'association' || value === 'hidden' ? value : 'nationality';
+  let basis = 'nationality';
+  try { basis = normalizeBasis(root.localStorage?.getItem(preferenceKey)); } catch (_) {}
+  const syncBasisAttribute = () => root.document?.documentElement?.setAttribute('data-player-flag-basis', basis);
+  syncBasisAttribute();
+  function associationCountry(value) {
+    const name = String(value || '').trim();
+    if (/海峰棋院|台湾棋院|台灣棋院|臺灣棋院|中国围棋会|中國圍棋會|中華職業圍棋協會/.test(name)) return 'TPE';
+    if (/日本棋院|关西棋院|関西棋院/.test(name)) return 'JPN';
+    if (/韩国棋院|韓國棋院/.test(name)) return 'KOR';
+    if (/中国围棋协会|中國圍棋協會|中国棋院|中國棋院/.test(name)) return 'CHN';
+    return '';
+  }
+  function dateBounds(value) {
+    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(value || '').trim());
+    if (!m) return null;
+    const y = +m[1], month = +(m[2] || 1), day = +(m[3] || 1);
+    const start = new Date(Date.UTC(y, month - 1, day));
+    if (start.getUTCFullYear() !== y || start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) return null;
+    const end = m[3] ? start : m[2] ? new Date(Date.UTC(y, month, 0)) : new Date(Date.UTC(y, 11, 31));
+    return [start.getTime(), end.getTime()];
+  }
+  function playerCountry(player, match) {
+    if (!player) return '';
+    if (!match) return associationCountry(player.default_kiin);
+    if (Array.isArray(match.subgames) && match.subgames.length) {
+      const countries = new Set(match.subgames.map(game => playerCountry(player, game)).filter(Boolean));
+      return countries.size === 1 ? [...countries][0] : '';
+    }
+    const when = dateBounds(match.date);
+    const countries = new Set((player.affiliations || []).filter(period => {
+      if (!when || (!period.start_date && !period.end_before)) return false;
+      const start = period.start_date ? dateBounds(period.start_date) : null;
+      const end = period.end_before ? dateBounds(period.end_before) : null;
+      return (!period.start_date || start && when[0] >= start[1]) &&
+        (!period.end_before || end && when[1] < end[0]);
+    }).map(period => associationCountry(period.kiin)).filter(Boolean));
+    if (countries.size === 1) return [...countries][0];
+    if (countries.size > 1) return '';
+    const id = player.id;
+    if (!id) return '';
+    const black = match.black_player?.id || match.black_player_id;
+    const white = match.white_player?.id || match.white_player_id;
+    return associationCountry(id === black ? match.black_association : id === white ? match.white_association : '');
+  }
+  function markup(value) {
     const flag = info(value);
     return flag.file ? `<img class="country-flag" src="${flag.file}" alt="${flag.name}" title="${flag.title}" data-country="${flag.code}" width="24" height="16">`
       : `<span class="country-label" title="${escape(flag.title)}" data-country="${escape(flag.code)}">${escape(flag.name)}</span>`;
   }
-  const api = {countries, aliases, normalize, info, html};
+  function playerMarkup(nationality, association, attrs) {
+    if (basis === 'hidden') return `<span${attrs} hidden></span>`;
+    return markup(basis === 'association' && association ? association : nationality).replace(/^(<\w+)/, '$1' + attrs);
+  }
+  function html(value, match) {
+    if (!value || typeof value !== 'object') return markup(value);
+    const nat = value.nationality || '';
+    const association = playerCountry(value, match);
+    const needsHistory = match?.date && value.id && !Array.isArray(value.affiliations);
+    const attrs = ` data-player-flag-nationality="${escape(nat)}" data-player-flag-association="${escape(association)}"` +
+      (needsHistory ? ` data-player-flag-id="${escape(value.id)}" data-player-flag-date="${escape(match.date)}"` : '');
+    if (needsHistory && basis === 'association') scheduleHistory();
+    return playerMarkup(nat, association, attrs);
+  }
+  const historyCache = new Map();
+  let historyTimer;
+  function scheduleHistory() {
+    if (!root.document || historyTimer) return;
+    historyTimer = root.setTimeout(() => { historyTimer = null; loadHistories(); }, 0);
+  }
+  async function loadHistories() {
+    if (basis !== 'association' || !root.GoStatsDataClient?.player) return;
+    const elements = [...root.document.querySelectorAll('[data-player-flag-id]')];
+    const ids = [...new Set(elements.map(el => el.dataset.playerFlagId))];
+    let cursor = 0;
+    async function worker() {
+      while (cursor < ids.length) {
+        const id = ids[cursor++];
+        if (!historyCache.has(id)) {
+          historyCache.set(id, Promise.resolve(root.GoStatsDataClient.player(id, {page_size: 1}))
+            .then(profile => profile?.player?.affiliations || []).catch(() => []));
+        }
+        const affiliations = await historyCache.get(id);
+        if (basis !== 'association') continue;
+        root.document.querySelectorAll('[data-player-flag-id]').forEach(el => {
+          if (el.dataset.playerFlagId !== id) return;
+          const country = playerCountry({id, affiliations}, {date: el.dataset.playerFlagDate});
+          if (country) el.dataset.playerFlagAssociation = country;
+          replaceFlag(el);
+        });
+      }
+    }
+    await Promise.all(Array.from({length: Math.min(6, ids.length)}, worker));
+  }
+  function replaceFlag(el) {
+    const nat = el.dataset.playerFlagNationality, association = el.dataset.playerFlagAssociation;
+    const attrs = [...el.attributes].filter(attr => attr.name.startsWith('data-player-flag-'))
+      .map(attr => ` ${attr.name}="${escape(attr.value)}"`).join('');
+    el.outerHTML = playerMarkup(nat, association, attrs);
+  }
+  function setBasis(value) {
+    basis = normalizeBasis(value);
+    syncBasisAttribute();
+    try { root.localStorage?.setItem(preferenceKey, basis); } catch (_) {}
+    if (root.document) root.document.querySelectorAll('[data-player-flag-nationality]').forEach(replaceFlag);
+    if (basis === 'association') scheduleHistory();
+    if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent('go:flag-basis-changed', {detail: basis}));
+  }
+  if (root.addEventListener) root.addEventListener('storage', event => {
+    if (event.key === preferenceKey) setBasis(event.newValue);
+  });
+  const api = {countries, aliases, normalize, info, html, associationCountry, playerCountry, setBasis,
+    getBasis: () => basis, loadHistories};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerFlags = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -26,13 +26,12 @@
     exclude: '', excludePrelim: '',
   };
   const dom = {};
+  let viewTabs;
   let requestToken = 0;
   let lastPayload = null;
-  let searchTimers = {a: 0, b: 0};
-  let searchTokens = {a: 0, b: 0};
-  let picking = {a: false, b: false};
-  let activeOption = {a: -1, b: -1};
-  let options = {a: [], b: []};
+  const picking = {a: false, b: false};
+  const pickerControls = {};
+  let restorePickerFocus;
 
   // -------------------------------------------------------------------------
   // 基础工具
@@ -206,7 +205,7 @@
       : `<span class="h2h-player-name">${E(name)}</span>`;
     return `
       <div class="h2h-player-identity">
-        ${region?.file ? `<span class="h2h-player-flag">${flag(player.nationality)}</span>` : ''}
+        ${region?.file || player.default_kiin ? `<span class="h2h-player-flag">${flag(player)}</span>` : ''}
         <strong data-player-name="${side}">${link}${M.currentRankHtml(player, 'profiles')}</strong>
       </div>
       ${meta ? `<p class="h2h-player-meta">${E(meta)}</p>` : ''}
@@ -227,139 +226,72 @@
       a: state.a ? {id: state.a, name_zh: state.a, known: false} : null,
       b: state.b ? {id: state.b, name_zh: state.b, known: false} : null,
     };
+    const focused = document.activeElement;
+    const focusSide = restorePickerFocus || focused?.dataset.change || focused?.dataset.search;
+    const currentQuery = focused?.dataset.search ? focused.value : '';
+    Object.values(pickerControls).forEach(control => control.destroy());
     dom.playerA.innerHTML = playerCard('a', players.a);
     dom.playerB.innerHTML = playerCard('b', players.b);
     dom.swap.disabled = !state.a && !state.b;
     for (const side of ['a', 'b']) {
       const change = dom[side === 'a' ? 'playerA' : 'playerB'].querySelector(`[data-change="${side}"]`);
       if (change) change.addEventListener('click', () => togglePicker(side));
-      const input = dom[side === 'a' ? 'playerA' : 'playerB'].querySelector(`[data-search="${side}"]`);
-      if (input) bindPicker(side, input);
-      if (picking[side]) {
-        renderOptions(side);
-        if (input) input.focus();
+      const card = side === 'a' ? dom.playerA : dom.playerB;
+      const input = card.querySelector('[data-search]');
+      pickerControls[side] = window.GoViewerUI.combobox(input, card.querySelector('.h2h-picker-list'), {
+        delay: 220, initialActive: true, activeClass: 'active', messageClass: 'h2h-picker-empty',
+        fetchItems: async (query, signal) =>
+          (await window.GoStatsDataClient.searchComparePlayers(query, 12, {signal})).items || [],
+        renderOption: item => playerOption(item, side),
+        onSelect: item => chooseOption(side, item),
+        onEscape: () => togglePicker(side, false, true),
+      });
+      if (focusSide === side) {
+        if (picking[side] && focused?.dataset.search) {
+          input.value = currentQuery;
+          input.focus({preventScroll: true});
+          if (currentQuery) pickerControls[side].search();
+        } else change?.focus({preventScroll: true});
       }
     }
+    restorePickerFocus = null;
   }
 
-  function togglePicker(side) {
-    picking[side] = !picking[side];
+  function togglePicker(side, open = !picking[side], restoreFocus = false) {
+    picking[side] = open;
     const card = side === 'a' ? dom.playerA : dom.playerB;
-    const picker = card.querySelector(`[data-picker="${side}"]`);
-    const button = card.querySelector(`[data-change="${side}"]`);
-    if (picker) picker.hidden = !picking[side];
-    if (button) button.setAttribute('aria-expanded', String(picking[side]));
-    if (picking[side]) {
-      options[side] = [];
-      activeOption[side] = -1;
-      renderOptions(side);
-      const input = card.querySelector(`[data-search="${side}"]`);
-      if (input) { input.value = ''; input.focus(); }
-    }
+    const picker = card.querySelector('[data-picker]');
+    const button = card.querySelector('[data-change]');
+    picker.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    pickerControls[side].hide();
+    if (open) {
+      const input = card.querySelector('[data-search]');
+      input.value = '';
+      input.focus();
+    } else if (restoreFocus) button.focus();
   }
 
-  function bindPicker(side, input) {
-    input.addEventListener('input', () => {
-      clearTimeout(searchTimers[side]);
-      const query = input.value.trim();
-      if (!query) { options[side] = []; activeOption[side] = -1; renderOptions(side); return; }
-      searchTimers[side] = setTimeout(() => { runSearch(side, query); }, 220);
-    });
-    input.addEventListener('keydown', event => handlePickerKey(side, event));
+  function playerOption(item, side) {
+    const meta = [nationName(item.nationality), item.default_kiin || '—',
+      item.birth_date ? '生日 ' + item.birth_date : null,
+      item.romanized && item.romanized !== item.name_zh ? item.romanized : null]
+      .filter(Boolean).join(' · ');
+    const alias = item.matched_alias ? '<span class="h2h-picker-alias">别名：' + E(item.matched_alias) + '</span>' : '';
+    return '<button type="button" class="h2h-picker-option" data-pick-player="' + E(item.id) + '" data-side="' + side + '">'
+      + '<span class="h2h-picker-flag">' + flag(item) + '</span>'
+      + '<span class="h2h-picker-text"><strong>' + E(item.name_zh) + '</strong><small>' + E(meta) + '</small>' + alias + '</span></button>';
   }
 
-  function handlePickerKey(side, event) {
-    const list = options[side];
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (!list.length) return;
-      event.preventDefault();
-      const delta = event.key === 'ArrowDown' ? 1 : -1;
-      activeOption[side] = (activeOption[side] + delta + list.length) % list.length;
-      renderOptions(side);
-      return;
-    }
-    if (event.key === 'Enter') {
-      if (!list.length) return;
-      event.preventDefault();
-      chooseOption(side, Math.max(0, activeOption[side]));
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      picking[side] = false;
-      const card = side === 'a' ? dom.playerA : dom.playerB;
-      const picker = card.querySelector(`[data-picker="${side}"]`);
-      const button = card.querySelector(`[data-change="${side}"]`);
-      if (picker) picker.hidden = true;
-      if (button) button.setAttribute('aria-expanded', 'false');
-      button?.focus();
-    }
-  }
-
-  function renderOptions(side) {
-    const card = side === 'a' ? dom.playerA : dom.playerB;
-    const list = card.querySelector(`#h2hOptions${side.toUpperCase()}`);
-    const input = card.querySelector(`[data-search="${side}"]`);
-    if (!list) return;
-    const items = options[side];
-    if (!items.length) {
-      list.innerHTML = '<p class="h2h-picker-empty" role="status">输入姓名后从候选里选择一名棋手。同名候选会列出国家、棋院等区分信息。</p>';
-      if (input) input.setAttribute('aria-activedescendant', '');
-      return;
-    }
-    list.innerHTML = items.map((item, index) => {
-      const meta = [nationName(item.nationality), item.default_kiin || '—',
-        item.birth_date ? `生日 ${item.birth_date}` : null,
-        item.romanized && item.romanized !== item.name_zh ? item.romanized : null]
-        .filter(Boolean).join(' · ');
-      const alias = item.matched_alias ? `<span class="h2h-picker-alias">别名：${E(item.matched_alias)}</span>` : '';
-      return `<button type="button" class="h2h-picker-option${index === activeOption[side] ? ' active' : ''}"
-        role="option" id="h2hOpt${side.toUpperCase()}${index}" aria-selected="${index === activeOption[side]}"
-        data-pick-player="${E(item.id)}" data-side="${side}" data-index="${index}">
-        <span class="h2h-picker-flag">${flag(item.nationality)}</span>
-        <span class="h2h-picker-text"><strong>${E(item.name_zh)}</strong><small>${E(meta)}</small>${alias}</span>
-      </button>`;
-    }).join('');
-    if (input) {
-      input.setAttribute('aria-activedescendant', activeOption[side] >= 0
-        ? `h2hOpt${side.toUpperCase()}${activeOption[side]}` : '');
-    }
-    list.querySelectorAll('[data-pick-player]').forEach(button => {
-      button.addEventListener('click', () => chooseOption(side, Number(button.dataset.index)));
-    });
-  }
-
-  async function runSearch(side, query) {
-    const token = ++searchTokens[side];
-    const card = side === 'a' ? dom.playerA : dom.playerB;
-    const list = card.querySelector(`#h2hOptions${side.toUpperCase()}`);
-    if (list) list.innerHTML = '<p class="h2h-picker-empty" role="status">正在搜索…</p>';
-    try {
-      const result = await api('api/head-to-head/players', {q: query, limit: 12});
-      if (token !== searchTokens[side]) return;
-      options[side] = result.items || [];
-      activeOption[side] = options[side].length ? 0 : -1;
-      renderOptions(side);
-    } catch (error) {
-      if (token !== searchTokens[side]) return;
-      options[side] = [];
-      activeOption[side] = -1;
-      if (list) list.innerHTML = `<p class="h2h-picker-empty" role="alert">搜索失败：${E(error.message)}</p>`;
-    }
-  }
-
-  function chooseOption(side, index) {
-    const item = options[side][index];
-    if (!item) return;
+  function chooseOption(side, item) {
     if (state[side === 'a' ? 'b' : 'a'] === item.id) {
       setStatus('请选择两名不同棋手。', 'error');
-      return;
+      return false;
     }
     state[side] = item.id;
     state.page = 1;
-    picking[side] = false;
-    options[side] = [];
-    activeOption[side] = -1;
+    restorePickerFocus = side;
+    togglePicker(side, false);
     writeUrl(true);
     load();
   }
@@ -644,11 +576,10 @@
       ? `<p class="h2h-review">待核：${E((item.review_labels || []).join('；') || '需人工确认')}</p>` : '';
     const protect = !isPublic && item.protected
       ? '<span class="h2h-badge h2h-badge-protect" title="已锁定记录，按现有赛果展示">保留</span>' : '';
-    const detail = String(item.result_text || '').trim();
+    const detail = M.shortenTimeoutText(String(item.result_text || '').trim());
     const genericWin = /^(?:(?:执)?[黑白](?:棋方|棋|方)?)?(?:胜|获胜)$|^胜法未载$/.test(detail);
     const result = item.outcome === 'win'
-      ? (!detail || genericWin ? (item.result_method_label || '—')
-        : detail.replace(/^([黑白])棋因对手超时获胜$/, '$1对手超时胜'))
+      ? (!detail || genericWin ? (item.result_method_label || '—') : detail)
       : ['no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
         ? item.outcome_label : (detail || item.outcome_label || '—');
     const reviewDetail = item.outcome === 'review' && detail && detail !== result && !genericWin
@@ -769,20 +700,17 @@
   function renderPager(payload) {
     const pagination = payload.pagination || {page: 1, pages: 1, total: 0};
     const total = pagination.total || 0;
-    dom.pager.innerHTML = `
-      <button type="button" class="btn" id="h2hPrev" ${pagination.page <= 1 ? 'disabled' : ''}>上一页</button>
-      <span class="h2h-page-info" role="status">第 ${pagination.page} / ${Math.max(1, pagination.pages)} 页 ·
-        共 ${number(total)} ${state.view === 'series' ? '个系列赛' : '局'}${pagination.list_filtered ? '（列表筛选后）' : ''}</span>
-      <button type="button" class="btn" id="h2hNext" ${pagination.page >= pagination.pages ? 'disabled' : ''}>下一页</button>
-      <label class="h2h-page-size">每页<select id="h2hPageSize">${SIZE_OPTIONS.map(size =>
-        `<option value="${size}"${size === state.size ? ' selected' : ''}>${size}</option>`).join('')}</select>条</label>`;
-    $('h2hPrev').addEventListener('click', () => { state.page = Math.max(1, pagination.page - 1); writeUrl(true); load(); });
-    $('h2hNext').addEventListener('click', () => { state.page = Math.min(pagination.pages, pagination.page + 1); writeUrl(true); load(); });
-    $('h2hPageSize').addEventListener('change', event => {
-      state.size = Number(event.target.value) || DEFAULT_SIZE;
-      state.page = 1;
-      writeUrl(true);
-      load();
+    const navigate = page => { state.page = page; writeUrl(true); load(); };
+    window.GoViewerUI.pager.render(dom.pager, {
+      ...pagination, total, pageSize: state.size, pageSizes: SIZE_OPTIONS,
+      ids: {prev: 'h2hPrev', next: 'h2hNext', size: 'h2hPageSize'},
+      classes: {info: 'h2h-page-info', size: 'h2h-page-size'},
+      labels: {
+        sizeSuffix: '条',
+        info: (page, pages) => `第 ${page} / ${pages} 页 · 共 ${number(total)} ${state.view === 'series' ? '个系列赛' : '局'}${pagination.list_filtered ? '（列表筛选后）' : ''}`,
+      },
+      onPageChange: navigate,
+      onPageSizeChange(size) { state.size = size; navigate(1); },
     });
   }
 
@@ -816,11 +744,10 @@
     renderPager(payload);
     renderNotes(payload);
     if (state.view === 'series') renderSeries(payload); else renderGames(payload);
-    for (const tab of dom.tabs.querySelectorAll('[data-view]')) {
-      const active = tab.dataset.view === state.view;
-      tab.classList.toggle('active', active);
-      tab.setAttribute('aria-selected', String(active));
-    }
+    const selected = dom.tabs.querySelector('[data-view="' + state.view + '"]');
+    viewTabs.set(selected);
+    for (const tab of dom.tabs.querySelectorAll('[role="tab"]')) tab.classList.toggle('active', tab === selected);
+    $('h2hList').setAttribute('aria-labelledby', selected.id);
     showBody(true);
     const summary = payload.summary || {};
     const total = payload.pagination?.total || 0;
@@ -908,20 +835,8 @@
       writeUrl(true);
       load();
     });
-    dom.tabs.addEventListener('click', event => {
-      const tab = event.target.closest('[data-view]');
-      if (!tab) return;
-      switchView(tab.dataset.view);
-    });
-    dom.tabs.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-      const tabs = [...dom.tabs.querySelectorAll('[data-view]')];
-      const index = tabs.findIndex(tab => tab.dataset.view === state.view);
-      const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-      event.preventDefault();
-      next.focus();
-      switchView(next.dataset.view);
-    });
+    viewTabs = window.GoViewerUI.tabs(dom.tabs, {onActivate: tab => switchView(tab.dataset.view)});
+    viewTabs.set(dom.tabs.querySelector('[data-view="' + state.view + '"]'));
     dom.filterToggle.addEventListener('click', () => {
       dom.filterBody.classList.toggle('h2h-filters-open');
       syncFilterPills(String(new Date().getFullYear() - 2));
@@ -1020,13 +935,7 @@
     document.addEventListener('click', event => {
       if (!event.target.closest('.h2h-player')) {
         for (const side of ['a', 'b']) {
-          if (!picking[side]) continue;
-          picking[side] = false;
-          const card = side === 'a' ? dom.playerA : dom.playerB;
-          const picker = card.querySelector(`[data-picker="${side}"]`);
-          const button = card.querySelector(`[data-change="${side}"]`);
-          if (picker) picker.hidden = true;
-          if (button) button.setAttribute('aria-expanded', 'false');
+          if (picking[side]) togglePicker(side, false);
         }
       }
     });

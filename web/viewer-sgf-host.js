@@ -14,23 +14,23 @@
   let sgfLoadPromise = null;
 
   function ensureStylesheet(href) {
-    if (document.querySelector(`link[rel="stylesheet"][href="${href}"], link[rel="stylesheet"][href$="/${href}"]`)) {
-      return;
-    }
+    const url = window.GoViewerUI.assetUrl(href);
+    if ([...document.querySelectorAll('link[rel="stylesheet"]')].some(link => link.href === url)) return;
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = href;
+    link.href = url;
     document.head.appendChild(link);
   }
 
   function loadScriptSequential(src) {
     return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[src="${src}"], script[src$="/${src}"]`)) {
+      const url = window.GoViewerUI.assetUrl(src);
+      if ([...document.scripts].some(script => script.src === url)) {
         resolve();
         return;
       }
       const script = document.createElement('script');
-      script.src = src;
+      script.src = url;
       script.async = false;
       script.onload = () => resolve();
       script.onerror = () => {
@@ -132,7 +132,7 @@
     }
     const sgf = window.GoViewerSgf;
     if (typeof sgf?.openMatch === 'function') {
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) sgf.openDialog();
       sgf.openMatch(matchId);
       return true;
     }

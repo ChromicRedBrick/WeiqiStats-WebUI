@@ -37,14 +37,15 @@
     }
     if (chartScriptPromise) return chartScriptPromise;
     chartScriptPromise = new Promise((resolve, reject) => {
-      const existing = document.querySelector('script[src="viewer-ratings-chart.js"], script[src$="/viewer-ratings-chart.js"]');
+      const src = window.GoViewerUI.assetUrl('viewer-ratings-chart.js');
+      const existing = [...document.scripts].find(script => script.src === src);
       if (existing) {
         existing.addEventListener('load', () => resolve(window.GoViewerRatingsChart), {once: true});
         existing.addEventListener('error', () => reject(new Error('图表组件加载失败')), {once: true});
         return;
       }
       const script = document.createElement('script');
-      script.src = 'viewer-ratings-chart.js';
+      script.src = src;
       script.async = true;
       script.onload = () => resolve(window.GoViewerRatingsChart);
       script.onerror = () => {
@@ -235,6 +236,8 @@
     container.appendChild(shell);
 
     const body = shell.querySelector('[data-ratings-body]');
+    body.id = `player-ratings-panel-${++uidCounter}`;
+    body.setAttribute('role', 'tabpanel');
     const badge = shell.querySelector('[data-ratings-badge]');
     const tabs = shell.querySelector('[data-ratings-tabs]');
     const headOptions = shell.querySelector('[data-ratings-options]');
@@ -587,6 +590,7 @@
             const altNames = (system.player_names || []).filter(n => n && n !== playerZh);
             const titleAttr = altNames.length ? `登记名：${altNames.join('、')}` : '';
             return `<button type="button" role="tab" class="player-ratings-tab" data-system="${esc(system.id)}"
+              id="${body.id}-${esc(system.id)}" aria-controls="${body.id}"
               aria-selected="${active}" tabindex="${active ? 0 : -1}"${titleAttr ? ` title="${esc(titleAttr)}"` : ''}>
               <span>${esc(system.name)}</span>
               <small data-linked="${system.linked ? '1' : '0'}">${esc(latestVal)}</small>
@@ -610,7 +614,10 @@
       tabs.innerHTML = tabsHtml(payload);
       headOptions.innerHTML = inactiveFilterHtml(payload) + (payload.status === 'ok' ? coverageHtml(payload) : '');
       bindCoverageDisclosures(headOptions);
-      if (restoreTab) tabs.querySelector('[aria-selected="true"]')?.focus({preventScroll: true});
+      const selected = tabs.querySelector('[aria-selected="true"]');
+      systemTabs?.set(selected, {focus: restoreTab});
+      if (selected) body.setAttribute('aria-labelledby', selected.id);
+      else body.removeAttribute('aria-labelledby');
       if (restoreInactive) headOptions.querySelector('[data-include-inactive]')?.focus({preventScroll: true});
     }
 
@@ -1019,9 +1026,14 @@
       if (summary) summary.textContent = `历史明细（${total} 条）`;
       const container = details.querySelector('[data-ratings-table-container]');
       if (container && details.open) {
+        const active = container.contains(document.activeElement) ? document.activeElement : null;
+        const focus = active?.matches('[data-page-size]') ? '[data-page-size]'
+          : ['prev', 'next'].includes(active?.dataset.page) ? `[data-page="${active.dataset.page}"]` : null;
         container.innerHTML = tableInnerHtml(payload);
         state.tableRendered = true;
         bindTableInteractions(payload);
+        if (focus) (container.querySelector(focus + ':not(:disabled)')
+          || container.querySelector('[data-page-size]'))?.focus({preventScroll: true});
       }
     }
 
@@ -1323,29 +1335,19 @@
       });
     }
 
+    let systemTabs;
     function bindTabs() {
       headOptions.addEventListener('change', event => {
         if (!event.target.matches('[data-include-inactive]')) return;
         navigate({includeInactive: event.target.checked, page: 1}, {push: false});
       });
-      tabs.addEventListener('click', event => {
-        const systemId = event.target.closest('[data-system]')?.dataset.system;
+      systemTabs = window.GoViewerUI.tabs(tabs, {onActivate(tab) {
+        const systemId = tab.dataset.system;
         if (!systemId || state.system === systemId) return;
         const preset = state.preset === 'custom' ? 'custom' : (state.preset || '36');
         const range = preset === 'custom' ? {from: state.from, to: state.to} : presetRange(preset, systemId);
         navigate({system: systemId, from: range.from, to: range.to, page: 1, preset}, {push: true});
-      });
-      tabs.addEventListener('keydown', event => {
-        const buttons = [...tabs.querySelectorAll('[data-system]')];
-        const current = buttons.indexOf(event.target);
-        if (current < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const offset = event.key === 'ArrowLeft' ? -1 : 1;
-        const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-          : (current + offset + buttons.length) % buttons.length;
-        buttons[index].focus();
-        buttons[index].click();
-      });
+      }});
     }
 
     function bindRange(payload) {
@@ -1382,19 +1384,16 @@
     }
 
     function bindPager(payload) {
-      body.querySelector('[data-page="prev"]')?.addEventListener('click', () => {
-        if (state.page <= 1) return;
-        navigate({page: state.page - 1}, {push: false});
-      });
-      body.querySelector('[data-page="next"]')?.addEventListener('click', () => {
-        const pages = (payload.pagination || {}).pages || 0;
-        if (state.page >= pages) return;
-        navigate({page: state.page + 1}, {push: false});
-      });
-      body.querySelector('[data-page-size]')?.addEventListener('change', event => {
-        const size = parseInt(event.target.value, 10);
-        if (!PAGE_SIZES.includes(size)) return;
-        navigate({pageSize: size, page: 1}, {push: false});
+      window.GoViewerUI.pager.update({
+        prev: body.querySelector('[data-page="prev"]'),
+        next: body.querySelector('[data-page="next"]'),
+        size: body.querySelector('[data-page-size]'),
+      }, {
+        page: state.page, pages: payload.pagination?.pages || 1,
+        onPageChange(page) { navigate({page}, {push: false}); },
+        onPageSizeChange(size) {
+          if (PAGE_SIZES.includes(size)) navigate({pageSize: size, page: 1}, {push: false});
+        },
       });
     }
 

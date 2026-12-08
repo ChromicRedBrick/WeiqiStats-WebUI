@@ -97,6 +97,7 @@ body[data-theme="dark"].h2h-page {
 .h2h-player-identity { display: flex; align-items: center; gap: .4rem; max-width: 100%; }
 .h2h-player[data-side="b"] .h2h-player-identity { flex-direction: row-reverse; }
 .h2h-player-flag { display: inline-flex; align-items: center; flex-shrink: 0; }
+.h2h-player-flag:has(> [data-player-flag-nationality][hidden]) { display: none; }
 .h2h-player-identity strong { font-family: var(--font-display); font-size: clamp(1rem, 2.2vw, 1.6rem); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .h2h-player-link { color: var(--text-main); text-decoration: none; border-bottom: 1px solid transparent; }
 .h2h-player-link:hover, .h2h-player-link:focus-visible { border-bottom-color: var(--accent); }

@@ -18,10 +18,6 @@ const chartIcon = (name, size = 14) => {
   return window.GoViewerRatingsChart?.iconSvg ? window.GoViewerRatingsChart.iconSvg(name, size) : '';
 };
 
-const presetFlag = (nat) => {
-  return window.GoViewerFlags?.html ? window.GoViewerFlags.html(nat, { size: 15 }) : '';
-};
-
 const trendPresets = [
   ['all', '全部'], ['year', '今年'], ['1y', '近1年'], ['2y', '近2年'],
   ['3y', '近3年'], ['5y', '近5年'], ['10y', '近10年']
@@ -51,6 +47,7 @@ let comparisonRequest = 0;
 let trendRequest = 0;
 let trendViewEvents = null;
 let rankingComparePlayers = [];
+const pickedTrendLabels = new Map();
 
 function isStandalonePage() {
   return Boolean(document.body?.classList.contains('ratings-page'));
@@ -175,29 +172,15 @@ function bindTableSort(table, sort, render) {
 }
 
 function renderRatingsPager(pager, {page, limit, total}, update) {
-  const pages = Math.max(1, Math.ceil(total / limit));
-  const previousId = pager.id === 'rankingPager' ? 'btnRankPrev' : 'btnComparePrev';
-  const nextId = pager.id === 'rankingPager' ? 'btnRankNext' : 'btnCompareNext';
-  pager.innerHTML = `
-    <label>每页 <select aria-label="每页条数"><option value="50">50</option><option value="100">100</option></select></label>
-    <button class="btn btn-sm" id="${previousId}" type="button" ${page <= 1 ? 'disabled' : ''}>上一页</button>
-    <form><label>第 <input aria-label="跳转页码" type="number" min="1" max="${pages}" value="${page}"> / ${pages} 页</label></form>
-    <button class="btn btn-sm" id="${nextId}" type="button" ${page >= pages ? 'disabled' : ''}>下一页</button>
-    <span class="pager-info">共 ${total} 条</span>`;
-  const select = pager.querySelector('select');
-  const input = pager.querySelector('input');
-  const setPage = (target, size, focus) => {
-    update(target, size);
-    (pager.querySelector(focus + ':not(:disabled)') || pager.querySelector('input'))?.focus();
-  };
-  select.value = String(limit);
-  select.onchange = () => setPage(1, Number(select.value), 'select');
-  pager.querySelector('form').onsubmit = event => {
-    event.preventDefault();
-    if (Number.isInteger(input.valueAsNumber)) setPage(input.valueAsNumber, limit, 'input');
-  };
-  pager.querySelector(`#${previousId}`).onclick = () => setPage(page - 1, limit, `#${previousId}`);
-  pager.querySelector(`#${nextId}`).onclick = () => setPage(page + 1, limit, `#${nextId}`);
+  const ranking = pager.id === 'rankingPager';
+  window.GoViewerUI.pager.render(pager, {
+    page, pageSize: limit, total, pageSizes: [50, 100], mode: 'jump',
+    ids: {prev: ranking ? 'btnRankPrev' : 'btnComparePrev', next: ranking ? 'btnRankNext' : 'btnCompareNext'},
+    classes: {button: 'btn btn-sm', info: 'pager-info'},
+    labels: {jump: '跳转页码', info: (_page, _pages, total) => '共 ' + total + ' 条'},
+    onPageChange(target) { update(target, limit); },
+    onPageSizeChange(size) { update(1, size); },
+  });
 }
 
 /* 棋手档案跳转：独立工作区把当前视图写入 back，资料页可原样返回。 */
@@ -317,8 +300,8 @@ function inactiveFilterParam() {
   return currentSystem === 'china' && includeInactive ? '&include_inactive=1' : '';
 }
 
-async function apiGet(path) {
-  const resp = await fetch(path, { headers: { 'Accept': 'application/json' } });
+async function apiGet(path, signal) {
+  const resp = await fetch(path, { headers: { 'Accept': 'application/json' }, signal });
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
     throw new Error(err.error || `请求失败 (${resp.status})`);
@@ -390,6 +373,7 @@ function getRatingsAdmin() {
   return ratingsAdmin;
 }
 
+let workspaceTabs;
 function renderTabs() {
   const isEdit = !isPublicRatings() && Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
   const tabsContainer = document.getElementById('ratingsTabs');
@@ -406,15 +390,21 @@ function renderTabs() {
     tabs.push({ id: 'batches', label: '批次管理' });
   }
 
+  const restoreFocus = tabsContainer.contains(document.activeElement);
   tabsContainer.innerHTML = tabs.map(t => `
-    <button class="ratings-tab-btn ${currentTab === t.id ? 'active' : ''}" data-tab="${t.id}" type="button">
+    <button class="ratings-tab-btn ${currentTab === t.id ? 'active' : ''}" id="ratingsTab-${t.id}" data-tab="${t.id}" type="button" role="tab" aria-controls="ratingsContent">
       ${esc(t.label)}
     </button>
   `).join('');
 
-  tabsContainer.querySelectorAll('.ratings-tab-btn').forEach(btn => {
-    btn.onclick = () => switchTab(btn.dataset.tab);
-  });
+  workspaceTabs ||= window.GoViewerUI.tabs(tabsContainer, {onActivate: tab => switchTab(tab.dataset.tab)});
+  const selected = tabsContainer.querySelector('.active');
+  workspaceTabs.set(selected, {focus: restoreFocus});
+  if (selected) {
+    const panel = document.getElementById('ratingsContent');
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', selected.id);
+  }
 }
 
 async function switchTab(tabId, targetPlayer = '') {
@@ -770,7 +760,7 @@ function displayRanking() {
   const offset = (rankingPage - 1) * rankingLimit;
   const rowsHtml = rows.slice(offset, offset + rankingLimit).map(e => {
     const flagHtml = (isGoRatings && e.country && window.GoViewerFlags?.html)
-      ? window.GoViewerFlags.html(e.country) + ' '
+      ? window.GoViewerFlags.html({nationality: e.country}) + ' '
       : (isGoRatings && e.country ? `<span class="player-orig-sub">[${esc(e.country)}]</span> ` : '');
     const subName = isGoRatings && e.name_en && e.name_en !== e.player_clean
       ? `<span class="player-orig-sub" title="英文名">${esc(e.name_en)}</span>`
@@ -1240,7 +1230,7 @@ let chartShowGrid = true;
 let chartPtSize = 'auto';
 let currentTimePreset = 'all';
 let pendingTrendRange = null;
-let currentTrendPlayers = ['柯洁'];
+let currentTrendPlayers = [];
 let compareViewMode = 'charts'; // 'charts' | 'table'
 let currentComparisonRenderer = null;
 
@@ -1255,12 +1245,8 @@ async function renderTrendView(targetPlayer = '') {
   if (targetPlayer) {
     currentTrendPlayers = splitTrendPlayerNames(targetPlayer);
   }
-  if (!currentTrendPlayers || currentTrendPlayers.length === 0) {
-    currentTrendPlayers = ['柯洁'];
-  }
-
   content.innerHTML = `
-    <!-- 工具栏与经典预设集成行 -->
+    <!-- 工具栏与自定义组合 -->
     <div class="ratings-toolbar trend-compact-toolbar">
       <div class="ratings-filter-group">
         <label>体系
@@ -1278,13 +1264,6 @@ async function renderTrendView(targetPlayer = '') {
         <details id="trendPresets" class="ratings-style-popover">
           <summary class="btn btn-sm">预设 ▾</summary>
           <div class="trend-quick-presets-bar">
-            <button type="button" class="btn btn-sm btn-preset-pill" data-players="柯洁, 申真谞" data-mode="two-diff">${chartIcon('trend', 13)} 柯申对决</button>
-            <button type="button" class="btn btn-sm btn-preset-pill" data-players="柯洁, 丁浩" data-mode="two-diff">${presetFlag('CHN')} 柯丁双雄</button>
-            <button type="button" class="btn btn-sm btn-preset-pill" data-players="柯洁, 李轩豪, 丁浩" data-mode="multi-rating">${presetFlag('CHN')} 中国三甲</button>
-            <button type="button" class="btn btn-sm btn-preset-pill" data-sys="korea" data-players="申真谞, 朴廷桓, 卞相壹" data-mode="multi-rating">${presetFlag('KOR')} 韩国三甲</button>
-            <button type="button" class="btn btn-sm btn-preset-pill" data-players="柯洁, 申真谞, 丁浩, 李轩豪, 朴廷桓" data-mode="multi-rating">${chartIcon('users', 13)} 中韩五强</button>
-            <button type="button" class="btn btn-sm btn-preset-pill" data-sys="goratings" data-players="李昌镐, 李世石, 柯洁, 申真谞" data-mode="multi-rating">${chartIcon('trend', 13)} GoRatings 跨时代</button>
-            <button type="button" class="btn btn-sm btn-preset-pill" data-sys="goratings" data-players="柯洁, 申真谞" data-mode="two-diff">${chartIcon('trend', 13)} WHR 柯申分差</button>
             <span id="trendCustomPresets" class="trend-custom-presets"></span>
             <button type="button" class="btn btn-sm btn-save-preset" id="btnSaveCustomPreset">保存当前预设</button>
           </div>
@@ -1425,9 +1404,14 @@ async function renderTrendView(targetPlayer = '') {
     runPlayerTrend();
   };
   bindInactiveFilter(runPlayerTrend);
-  const addPlayers = (pickedName) => {
-    const names = splitTrendPlayerNames(searchInput.value);
-    if (pickedName) names[names.length ? names.length - 1 : 0] = pickedName;
+  const addPlayers = picked => {
+    const raw = searchInput.value;
+    const names = splitTrendPlayerNames(picked ? raw.slice(0, Math.max(raw.lastIndexOf(','), raw.lastIndexOf('，')) + 1) : raw);
+    if (picked) {
+      const key = picked.id || picked.value;
+      pickedTrendLabels.set(key, picked.label);
+      names.push(key);
+    }
     if (!names.length) return;
     currentTrendPlayers = [...new Set([...currentTrendPlayers, ...names])];
     searchInput.value = '';
@@ -1438,16 +1422,17 @@ async function renderTrendView(targetPlayer = '') {
   const suggestions = bindPlayerSuggestions(
     searchInput, document.getElementById('trendPlayerOptions'),
     () => searchInput.value.split(/[,，]/).at(-1).trim(),
-    async query => {
-      if (systemSelect.value !== 'goratings') return searchPlayerDirectory(query);
-      const result = await apiGet(ratingReadPath(`goratings/players?q=${encodeURIComponent(query)}&limit=12`));
+    async (query, requestSignal) => {
+      if (systemSelect.value !== 'goratings') return searchPlayerDirectory(query, requestSignal);
+      const result = await apiGet(ratingReadPath(`goratings/players?q=${encodeURIComponent(query)}&limit=12`), requestSignal);
       return (result.players || []).map(player => ({
+        id: player.goratings_id ? String(player.goratings_id) : null,
         value: player.name_zh || player.name_en,
         label: player.name_zh || player.name_en,
         detail: [player.name_zh ? player.name_en : '', player.country].filter(Boolean).join(' · ')
       }));
     },
-    item => addPlayers(item.value), signal
+    addPlayers, signal
   );
   document.getElementById('trendPlayerForm').onsubmit = event => {
     event.preventDefault();
@@ -1635,8 +1620,8 @@ async function renderTrendView(targetPlayer = '') {
   await runPlayerTrend();
 }
 
-async function searchPlayerDirectory(query) {
-  const result = await window.GoStatsDataClient.searchPlayers(query, 12);
+async function searchPlayerDirectory(query, signal) {
+  const result = await window.GoStatsDataClient.searchPlayers(query, 12, {signal});
   return (result.items || []).map(player => ({
     value: player.name_zh || player.name_native || player.romanized,
     label: player.name_zh || player.name_native || player.romanized,
@@ -1651,73 +1636,20 @@ async function searchPlayerDirectory(query) {
 }
 
 function bindPlayerSuggestions(input, list, query, search, pick, signal) {
-  let items = [];
-  let index = -1;
-  let generation = 0;
-  let timer;
-  const hide = () => {
-    clearTimeout(timer);
-    generation++;
-    items = [];
-    index = -1;
-    list.hidden = true;
-    list.replaceChildren();
-    input.setAttribute('aria-expanded', 'false');
-    input.removeAttribute('aria-activedescendant');
-  };
-  const focusItem = (next) => {
-    index = next;
-    const option = list.children[index];
-    input.setAttribute('aria-activedescendant', option.id);
-    for (const item of list.children) item.setAttribute('aria-selected', String(item === option));
-    option.scrollIntoView({block: 'nearest'});
-  };
-  input.addEventListener('input', () => {
-    hide();
-    const term = query();
-    if (!term) return;
-    const request = generation;
-    timer = setTimeout(async () => {
-      try {
-        const found = await search(term);
-        if (request !== generation || signal.aborted || term !== query() || document.activeElement !== input) return;
-        items = found.filter(item => item.value);
-        if (!items.length) return;
-        list.innerHTML = items.map((item, i) => `
-          <div id="${list.id}-${i}" role="option" aria-selected="false" data-index="${i}">
-            <span>${esc(item.label)}</span>
-            ${item.detail ? `<small>${esc(item.detail)}</small>` : ''}
-          </div>
-        `).join('');
-        list.hidden = false;
-        input.setAttribute('aria-expanded', 'true');
-      } catch (_) {}
-    }, 180);
-  }, {signal});
-  input.addEventListener('blur', hide, {signal});
-  input.addEventListener('keydown', event => {
-    if (event.isComposing || list.hidden) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const next = event.key === 'ArrowDown' ? (index + 1) % items.length
-        : (index <= 0 ? items.length - 1 : index - 1);
-      focusItem(next);
-    } else if (event.key === 'Enter' && index >= 0) {
-      event.preventDefault();
-      pick(items[index]);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      hide();
-    }
-  }, {signal});
-  list.addEventListener('mousedown', event => event.preventDefault(), {signal});
-  list.addEventListener('click', event => {
-    const option = event.target.closest('[data-index]');
-    if (option) pick(items[Number(option.dataset.index)]);
-  }, {signal});
-  signal.addEventListener('abort', hide, {once: true});
-  return {hide};
+  return window.GoViewerUI.combobox(input, list, {
+    extractQuery: query,
+    fetchItems: async (term, signal) => {
+      const items = (await search(term, signal)).filter(item => item.value);
+      const counts = new Map();
+      for (const item of items) counts.set(item.label, (counts.get(item.label) || 0) + 1);
+      return items.map(item => counts.get(item.label) > 1 && item.id
+        ? {...item, detail: [item.detail, item.id].filter(Boolean).join(' · ')} : item);
+    },
+    renderOption: (item, {index}) => '<div data-index="' + index + '"><span>' + esc(item.label) + '</span>'
+      + (item.detail ? '<small>' + esc(item.detail) + '</small>' : '') + '</div>',
+    onSelect: pick,
+    signal,
+  });
 }
 
 function bindTrendPresets(presets, systems, apply) {
@@ -1804,13 +1736,14 @@ function renderActivePlayerChips() {
 
   listWrap.innerHTML = currentTrendPlayers.map(name => {
     const player = findPlayer(name);
+    const label = player?.player_clean || pickedTrendLabels.get(name) || name;
     const color = colors.get(player);
     return `
       <span class="trend-active-chip"${color ? ` style="--chip-color: ${color};"` : ''} data-player="${esc(name)}">
-        ${canColor(player) ? `<button type="button" class="chip-color-dot" aria-label="切换 ${esc(name)} 曲线颜色" title="切换曲线颜色"></button>` : ''}
-        <span class="chip-name">${esc(name)}</span>
-        ${playerProfileLinkHtml(player?.player_id, name)}
-        <button type="button" class="chip-remove-btn" aria-label="移除 ${esc(name)}" title="移出对比">✕</button>
+        ${canColor(player) ? `<button type="button" class="chip-color-dot" aria-label="切换 ${esc(label)} 曲线颜色" title="切换曲线颜色"></button>` : ''}
+        <span class="chip-name">${esc(label)}</span>
+        ${playerProfileLinkHtml(player?.player_id, label)}
+        <button type="button" class="chip-remove-btn" aria-label="移除 ${esc(label)}" title="移出对比">✕</button>
       </span>
     `;
   }).join('');

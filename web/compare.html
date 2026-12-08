@@ -38,15 +38,6 @@
               <option value="">全部年份</option>
             </select>
           </label>
-          <label>快捷组合
-            <select id="comparePreset">
-              <option value="">自选棋手</option>
-              <option value="women">中日韩女子棋手</option>
-              <option value="china">中国棋手</option>
-              <option value="korea">韩国棋手</option>
-              <option value="china-korea">中韩五人</option>
-            </select>
-          </label>
           <div class="compare-scope-group" id="compareScopeGroup" role="group" aria-label="对局范围口径">
             <button type="button" class="btn btn-sm is-active" data-scope="all" aria-pressed="true">全部对局</button>
             <button type="button" class="btn btn-sm" data-scope="internal" aria-pressed="false">仅群内互战</button>
@@ -63,7 +54,6 @@
         <label>起始日期 <input type="text" id="compareFrom" maxlength="10" placeholder="YYYY-MM-DD"></label>
         <label>截止日期 <input type="text" id="compareTo" maxlength="10" placeholder="YYYY-MM-DD"></label>
       </div>
-      <div class="compare-section-hint" id="comparePresetStatus" role="status" hidden></div>
       <div class="compare-chips" id="compareSelectedChips" aria-label="已选对比棋手"></div>
     </section>
 
@@ -219,6 +209,7 @@
   <script src="viewer-theme.js"></script>
   <script src="viewer-data-client.js"></script>
   <script src="viewer-model.js"></script>
+  <script src="viewer-ui.js"></script>
   <script src="viewer-shell.js"></script>
   <script src="viewer-export.js"></script>
   <script src="viewer-compare-export.js"></script>

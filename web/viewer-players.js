@@ -414,8 +414,7 @@
 
     const total = matched.length;
     const pages = Math.max(1, Math.ceil(total / f.size));
-    if (f.page > pages) f.page = pages;
-    if (f.page < 1) f.page = 1;
+    f.page = window.GoViewerUI.pager.state({page: f.page, pages}).page;
 
     syncControlsFromState();
     syncUrl();
@@ -435,7 +434,7 @@
       els.rangeSummary.textContent = '共 0 人';
       els.emptyText.textContent = '没有找到匹配的人物档案。';
       els.empty.hidden = false;
-      els.pagination.hidden = true;
+      renderPagination(1, 1);
       state.kbdIndex = -1;
       return;
     }
@@ -447,8 +446,8 @@
     const q = state.filters.q;
     els.tbody.innerHTML = rows.map((item, idx) => {
       const href = `player.html?id=${encodeURIComponent(item.id)}`;
-      const flagHtml = item.countryCode && item.countryCode !== 'UNK' && Flags
-        ? Flags.html(item.raw.nationality)
+      const flagHtml = (item.countryCode && item.countryCode !== 'UNK' || item.raw.default_kiin) && Flags
+        ? Flags.html(item.raw)
         : '<span class="players-country-empty" aria-label="地区未填">—</span>';
       const subName = item.nameNative && item.nameNative !== item.nameZh
         ? item.nameNative
@@ -482,30 +481,16 @@
   }
 
   function renderPagination(current, pages) {
-    if (pages <= 1) {
-      els.pagination.hidden = true;
-      els.pagination.innerHTML = '';
-      return;
-    }
-    els.pagination.hidden = false;
-
-    const nums = new Set([1, pages, current - 2, current - 1, current, current + 1, current + 2]);
-    const sorted = [...nums].filter(n => n >= 1 && n <= pages).sort((a, b) => a - b);
-
-    const parts = [];
-    parts.push(`<button type="button" class="players-page-btn" data-page="1" ${current <= 1 ? 'disabled' : ''}>首页</button>`);
-    parts.push(`<button type="button" class="players-page-btn" data-page="${current - 1}" ${current <= 1 ? 'disabled' : ''}>上一页</button>`);
-    let prev = 0;
-    for (const n of sorted) {
-      if (prev && n - prev > 1) parts.push('<span class="players-page-ellipsis" aria-hidden="true">…</span>');
-      parts.push(`<button type="button" class="players-page-btn${n === current ? ' is-current' : ''}" data-page="${n}"${n === current ? ' aria-current="page"' : ''}>${n}</button>`);
-      prev = n;
-    }
-    parts.push(`<button type="button" class="players-page-btn" data-page="${current + 1}" ${current >= pages ? 'disabled' : ''}>下一页</button>`);
-    parts.push(`<button type="button" class="players-page-btn" data-page="${pages}" ${current >= pages ? 'disabled' : ''}>末页</button>`);
-    parts.push(`<label class="players-page-jump">跳至 <input type="number" id="playersPageJumpInput" min="1" max="${pages}" value="${current}" aria-label="跳转到指定页"> / ${pages} 页</label>`);
-
-    els.pagination.innerHTML = parts.join('');
+    window.GoViewerUI.pager.render(els.pagination, {
+      page: current, pages, mode: 'numbered', hideSingle: true,
+      classes: {button: 'players-page-btn', ellipsis: 'players-page-ellipsis', jump: 'players-page-jump'},
+      ids: {jump: 'playersPageJumpInput'},
+      onPageChange(page) {
+        state.filters.page = page;
+        applyFiltersAndRender();
+        window.scrollTo({top: 0, behavior: 'smooth'});
+      },
+    });
   }
 
   function showStatus(message, allowRetry = false) {
@@ -645,25 +630,6 @@
       if (event.target.closest('a,button')) return;
       const tr = event.target.closest('tr[data-player-href]');
       if (tr) location.href = tr.dataset.playerHref;
-    });
-
-    els.pagination.addEventListener('click', event => {
-      const btn = event.target.closest('[data-page]');
-      if (!btn || btn.disabled) return;
-      const next = Number(btn.dataset.page);
-      if (!Number.isInteger(next) || next < 1) return;
-      state.filters.page = next;
-      applyFiltersAndRender();
-      window.scrollTo({top: 0, behavior: 'smooth'});
-    });
-
-    els.pagination.addEventListener('change', event => {
-      const input = event.target.closest('#playersPageJumpInput');
-      if (!input) return;
-      const target = Math.max(1, Math.min(Number(input.max) || 1, Math.trunc(Number(input.value)) || 1));
-      state.filters.page = target;
-      applyFiltersAndRender();
-      window.scrollTo({top: 0, behavior: 'smooth'});
     });
 
     getPlayersEditor()?.bindEditEvents();

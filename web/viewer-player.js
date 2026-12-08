@@ -288,7 +288,7 @@
       label.textContent = '棋手资料';
       return;
     }
-    const flag = activePlayer.nationality ? window.GoViewerFlags.html(activePlayer.nationality) : '';
+    const flag = activePlayer.nationality ? window.GoViewerFlags.html(activePlayer) : '';
     const ratingBit = latestRatingSummary && Number.isFinite(Number(latestRatingSummary.rating))
       ? ` <small class="player-nav-rating">${Number(latestRatingSummary.rating).toFixed(1)}</small>`
       : '';
@@ -1465,7 +1465,7 @@
   function gamesRowHtml(row) {
     const labels = M.matchListLabels(row, row.roundName);
     const editionMeta = labels.smallCompilation ? String(row.editionMeta || '').replace(/^第[^ ·]+届\s*(?:·\s*)?/, '') : row.editionMeta;
-    const flag = row.opponent.nationality ? window.GoViewerFlags.html(row.opponent.nationality) : '';
+    const flag = row.opponent.nationality ? window.GoViewerFlags.html(row.opponent, row) : '';
     const name = E(row.opponent.name_zh || '—');
     const opponent = row.opponent.id
       ? `<a class="player-games-opponent" href="player.html?id=${encodeURIComponent(row.opponent.id)}">${flag}<span>${name}</span></a>`
@@ -1575,12 +1575,6 @@
       return;
     }
 
-    const pagerHtml = totalPages > 1 ? `<div class="table-pager player-games-pager">
-      <button class="btn" type="button" id="playerGamesPrev" ${gamesPage <= 1 ? 'disabled' : ''}>上一页</button>
-      <span id="playerGamesPageInfo">${gamesPage} / ${totalPages}</span>
-      <button class="btn" type="button" id="playerGamesNext" ${gamesPage >= totalPages ? 'disabled' : ''}>下一页</button>
-    </div>` : '';
-
     lastGamesSlice = slice;
     const csvBtn = document.getElementById('btnExportGamesCsv');
     if (csvBtn) csvBtn.disabled = !slice.length;
@@ -1588,26 +1582,25 @@
     const existingTbody = body.querySelector('.player-games-table tbody');
     if (existingTbody) {
       existingTbody.innerHTML = rowsHtml;
-      const existingPager = body.querySelector('.player-games-pager');
-      if (existingPager) existingPager.remove();
-      if (pagerHtml) body.insertAdjacentHTML('beforeend', pagerHtml);
     } else {
       const orderLabel = gamesFilterState.sort === 'asc' ? '按日期升序' : '按日期倒序';
       body.innerHTML = `<div class="player-games-scroll" tabindex="0" role="region" aria-label="${E(activePlayer.name_zh || '')}历史对局，可滚动查看">
         <table class="matches-table player-games-table data-table" aria-label="${E(activePlayer.name_zh || '')}历史对局，${orderLabel}，共 ${filteredCount} 局">
           <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th><th scope="col">对手</th><th scope="col">黑白</th><th scope="col">赛果</th><th scope="col">棋谱</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
-        </table></div>${pagerHtml}`;
+        </table></div><div class="table-pager player-games-pager"></div>`;
     }
 
-    const prevBtn = document.getElementById('playerGamesPrev');
-    const nextBtn = document.getElementById('playerGamesNext');
-    if (prevBtn) prevBtn.onclick = () => {
-      if (gamesPage > 1) { gamesPage -= 1; writeGamesUrl('replace'); renderGames(); }
-    };
-    if (nextBtn) nextBtn.onclick = () => {
-      if (gamesPage < totalPages) { gamesPage += 1; writeGamesUrl('replace'); renderGames(); }
-    };
+    window.GoViewerUI.pager.render(body.querySelector('.player-games-pager'), {
+      page: gamesPage, pages: totalPages, hideSingle: true,
+      ids: {prev: 'playerGamesPrev', next: 'playerGamesNext', info: 'playerGamesPageInfo'},
+      labels: {info: (page, pages) => page + ' / ' + pages},
+      onPageChange(page) {
+        gamesPage = page;
+        writeGamesUrl('replace');
+        renderGames();
+      },
+    });
   }
 
   const btnExportGamesCsv = document.getElementById('btnExportGamesCsv');
@@ -2361,7 +2354,7 @@
       });
       const leftHead = document.createElement('div');
       Object.assign(leftHead.style, {display: 'flex', alignItems: 'center', gap: '8px', minWidth: '0'});
-      const playerFlag = activePlayer.nationality ? window.GoViewerFlags.html(activePlayer.nationality) : '';
+      const playerFlag = activePlayer.nationality ? window.GoViewerFlags.html(activePlayer) : '';
       const nameText = activePlayer.name_zh || '';
       leftHead.innerHTML = `${playerFlag}<strong style="font-size:16px;font-weight:700;color:${E(textColor)}">${E(nameText)}</strong><span style="font-size:13px;color:${E(mutedColor)}">${E(headerTitle)}</span>`;
       const flagEl = leftHead.querySelector('.country-flag');
@@ -2610,7 +2603,6 @@
   const opponentList = document.getElementById('h2hOpponentList');
   const searchInput = document.getElementById('h2hOpponentSearch');
   const searchResults = document.getElementById('h2hOpponentResults');
-  let searchTimer = 0, searchToken = 0, searchOptions = [], searchActive = -1;
   let loadedOpponents = [];
   let opponentSort = 'decided';
   let opponentMinGames = 5;
@@ -2638,7 +2630,7 @@
         </div>`
       : '';
     return `<li class="player-h2h-item"><a class="player-h2h-row-link" href="${h2hLink(item.id)}" data-opponent="${E(item.id)}">
-      ${window.GoViewerFlags.html(item.nationality)}
+      ${window.GoViewerFlags.html(item)}
       <span class="player-h2h-name">${E(item.name_zh)}</span>
       <span class="player-h2h-record">${record}</span>
       <span class="player-h2h-diff ${diffCls}" title="净胜差">${diffText}</span>
@@ -2709,66 +2701,18 @@
     }
   }
 
-  function renderSearchResults() {
-    if (!searchOptions.length) {
-      searchResults.hidden = true;
-      searchResults.innerHTML = '';
-      searchInput.setAttribute('aria-expanded', 'false');
-      searchInput.setAttribute('aria-activedescendant', '');
-      return;
-    }
-    searchResults.hidden = false;
-    searchInput.setAttribute('aria-expanded', 'true');
-    searchResults.innerHTML = searchOptions.map((item, idx) => {
-      const meta = [window.GoViewerFlags.info(item.nationality).name, item.default_kiin || '—',
-        item.birth_date ? `生日 ${item.birth_date}` : null].filter(Boolean).join(' · ');
-      return `<a href="${h2hLink(item.id)}" role="option" id="h2hSearchResult${idx}"
-        aria-selected="${idx === searchActive}" data-search-opponent="${E(item.id)}"
-        class="player-h2h-result${idx === searchActive ? ' active' : ''}">
-        ${window.GoViewerFlags.html(item.nationality)}
-        <span><strong>${E(item.name_zh)}</strong><small>${E(meta)}</small></span>
-      </a>`;
-    }).join('');
-    searchInput.setAttribute('aria-activedescendant', searchActive >= 0 ? `h2hSearchResult${searchActive}` : '');
-  }
-
-  async function runSearch(term) {
-    const token = ++searchToken;
-    try {
-      const payload = await dataClient.searchPlayers(term, 10);
-      if (token !== searchToken) return;
-      searchOptions = (payload.items || []).filter(item => item.id !== activePlayer.id);
-      searchActive = searchOptions.length ? 0 : -1;
-      renderSearchResults();
-    } catch (_) {
-      if (token !== searchToken) return;
-      searchOptions = [];
-      searchActive = -1;
-      searchResults.hidden = false;
-      searchResults.innerHTML = '<p class="player-h2h-pending" role="alert">搜索失败，请稍后重试。</p>';
-    }
-  }
-
   if (searchInput) {
-    searchInput.addEventListener('input', () => {
-      clearTimeout(searchTimer);
-      const q = searchInput.value.trim();
-      if (!q) { searchOptions = []; searchActive = -1; renderSearchResults(); return; }
-      searchTimer = setTimeout(() => runSearch(q), 220);
-    });
-    searchInput.addEventListener('keydown', event => {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        if (!searchOptions.length) return;
-        event.preventDefault();
-        const delta = event.key === 'ArrowDown' ? 1 : -1;
-        searchActive = (searchActive + delta + searchOptions.length) % searchOptions.length;
-        renderSearchResults();
-      } else if (event.key === 'Enter' && searchOptions.length) {
-        event.preventDefault();
-        location.href = h2hLink(searchOptions[Math.max(0, searchActive)].id);
-      } else if (event.key === 'Escape') {
-        searchOptions = []; searchActive = -1; renderSearchResults();
-      }
+    window.GoViewerUI.combobox(searchInput, searchResults, {
+      delay: 220, initialActive: true, activeClass: 'active', messageClass: 'player-h2h-pending',
+      fetchItems: async (term, signal) => ((await dataClient.searchPlayers(term, 10, {signal})).items || [])
+        .filter(item => item.id !== activePlayer.id),
+      renderOption(item) {
+        const meta = [window.GoViewerFlags.info(item.nationality).name, item.default_kiin || '—',
+          item.birth_date && '生日 ' + item.birth_date].filter(Boolean).join(' · ');
+        return '<a href="' + h2hLink(item.id) + '" data-search-opponent="' + E(item.id) + '" class="player-h2h-result">'
+          + window.GoViewerFlags.html(item) + '<span><strong>' + E(item.name_zh) + '</strong><small>' + E(meta) + '</small></span></a>';
+      },
+      onSelect(item) { location.href = h2hLink(item.id); },
     });
   }
 
@@ -2801,10 +2745,12 @@
         return details ? `${E(kiin)}（${details}）` : E(kiin);
       }).join(' · ');
       const rankHistory = (player.rank_history || []).map(record => {
-        const rank = M.formatRank(record.dan, true);
+        const amateur = record.rank_system === 'amateur';
+        const rank = amateur ? `业余${record.dan}段` : M.formatRank(record.dan, true);
         if (!rank) return '';
         const dates = record.through ? `${E(record.date)} 至 ${E(record.through)}` : E(record.date);
-        const label = record.kind === 'observation' ? '等级分月榜'
+        const label = amateur ? '业余段位记录' : record.superseded_professional_rank ? '职业榜单旧段位'
+          : record.kind === 'observation' ? '等级分月榜'
           : record.kind === 'entry' ? '入段' : '升段';
         const authority = record.authority || label;
         const source = /^https?:\/\//i.test(record.source_url || '')
@@ -2813,7 +2759,7 @@
         return `<li>${dates} · ${E(rank)} · ${label} · ${source}</li>`;
       }).filter(Boolean).join('');
       headEl.innerHTML = `
-        <h1>${window.GoViewerFlags.html(player.nationality)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}</h1>
+        <h1>${window.GoViewerFlags.html(player)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}</h1>
         ${M.nativeNameHtml(player)}
         <p class="player-page-meta">${metaLine}</p>
         ${affiliationLine ? `<p class="player-page-note">棋院沿革　${affiliationLine}</p>` : ''}
@@ -2851,33 +2797,15 @@
   const quickInput = document.getElementById('playerNavQuickSearch');
   const quickResults = document.getElementById('playerNavQuickResults');
   if (quickInput && quickResults) {
-    let quickTimer = 0;
-    let quickToken = 0;
-    const hideQuick = () => { quickResults.hidden = true; quickResults.innerHTML = ''; };
-    quickInput.addEventListener('input', () => {
-      const term = quickInput.value.trim();
-      clearTimeout(quickTimer);
-      if (!term) { hideQuick(); return; }
-      quickTimer = setTimeout(async () => {
-        const tok = ++quickToken;
-        try {
-          const payload = await dataClient.searchPlayers(term, 8);
-          if (tok !== quickToken) return;
-          const items = (payload.items || []).filter(p => p && p.id);
-          if (!items.length) {
-            quickResults.innerHTML = '<div class="player-nav-quick-empty">未找到匹配棋手</div>';
-            quickResults.hidden = false;
-            return;
-          }
-          quickResults.innerHTML = items.map(p => `<a class="player-nav-quick-item" role="option" href="player.html?id=${encodeURIComponent(p.id)}">${window.GoViewerFlags.html(p.nationality)}<span>${E(p.name_zh || p.id)}</span>${p.name_native && p.name_native !== p.name_zh ? `<small>${E(p.name_native)}</small>` : ''}</a>`).join('');
-          quickResults.hidden = false;
-        } catch (_) {
-          if (tok === quickToken) hideQuick();
-        }
-      }, 180);
-    });
-    document.addEventListener('pointerdown', ev => {
-      if (!quickResults.hidden && !quickInput.parentElement?.contains(ev.target)) hideQuick();
+    const href = player => 'player.html?id=' + encodeURIComponent(player.id);
+    window.GoViewerUI.combobox(quickInput, quickResults, {
+      messageClass: 'player-nav-quick-empty',
+      fetchItems: async (term, signal) => ((await dataClient.searchPlayers(term, 8, {signal})).items || []).filter(player => player?.id),
+      renderOption: player => '<a class="player-nav-quick-item" href="' + href(player) + '">'
+        + window.GoViewerFlags.html(player) + '<span>' + E(player.name_zh || player.id) + '</span>'
+        + (player.name_native && player.name_native !== player.name_zh ? '<small>' + E(player.name_native) + '</small>' : '') + '</a>',
+      onSelect(player) { location.href = href(player); },
+      onEscape() { quickInput.blur(); },
     });
     document.addEventListener('keydown', ev => {
       if (ev.key === '/' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
@@ -2886,9 +2814,7 @@
         ev.preventDefault();
         quickInput.focus();
         quickInput.select();
-      } else if (ev.key === 'Escape' && document.activeElement === quickInput) {
-        hideQuick();
-        quickInput.blur();
+
       }
     });
   }

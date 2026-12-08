@@ -70,7 +70,7 @@
     }
     return `<tr>
       <th scope="row"><div class="opponents-name">
-        ${opponent.nationality ? flags.html(opponent.nationality) : ''}
+        ${opponent.nationality ? flags.html(opponent) : ''}
         <div>${identity}${M.currentRankHtml(opponent, 'games')}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
       </div></th>
       <td>${formatNumber.format(opponent.completed)}</td>
@@ -89,7 +89,7 @@
     filtered.sort((a, b) => sorts[sort.value](a, b) || byCompleted(a, b)
       || playerName(a).localeCompare(playerName(b), 'zh-CN') || a.id.localeCompare(b.id));
     const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-    page = Math.min(page, pages);
+    page = window.GoViewerUI.pager.state({page, pages}).page;
     const offset = (page - 1) * pageSize;
     const rows = filtered.slice(offset, offset + pageSize);
     $('TableWrap').hidden = !rows.length;
@@ -98,16 +98,16 @@
       ? `第 ${formatNumber.format(offset + 1)}–${formatNumber.format(offset + rows.length)} 位，共 ${formatNumber.format(filtered.length)} 位对手`
       : term ? '没有匹配的对手。' : showAll ? '暂无交锋记录。' : '暂无符合条件的对手。';
     $('Pager').hidden = pages <= 1;
-    $('Prev').disabled = page <= 1;
-    $('Next').disabled = page >= pages;
-    $('Page').textContent = `第 ${page} / ${pages} 页`;
+    window.GoViewerUI.pager.update({prev: $('Prev'), next: $('Next'), info: $('Page')}, {
+      page, pages, onPageChange(target) { page = target; renderList(); },
+    });
     syncUrl();
   }
 
   function renderOverview(player) {
     const name = playerName(player);
     const title = `${name}的历史交锋`;
-    $('Title').innerHTML = `${player.nationality ? flags.html(player.nationality) : ''}<span>${E(title)}</span>`;
+    $('Title').innerHTML = `${player.nationality ? flags.html(player) : ''}<span>${E(title)}</span>`;
     document.title = `${title} · 国际围棋赛事档案`;
     let wins = 0, losses = 0, completed = 0;
     for (const item of items) {
@@ -172,8 +172,6 @@
   for (const [control, event] of [[search, 'input'], [sort, 'change']]) {
     control.addEventListener(event, () => { page = 1; renderList(); });
   }
-  $('Prev').addEventListener('click', () => { page -= 1; renderList(); });
-  $('Next').addEventListener('click', () => { page += 1; renderList(); });
   all.addEventListener('change', () => load(all.checked));
   $('Retry').addEventListener('click', () => load(pendingAll));
   load();

@@ -116,6 +116,9 @@
   async function affiliationNotes(data, canvas) {
     const flags = window.GoViewerFlags;
     if (!flags || !data?.rounds) return [];
+    const basis = flags.getBasis?.();
+    if (basis === 'hidden') return [];
+    const associationMode = basis === 'association';
     const visible = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     const playerIds = new Set([...canvas.querySelectorAll('[data-player-id]')].filter(visible).map(el => el.dataset.playerId).filter(Boolean));
     const matchIds = new Set([...canvas.querySelectorAll('[data-match-id], [data-final-game-id]')].filter(visible)
@@ -161,13 +164,20 @@
         // 有可确认的同期沿革时优先采用；否则仅使用与棋手档案相互印证的对局棋院。
         const current = String(player.default_kiin || '').trim();
         const recorded = String(explicit || '').trim();
-        const associations = dated.length ? dated : (recorded && recorded === current ? [recorded] : []);
+        const associations = associationMode
+          ? dated.length ? dated : recorded ? [recorded] : []
+          : dated.length ? dated : (recorded && recorded === current ? [recorded] : []);
+        const shownCountry = associationMode
+          ? flags.playerCountry({...player, affiliations: player.affiliations || histories.get(player.id)}, game)
+          : '';
         for (const association of associations) {
           const kiinCountry = associationCountry(association);
           if (!kiinCountry || kiinCountry === country) continue;
+          if (associationMode && kiinCountry !== shownCountry) continue;
           const name = player.name_zh || '';
           if (!name) continue;
-          const note = `${name}国籍（${nation.name}）与所属棋院（${association}）不一致，晋级图中表示的是其国籍（${nation.name}）。`;
+          const displayed = associationMode ? `所属棋院（${association}）` : `国籍（${nation.name}）`;
+          const note = `${name}国籍（${nation.name}）与所属棋院（${association}）不一致，晋级图中表示的是其${displayed}。`;
           notes.set(`${player.id}\u0000${country}\u0000${association}`, note);
         }
       }
@@ -692,6 +702,7 @@
       groupDoubleExport = applyGroupDoubleExport(canvas);
       teamGridExport = applyTeamGridExport(canvas);
       await frame(); window.prepareBracketExport();
+      await window.GoViewerFlags?.loadHistories?.();
       const notes = await affiliationNotes(context.data, canvas);
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));

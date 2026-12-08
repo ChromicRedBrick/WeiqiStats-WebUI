@@ -108,7 +108,7 @@
     lastSourceKey = (lazyMode && singleEditionId && allData[singleEditionId]) ? singleEditionId : '*';
     for (const [editionId, data] of entries) {
       const meta = byId.get(editionId);
-      if (!meta || !data) continue;
+      if (!meta || !data || (meta.category || data.tournament?.category) === 'archive_only') continue;
       for (const round of data.rounds || []) {
         for (const match of round.matches || []) {
           rows.push({
@@ -167,11 +167,11 @@
     }[sort] || ((a, b) => b.date.localeCompare(a.date));
     return list.slice().sort(cmp);
   }
-  function flag(nat) { return nat ? window.GoViewerFlags.html(nat) : ''; }
   function playerCell(p, match, isWinner = false, isLoser = false) {
     if (!p?.id) return '<span class="table-muted">待定</span>';
     const cls = isWinner ? ' is-winner' : (isLoser ? ' is-loser' : '');
-    return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag(p.nationality)}<span>${E(p.name_zh || p.id)}${M.matchRankHtml(match, p, 'games')}</span></button>`;
+    const flag = p.nationality ? window.GoViewerFlags.html({nationality: p.nationality}) : '';
+    return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag}<span>${E(p.name_zh || p.id)}${M.matchRankHtml(match, p, 'games')}</span></button>`;
   }
   function render() {
     if (active && !restoringFilters) window.dispatchEvent(new Event('go:table-filters-changed'));
@@ -224,6 +224,11 @@
     }
     if (token !== serverToken) return;      // 旧响应不得覆盖新的筛选结果
     serverTotal = payload.page.total;
+    const current = window.GoViewerUI.pager.state({page: page + 1, total: serverTotal, pageSize: PAGE_SIZE}).page;
+    if (page + 1 !== current) {
+      page = current - 1;
+      return rebuildPublic();
+    }
     rows = (payload.items || []).map(item => {
       const meta = byId.get(item.edition_id) || {
         id: item.edition_id, tournament_id: item.tournament_id,
@@ -280,9 +285,10 @@
         </td></tr>`;
     }).join('') || `<tr><td colspan="9" class="table-empty">没有符合筛选条件的对局。</td></tr>`;
     $('tableCount').textContent = `共 ${totalCount.toLocaleString('zh-CN')} 局`;
-    $('tablePageInfo').textContent = `第 ${page + 1} / ${pages} 页`;
-    $('tablePrev').disabled = page <= 0;
-    $('tableNext').disabled = page >= pages - 1;
+    window.GoViewerUI.pager.update({prev: $('tablePrev'), next: $('tableNext'), info: $('tablePageInfo')}, {
+      page: page + 1, pages,
+      onPageChange(target) { page = target - 1; render(); },
+    });
     if (restoreScroll) {
       const [top, left] = restoreScroll;
       $('tableView').querySelector('.table-scroll').scrollTo(left, top);
@@ -359,11 +365,11 @@
     const options = window.GoStatsDataClient?.getCachedOptions?.();
     if (Array.isArray(options) && options.length) {
       for (const item of options) {
-        if (item && item.id && !seen.has(item.id)) seen.set(item.id, item.short_name || item.name_zh || item.id);
+        if (item && item.id && item.category !== 'archive_only' && !seen.has(item.id)) seen.set(item.id, item.short_name || item.name_zh || item.id);
       }
     }
     for (const item of byId.values()) {
-      if (item && item.tournament_id && !seen.has(item.tournament_id)) {
+      if (item && item.tournament_id && item.category !== 'archive_only' && !seen.has(item.tournament_id)) {
         seen.set(item.tournament_id, item.tournament_short || item.tournament_name || item.tournament_id);
       }
     }
@@ -693,8 +699,6 @@
     if ($('btnBatchEdit')) $('btnBatchEdit').onclick = () => {
       window.GoViewerBatchEditor?.open(getCurrentFilterScope());
     };
-    $('tablePrev').onclick = () => { if (page > 0) { page -= 1; render(); } };
-    $('tableNext').onclick = () => { page += 1; render(); };
     $('tableSearchRetry').onclick = render;
     $('btnViewTable').onclick = () => show();
     $('btnViewChart').onclick = () => hide();

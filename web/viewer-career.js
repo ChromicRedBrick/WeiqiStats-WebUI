@@ -208,6 +208,7 @@
       eligible = (index || []).filter(e => ['world', 'women_world', 'international'].includes(e.category || 'world') &&
         (category === 'all' || (e.category || 'world') === category));
     }
+    eligible = eligible.filter(e => (e.category || allData?.[e.id]?.tournament?.category) !== 'archive_only');
     if (strict) {
       eligible = eligible.filter(e => isStrict(e, allData ? allData[e.id] : null));
     }

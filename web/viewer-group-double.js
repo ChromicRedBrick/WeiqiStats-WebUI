@@ -81,7 +81,7 @@
         : '';
       const metaHtml = `<span class="gsl-player-meta">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}</span>`;
       return `<div class="gsl-player-row${won ? ' is-winner' : lost ? ' is-loser' : ''}" data-player-name="${esc(p?.id ? pName : '')}" data-player-id="${esc(p?.id || '')}" role="button" tabindex="0">
-        ${p?.id ? flagHtml(p.nationality) : ''}
+        ${p?.id ? flagHtml(p, game) : ''}
         <span class="gsl-player-name">${esc(pName)}</span>
         ${winBadgeHtml}
         ${metaHtml}
@@ -102,7 +102,7 @@
           const p = q.player;
           const pName = p?.name_zh || p?.id || '';
           return `<button type="button" class="gsl-qual-chip" data-player-id="${esc(p?.id || '')}" data-player-name="${esc(pName)}" title="${esc(q.tag)}（${q.seed === 1 ? '胜者战出线' : '出线战晋级'}）">
-            <span class="gsl-seed-mark">${q.seed === 1 ? '①' : '②'}</span>${p?.id ? flagHtml(p.nationality) : ''}<span class="gsl-qual-name">${esc(pName)}</span>
+            <span class="gsl-seed-mark">${q.seed === 1 ? '①' : '②'}</span>${p?.id ? flagHtml(p) : ''}<span class="gsl-qual-name">${esc(pName)}</span>
           </button>`;
         }).join('')
       : '<span class="gsl-qual-pending">—</span>';
@@ -187,7 +187,7 @@
 
   function render({stage, canvas, flag, showMatch, showPlayer, highlightPlayer, onToggleCollapse}) {
     if (!stage || !canvas) return null;
-    const flagHtml = nat => (typeof flag === 'function' ? flag(nat) : '');
+    const flagHtml = (value, match) => (typeof flag === 'function' ? flag(value, match) : '');
     const matchById = new Map();
     for (const g of stage.groups) {
       for (const m of [...g.first, g.winners, g.losers, g.decider, ...(g.extraGames || [])]) {

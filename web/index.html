@@ -439,7 +439,7 @@
   </dialog>
   <dialog id="rosterDialog" class="roster-dialog" aria-labelledby="rosterTitle">
     <div class="modal-header"><h3 id="rosterTitle">本届参赛名单</h3><form method="dialog"><button class="close-btn" aria-label="关闭参赛名单">×</button></form></div>
-    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-selected="false">全部（含预选）</button></div><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文或原文姓名查找" aria-label="查找本届参赛棋手"></div><div id="rosterPlayers"></div></div>
+    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-controls="rosterScopePanel" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-controls="rosterScopePanel" aria-selected="false">全部（含预选）</button></div><div id="rosterScopePanel" role="tabpanel" aria-labelledby="rosterTabMain"><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文或原文姓名查找" aria-label="查找本届参赛棋手"></div><div id="rosterPlayers"></div></div></div>
   </dialog>
 
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportDialogTitle">
@@ -526,12 +526,14 @@
       </div>
     </div>
   </dialog>
+  <script src="viewer-ui.js"></script>
   <script src="viewer-data-client.js"></script>
   <script src="viewer-public-boot.js"></script>
   <script src="viewer-model.js"></script>
   <script src="viewer-flags.js"></script>
   <script src="viewer-layout.js"></script>
   <script src="viewer-drawer.js"></script>
+
   <script src="viewer-catalog.js"></script>
   <script src="viewer-team.js"></script>
   <script src="viewer-league.js"></script>

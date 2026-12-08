@@ -13,6 +13,7 @@
     {id: 'women_world', label: '女子世界大赛'},
     {id: 'international', label: '其他国际'},
     {id: 'domestic', label: '国内赛事'},
+    {id: 'archive_only', label: '仅赛事档案'},
   ];
   const countries = [
     {id: 'all', label: '全部地区'},
@@ -68,6 +69,36 @@
 
   function sortEditions(list, sort = 'desc') {
     return (list || []).slice().sort((a, b) => compareEditions(a, b, sort));
+  }
+
+  function editionScoreClass(item) {
+    return Array.from(String(item?.finals_score || '').trim()).length > 12 ? ' edition-item--long-score' : '';
+  }
+
+  // 国内重点赛事清单只影响“本赛进行中”的显示顺序，不改变赛事分类。
+  const ONGOING_PRIORITY_DOMESTIC = new Set([
+    // 中国：围甲、女子围甲及主要个人头衔赛。
+    'cwql', 'cwwl', 'changqi', 'tianyuan', 'mingren_cn', 'qisheng',
+    'guoshou_cn', 'qiwang_cn', 'longxing_cn', 'lanke_cn', 'wangzhongwang',
+    // 日本：七大头衔、龙星战和 NHK 杯。
+    'jp_kisei', 'jp_meijin', 'jp_honinbo', 'jp_jyudan', 'jp_oza',
+    'jp_tengen', 'jp_gosei', 'jp_ryusei', 'jp_nhk',
+    // 韩国：围棋联赛、女子联赛及主要个人头衔赛。
+    'kb', 'kr_wleague', 'kr_myeongin', 'kr_guksu', 'kr_gs', 'kr_maxim', 'kr_crown',
+  ]);
+  function ongoingPriority(item, allData) {
+    const category = item.category;
+    if (category === 'world' || category === 'women_world') return [0, 0];
+    if (category === 'international') return [1, 0];
+    if (category !== 'domestic') return [4, 0];
+    const country = countryOf(item, allData);
+    return [ONGOING_PRIORITY_DOMESTIC.has(item.tournament_id) ? 2 : 3, country === 'CHN' ? 0 : 1];
+  }
+  function sortOngoingEditions(list, allData = {}) {
+    return (list || []).slice().sort((a, b) => {
+      const ap = ongoingPriority(a, allData), bp = ongoingPriority(b, allData);
+      return ap[0] - bp[0] || ap[1] - bp[1] || compareEditions(a, b, 'desc');
+    });
   }
 
   function parseYearBound(value) {
@@ -137,7 +168,7 @@
   }) {
     const M = root.GoViewerModel;
     const esc = M.escape;
-    const flagHtml = nat => (typeof getFlagSvg === 'function' ? getFlagSvg(nat) : '');
+    const flagHtml = nationality => (typeof getFlagSvg === 'function' ? getFlagSvg({nationality}) : '');
 
     const searchInput = document.getElementById('catalogSearchInput');
     const filterToggle = document.getElementById('catalogFilterToggle');
@@ -228,12 +259,14 @@
 
     function readRecent() {
       const list = readStorageJson(RECENT_KEY, []);
-      return Array.isArray(list) ? list.filter(item => item && item.id) : [];
+      const index = Array.isArray(root.TOURNAMENTS_INDEX) ? root.TOURNAMENTS_INDEX : [];
+      const archiveIds = new Set(index.filter(e => e?.category === 'archive_only').map(e => e.id));
+      return Array.isArray(list) ? list.filter(item => item && item.id && !archiveIds.has(item.id)) : [];
     }
 
     function recordRecent(meta, data) {
       const edId = meta?.id || data?.edition?.id;
-      if (!edId) return;
+      if (!edId || (meta?.category || data?.tournament?.category) === 'archive_only') return;
       const tid = meta?.tournament_id || data?.tournament?.id || '';
       const shortName = meta?.tournament_short || data?.tournament?.short_name || tid;
       const entry = {
@@ -461,9 +494,12 @@
 
     function renderOngoingGroup() {
       if (!ongoingGroup || !ongoingList) return;
-      const ongoing = featuredData?.ongoing_editions ?? sortEditions(
-        (root.TOURNAMENTS_INDEX || []).filter(item => M.isMainOngoing(item, root.ALL_TOURNAMENTS_DATA)),
-      );
+      const index = root.TOURNAMENTS_INDEX || [];
+      const indexById = new Map(index.map(item => [item.id, item]));
+      const items = featuredData?.ongoing_editions ??
+        index.filter(item => M.isMainOngoing(item, root.ALL_TOURNAMENTS_DATA));
+      const ongoing = sortOngoingEditions(items.map(item => ({...indexById.get(item.id), ...item}))
+        .filter(item => item.category !== 'archive_only'), root.ALL_TOURNAMENTS_DATA);
       ongoingGroup.hidden = view !== 'home' || !ongoing.length;
       if (ongoingGroup.hidden) return;
       ongoingCount.textContent = String(ongoing.length);
@@ -658,7 +694,7 @@
         }
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'edition-item' + (item.id === currentEd ? ' active' : '');
+        btn.className = 'edition-item' + editionScoreClass(item) + (item.id === currentEd ? ' active' : '');
         btn.dataset.id = item.id;
         if (item.id === currentEd) btn.setAttribute('aria-current', 'true');
         btn.innerHTML = `
@@ -737,7 +773,7 @@
           const active = idx === searchActiveIdx ? ' is-kbd-active' : '';
           const rowIdx = idx++;
           return `
-            <button type="button" class="catalog-search-option edition-item${active}" data-search-opt="${rowIdx}" data-open-edition="${esc(ed.id)}" data-tournament-id="${esc(ed.tournament_id || '')}" data-id="${esc(ed.id)}">
+            <button type="button" class="catalog-search-option edition-item${editionScoreClass(ed)}${active}" data-search-opt="${rowIdx}" data-open-edition="${esc(ed.id)}" data-tournament-id="${esc(ed.tournament_id || '')}" data-id="${esc(ed.id)}">
               <span>
                 <span class="edition-item-title">${esc(ed.tournament_short)} ${esc(M.editionLabel(ed))}${ed.edition_number != null && ed.year ? ` (${ed.year})` : ''}</span>
                 <span class="edition-item-sub">${ed.champion ? flagHtml(ed.champion_nat) : ''} ${esc(M.editionChampionText(ed))}</span>
@@ -1277,5 +1313,5 @@
     };
   }
 
-  root.GoViewerCatalog = {create, filterEditions, compareEditions, sortEditions, countryOf};
+  root.GoViewerCatalog = {create, filterEditions, compareEditions, sortEditions, sortOngoingEditions, countryOf};
 })(typeof window === 'undefined' ? globalThis : window);

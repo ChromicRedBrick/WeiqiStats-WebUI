@@ -738,6 +738,43 @@
     const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + p._extent)));
     return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
   }
+  // Lay out an incomplete advancement forest by its verified links. Each
+  // independent leaf owns a lane, including when a link skips a stage.
+  function arrangeArchiveForest(stages, edges, gap = 28, axis = 'vertical') {
+    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
+    const posKey = axis === 'horizontal' ? 'left' : 'top';
+    const nodes = new Map(), stageOf = new Map(), feeders = new Map(), outgoing = new Set();
+    stages.forEach((stage, index) => stage.forEach(node => {
+      nodes.set(node.id, node); stageOf.set(node.id, index); feeders.set(node.id, []);
+    }));
+    for (const edge of edges) {
+      if (!nodes.has(edge.sourceId) || !nodes.has(edge.targetId) ||
+          stageOf.get(edge.sourceId) >= stageOf.get(edge.targetId) || outgoing.has(edge.sourceId)) continue;
+      outgoing.add(edge.sourceId);
+      feeders.get(edge.targetId).push(edge.sourceId);
+    }
+    const all = [...nodes.values()];
+    const before = Math.max(0, ...all.map(n => n.anchorOffset ?? n[sizeKey] / 2));
+    const after = Math.max(0, ...all.map(n => n[sizeKey] - (n.anchorOffset ?? n[sizeKey] / 2)));
+    const pitch = before + after + gap;
+    let lane = 0;
+    const centers = new Map();
+    function visit(id) {
+      const children = feeders.get(id);
+      const center = children.length
+        ? children.map(visit).reduce((a, b) => a + b, 0) / children.length
+        : before + lane++ * pitch;
+      centers.set(id, center);
+      return center;
+    }
+    for (const node of all) if (!outgoing.has(node.id)) visit(node.id);
+    const placed = stages.map(stage => stage.map(node => {
+      const center = centers.get(node.id);
+      return {...node, center, [posKey]: center - (node.anchorOffset ?? node[sizeKey] / 2)};
+    }));
+    const total = Math.ceil(Math.max(0, ...placed.flat().map(n => n[posKey] + n[sizeKey])) + 8);
+    return axis === 'horizontal' ? {stages: placed, width: total} : {stages: placed, height: total};
+  }
   function arrange(stages, edges, gap = 28, preserveOrder = false) {
     return arrangeAxis(stages, edges, gap, preserveOrder, 'vertical');
   }
@@ -835,6 +872,6 @@
   function centerWikiStagesHorizontal(stages, gap = 24, padding = 8) {
     return centerWikiStagesAxis(stages, gap, padding, 'horizontal');
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={arrange, arrangeAxis, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
-  else root.GoViewerLayout={arrange, arrangeAxis, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  if (typeof module !== 'undefined' && module.exports) module.exports={arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  else root.GoViewerLayout={arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
 })(typeof window==='undefined' ? globalThis : window);

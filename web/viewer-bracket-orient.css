@@ -347,6 +347,10 @@ body:not(.export-capture) .draw-player-slip.highlight-player {
   min-height: 0.9375rem;
 }
 
+.draw-slip-flag:has(> [data-player-flag-nationality][hidden]) {
+  display: none;
+}
+
 /* 导出时地区文本徽章须留在棋手名签内，不能压住相邻名签。 */
 body.export-capture .draw-slip-flag { width: 100%; min-width: 0; }
 body.export-capture .draw-slip-flag .country-label {
@@ -612,7 +616,7 @@ body:not(.export-capture) .draw-final-player.highlight-player {
     display: none;
     position: fixed;
     inset: 0 0 0 auto;
-    z-index: calc(var(--z-dropdown) + 2);
+    z-index: calc(var(--z-modal) + 2);
     width: min(28rem, 100%);
     height: 100dvh;
     overflow-y: auto;
@@ -625,7 +629,7 @@ body:not(.export-capture) .draw-final-player.highlight-player {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: calc(var(--z-dropdown) + 1);
+    z-index: calc(var(--z-modal) + 1);
     background: var(--surface-overlay);
   }
 
@@ -697,3 +701,106 @@ body:not(.export-capture) .draw-final-player.highlight-player {
   .bracket-rounds { padding-inline: .65rem; }
 }
 } /* end @layer page */
+
+/* The source-backed archive board is read top-to-bottom. Date groups keep
+   their source order; cards wrap without becoming narrower on small screens. */
+body[data-view-mode="draw"] #canvas:has(> .draw-board[data-archive-draw="true"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-inline: clamp(.65rem, 2.5vw, 2rem);
+}
+
+.draw-board[data-archive-draw="true"] {
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  max-width: 77rem;
+  gap: .875rem;
+}
+
+.draw-board[data-archive-draw="true"] .archive-board-note {
+  align-self: center;
+  color: var(--text-muted);
+  text-align: center;
+  margin-block: 0 .25rem;
+  font-size: var(--text-sm);
+}
+
+.draw-board[data-archive-draw="true"] .draw-stage-row {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: clamp(.6rem, 1.25vw, 1.15rem);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+}
+
+.draw-board[data-archive-draw="true"] .archive-stage-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .3rem 1rem;
+  border-bottom: 1px solid var(--border-light);
+  padding-block-end: .5rem;
+  margin-block-end: .65rem;
+  color: var(--text-main);
+}
+
+.draw-board[data-archive-draw="true"] .archive-stage-heading > span {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.draw-board[data-archive-draw="true"] .draw-stage-groups {
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: .7rem;
+  min-width: 0;
+}
+
+.draw-board[data-archive-draw="true"] .draw-date-group {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem;
+  padding: .6rem;
+}
+
+.draw-board[data-archive-draw="true"] .draw-group-plaque {
+  align-self: stretch;
+  padding: .25rem .5rem;
+}
+
+.draw-board[data-archive-draw="true"] .draw-group-units,
+.draw-board[data-archive-draw="true"] .draw-group-units.is-multi-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+.draw-board[data-archive-draw="true"] .draw-match-unit {
+  flex: 0 0 auto;
+  width: max(7.5rem, calc(7.5rem * var(--bracket-scale)));
+}
+
+.draw-board[data-archive-draw="true"] .draw-final-row {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+@media (max-width: 38rem) {
+  .draw-board[data-archive-draw="true"] .draw-date-group { flex: 1 1 100%; }
+  .draw-board[data-archive-draw="true"] .draw-date-group:has(.draw-group-units > .draw-match-unit:only-child) {
+    flex: 0 0 auto;
+  }
+  .draw-board[data-archive-draw="true"] .draw-group-units { justify-content: center; }
+}

@@ -99,8 +99,7 @@
       headers: {Accept: 'application/json'},
       cache: (options && options.fresh) ? 'no-cache' : 'default',
     };
-    const controller = options && options.controller;
-    if (controller) init.signal = controller.signal;
+    if (options?.signal || options?.controller) init.signal = options.signal || options.controller.signal;
     let response;
     try {
       response = await fetch(url, init);
@@ -481,8 +480,8 @@
       return cachedQuery('games:' + id + query(filters),
         () => request('/players/' + encodeURIComponent(id) + '/games', filters, options), options);
     },
-    searchPlayers(term, limit) {
-      return request('/players', {q: term, page_size: limit || 20});
+    searchPlayers(term, limit, options) {
+      return request('/players', {q: term, page_size: limit || 20}, options);
     },
     headToHead(params) { return request('/head-to-head', params); },
     playerCompare(params, options) { return request('/player-compare', params, options); },
@@ -506,8 +505,7 @@
   async function requestPageData(path, params, options) {
     const url = (path.startsWith('/api/') ? path : LOCAL_PAGE_API + path) + query(params);
     const init = {headers: {Accept: 'application/json'}, cache: 'no-store'};
-    const controller = options && options.controller;
-    if (controller) init.signal = controller.signal;
+    if (options?.signal || options?.controller) init.signal = options.signal || options.controller.signal;
     let response;
     try {
       response = await fetch(url, init);
@@ -646,7 +644,7 @@
       return cachedQuery('rating:' + query(params),
         () => requestPageData('/api/ratings/player-archive', params, options), options);
     },
-    searchPlayers(q, limit) { return requestPageData('/api/head-to-head/players', {q, limit}); },
+    searchPlayers(q, limit, options) { return requestPageData('/api/head-to-head/players', {q, limit}, options); },
     playerCompare(params, options) { return requestPageData('/api/player-compare', params, options); },
     version() {
       return this.bootstrap().then(payload => ({
@@ -694,7 +692,7 @@
     playerSummary: (id, options) => backend.playerSummary ? backend.playerSummary(id, options) : Promise.resolve(null),
     playerGames: (id, filters, options) => backend.playerGames(id, filters, options),
     opponents: (params, options) => backend.opponents ? backend.opponents(params, options) : Promise.resolve({items: []}),
-    searchPlayers: (term, limit) => backend.searchPlayers(term, limit),
+    searchPlayers: (term, limit, options) => backend.searchPlayers(term, limit, options),
     searchComparePlayers(term, limit, options) {
       const params = {q: term, limit};
       return PUBLIC ? request('/head-to-head/players', params, options)

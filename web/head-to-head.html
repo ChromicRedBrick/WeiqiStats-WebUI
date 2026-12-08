@@ -71,11 +71,11 @@
       </section>
 
       <div class="h2h-tabs" id="h2hTabs" role="tablist" aria-label="交锋内容页签">
-        <button type="button" class="h2h-tab active" data-view="games" role="tab" aria-selected="true" id="h2hTabGames">逐局交锋</button>
-        <button type="button" class="h2h-tab" data-view="series" role="tab" aria-selected="false" id="h2hTabSeries">系列赛交锋</button>
+        <button type="button" class="h2h-tab active" data-view="games" role="tab" aria-selected="true" id="h2hTabGames" aria-controls="h2hList">逐局交锋</button>
+        <button type="button" class="h2h-tab" data-view="series" role="tab" aria-selected="false" id="h2hTabSeries" aria-controls="h2hList">系列赛交锋</button>
       </div>
 
-      <section class="h2h-card h2h-list" id="h2hList" aria-labelledby="h2hListTitle">
+      <section class="h2h-card h2h-list" id="h2hList" role="tabpanel" aria-labelledby="h2hTabGames">
         <h2 id="h2hListTitle" class="h2h-visually-hidden">交锋记录</h2>
         <div id="h2hListBody"></div>
         <div class="h2h-pager" id="h2hPager"></div>
@@ -92,6 +92,7 @@
   <script src="viewer-flags.js"></script>
   <script src="viewer-prefs.js"></script>
   <script src="viewer-theme.js"></script>
+  <script src="viewer-ui.js"></script>
   <script src="viewer-shell.js"></script>
   <script src="viewer-sgf-engine.js"></script>
   <script src="viewer-sgf-trial.js"></script>

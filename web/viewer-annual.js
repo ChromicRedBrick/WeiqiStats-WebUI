@@ -353,7 +353,7 @@
 
   function playerCellHtml(player, match, isWinner = false, isLoser = false) {
     if (!player || !player.id) return '<span class="table-muted">—</span>';
-    const flagHtml = player.nationality ? flags.html(player.nationality) : '';
+    const flagHtml = flags.html(player, match);
     const href = `player.html?id=${encodeURIComponent(player.id)}`;
     const cls = isWinner ? 'annual-player-link is-winner' : (isLoser ? 'annual-player-link is-loser' : 'annual-player-link');
     return `<a class="${cls}" href="${href}">${flagHtml}<span>${E(player.name_zh || player.id)}${M.matchRankHtml(match, player, 'games')}</span></a>`;
@@ -473,9 +473,15 @@
     }
 
     if (countEl) countEl.textContent = `共 ${formatNumber(total)} 局`;
-    if (pageInfo) pageInfo.textContent = `第 ${currentPage} / ${pages} 页`;
-    if (prevBtn) prevBtn.disabled = currentPage <= 1;
-    if (nextBtn) nextBtn.disabled = currentPage >= pages;
+    window.GoViewerUI.pager.update({prev: prevBtn, next: nextBtn, info: pageInfo}, {
+      page: currentPage, pages, total,
+      onPageChange(page) {
+        state.page = page;
+        syncUrl(true);
+        loadMatches();
+        window.scrollTo({top: 0, behavior: 'smooth'});
+      },
+    });
   }
 
   async function loadMatches() {
@@ -532,8 +538,10 @@
     try {
       const payload = await client.search(params, controller ? {controller} : undefined);
       if (token !== requestToken) return;
+      const before = state.page;
       setStatus('');
       renderRows(payload);
+      if (state.page !== before) syncUrl(false);
     } catch (error) {
       if (error && error.name === 'AbortError') return;
       if (token !== requestToken) return;
@@ -716,21 +724,6 @@
       applyFilterChange({push: true, resetPage: true});
     });
 
-    $('annualPrev')?.addEventListener('click', () => {
-      if (state.page <= 1) return;
-      state.page -= 1;
-      syncUrl(true);
-      loadMatches();
-      window.scrollTo({top: 0, behavior: 'smooth'});
-    });
-
-    $('annualNext')?.addEventListener('click', () => {
-      state.page += 1;
-      syncUrl(true);
-      loadMatches();
-      window.scrollTo({top: 0, behavior: 'smooth'});
-    });
-
     $('annualRetry')?.addEventListener('click', () => {
       if (!state.yearsData) bootstrap();
       else loadMatches();
@@ -758,7 +751,7 @@
         client.catalogOptions().catch(() => ({tournaments: []})),
       ]);
       state.yearsData = yearsPayload || {default_year: null, years: [], unknown: {match_count: 0, sgf_count: 0, tournament_count: 0}};
-      state.tournaments = (optionsPayload && optionsPayload.tournaments) || [];
+      state.tournaments = ((optionsPayload && optionsPayload.tournaments) || []).filter(item => item.category !== 'archive_only');
       Object.assign(state, readUrlState());
       populateCategoryOptions();
       renderYearControls();
