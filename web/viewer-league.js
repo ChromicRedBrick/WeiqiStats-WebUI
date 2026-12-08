@@ -6,13 +6,14 @@
   const esc = M.escape, states = new Map();
   const clean = name => String(name || '').normalize('NFKC').trim().replace(/\s+/g, '').replace(/\|/g, '｜');
   const STAGE_PREFIX = /^循环赛[｜|]/;
+  const SWISS_FINAL = /^本赛[｜|]瑞士制积分编排[｜|]第[1-9]\d*轮$/;
   const GROUP_NAME = /^(?:\d+强)?[A-H]组(?:\d+[场局轮])?$/;
   const NOT_LEAGUE = /→|->|积分编排|瑞士|スイス|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽|(?:32|16|8|4)强|番棋第\d+局/;
   function isLeagueRound(round) {
     const name = clean(round.round_name);
     const core = name.replace(STAGE_PREFIX, '');
     // 16强A组这类分组赛按表格呈现；它不会进入淘汰连线。
-    if (GROUP_NAME.test(core)) return true;
+    if (SWISS_FINAL.test(core) || GROUP_NAME.test(core)) return true;
     if (NOT_LEAGUE.test(core)) return false;
     if (/循环|循環|リーグ/.test(core)) return true;
     // 「循环赛｜」只是赛段前缀：其后若是循环圈轮次仍归表格，淘汰阶段已由上面的排除项拦下。
@@ -21,6 +22,7 @@
   function groupLabel(round) {
     return clean(round.round_name)
       .replace(STAGE_PREFIX, '')
+      .replace(/^本赛[｜|](?=瑞士制积分编排)/, '')
       .replace(/第[\d一二三四五六七八九十百]+(?:\/\d+)?[轮輪局]/g, '')
       .replace(/最终[轮輪]|最終[轮輪]/g, '')
       .replace(/([A-H]组)\d+[场局]$/, '$1')
@@ -50,7 +52,7 @@
     // 不是 32 人单循环；交叉表只作为实际对局记录使用，默认改看按轮次。
     group.formatNote = (data?.tournament?.id === 'jp_kisei' && /^C循环圈/.test(group.label))
       ? '32人 · 5轮积分循环（5连胜优胜，3败淘汰）'
-      : '';
+      : group.label === '瑞士制积分编排' ? '瑞士制 · 按实际对局列成绩，未核实的细分名次不显示' : '';
     // C 级只公布胜负和升降级，不给所有棋手排列官方名次。
     group.noRank = Boolean(group.formatNote);
     group.entries.sort((a, b) => (M.dateKey(a.game.date) || '9999').localeCompare(M.dateKey(b.game.date) || '9999')
@@ -64,8 +66,10 @@
         order: Number(clean(round.round_name).match(/第(\d+)(?:\/\d+)?[轮輪]/)?.[1] || round.round_order || orderedRounds.indexOf(round)), entries: []});
       columns.get(entry.column).entries.push(entry);
       for (const p of pair.filter((p, i) => p.id && pair.findIndex(q => q.id === p.id) === i)) {
-        if (!players.has(p.id)) players.set(p.id, {player: p, win: 0, loss: 0, draw: 0, 'no-result': 0, scheduled: 0, pending: 0, bye: 0});
-        players.get(p.id)[outcome(game, p).kind]++;
+        if (!players.has(p.id)) players.set(p.id, {player: p, danRanks: new Set(), win: 0, loss: 0, draw: 0, 'no-result': 0, scheduled: 0, pending: 0, bye: 0});
+        const row = players.get(p.id);
+        row.danRanks.add(M.matchRank(game, p.id));
+        row[outcome(game, p).kind]++;
       }
       if (pair[0].id && pair[1].id && pair[0].id !== pair[1].id) {
         const key = [pair[0].id, pair[1].id].sort().join('\0');
@@ -211,15 +215,16 @@
   }
   // 单个分组的展示副本：牌面、备注与表格集中生成，屏幕渲染与导出共用。
   function groupView(group, state) {
-    const playerName = p => esc(p.name_zh || p.id) + M.currentRankHtml(p, 'events');
-    const playerButton = p => `<button class="league-player" type="button" data-league-player="${esc(p.id)}">${playerName(p)}</button>`;
+    const danLabel = rank => rank ? `<span class="historical-rank-label" data-rank-scope="events">${esc(rank)}</span>` : '';
+    const playerName = (p, rank) => esc(p.name_zh || p.id) + danLabel(rank);
+    const playerButton = (p, rank) => `<button class="league-player" type="button" data-league-player="${esc(p.id)}">${playerName(p, rank)}</button>`;
     if (group.doubleElimination) {
       const stages = group.doubleElimination;
       const match = (entry, label) => {
         const game = entry.game, winner = game.winner?.id || game.winner_id;
         const players = M.participants(game).map(p => {
           const color = game.black_player_id === p.id ? 'black' : game.white_player_id === p.id ? 'white' : '';
-          return `<span class="league-double-player${p.id === winner ? ' is-winner' : ''}">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}${playerButton(p)}${p.id === winner ? '<span class="league-double-win">胜</span>' : ''}</span>`;
+          return `<span class="league-double-player${p.id === winner ? ' is-winner' : ''}">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}${playerButton(p, M.matchRank(game, p.id))}${p.id === winner ? '<span class="league-double-win">胜</span>' : ''}</span>`;
         }).join('');
         return `<article class="league-double-match"><div class="league-double-match-heading"><strong>${label}</strong><button type="button" class="league-double-detail" data-match-id="${esc(game.id)}"><span>${esc(M.dateLabel(game.date))}</span><span class="league-double-detail-label"> · 详情</span></button></div>${players}</article>`;
       };
@@ -236,12 +241,17 @@
       ? [...group.players].sort((a, b) => nameKey(a).localeCompare(nameKey(b), 'zh-CN')
         || String(a.player.id).localeCompare(String(b.player.id)))
       : group.players;
+    // A header represents all rounds. If the ranks vary, render them in the game cells.
+    const commonRanks = new Map(players.map(({player, danRanks}) => [player.id,
+      danRanks.size === 1 ? danRanks.values().next().value : null]));
     const gameButton = (entry, p, withOpponent = false) => {
       const g = entry.game, result = outcome(g, p), opponent = M.participants(g).find(q => q.id !== p.id);
       const color = g.black_player_id === p.id ? 'black' : g.white_player_id === p.id ? 'white' : '';
       const colorLabel = color ? `执${color === 'black' ? '黑' : '白'}` : '黑白未知';
       const label = `${p.name_zh || p.id} 对 ${opponent?.name_zh || '—'}：${result.label}，${colorLabel}，${M.dateLabel(g.date)}`;
-      return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span></span>${withOpponent ? `<span class="league-opponent">${opponent?.id ? playerName(opponent) : '—'}</span>${M.dateKey(g.date) ? `<small class="league-game-date">${esc(M.dateKey(g.date).slice(5))}</small>` : ''}` : ''}</button>`;
+      const ownRank = commonRanks.get(p.id) ? '' : danLabel(M.matchRank(g, p.id));
+      const opponentName = opponent?.id ? playerName(opponent, M.matchRank(g, opponent.id)) : '—';
+      return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span>${ownRank}</span>${withOpponent ? `<span class="league-opponent">${opponentName}</span>${M.dateKey(g.date) ? `<small class="league-game-date">${esc(M.dateKey(g.date).slice(5))}</small>` : ''}` : ''}</button>`;
     };
     const summary = r => `${r.win}胜 ${r.loss}负${r.draw ? ` ${r.draw}和` : ''}`;
     const remaining = r => [r['no-result'] ? `${r['no-result']}无胜负` : '', r.scheduled ? `${r.scheduled}待赛` : '', r.pending ? `${r.pending}待补` : '', r.bye ? `${r.bye}轮空` : ''].filter(Boolean).join(' · ');
@@ -256,10 +266,10 @@
       : `${group.players.length}名循环圈棋手 共${group.entries.length}次对局`;
     const viewLabel = state.view === 'cross' ? '交叉战绩' : group.byDate ? '按月份' : '按轮次';
     const tableHtml = `<div class="league-table-scroll" role="region" aria-label="${state.view === 'cross' ? '交叉战绩表' : '轮次战绩表'}" tabindex="0"><table class="league-table"><caption class="sr-only">${esc(group.label)} · 战绩</caption><thead><tr><th scope="col" class="league-sticky">棋手</th><th scope="col">战绩</th>${state.view === 'cross'
-        ? players.map(r => `<th scope="col" data-league-col="${esc(r.player.id)}">${playerName(r.player)}</th>`).join('')
+        ? players.map(r => `<th scope="col" data-league-col="${esc(r.player.id)}">${playerName(r.player, commonRanks.get(r.player.id))}</th>`).join('')
         : group.columns.map(c => `<th scope="col">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${players.map(r => {
         const p = r.player;
-        return `<tr data-league-row="${esc(p.id)}"><th scope="row" class="league-sticky">${rankBadge(r)}${playerButton(p)}${qualifiedBadge(r)}</th><td class="league-summary"><strong>${summary(r)}</strong>${remaining(r) ? `<small>${remaining(r)}</small>` : ''}</td>${state.view === 'cross' ? players.map(other => {
+        return `<tr data-league-row="${esc(p.id)}"><th scope="row" class="league-sticky">${rankBadge(r)}${playerButton(p, commonRanks.get(p.id))}${qualifiedBadge(r)}</th><td class="league-summary"><strong>${summary(r)}</strong>${remaining(r) ? `<small>${remaining(r)}</small>` : ''}</td>${state.view === 'cross' ? players.map(other => {
           const id = other.player.id;
           if (id === p.id) return `<td class="league-diagonal" data-league-col="${esc(id)}" aria-label="本人">／</td>`;
           const entries = group.pairs.get([p.id, id].sort().join('\0')) || [];
@@ -269,7 +279,7 @@
           return `<td>${entries.length ? `<div class="league-cell-games">${entries.map(e => gameButton(e, p, true)).join('')}</div>` : '<span class="league-empty">—</span>'}</td>`;
         }).join('')}</tr>`;
       }).join('')}</tbody></table></div>`;
-    const looseHtml = group.loose.length ? `<section class="league-loose"><h3>其他对局</h3>${group.loose.map(e => `<button class="btn" type="button" data-match-id="${esc(e.game.id)}">${esc(M.dateLabel(e.game.date))} · ${M.participants(e.game).map(p => esc(p.name_zh || '—')).join(' / ')} · ${outcome(e.game, M.participants(e.game)[0]).label} · 详情</button>`).join('')}</section>` : '';
+    const looseHtml = group.loose.length ? `<section class="league-loose"><h3>其他对局</h3>${group.loose.map(e => `<button class="btn" type="button" data-match-id="${esc(e.game.id)}">${esc(M.dateLabel(e.game.date))} · ${M.participants(e.game).map(p => p.id ? playerName(p, M.matchRank(e.game, p.id)) : esc(p.name_zh || '—')).join(' / ')} · ${outcome(e.game, M.participants(e.game)[0]).label} · 详情</button>`).join('')}</section>` : '';
     return {kind, players, sortNote, heading, meta, viewLabel, tableHtml, looseHtml,
             formatNote: group.formatNote || ''};
   }

@@ -66,10 +66,10 @@
   }
 
   function precisionHint(item) {
-    return {day: '完整日期', month: '仅到月份', year: '仅到年份', none: '日期未知'}[item.date_precision] || '日期未知';
+    if (item.date_precision === 'day') return '';
+    if (item.date_precision === 'month' || item.date_precision === 'year') return '日期不确定';
+    return String(item.date || '').trim() ? '日期未知' : '';
   }
-
-  const isPublicMode = () => Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
 
   function colorLabel(color) {
     return color === 'black' ? '黑' : color === 'white' ? '白' : '黑白未知';
@@ -518,7 +518,6 @@
 
   function syncFilters(payload) {
     const facets = payload.facets || {};
-    const scope = payload.scope || {};
     const categories = [{key: 'all', label: '全部赛事'}].concat((facets.categories || []).map(item => ({
       key: item.key, label: `${item.label}（${number(item.games)}）`,
     })));
@@ -648,15 +647,17 @@
     const detail = String(item.result_text || '').trim();
     const genericWin = /^(?:(?:执)?[黑白](?:棋方|棋|方)?)?(?:胜|获胜)$|^胜法未载$/.test(detail);
     const result = item.outcome === 'win'
-      ? (!detail || genericWin ? (item.result_method_label || '—') : detail)
+      ? (!detail || genericWin ? (item.result_method_label || '—')
+        : detail.replace(/^([黑白])棋因对手超时获胜$/, '$1对手超时胜'))
       : ['no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
         ? item.outcome_label : (detail || item.outcome_label || '—');
     const reviewDetail = item.outcome === 'review' && detail && detail !== result && !genericWin
       ? `<small>${E(detail)}</small>` : '';
     const edition = `index.html?ed=${encodeURIComponent(item.edition_id)}&amp;match=${encodeURIComponent(item.match_id)}`;
     const sgfHref = `${edition}&amp;tab=sgf`;
+    const dateHint = precisionHint(item);
     return `<tr data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
-      <td data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span><small>${E(precisionHint(item))}</small></td>
+      <td data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
       <td data-label="赛事／届次"><a href="index.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
       <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>

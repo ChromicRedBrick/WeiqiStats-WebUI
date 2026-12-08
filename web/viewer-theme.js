@@ -343,10 +343,12 @@
         root.dataset.uiWidth = String(next);
         root.style.setProperty('--ui-content-width', `${next}%`);
         root.style.setProperty('--ui-content-vw', `${next}vw`);
+        root.style.setProperty('--ui-width-scale', String(next / 100));
       } else {
         delete root.dataset.uiWidth;
         root.style.removeProperty('--ui-content-width');
         root.style.removeProperty('--ui-content-vw');
+        root.style.removeProperty('--ui-width-scale');
       }
     }
     if (opts.persist) {

@@ -60,18 +60,18 @@ body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .wiki-mat
 
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .modern-stage > .match-card,
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .modern-stage > .series-node {
-  width: 11.875rem;
+  width: var(--modern-col-w, calc(12.25rem * var(--bracket-scale)));
 }
 
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .modern-stage > .finals-container,
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .modern-stage > .third-place-container {
-  width: 12.25rem;
+  width: var(--modern-col-w, calc(12.75rem * var(--bracket-scale)));
 }
 
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .wiki-matches-stage > .wiki-match-table,
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .wiki-matches-stage > .series-node,
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .wiki-matches-stage > .wiki-third-place-box {
-  width: 11.75rem;
+  width: var(--wiki-col-w, calc(12.5rem * var(--bracket-scale)));
 }
 
 body.export-capture[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .round-header,
@@ -188,12 +188,12 @@ body.export-capture[data-view-mode="draw"] .bracket-canvas,
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 6.25rem;
+  width: calc(6.5rem * var(--bracket-scale));
   transition: opacity var(--dur-fast) ease;
 }
 
 .draw-match-unit.is-series {
-  width: 7.5rem;
+  width: calc(7.75rem * var(--bracket-scale));
 }
 
 .draw-match-unit > .draw-winner-box {
@@ -462,7 +462,7 @@ body.export-capture :is(.draw-winner-main, .draw-final-player) .country-label {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 17rem;
+  width: calc(17rem * var(--bracket-scale));
 }
 
 .draw-champion-box {

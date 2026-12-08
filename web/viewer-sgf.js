@@ -13,7 +13,6 @@
   let games = [], matchId = null, data = null, navigator = null, nodeId = null, seq = 0;
   // loadedFor 记录当前面板内容对应的对局；同一对局、同一棋盘版本内切换页签不再重新载入。
   let loadedFor = null;
-  let showNumbers = false;
   let message = '', versionId = null;
   let staleNotice = '';
   let sgfEditorInstance = null;
@@ -108,10 +107,6 @@
     message = text;
     const element = panel.querySelector('#sgfMessage');
     if (element) { element.textContent = text; element.className = 'sgf-message ' + kind; }
-  }
-  function playerName(g, side) {
-    const p = side === 'B' ? (g.black_player || g.participant_1) : (g.white_player || g.participant_2);
-    return p?.name_zh || g[side === 'B' ? 'black_player_id' : 'white_player_id'] || '待定';
   }
   function matchPlayerDisplay(g, data) {
     const meta = data?.sgf?.meta || {};
@@ -775,7 +770,6 @@
     }
     stopAutoplay();
 
-    const bounds = navigator.currentPathBounds(nodeId);
     const originInfo = navigator.branchOriginInfo(nodeId);
     const trialEngineModule = window.GoSgfTrialEngine || globalThis.GoSgfTrialEngine;
     const initialKo = trialEngineModule?.detectOriginKo(data.sgf.tree, navigator, nodeId, data.sgf.board_size);

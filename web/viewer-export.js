@@ -1,5 +1,68 @@
 /* Self-contained bracket snapshots, including file:// use. */
 (function () {
+  const embeddedFontUrlCache = new Map();
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('font read failed'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function embeddedFontCss(familyStacks) {
+    const active = new Set();
+    for (const stack of familyStacks || []) {
+      for (const raw of String(stack || '').split(',')) {
+        const name = raw.trim().replace(/^["']|["']$/g, '');
+        if (name) active.add(name);
+      }
+    }
+    if (!active.size) return '';
+    const seen = new Set();
+    const rules = [];
+    for (const sheet of [...document.styleSheets]) {
+      let cssRules;
+      try { cssRules = sheet.cssRules; } catch { continue; }
+      if (!cssRules) continue;
+      for (const rule of [...cssRules]) {
+        if (rule.type !== CSSRule.FONT_FACE_RULE) continue;
+        const family = String(rule.style.getPropertyValue('font-family') || '').trim().replace(/^["']|["']$/g, '');
+        if (!family || !active.has(family)) continue;
+        const srcText = rule.style.getPropertyValue('src') || '';
+        const match = /url\(\s*(['"]?)([^'")]+)\1\s*\)/.exec(srcText);
+        if (!match) continue;
+        let resolvedUrl;
+        try { resolvedUrl = new URL(match[2], sheet.href || location.href).href; } catch { continue; }
+        const weight = rule.style.getPropertyValue('font-weight').trim() || 'normal';
+        const style = rule.style.getPropertyValue('font-style').trim() || 'normal';
+        const dedupKey = `${family}|${weight}|${style}|${resolvedUrl}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        try {
+          if (!embeddedFontUrlCache.has(resolvedUrl)) {
+            embeddedFontUrlCache.set(resolvedUrl, (async () => {
+              const resp = await fetch(resolvedUrl);
+              if (!resp.ok) return '';
+              const rawData = await blobToDataUrl(await resp.blob());
+              const mime = /\.woff2(?:[?#]|$)/i.test(resolvedUrl) ? 'font/woff2'
+                : /\.woff(?:[?#]|$)/i.test(resolvedUrl) ? 'font/woff'
+                : 'application/font-woff2';
+              return rawData.replace(/^data:[^;]*;/, `data:${mime};`);
+            })().catch(() => ''));
+          }
+          const dataUrl = await embeddedFontUrlCache.get(resolvedUrl);
+          if (!dataUrl) continue;
+          const safeFamily = family.replace(/["<>]/g, '');
+          const format = /\.woff2(?:[?#]|$)/i.test(resolvedUrl) ? ' format("woff2")'
+            : /\.woff(?:[?#]|$)/i.test(resolvedUrl) ? ' format("woff")' : '';
+          rules.push(`@font-face{font-family:"${safeFamily}";src:url("${dataUrl}")${format};font-weight:${weight};font-style:${style};}`);
+        } catch {
+          // 离线或跨域读取失败时回退系统字体，不阻断导出。
+        }
+      }
+    }
+    return rules.join('');
+  }
   function copyElementStyle(source, copy, requireFlag = false) {
     const style = getComputedStyle(source);
     for (const key of style) {
@@ -7,6 +70,7 @@
       if (/^(margin|padding|border|inset)-(block|inline)|^(min-|max-)?(block|inline)-size$/.test(key)) continue;
       copy.style.setProperty(key, style.getPropertyValue(key));
     }
+    copy.style.setProperty('font-synthesis', 'auto');
     copy.style.transition = 'none'; copy.style.animation = 'none'; copy.style.caretColor = 'transparent';
     for (const attr of [...copy.attributes]) if (/^on/i.test(attr.name) || attr.name === 'id' || attr.name.startsWith('data-')) copy.removeAttribute(attr.name);
     if (style.position === 'sticky') copy.style.position = 'static';
@@ -351,6 +415,21 @@
     } else if (source.matches('.wiki-pname, .player-name, .player-outcome, .match-date, .match-code, .finals-badge-title, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label, .gsl-player-name')) {
       copy.style.width = 'auto';
     }
+    if (source.matches('.team-ties-grid, .team-games-grid')) {
+      Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
+    } else if (source.matches('.team-tie, .team-lineup-header, .team-lineup thead, .team-lineup tbody, .team-lineup tr, .team-lineup th, .team-lineup td')) {
+      Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.team-lineup-player-inner')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.team-lineup-player .team-player')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '1 1 auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.team-player-name')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '0 1 auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.team-lineup-detail, .team-lineup-result, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .team-member-role')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
+    } else if (source.matches('.team-lineup-meta, .team-lineup-score, .team-lineup-score-team, .team-lineup-note, .team-round-meta')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
+    }
     if (source.matches('.stage-bridge')) {
       const makeBridgeLine = pseudo => {
         const ps = getComputedStyle(source, pseudo);
@@ -373,6 +452,7 @@
     }
     if (source.tagName === 'TABLE') copy.style.removeProperty('height');
     if (source.matches('.team-table-scroll, .league-table-scroll')) Object.assign(copy.style, {height: 'auto', maxHeight: 'none', maxWidth: 'none', overflow: 'visible'});
+    if (source.matches('.league-results, .league-export-group')) Object.assign(copy.style, {height: 'auto', maxHeight: 'none'});
   }
   function webpageHeader(width) {
     const source = document.querySelector('.banner');
@@ -380,9 +460,21 @@
     const header = source.cloneNode(true);
     copyStyled(source, header);
     header.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-    const removeSelectors = ['.edition-seq', '.banner-actions', '.banner-podium', '.chip-action', '.edit-only', 'a'];
-    if (omitNote?.checked) removeSelectors.push('.chip-note');
+    const removeSelectors = ['.edition-seq', '.banner-actions', '.banner-podium', '.chip-action', '.edit-only', 'a', '.banner-note-summary'];
+    if (omitNote?.checked) removeSelectors.push('.banner-note-toggle', '.chip-note');
     header.querySelectorAll(removeSelectors.join(', ')).forEach(el => el.remove());
+    for (const details of header.querySelectorAll('details.banner-note-toggle')) {
+      if (omitNote?.checked || !details.hasAttribute('open')) {
+        details.remove();
+        continue;
+      }
+      const noteEl = details.querySelector('.chip-note');
+      if (noteEl) {
+        details.replaceWith(noteEl);
+      } else {
+        details.remove();
+      }
+    }
     for (const button of header.querySelectorAll('button')) {
       if (!button.classList.contains('banner-edit-title')) { button.remove(); continue; }
       const title = document.createElement('span');
@@ -421,16 +513,31 @@
     const league = context.league;
     if (!liveLeague || !league || !league.groups.length) return null;
     const parent = liveLeague.parentNode, slot = liveLeague.nextSibling;
-    const knockoutOnly = Boolean(canvas.querySelector('.league-knockout')) && scopeSelect?.value === 'knockout';
+    const knockout = canvas.querySelector('.league-knockout');
+    const knockoutOnly = Boolean(knockout) && scopeSelect?.value === 'knockout';
+    const finals = knockout?.querySelector('.round-col.finals-wide');
+    const previousFinalsWidth = finals?.style.width;
     liveLeague.remove();
     let temp = null;
-    const restore = () => { temp?.remove(); parent.insertBefore(liveLeague, slot); };
+    const restore = () => {
+      if (finals) finals.style.width = previousFinalsWidth;
+      temp?.remove();
+      parent.insertBefore(liveLeague, slot);
+    };
     if (!knockoutOnly) {
       temp = liveLeague.cloneNode(false);
       try {
         window.GoViewerLeague.renderExport({container: temp, data: league.data, groups: league.groups, scope: league.scope});
       } catch (error) { restore(); throw error; }
       parent.insertBefore(temp, slot);
+    }
+    const games = finals?.querySelector('.series-games-horizontal');
+    if (games) {
+      // Expand before taking measurements so the table and final stay in the same flow.
+      const finalsWidth = finals.offsetWidth + Math.max(0, games.scrollWidth - games.clientWidth);
+      const width = `${Math.max(temp?.offsetWidth || 0, finalsWidth)}px`;
+      finals.style.width = width;
+      if (temp) temp.style.width = width;
     }
     return {restore, knockoutOnly};
   }
@@ -478,8 +585,12 @@
     const grid = teamResults?.querySelector('.team-ties-grid');
     if (!teamResults || !grid) return null;
     const hasLineup = Boolean(grid.querySelector('.team-lineup'));
-    const cardRem = hasLineup ? 26 : 18;
-    const targetRem = Math.max(hasLineup ? 34 : 26, cols * cardRem + Math.max(0, cols - 1) * 1 + 3);
+    const hasResult = Boolean(grid.querySelector('.team-lineup-result-head'));
+    const fontScale = Math.max(1, parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-font-scale')) || 1);
+    const baseCardRem = hasLineup ? (hasResult ? 34 : 28) : 18;
+    const cardRem = Math.ceil(baseCardRem * fontScale);
+    const minTotalRem = Math.ceil((hasLineup ? 34 : 26) * fontScale);
+    const targetRem = Math.max(minTotalRem, cols * cardRem + Math.max(0, cols - 1) * 1 + 3);
     const prevWidth = teamResults.style.width;
     const prevMinWidth = teamResults.style.minWidth;
     const prevMaxWidth = teamResults.style.maxWidth;
@@ -585,12 +696,8 @@
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
-      // 循环圈导出：横向决赛条带的实际宽度决定导出时上表应拓宽到的宽度。
-      const liveGames = canvas.querySelector('.finals-container.finals-horizontal .finals-games, .wiki-series-horizontal');
-      const leagueWidth = liveGames
-        ? Math.ceil(liveGames.scrollWidth + (liveGames.classList.contains('finals-games') ? 32 : 0)) : 0;
       // Layout containers can be as tall as the viewport; crop to painted bracket content.
-      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
+      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-knockout .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
         .filter(el => getComputedStyle(el).display !== 'none')
         .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
       const left = Math.floor(Math.min(...boxes.map(r => (r.left - origin.left) / zoom)));
@@ -622,27 +729,6 @@
           table.querySelectorAll('.nongshim-detail-stage td[colspan]').forEach(td => td.setAttribute('colspan', String(colCount)));
         }
       });
-      if (leagueWidth) {
-        const copyLeague = copy.querySelector('.round-col.league-results');
-        const copyFinals = copy.querySelector('.round-col.finals-wide');
-        if (copyLeague) copyLeague.style.width = leagueWidth + 'px';
-        if (copyFinals) copyFinals.style.width = leagueWidth + 'px';
-        copy.querySelectorAll('.league-table-scroll, .league-table').forEach(el => {
-          el.style.width = '100%';
-          el.style.maxWidth = 'none';
-        });
-        // 表格拉宽后，格内赛果按钮仍带着导出前的固定宽度，需重置为填满单元格。
-        copy.querySelectorAll('.league-cell-games, .league-game').forEach(el => {
-          el.style.width = '100%';
-          el.style.maxWidth = 'none';
-          el.style.boxSizing = 'border-box';
-        });
-        const gamesRow = copy.querySelector('.wiki-series-horizontal, .finals-games');
-        if (gamesRow) gamesRow.style.width = '100%';
-        copy.querySelectorAll('.wiki-matches-stage, .modern-stage, .series-node, .finals-container').forEach(el => {
-          el.style.width = '100%';
-        });
-      }
       Object.assign(copy.style, {width: canvasWidth + 'px', height: canvasHeight + 'px', minWidth: '0', minHeight: '0',
         margin: '0', zoom: '1', transform: 'none', position: 'absolute', left: padding - left + 'px', top: padding - top + 'px', overflow: 'visible'});
       const connectors = copy.querySelector('.svg-connectors');
@@ -655,13 +741,24 @@
       const palette = getComputedStyle(document.body);
       const background = palette.getPropertyValue('--canvas-bg').trim() || (isWiki || isDraw ? '#ffffff' : '#17191f');
       const text = palette.getPropertyValue('--text-main').trim() || (isWiki || isDraw ? '#202122' : '#eff0f5');
-      const font = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+      const fallbackFont = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+      const font = palette.getPropertyValue('--font-ui').trim() || palette.fontFamily || fallbackFont;
+      const bannerTitle = document.querySelector('.banner h2');
+      const bannerTitleStyle = bannerTitle ? getComputedStyle(bannerTitle) : null;
+      const rawDisplayFont = (bannerTitleStyle && bannerTitleStyle.fontFamily)
+        || palette.getPropertyValue('--font-display').trim()
+        || font;
+      const titleFont = /^var\(/i.test(rawDisplayFont) ? font : rawDisplayFont;
+      const titleWeight = (bannerTitleStyle && bannerTitleStyle.fontWeight) || '600';
+      const fontScale = Math.max(0.75, Math.min(2, parseFloat(palette.getPropertyValue('--ui-font-scale')) || 1));
+      const bodySize = `${Math.round(13 * fontScale * 10) / 10}px`;
+      const titleSize = `${Math.round(22 * fontScale * 10) / 10}px`;
       const webHeader = headerStyle.value === 'web';
       const header = webHeader ? webpageHeader(width) : document.createElement('div');
       if (!webHeader) {
         header.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
         Object.assign(header.style, {width: width + 'px', padding: '22px 32px 16px', boxSizing: 'border-box',
-          background, color: text, fontFamily: font, fontSize: '13px', lineHeight: '1.6'});
+          background, color: text, fontFamily: font, fontSize: bodySize, lineHeight: '1.6'});
         if (isDraw) header.style.textAlign = 'center';
         const summary = [
           context.statusText ? escape(context.statusText) : '',
@@ -669,9 +766,17 @@
             .filter(([, value]) => value && value !== '待定' && (!isDraw || value !== '—'))
             .map(([label, value]) => `${escape(label)}：${escape(value)}`)
         ].filter(Boolean).join('　');
-        header.innerHTML = `<h1 style="font-size:22px;line-height:1.4;margin:0 0 10px">${escape(context.title)}</h1>
+        header.innerHTML = `<h1 style="font-size:${titleSize};line-height:1.4;margin:0 0 10px">${escape(context.title)}</h1>
         ${summary ? `<p style="margin:0">${summary}</p>` : ''}
         <p style="margin:4px 0 0">${escape(context.period)}${context.rules ? `　${escape(context.rules)}` : ''}</p>`;
+        const h1 = header.querySelector('h1');
+        if (h1) {
+          Object.assign(h1.style, {
+            fontFamily: titleFont,
+            fontWeight: titleWeight,
+            fontSize: titleSize,
+          });
+        }
       }
       Object.assign(header.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
       document.body.appendChild(header); const headerHeight = Math.ceil(header.getBoundingClientRect().height); header.remove();
@@ -679,7 +784,7 @@
       const footer = document.createElement('div');
       footer.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
       Object.assign(footer.style, {width: width + 'px', boxSizing: 'border-box', padding: notes.length ? '0 24px 20px' : '0',
-        color: text, background, fontFamily: font, fontSize: '13px', lineHeight: '1.6', overflowWrap: 'anywhere'});
+        color: text, background, fontFamily: font, fontSize: bodySize, lineHeight: '1.6', overflowWrap: 'anywhere'});
       for (const note of notes) {
         const line = document.createElement('div');
         line.textContent = note;
@@ -706,7 +811,7 @@
         modeTag,
         webHeader ? '网页版标题' : '',
       ].filter(Boolean).join('_').replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, '_');
-      return {svg, width, height: totalHeight, filename};
+      return {svg, width, height: totalHeight, filename, fontFamilies: [font, titleFont, palette.getPropertyValue('--font-mono').trim()]};
     } finally {
       teamGridExport?.restore?.();
       groupDoubleExport?.restore?.();
@@ -722,8 +827,10 @@
     }
   }
   async function rasterize(snap) {
+    const fontCss = await embeddedFontCss(snap.fontFamilies || []);
+    const svgForRaster = fontCss ? snap.svg.replace('</title>', `</title><defs><style>${fontCss}</style></defs>`) : snap.svg;
     const image = new Image();
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(snap.svg);
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgForRaster);
     await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('图片生成失败，请改用 SVG 导出。')); });
     const requested = Math.max(1, Math.min(3, Number(exportScale?.value) || 2));
     const maxPixels = requested >= 3 ? 40000000 : 24000000;

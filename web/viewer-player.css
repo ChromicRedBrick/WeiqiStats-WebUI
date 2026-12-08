@@ -1629,6 +1629,7 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .titles-ledger-table {
   width: 100%;
   border-collapse: collapse;
+  background: var(--bg-secondary);
   font-size: var(--text-sm);
 }
 .titles-ledger-table tr {

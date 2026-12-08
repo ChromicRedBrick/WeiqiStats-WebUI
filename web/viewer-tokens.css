@@ -28,16 +28,48 @@
 @layer tokens, base, components, layout, page, overrides;
 
 @font-face {
-  font-family: "Noto Serif SC Subset";
-  src: url("assets/fonts/NotoSerifSC-Regular.woff2") format("woff2");
-  font-weight: 400;
+  font-family: "Noto Sans SC Subset";
+  src: url("assets/fonts/NotoSansSC-Regular.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Subset";
+  src: url("assets/fonts/NotoSansSC-Bold.woff2") format("woff2");
+  font-weight: 600 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Noto Serif SC Subset";
-  src: url("assets/fonts/NotoSerifSC-SemiBold.woff2") format("woff2");
+  src: url("assets/fonts/NotoSerifSC-Medium.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Subset";
+  src: url("assets/fonts/NotoSansSC-Regular.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Subset";
+  src: url("assets/fonts/NotoSansSC-Bold.woff2") format("woff2");
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Serif SC Subset";
+  src: url("assets/fonts/NotoSerifSC-Bold.woff2") format("woff2");
   font-weight: 600 700;
   font-style: normal;
   font-display: swap;
@@ -168,14 +200,15 @@
   --slate-400: #8d95a3;
 
   /* 1.3 字体、字号、字重与间距尺度 */
-  --font-ui: "Noto Serif SC Subset", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
+  --font-ui: "Noto Sans SC Subset", "Source Han Sans SC", "Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-display: "Noto Serif SC Subset", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", serif;
   --font-mono: "Cascadia Mono Tabular", "Cascadia Mono", "Consolas", ui-monospace, monospace;
   font-family: var(--font-ui);
   font-synthesis: none;
 
   --ui-font-scale: 1;
-  --text-2xs: calc(0.6875rem * var(--ui-font-scale)); /* 11px：辅助标签（全站最小字号） */
+  --bracket-scale: max(1, var(--ui-font-scale, 1));
+  --text-2xs: calc(0.75rem * var(--ui-font-scale));   /* 12px：辅助标签（全站最小字号） */
   --text-xs: calc(0.75rem * var(--ui-font-scale));    /* 12px：状态、元数据 */
   --text-sm: calc(0.8125rem * var(--ui-font-scale));  /* 13px：控件、次要正文 */
   --text-base: calc(0.875rem * var(--ui-font-scale)); /* 14px：正文 */
@@ -261,35 +294,36 @@
    ========================================================================== */
 
 body {
-  /* 面层与边框（统一档案外观，默认高对比清晰浅灰底+纯白表面） */
-  --bg-primary: var(--gray-1);
-  --bg-secondary: var(--gray-0);
-  --bg-tertiary: var(--gray-3);
-  --border-color: var(--gray-5);
-  --border-light: var(--gray-6);
-  --control-border: var(--gray-7);
-  --input-border: #c5cbd3;
+  /* 面层与边框（默认「宣纸」温润档案纸面，支持 data-tone="paper|neutral|celadon|parchment" 切换） */
+  --bg-primary: #f8f6f2;
+  --bg-secondary: #fdfcfa;
+  --bg-tertiary: #efece4;
+  --border-color: #d6d0c4;
+  --border-light: #bdb6a7;
+  --control-border: #7f786c;
+  --input-border: #c8c1b4;
   --control-strip-bg: var(--bg-secondary);
-  --canvas-bg: var(--gray-0);
+  --canvas-bg: #f4f1ea;
   --surface-page: var(--bg-primary);
   --surface-card: var(--bg-secondary);
   --surface-sunken: var(--bg-tertiary);
   --surface-raised: var(--bg-secondary);
   --surface-input: var(--bg-secondary);
   --card-bg: var(--bg-secondary);
-  --surface-overlay: rgba(24, 24, 27, 0.38);
+  --surface-overlay: rgba(24, 22, 18, 0.38);
   --surface-glass: var(--bg-secondary);
-  --border-subtle: var(--gray-3);
+  --border-subtle: #e7e2d8;
   --border-default: var(--border-color);
   --border-strong: var(--border-light);
 
   /* 文字 */
-  --text-main: var(--gray-12);
-  --text-strong: var(--gray-12);
-  --text-secondary: var(--gray-11);
+  --text-main: #1d1b18;
+  --text-strong: #1d1b18;
+  --text-secondary: #2f2c27;
   --text-body: var(--text-secondary);
-  --text-muted: #4b5059;
+  --text-muted: #544f46;
   --text-subtle: var(--text-muted);
+  --rank-text: color-mix(in srgb, var(--text-muted) 84%, var(--surface-card));
 
   /* 品牌主色（默认靛青，随 --accent 自动派生底染、边框与表面层次） */
   --accent: var(--indigo-600);
@@ -416,19 +450,19 @@ body {
   --stone-white-stroke: #747474;
   --stone-icon-border: #4a4d55;
 
-  /* 表格、连线与组件局部变量 */
-  --table-divider: var(--gray-4);
-  --table-head-bg: #f0f2f5;
-  --table-zebra-bg: #f6f7f9;
-  --table-body-text: var(--gray-11);
-  --table-date-text: var(--gray-10);
-  --elim-text: #525761;
-  --elim-strike: rgba(82, 87, 97, 0.45);
-  --card-top-bg: #f4f5f7;
-  --connector: #727882;
-  --connector-strong: #434952;
-  --gsl-winner-bg: #eef1f5;
-  --gsl-winner-bar: #434952;
+  /* 表格、连线与组件局部变量（表头与斑马纹随纸面色调、明暗与主色自适应派生） */
+  --table-divider: #dfd9ce;
+  --table-head-bg: color-mix(in srgb, var(--bg-tertiary) 88%, var(--bg-secondary));
+  --table-zebra-bg: color-mix(in srgb, var(--bg-tertiary) 55%, color-mix(in srgb, var(--accent) 5%, var(--bg-secondary)));
+  --table-body-text: #2f2c27;
+  --table-date-text: #4a453d;
+  --elim-text: #59544b;
+  --elim-strike: rgba(89, 84, 75, 0.45);
+  --card-top-bg: #f6f3ec;
+  --connector: #787166;
+  --connector-strong: #47423a;
+  --gsl-winner-bg: #ede8dc;
+  --gsl-winner-bar: #47423a;
   --gsl-winner-bg-modern: var(--result-win-soft);
 
   /* 农心杯国家队颜色 */
@@ -471,6 +505,7 @@ body {
   --elev-1: none;
   --elev-2: 0 2px 8px rgba(0, 0, 0, 0.14);
   --elev-3: 0 4px 16px rgba(0, 0, 0, 0.18);
+  --bracket-card-shadow: 0 1px 2px rgba(24, 22, 18, 0.06);
   --shadow: none;
   --shadow-elevated: var(--elev-2);
   --shadow-control: none;
@@ -517,23 +552,24 @@ body {
    ========================================================================== */
 
 body[data-theme="dark"]:not(.export-force-light) {
-  --bg-primary: var(--night-0);
-  --bg-secondary: var(--night-2);
-  --bg-tertiary: var(--night-3);
-  --border-color: var(--night-5);
-  --border-light: var(--night-7);
-  --control-border: var(--night-8);
-  --input-border: var(--night-6);
-  --control-strip-bg: var(--night-2);
-  --canvas-bg: var(--night-1);
-  --surface-raised: var(--night-3);
+  --bg-primary: #171614;
+  --bg-secondary: #201e1b;
+  --bg-tertiary: #292622;
+  --border-color: #3d3933;
+  --border-light: #575249;
+  --control-border: #878074;
+  --input-border: #4d4840;
+  --control-strip-bg: var(--bg-secondary);
+  --canvas-bg: #141311;
+  --surface-raised: var(--bg-tertiary);
   --surface-overlay: rgba(0, 0, 0, 0.62);
-  --surface-glass: var(--night-2);
+  --surface-glass: var(--bg-secondary);
+  --border-subtle: #2b2823;
 
-  --text-main: var(--night-11);
-  --text-strong: var(--night-11);
-  --text-secondary: var(--night-10);
-  --text-muted: #a6adb9;
+  --text-main: #f2efe9;
+  --text-strong: #f2efe9;
+  --text-secondary: #d4cfc5;
+  --text-muted: #aba498;
 
   --accent: var(--indigo-300);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, #ffffff);
@@ -624,18 +660,18 @@ body[data-theme="dark"]:not(.export-force-light) {
   --stone-white-stroke: #8c8678;
   --stone-icon-border: #b4bac8;
 
-  --table-divider: var(--night-5);
-  --table-head-bg: var(--night-3);
-  --table-zebra-bg: #22252b;
-  --table-body-text: #d6dae2;
-  --table-date-text: #b7bdc8;
-  --elim-text: #9aa2b0;
-  --elim-strike: rgba(154, 162, 176, 0.45);
-  --card-top-bg: #24272c;
-  --connector: var(--night-8);
-  --connector-strong: #cfd4de;
-  --gsl-winner-bg: #272b33;
-  --gsl-winner-bar: #b7bdc8;
+  --table-divider: #35312b;
+  --table-head-bg: color-mix(in srgb, var(--bg-tertiary) 82%, var(--border-color));
+  --table-zebra-bg: color-mix(in srgb, var(--bg-tertiary) 72%, color-mix(in srgb, var(--accent) 8%, var(--bg-secondary)));
+  --table-body-text: #d8d3ca;
+  --table-date-text: #b8b2a7;
+  --elim-text: #9d968a;
+  --elim-strike: rgba(157, 150, 138, 0.45);
+  --card-top-bg: #26231f;
+  --connector: #878074;
+  --connector-strong: #d4cfc5;
+  --gsl-winner-bg: #292622;
+  --gsl-winner-bar: #b8b2a7;
   --gsl-winner-bg-modern: var(--result-win-soft);
 
   --team-chn: #ff8a82;
@@ -657,6 +693,7 @@ body[data-theme="dark"]:not(.export-force-light) {
   --elev-1: none;
   --elev-2: 0 6px 20px rgba(0, 0, 0, 0.42);
   --elev-3: 0 12px 36px rgba(0, 0, 0, 0.35);
+  --bracket-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   --shadow: var(--elev-3);
   --radius: var(--radius-sm);
   --ui-card-shadow: var(--elev-1);
@@ -702,7 +739,7 @@ body[data-theme="dark"]:not(.export-force-light)[data-result-color="on"] {
    ========================================================================== */
 
 body[data-ui-font="sans"] {
-  --font-ui: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-ui: "Noto Sans SC Subset", "Source Han Sans SC", "Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 }
 
 body[data-ui-font="serif"] {
@@ -722,7 +759,200 @@ body[data-title-font="kai"] {
 }
 
 body[data-title-font="sans"] {
-  --font-display: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-display: "Noto Sans SC Subset", "Source Han Sans SC", "Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+/* 纸面色调切换（宣纸 paper 默认 / 净白 snow / 素白 neutral / 青瓷 celadon / 缃黄 parchment） */
+body[data-tone="snow"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --bg-primary: #fbfbfc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #edf0f4;
+  --canvas-bg: #f6f7f9;
+  --border-color: #d6dae0;
+  --border-light: #b6bcc6;
+  --control-border: #767d89;
+  --input-border: #c8cdd5;
+  --border-subtle: #ebedf0;
+  --text-main: #16181d;
+  --text-strong: #16181d;
+  --text-secondary: #262930;
+  --text-muted: #4d535e;
+  --table-divider: #dfe3e9;
+  --table-body-text: #262930;
+  --table-date-text: #3b4049;
+  --card-top-bg: #f6f7f9;
+  --connector: #707782;
+  --connector-strong: #3f454f;
+  --gsl-winner-bg: #eef1f5;
+  --gsl-winner-bar: #3f454f;
+}
+
+body[data-theme="dark"]:not(.export-force-light)[data-tone="snow"] {
+  --bg-primary: #111316;
+  --bg-secondary: #181b20;
+  --bg-tertiary: #22262d;
+  --canvas-bg: #0e1013;
+  --border-color: #363c46;
+  --border-light: #555e6d;
+  --control-border: #737d8e;
+  --input-border: #444b57;
+  --border-subtle: #20242b;
+  --text-main: #f3f5f8;
+  --text-strong: #f3f5f8;
+  --text-secondary: #cfd5df;
+  --text-muted: #a3acb9;
+  --table-divider: #313741;
+  --table-body-text: #d7dce4;
+  --table-date-text: #b4bcc8;
+  --card-top-bg: #20242b;
+  --connector: #737d8e;
+  --connector-strong: #cfd5df;
+  --gsl-winner-bg: #22262d;
+  --gsl-winner-bar: #b4bcc8;
+}
+
+body[data-tone="neutral"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --bg-primary: #f7f8fa;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #eef0f3;
+  --canvas-bg: #f0f2f5;
+  --border-color: #cdd1d8;
+  --border-light: #aeb4be;
+  --control-border: #767d89;
+  --input-border: #c5cbd3;
+  --border-subtle: #e4e7ec;
+  --text-main: #181a1f;
+  --text-strong: #181a1f;
+  --text-secondary: #252930;
+  --text-muted: #4b5059;
+  --table-divider: #dcdfe4;
+  --table-body-text: #252930;
+  --table-date-text: #393e46;
+  --card-top-bg: #f4f5f7;
+  --connector: #727882;
+  --connector-strong: #434952;
+  --gsl-winner-bg: #eef1f5;
+  --gsl-winner-bar: #434952;
+}
+
+body[data-theme="dark"]:not(.export-force-light)[data-tone="neutral"] {
+  --bg-primary: #141619;
+  --bg-secondary: #1c1e22;
+  --bg-tertiary: #24272c;
+  --canvas-bg: #111316;
+  --border-color: #3d424b;
+  --border-light: #5c6370;
+  --control-border: #747b87;
+  --input-border: #4b515c;
+  --border-subtle: #24272c;
+  --text-main: #f0f2f5;
+  --text-strong: #f0f2f5;
+  --text-secondary: #cbd0d8;
+  --text-muted: #a6adb9;
+  --table-divider: #3d424b;
+  --table-body-text: #d6dae2;
+  --table-date-text: #b7bdc8;
+  --card-top-bg: #24272c;
+  --connector: #747b87;
+  --connector-strong: #cfd4de;
+  --gsl-winner-bg: #272b33;
+  --gsl-winner-bar: #b7bdc8;
+}
+
+body[data-tone="celadon"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --bg-primary: #f1f5f3;
+  --bg-secondary: #fbfdfc;
+  --bg-tertiary: #e4ece9;
+  --canvas-bg: #e8efec;
+  --border-color: #c6d4ce;
+  --border-light: #a6b8b0;
+  --control-border: #6f8079;
+  --input-border: #b8c7c0;
+  --border-subtle: #dbe5e0;
+  --text-main: #18201d;
+  --text-strong: #18201d;
+  --text-secondary: #28332f;
+  --text-muted: #4c5854;
+  --table-divider: #d3dfd9;
+  --table-body-text: #28332f;
+  --table-date-text: #3d4a45;
+  --card-top-bg: #ebf1ee;
+  --connector: #6b7b74;
+  --connector-strong: #3d4a45;
+  --gsl-winner-bg: #e4ece9;
+  --gsl-winner-bar: #3d4a45;
+}
+
+body[data-theme="dark"]:not(.export-force-light)[data-tone="celadon"] {
+  --bg-primary: #131819;
+  --bg-secondary: #1a2123;
+  --bg-tertiary: #222b2e;
+  --canvas-bg: #101516;
+  --border-color: #334043;
+  --border-light: #4f6165;
+  --control-border: #728589;
+  --input-border: #404e52;
+  --border-subtle: #20292c;
+  --text-main: #eef3f2;
+  --text-strong: #eef3f2;
+  --text-secondary: #c9d5d2;
+  --text-muted: #9eb0ac;
+  --table-divider: #2e3a3d;
+  --table-body-text: #cfdad7;
+  --table-date-text: #aebebd;
+  --card-top-bg: #222b2e;
+  --connector: #728589;
+  --connector-strong: #c9d5d2;
+  --gsl-winner-bg: #222b2e;
+  --gsl-winner-bar: #aebebd;
+}
+
+body[data-tone="parchment"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --bg-primary: #f5efe0;
+  --bg-secondary: #fcf9f0;
+  --bg-tertiary: #ebe2cc;
+  --canvas-bg: #ede4d0;
+  --border-color: #d3c6ab;
+  --border-light: #b8a888;
+  --control-border: #7c7059;
+  --input-border: #c6b79a;
+  --border-subtle: #e4dac2;
+  --text-main: #211c14;
+  --text-strong: #211c14;
+  --text-secondary: #342d22;
+  --text-muted: #574f40;
+  --table-divider: #ddd1b8;
+  --table-body-text: #342d22;
+  --table-date-text: #4d4537;
+  --card-top-bg: #f1e9d7;
+  --connector: #786d57;
+  --connector-strong: #4a4232;
+  --gsl-winner-bg: #ebe2cc;
+  --gsl-winner-bar: #4a4232;
+}
+
+body[data-theme="dark"]:not(.export-force-light)[data-tone="parchment"] {
+  --bg-primary: #191611;
+  --bg-secondary: #221e17;
+  --bg-tertiary: #2c271e;
+  --canvas-bg: #15120d;
+  --border-color: #433b2e;
+  --border-light: #5f5443;
+  --control-border: #877b67;
+  --input-border: #524839;
+  --border-subtle: #2b251d;
+  --text-main: #f4efe4;
+  --text-strong: #f4efe4;
+  --text-secondary: #d7cfbe;
+  --text-muted: #b0a694;
+  --table-divider: #383126;
+  --table-body-text: #dcd4c4;
+  --table-date-text: #bcb3a2;
+  --card-top-bg: #29231a;
+  --connector: #877b67;
+  --connector-strong: #d7cfbe;
+  --gsl-winner-bg: #2c271e;
+  --gsl-winner-bar: #bcb3a2;
 }
 
 body[data-accent="blue"]:is(:not([data-theme="dark"]), .export-force-light) {
@@ -780,12 +1010,7 @@ body[data-table-zebra="off"] {
 
 /* 密度档位（唯一排版节奏与留白调节维度） */
 body[data-density="compact"] {
-  --leading-normal: 1.4;
-  --text-2xs: calc(0.6875rem * var(--ui-font-scale));
-  --text-xs: calc(0.75rem * var(--ui-font-scale));
-  --text-sm: calc(0.75rem * var(--ui-font-scale));
-  --text-base: calc(0.8125rem * var(--ui-font-scale));
-  --text-md: calc(0.875rem * var(--ui-font-scale));
+  --leading-normal: 1.45;
   --ui-card-pad: 0.55rem 0.75rem;
   --ui-card-gap: 0.55rem;
   --ui-table-cell-pad: 0.28rem 0.55rem;

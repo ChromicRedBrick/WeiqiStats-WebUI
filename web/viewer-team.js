@@ -83,7 +83,9 @@
       }
     }
     const isDraw = tie => Number.isFinite(tie.score_1) && tie.score_1 === tie.score_2 && !tie.winner_team_id
-      && tie.boards?.length > 0 && tie.boards.every(b => matches.has(b.id) && M.hasResult(matches.get(b.id)));
+      && ((tie.boards?.length > 0 && tie.boards.every(b => matches.has(b.id) && M.hasResult(matches.get(b.id))))
+        || (data.edition?.id === 'bw_e_5cf3e6cd7b' && tie.score_1 === 4
+          && (rounds.find(r => r.id === tie.round_id)?.matches || []).filter(M.hasResult).length === 8));
     // Team rosters and per-member records come from recorded boards only. A
     // player who never appears remains a member with zero games if the roster
     // was imported explicitly.
@@ -790,7 +792,7 @@
       const wr = wt?.gridRow;
       const lr = lt?.gridRow;
       if (wr && lr && wr !== lr) {
-        parts.push(`<div class="nongshim-lane-conn${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" style="grid-column:${c};grid-row:${Math.min(wr, lr)}/${Math.max(wr, lr) + 1}" aria-hidden="true"></div>`);
+        parts.push(`<div class="nongshim-lane-conn${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" style="grid-column:${c};grid-row:${Math.min(wr, lr)}/${Math.max(wr, lr) + 1};--tc:${wt.colorCss}" aria-hidden="true"></div>`);
       }
       if (wr && g.color) {
         const edge = lr && lr < wr ? 'is-up' : 'is-down';
@@ -853,14 +855,16 @@
     const teamById = new Map(model.teams.map(t => [t.team.id, t]));
     const rows = [];
     for (const st of model.stages) {
+      let stageRowIdx = 0;
       rows.push(`<tr class="nongshim-detail-stage"><td colspan="6"><strong>${esc(st.title)}</strong>${st.shortRange ? `<span> · ${esc(st.shortRange)}</span>` : ''}</td></tr>`);
       for (const g of st.games) {
         const sel = selectedGame === g.tieNumber ? ' is-game-selected' : '';
+        const zebra = stageRowIdx++ % 2 === 1 ? ' is-zebra' : '';
         const dateCell = esc(g.date ? M.dateLabel(g.date) : '—');
         if (g.isScheduled) {
           const pairText = [g.team1?.name_zh, g.team2?.name_zh].filter(Boolean).join(' 对 ') || '—';
           const res = formatNongshimResult(g);
-          rows.push(`<tr class="nongshim-detail-row is-scheduled${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
+          rows.push(`<tr class="nongshim-detail-row is-scheduled${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
             <td class="nongshim-detail-date">${dateCell}</td>
             <td colspan="2">${esc(pairText)}</td>
@@ -876,7 +880,7 @@
             ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
             : '<span class="nongshim-kifu-none">无</span>';
           const res = formatNongshimResult(g);
-          rows.push(`<tr class="nongshim-detail-row is-void${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
+          rows.push(`<tr class="nongshim-detail-row is-void${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
             <td class="nongshim-detail-date">${dateCell}</td>
             <td colspan="2"><span class="nongshim-detail-matchup"><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player1?.id || '')}">${p1Html}</span><span class="nongshim-detail-vs">对</span><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player2?.id || '')}">${p2Html}</span></span></td>
@@ -896,7 +900,7 @@
         const kifuHtml = g.hasSgf
           ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
           : '<span class="nongshim-kifu-none">无</span>';
-        rows.push(`<tr class="nongshim-detail-row${sel}" data-nongshim-game="${g.tieNumber}" data-match-id="${esc(g.match.id)}" style="--tc:${winColorCss}">
+        rows.push(`<tr class="nongshim-detail-row${zebra}${sel}" data-nongshim-game="${g.tieNumber}" data-match-id="${esc(g.match.id)}" style="--tc:${winColorCss}">
           <td class="nongshim-detail-num">第${g.tieNumber}局</td>
           <td class="nongshim-detail-date">${dateCell}</td>
           <td class="nongshim-detail-winner"><span class="nongshim-detail-player is-winner" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">${g.winnerTeam?.region ? flag(g.winnerTeam.region) : (g.winnerPlayer?.nationality ? flag(g.winnerPlayer.nationality) : '')}${playerBtn(g.winnerPlayer)}</span>${badgeHtml}</td>
@@ -1318,7 +1322,7 @@
             return g && M.matchStatus(g) === 'scheduled';
           })
         );
-        const note = isScheduledTie ? '待赛' : s.isDraw(tie) ? '和棋' : tie.score_1 === tie.score_2 && tie.winner_team_id
+        const note = isScheduledTie ? '待赛' : s.isDraw(tie) ? '平局' : tie.score_1 === tie.score_2 && tie.winner_team_id
           ? `${(data.tournament.id === 'cwql' || (data.tournament.id === 'kb' && Number(data.edition.year) >= 2026)) ? '主将胜' : '胜方'}：${teamName(tie.winner_team_id)}` : '';
         if (!open) {
           const marks = (tie.boards || []).map(b => {
@@ -1326,7 +1330,7 @@
             const winner = g?.winner?.id || g?.winner_id;
             const symbol = status === 'no_result' ? '—' : status === 'scheduled' ? '…' : status !== 'decided'
               || ![b.team_1_player_id, b.team_2_player_id].includes(winner) ? '?' : winner === b.team_1_player_id ? '○' : '×';
-            const label = `第${b.board_number}台：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '上方队伍胜' : '上方队伍负'}`;
+            const label = `第${b.board_number}${data.edition?.id === 'bw_e_6713437973' ? '局' : '台'}：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '上方队伍胜' : '上方队伍负'}`;
             const useText = typeof document !== 'undefined' && document.body?.dataset?.seriesMarkStyle === 'text';
             const markHtml = (symbol === '○' || symbol === '×')
               ? (useText
@@ -1379,12 +1383,19 @@
       const firstDate = s.matches.get(boards[0]?.id)?.date;
       const sharedDate = firstDate && boards.every(board => s.matches.get(board.id)?.date === firstDate)
         ? M.dateLabel(firstDate) : '';
+      const hasScore = !isScheduledTie && Number.isFinite(Number(tie.score_1)) && Number.isFinite(Number(tie.score_2))
+        && tie.score_1 !== null && tie.score_2 !== null && tie.score_1 !== '' && tie.score_2 !== '';
+      const noteHtml = note && !isScheduledTie ? `<span class="team-lineup-note">${esc(note)}</span>` : esc(note);
+      const contextHtml = [sharedDate ? esc(sharedDate) : '', note ? noteHtml : ''].filter(Boolean).join(' · ');
       const context = [sharedDate, note].filter(Boolean).join(' · ');
+      const scoreHtml = hasScore
+        ? `<div class="team-lineup-score" aria-label="场次比分"><span class="team-lineup-score-team${tie.winner_team_id === tie.team_1_id ? ' is-winner' : ''}">${esc(names[0])}</span><strong class="team-lineup-score-num">${esc(tie.score_1)} : ${esc(tie.score_2)}</strong><span class="team-lineup-score-team${tie.winner_team_id === tie.team_2_id ? ' is-winner' : ''}">${esc(names[1])}</span></div>`
+        : '';
       const showResult = !isScheduledTie;
       const columnCount = showResult ? 4 : 3;
       article.setAttribute('aria-label', `${names[0]} 对 ${names[1]}`);
-      article.innerHTML = `${context ? `<p class="team-lineup-meta">${esc(context)}</p>` : ''}
-        <table class="team-lineup"><thead><tr><th scope="col" class="team-lineup-board">台次</th>
+      article.innerHTML = `${(context || scoreHtml) ? `<div class="team-lineup-header">${context ? `<p class="team-lineup-meta">${contextHtml}</p>` : ''}${scoreHtml}</div>` : ''}
+        <table class="team-lineup"><thead><tr><th scope="col" class="team-lineup-board">${data.edition?.id === 'bw_e_6713437973' ? '局次' : '台次'}</th>
         ${names.map(name => `<th scope="col" class="team-lineup-team">${esc(name)}</th>`).join('')}
         ${showResult ? '<th scope="col" class="team-lineup-result-head">赛果</th>' : ''}</tr></thead><tbody></tbody></table>`;
       const rows = article.querySelector('tbody');
@@ -1393,7 +1404,7 @@
         return;
       }
       for (const board of boards) {
-        const label = `第${board.board_number}台`;
+        const label = `第${board.board_number}${data.edition?.id === 'bw_e_6713437973' ? '局' : '台'}`;
         const match = s.matches.get(board.id);
         const row = rows.appendChild(document.createElement('tr'));
         if (!match) {
@@ -1419,7 +1430,7 @@
           const color = game.black_player_id === player.id ? 'black' : game.white_player_id === player.id ? 'white' : '';
           const stone = color ? `<span class="team-lineup-stone" role="img" aria-label="执${color === 'black' ? '黑' : '白'}">${stoneHtml(color)}</span>` : '';
           const wlCls = winner === player.id ? ' is-winner' : (winner && player.id ? ' is-loser' : '');
-          return `<td class="team-lineup-player${wlCls}"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player.nationality)}${esc(player.name_zh || '—')}${M.currentRankHtml(player, 'events')}</button>${stone}</td>`;
+          return `<td class="team-lineup-player${wlCls}"><div class="team-lineup-player-inner"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player.nationality)}<span class="team-player-name">${esc(player.name_zh || '—')}</span>${M.currentRankHtml(player, 'events')}</button>${stone}</div></td>`;
         };
         row.className = 'team-lineup-game';
         row.dataset.matchId = row.dataset.objectId = match.id;

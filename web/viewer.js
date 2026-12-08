@@ -685,10 +685,19 @@
           zoomLevel = fit < 1 ? Math.max(0.65, fit) : 1;
         } else if (currentViewMode === 'modern' && currentOrientation === 'horizontal') {
           zoomLevel = Math.max(0.85, Math.min(1, (viewport.clientWidth - 40) / canvas.offsetWidth));
-        } else if (currentViewMode === 'wiki' && currentOrientation === 'horizontal' && canvas.querySelectorAll('.round-col').length >= 4) {
-          const naturalWidth = Math.max(1, canvas.scrollWidth);
-          const fit = (viewport.clientWidth - 48) / naturalWidth;
-          zoomLevel = Math.max(0.85, Math.min(1.25, fit));
+        } else if (currentViewMode === 'wiki' && currentOrientation === 'horizontal') {
+          const roundCols = canvas.querySelectorAll('.round-col').length;
+          if (roundCols >= 4) {
+            const naturalWidth = Math.max(1, canvas.scrollWidth);
+            const fit = (viewport.clientWidth - 48) / naturalWidth;
+            zoomLevel = Math.max(0.85, Math.min(1.2, fit));
+          } else if (roundCols >= 1 && viewport.clientWidth >= 1400) {
+            const fitW = (viewport.clientWidth - 96) / Math.max(1, canvas.scrollWidth);
+            const fitH = (viewport.clientHeight - 72) / Math.max(1, canvas.scrollHeight);
+            zoomLevel = Math.max(1, Math.min(1.15, fitW, fitH));
+          } else {
+            zoomLevel = 1;
+          }
         } else {
           zoomLevel = 1;
         }
@@ -855,11 +864,9 @@
         const hasLeagues = window.GoViewerLeague.partition(data, scopeRounds(data)).groups.length > 0;
         const prelimRoundIds = M.prelimRoundIds(data);
         const conflicts = (currentScope === 'prelim' || currentScope === 'side_event') ? 0 : rawMatches.filter(m => M.dateConflict(m, data.edition, prelimRoundIds)).length;
-        const unknownColors = rawMatches.filter(m => m.winner_id && !m.black_player_id && !m.white_player_id).length;
         const pendingGames = rawMatches.filter(m => M.matchStatus(m) === 'pending'
           && !['draw', 'bye'].includes(window.GoViewerLeague.outcome(m, M.participants(m)[0]).kind)).length;
         const scheduledGames = rawMatches.filter(m => M.matchStatus(m) === 'scheduled').length;
-        const missingDates = rawMatches.filter(m => !String(m.date || '').trim()).length;
         const hasTeamTies = data.team_competition?.ties?.length > 0;
         const isMainListOnly = currentScope === 'main' && mainBracketState(data).mode === 'list';
         const isSideEventScope = currentScope === 'side_event';
@@ -911,13 +918,20 @@
         const reviewBtnHtml = (!publicMode && window.GoViewerReview)
           ? `<button class="chip chip-action" id="editionReviewBtn" type="button">${esc(window.GoViewerReview.buttonLabel || '核查')}</button>`
           : '';
+        const rawNotes = !publicMode && data.edition.notes ? String(data.edition.notes).trim() : '';
+        const collapseNotes = Boolean(rawNotes) && (rawNotes.length > 36 || /https?:\/\//i.test(rawNotes));
+        const notesHtml = !rawNotes
+          ? ''
+          : collapseNotes
+            ? `<details class="banner-note-toggle"><summary class="banner-note-summary">查看附注</summary><span class="chip chip-note" title="${esc(rawNotes)}">${esc(rawNotes)}</span></details>`
+            : `<span class="chip chip-note" title="${esc(rawNotes)}">${esc(rawNotes)}</span>`;
         chipsEl.innerHTML = `
           <div class="banner-meta-row banner-meta-primary">
             ${joinMeta(primaryItems)}
             ${reviewBtnHtml}
           </div>
           ${ruleItems.some(Boolean) ? `<div class="banner-meta-row banner-meta-rules">${joinMeta(ruleItems)}</div>` : ''}
-          ${!publicMode && data.edition.notes ? `<span class="chip chip-note" title="${esc(data.edition.notes)}">${esc(data.edition.notes)}</span>` : ''}
+          ${notesHtml}
         `;
         const editionReview = document.getElementById('editionReviewBtn');
         if (editionReview) editionReview.onclick = () => window.GoViewerReview?.open('editions', data.edition.id, `本届${window.GoViewerReview?.buttonLabel || '核查'}`);
@@ -958,6 +972,17 @@
               `;
             }).join('');
           }
+        } else if (!meta.champion && !meta.runner_up && M.editionOngoing(meta)) {
+          podiumEl.innerHTML = `
+            <div class="podium-box podium-box--ongoing">
+              <div class="podium-icon">—</div>
+              <div>
+                <div class="podium-label">赛事进度</div>
+                <div class="podium-name">进行中 · 冠亚军待定</div>
+              </div>
+            </div>
+            ${hasFinalsTarget ? '<button class="btn btn-small podium-locate-btn" id="btnLocateFinals" type="button" title="滚动定位至决赛卡片">定位决赛</button>' : ''}
+          `;
         } else {
           podiumEl.innerHTML = `
             <div class="podium-box">
@@ -1026,27 +1051,126 @@
           .forEach(el => bracketLayoutObserver.observe(el));
       }
 
+      // 按实际内容自适应拓宽超长比分/棋手名列；始终清零内联覆盖后重测，避免字号增大后被固定宽裁切
+      function adaptBracketColumns(root = canvas, {force = false} = {}) {
+        if (!root || root.dataset.mainList === 'true' || root.dataset.league === 'true') return;
+        const rootEl = document.documentElement;
+        const nodes = root.querySelectorAll('.wiki-match-table, .wiki-r1-block-table, .match-card');
+        if (!nodes.length) {
+          delete root.dataset.bracketAdaptKey;
+          return;
+        }
+        const key = [
+          currentEditionId,
+          currentScope,
+          currentViewMode,
+          currentOrientation,
+          rootEl.style.getPropertyValue('--ui-font-scale') || '1',
+          rootEl.dataset.density || '',
+          rootEl.dataset.uiFont || '',
+          rootEl.hasAttribute('data-rank-events') ? '1' : '0',
+          rootEl.hasAttribute('data-rank-games') ? '1' : '0',
+          document.body.dataset.spoiler || '',
+          nodes.length,
+        ].join('|');
+        if (!force && root.dataset.bracketAdaptKey === key) return;
+
+        root.querySelectorAll('.wiki-r1-player, .wiki-name-td, .player-name, .wiki-score-td, .wiki-col-res').forEach(cell => {
+          cell.style.fontSize = '';
+          cell.style.whiteSpace = '';
+          cell.style.overflowWrap = '';
+        });
+
+        const scale = Math.max(1, parseFloat(rootEl.style.getPropertyValue('--ui-font-scale')) || 1);
+        const r1NameCap = Math.round(18 * scale);
+        const stdNameCap = Math.round(24 * scale);
+
+        root.querySelectorAll('.round-col:not(.team-results):not(.league-results)').forEach(col => {
+          col.style.removeProperty('--wiki-col-w');
+          col.style.removeProperty('--wiki-score-w');
+          col.style.removeProperty('--wiki-r1-col-w');
+          col.style.removeProperty('--wiki-r1-res-w');
+          col.style.removeProperty('--modern-col-w');
+
+          if (col.classList.contains('wiki-col-r1-compact')) {
+            const resCells = [...col.querySelectorAll('.wiki-col-res')];
+            const playerCells = [...col.querySelectorAll('.wiki-col-p1, .wiki-col-p2')];
+            const resMax = resCells.reduce((m, c) => c.scrollWidth > c.clientWidth + 1 ? Math.max(m, c.scrollWidth) : m, 0);
+            const curResW = resCells[0]?.offsetWidth || 0;
+            const newResW = resMax > 0 ? Math.min(Math.ceil(resMax + 6), 150) : 0;
+            const resDelta = newResW > curResW ? newResW - curResW : 0;
+            const playerMaxOverflow = playerCells.reduce((m, c) => Math.max(m, c.scrollWidth - c.clientWidth), 0);
+            const playerAdd = playerMaxOverflow > 1 ? Math.min(Math.ceil(playerMaxOverflow + 10), r1NameCap) : 0;
+            if (resDelta > 0 || playerAdd > 0) {
+              const baseW = col.querySelector('.wiki-r1-block-table')?.offsetWidth || col.offsetWidth;
+              if (resDelta > 0) col.style.setProperty('--wiki-r1-res-w', `${newResW}px`);
+              col.style.setProperty('--wiki-r1-col-w', `${Math.ceil(baseW + resDelta + 2 * playerAdd)}px`);
+            }
+            return;
+          }
+
+          const wikiTables = col.querySelectorAll('.wiki-match-table');
+          if (wikiTables.length) {
+            const scoreCells = [...col.querySelectorAll('.wiki-score-td')];
+            const nameCells = [...col.querySelectorAll('.wiki-name-td')];
+            const scoreMax = scoreCells.reduce((m, c) => c.scrollWidth > c.clientWidth + 1 ? Math.max(m, c.scrollWidth) : m, 0);
+            const curScoreW = scoreCells[0]?.offsetWidth || 0;
+            const newScoreW = scoreMax > 0 ? Math.min(Math.ceil(scoreMax + 8), 160) : 0;
+            const scoreDelta = newScoreW > curScoreW ? newScoreW - curScoreW : 0;
+            // Measure name overflow before widening score cell so colAdd never double-counts scoreDelta.
+            const nameOverflow = nameCells.reduce((m, c) => Math.max(m, c.scrollWidth - c.clientWidth), 0);
+            const nameAdd = nameOverflow > 1 ? Math.min(Math.ceil(nameOverflow + 10), stdNameCap) : 0;
+            const colAdd = scoreDelta + nameAdd;
+            if (colAdd > 0) {
+              const baseW = wikiTables[0].offsetWidth || col.offsetWidth;
+              if (scoreDelta > 0) col.style.setProperty('--wiki-score-w', `${newScoreW}px`);
+              col.style.setProperty('--wiki-col-w', `${Math.ceil(baseW + colAdd)}px`);
+            }
+            return;
+          }
+
+          if (currentViewMode === 'modern' && currentOrientation !== 'vertical') {
+            const cards = col.querySelectorAll('.match-card');
+            if (cards.length) {
+              const nameOverflow = [...col.querySelectorAll('.player-name')].reduce((m, c) => Math.max(m, c.scrollWidth - c.clientWidth), 0);
+              if (nameOverflow > 1) {
+                const baseW = cards[0].offsetWidth || col.offsetWidth;
+                col.style.setProperty('--modern-col-w', `${Math.ceil(baseW + Math.min(Math.ceil(nameOverflow + 10), stdNameCap))}px`);
+              }
+            }
+          }
+        });
+        root.dataset.bracketAdaptKey = key;
+      }
+
       // 对局格子的棋手名必须完整显示：先按格宽逐级压缩该格字号（不低于 9px），
       // 仍放不下就让名字换行撑高格子，不用省略号截断。
       const NAME_FIT_MIN = 9;
       function fitPlayerNames(root = canvas) {
         root.querySelectorAll('.wiki-r1-player, .wiki-name-td, .player-name').forEach(cell => {
-          if (cell.dataset.nameFitBase === undefined) {
-            cell.dataset.nameFitBase = String(parseFloat(getComputedStyle(cell).fontSize) || 0);
-          }
-          const base = Number(cell.dataset.nameFitBase);
-          if (!base) return;
           cell.style.fontSize = '';
           cell.style.whiteSpace = '';
           cell.style.overflowWrap = '';
+          const base = parseFloat(getComputedStyle(cell).fontSize) || 0;
+          if (!base) return;
           let size = base;
-          while (size > NAME_FIT_MIN && cell.scrollWidth > cell.clientWidth) {
+          while (size > NAME_FIT_MIN && cell.scrollWidth > cell.clientWidth + 1) {
             size = Math.max(NAME_FIT_MIN, size - 0.5);
             cell.style.fontSize = size + 'px';
           }
-          if (cell.scrollWidth > cell.clientWidth) {
+          if (cell.scrollWidth > cell.clientWidth + 1) {
             cell.style.whiteSpace = 'normal';
             cell.style.overflowWrap = 'anywhere';
+          }
+        });
+        root.querySelectorAll('.wiki-score-td, .wiki-col-res').forEach(cell => {
+          cell.style.fontSize = '';
+          const base = parseFloat(getComputedStyle(cell).fontSize) || 0;
+          if (!base) return;
+          let size = base;
+          while (size > 10 && cell.scrollWidth > cell.clientWidth + 1) {
+            size = Math.max(10, size - 0.5);
+            cell.style.fontSize = size + 'px';
           }
         });
       }
@@ -1057,13 +1181,27 @@
             if (activeHighlightPlayer) highlightPlayer(activeHighlightPlayer);
             return;
           }
+          adaptBracketColumns();
           fitPlayerNames();
           if (currentViewMode === 'wiki') centerWikiMatches();
           if (currentViewMode !== 'draw') alignSingleFeederStages();
           drawConnectors(); if (activeHighlightPlayer) highlightPlayer(activeHighlightPlayer);
         });
       }
-      window.addEventListener('go:prefs-changed', requestDraw);
+      let lastBracketFontScale = document.documentElement?.style.getPropertyValue('--ui-font-scale') || '1';
+      window.addEventListener('go:prefs-changed', () => {
+        const nextScale = document.documentElement?.style.getPropertyValue('--ui-font-scale') || '1';
+        if (nextScale !== lastBracketFontScale) {
+          lastBracketFontScale = nextScale;
+          const data = allData[currentEditionId];
+          if (data && currentViewMode === 'modern' && !canvas.dataset.mainList && !canvas.dataset.league && document.body.dataset.competitionView !== 'team') {
+            renderCurrentBracket(data);
+            requestDraw();
+            return;
+          }
+        }
+        requestDraw();
+      });
       function applyLoserLinesPref(show, {persist = false} = {}) {
         showLoserLines = Boolean(show);
         canvas.dataset.loserLines = showLoserLines ? 'show' : 'hover';
@@ -1095,6 +1233,17 @@
             if (!btn.hidden) applyLoserLinesPref(showLoserLines, {persist: false});
           }
         };
+        if (currentScope === 'prelim' && M.isBeijingMindSportsGames(data)) {
+          currentEdges = [];
+          canvas.dataset.mainList = 'true';
+          svg.innerHTML = '';
+          svg.style.width = svg.style.height = '0px';
+          renderMainMatchList(data, {mainRounds: M.sourceRoundsForView(data).prelimRounds}, {multiEvent: true, scopeLabel: '中国选拔'});
+          syncViewModeButtons(data);
+          renderRoundNav();
+          window.GoNumbering?.decorate?.(canvas);
+          return;
+        }
         if (currentScope === 'prelim' && M.prelimGroups(data).length) {
           const ps = resolvePrelimTreeState(data);
           if (ps.hasTrees && prelimViewMode === 'tree' && ps.activeGroup?.tree) {
@@ -1172,7 +1321,7 @@
           if (eligibility.mode === 'list') {
             currentEdges = [];
             canvas.dataset.mainList = 'true';
-            renderMainMatchList(data, M.sourceRoundsForView(data));
+            renderMainMatchList(data, M.sourceRoundsForView(data), {collection: eligibility.reason === 'regional_collection', multiEvent: ['asian_games_multi_event','youth_age_group_edition','beijing_mind_sports_games','chinese_multi_sport_edition'].includes(eligibility.reason)});
           } else {
             const view = extractRoundsData(data), leagues = window.GoViewerLeague.partition(data, view.mainRounds);
             if (eligibility.mode === 'league_plus_list') {
@@ -1529,17 +1678,76 @@
       function renderMainMatchList(data, roundsView, opts = {}) {
         const selector = opts.substage ? '.main-list-view' : '.round-col, .prelim-view, .main-list-view, .team-results';
         canvas.querySelectorAll(selector).forEach(el => el.remove());
+        const tiesByRound = new Map(), projectTeams = new Map();
+        if (opts.multiEvent) {
+          for (const team of data.team_competition?.teams || []) projectTeams.set(team.id, team);
+          for (const tie of data.team_competition?.ties || []) {
+            if (!tiesByRound.has(tie.round_id)) tiesByRound.set(tie.round_id, []);
+            tiesByRound.get(tie.round_id).push(tie);
+          }
+        }
         const rounds = [...(roundsView?.mainRounds || []), ...(roundsView?.thirdPlaceRound ? [roundsView.thirdPlaceRound] : [])]
-          .filter(r => (r?.matches || []).length);
+          .filter(r => (r?.matches || []).length || tiesByRound.has(r.id));
         if (!rounds.length) return;
         const totalGames = rounds.reduce((sum, r) => sum + (r.matches || []).length, 0);
         const scopePrefix = opts.scopeLabel || '本赛';
-        const intro = opts.substage
+        const collectionGroups = new Map();
+        if (opts.collection || opts.multiEvent) for (const round of rounds) {
+          const parts = String(round.round_name || '').split('｜');
+          const projectIndex = opts.scopeLabel === '中国选拔' && parts[0] === '预选赛' ? 2 : 1;
+          const labels = opts.multiEvent
+            ? {tournament: parts[projectIndex] || '', round: parts.slice(projectIndex + 1).join('｜')}
+            : M.matchListLabels({tournament_id: data.tournament?.id}, round.round_name);
+          const key = labels.tournament || round.round_name || '赛果记录';
+          if (!collectionGroups.has(key)) collectionGroups.set(key, []);
+          collectionGroups.get(key).push({round, label:labels.tournament ? labels.round : ''});
+        }
+        const pairCount = (collectionGroups.get('混双') || []).reduce((sum, x) => sum + (tiesByRound.get(x.round.id)?.length || 0), 0);
+        const intro = opts.multiEvent
+          ? (opts.scopeLabel === '中国选拔' ? '中国选拔 · ' + totalGames + ' 盘个人对局' + (pairCount ? ' · ' + pairCount + ' 盘混双' : '') + '。'
+            : M.isYouthAgeGroupEdition(data) ? '年龄组独立列出，共 ' + collectionGroups.size + ' 组 · ' + totalGames + ' 局。'
+            : '各项目独立列出，共 ' + collectionGroups.size + ' 项 · ' + totalGames + ' 盘分台或个人对局' + (pairCount ? ' · ' + pairCount + ' 盘混双' : '') + '。')
+          : opts.collection
+          ? '不同赛事独立列出，共 ' + collectionGroups.size + ' 项 · ' + totalGames + ' 局。点击对局可查看详情与棋谱。'
+          : opts.substage
           ? `淘汰与附加赛段 · 共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`
           : `${scopePrefix}共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`;
+        const renderProjectTies = round => {
+          const roundTies = tiesByRound.get(round.id) || [];
+          if (!roundTies.length) return round.matches.map(m => mainListMatchRow(m)).join('');
+          const matches = new Map(round.matches.map(m=>[m.id,m]));
+          const blocks = roundTies.slice().sort((a,b) => a.tie_number-b.tie_number).map(tie => {
+            const teamName = id => (projectTeams.get(id)?.name_zh || '').split('｜').slice(1).join('｜') || '—';
+            const pairResult = String(tie.notes || '').match(/^赛果：([^；]+)/)?.[1];
+            const heading = esc(teamName(tie.team_1_id)) + ' ' + esc(tie.score_1) + '–' + esc(tie.score_2) + ' ' + esc(teamName(tie.team_2_id)) + (pairResult ? ' · ' + esc(pairResult) : '');
+            const rows = (tie.boards || []).map(b => {
+              const m = matches.get(b.id);
+              if (m) matches.delete(b.id);
+              return m ? mainListMatchRow(m) : '';
+            }).join('');
+            const unplayed = String(tie.notes || '').match(/无对手台次：([^；]+)/)?.[1];
+            return '<div class="main-list-round-meta">' + heading + '</div>' + rows
+              + (unplayed ? '<div class="main-list-round-meta">' + esc(unplayed) + '</div>' : '');
+          }).join('');
+          return blocks + Array.from(matches.values()).map(m=>mainListMatchRow(m)).join('');
+        };
         const wrap = document.createElement('div');
         wrap.className = 'main-list-view' + (opts.substage ? ' is-substage' : '');
-        wrap.innerHTML = `<div class="main-list-intro">${intro}</div>` + rounds.map(round => {
+        const otherProject = data.edition?.id === 'bw_e_8b86d16e4b' && opts.multiEvent
+          ? '<p class="main-list-round-meta"><a href="?ed=cn_mindgames_women_individual_rapid_04">职业女子个人快棋（独立赛果档）</a></p>'
+          : data.edition?.id === 'bw_e_da08109bc7' && opts.multiEvent
+          ? '<p class="main-list-round-meta"><a href="?ed=bw_e_38f5392c9b">男女个人复赛（独立赛果档）</a></p>' : '';
+        wrap.innerHTML = `<div class="main-list-intro">${intro}</div>` + otherProject + (opts.collection || opts.multiEvent
+          ? [...collectionGroups.entries()].map(([title, stages]) => {
+            const count = title === '混双' && opts.multiEvent ? pairCount : stages.reduce((sum, item) => sum + item.round.matches.length, 0);
+            const body = stages.map(({round,label}) => '<div data-round-order="' + esc(round.round_order ?? '') + '">'
+              + (label ? '<header class="main-list-round-head"><h5 data-object-table="rounds" data-object-id="'
+                + esc(round.id) + '" role="button" tabindex="0">' + esc(label) + '</h5></header>' : '')
+              + '<div class="main-list-matches">' + (opts.multiEvent ? renderProjectTies(round) : round.matches.map(m => mainListMatchRow(m)).join('')) + '</div></div>').join('');
+            return '<section class="main-list-round"><header class="main-list-round-head"><h4>' + esc(title)
+              + '</h4><span class="main-list-round-meta">' + count + '局</span></header>' + body + '</section>';
+          }).join('')
+          : rounds.map(round => {
           const title = M.roundDisplayName(round) || '本赛';
           const dateSpan = roundDateRangeText(round);
           const meta = dateSpan ? `${esc(dateSpan)} · ${round.matches.length}局` : `${round.matches.length}局`;
@@ -1553,7 +1761,7 @@
             </header>
             <div class="main-list-matches">${round.matches.map(m => mainListMatchRow(m)).join('')}</div>
           </section>`;
-        }).join('');
+        }).join(''));
         canvas.appendChild(wrap);
         wrap.querySelectorAll('[data-player-id]').forEach(el => {
           el.onmouseenter = () => { if (el.dataset.playerName) highlightPlayer(el.dataset.playerName); };
@@ -1705,19 +1913,22 @@
       }
 
       function stageNodesForRounds(mainRounds, data, opts = {}) {
-        if (opts?.prelimTree) return mainRounds.map(round => round.matches);
-        const finalRound = mainRounds.find(isFinalRoundName);
-        const finalId = finalRound?.matches[0]?.id;
-        return mainRounds.map((round, rIndex) => {
-          if (isFinalRoundName(round)) {
-            const summary = M.finalSeries(round, data);
-            if (summary) return [summary];
-          }
-          if ((rIndex === mainRounds.length - 2 || isSemifinalRoundName(round)) && rIndex < mainRounds.length - 1) {
-            return aggregateSemifinalMatches(round, finalId);
-          }
-          return round.matches;
-        });
+        return M.stageNodesForRounds(mainRounds, data, opts);
+      }
+
+      function createAutoAdvanceNode(node, wiki) {
+        const card = document.createElement(wiki ? 'table' : 'div');
+        card.className = (wiki ? 'wiki-match-table' : 'match-card') + ' auto-advance-node';
+        card.id = (wiki ? 'wiki-match-' : 'match-') + node.id;
+        card.dataset.autoAdvance = 'true';
+        const label = (node.winner?.name_zh || '') + ' · 不战晋级';
+        card.title = '原签所载：对侧首轮双负，本轮未对局';
+        if (wiki) {
+          card.insertRow().insertCell().textContent = label;
+        } else {
+          card.textContent = label;
+        }
+        return card;
       }
 
       function resolveKnockoutPlan(roundsView, data, opts = {}) {
@@ -1907,9 +2118,8 @@
           const column = document.createElement('div');
           column.className = 'round-col'; column.dataset.roundOrder = round.round_order;
           const dateSpan = roundDateRangeText(round);
-          const roundDateText = dateSpan
-            ? `${dateSpan} · ${round.matches.length}局`
-            : `${round.matches.length}局`;
+          const playedCount = round.matches.filter(m => !m.visualAutoAdvance).length;
+          const roundDateText = dateSpan ? `${dateSpan} · ${playedCount}局` : `${playedCount}局`;
           column.innerHTML = `<div class="round-header">
             <div class="round-title" ${round.source_rounds ? '' : `data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0"`} title="${round.source_rounds ? '按赛制合并显示的原始赛段' : '编辑赛段资料'}"><span class="round-step">${String(index + 1).padStart(2,'0')}</span>${esc(M.roundDisplayName(round))}</div>
             <div class="round-date">${esc(roundDateText)}</div>
@@ -1992,7 +2202,7 @@
           } else {
             const nodeExtra = {originMap: index === 0 ? opts?.originMap : null, dropRefs};
             games.forEach(game => {
-              const card = game.isSeries || game.series_score
+              const card = game.visualAutoAdvance ? createAutoAdvanceNode(game, false) : game.isSeries || game.series_score
                 ? createSeriesNode(game, false, 0, false, nodeExtra)
                 : createMatchCard(game, false, false, false, null, nodeExtra);
               const lane = doubleLanes?.[index]?.[game.id] || '';
@@ -2177,8 +2387,8 @@
           return false;
         })();
 
-        const matchSize = vertical ? 188 : 58;
-        const gap = vertical ? 20 : 30;
+        const matchSize = vertical ? 212 : 66;
+        const gap = vertical ? 22 : 30;
         const pitch = matchSize + gap;
         const startOffset = 8;
 
@@ -2465,7 +2675,7 @@
             const nodeExtra = {originMap: rIndex === 0 ? opts?.originMap : null, dropRefs};
             matches.forEach((m, mIdx) => {
               const pos = positions[mIdx] || { offset: startOffset + mIdx * pitch };
-              const el = m.isSeries || m.series_score
+              const el = m.visualAutoAdvance ? createAutoAdvanceNode(m, true) : m.isSeries || m.series_score
                 ? createSeriesNode(m, true, vertical ? 0 : pos.offset, false, nodeExtra)
                 : createWikiMatchTable(m, vertical ? 0 : pos.offset, nodeExtra);
               const lane = doubleLanes?.[rIndex]?.[m.id] || '';
@@ -2626,7 +2836,7 @@
           }
         }
 
-        table.innerHTML = '<colgroup><col style="width:145px"><col style="width:25px"><col style="width:80px"><col style="width:145px"><col style="width:25px"></colgroup>' + renderSlotRow(slots[0]) + renderSlotRow(slots[1]);
+        table.innerHTML = '<colgroup><col class="wiki-r1-col-p1"><col class="wiki-r1-col-stone"><col class="wiki-r1-col-res"><col class="wiki-r1-col-p2"><col class="wiki-r1-col-stone"></colgroup>' + renderSlotRow(slots[0]) + renderSlotRow(slots[1]);
 
         if (blockMatches.length > 0) {
           const caption = document.createElement('caption');
@@ -2715,7 +2925,7 @@
           `;
         }
 
-        table.innerHTML = '<colgroup><col style="width:145px"><col style="width:25px"><col style="width:80px"><col style="width:145px"><col style="width:25px"></colgroup>' + renderRow(mA) + renderRow(mB);
+        table.innerHTML = '<colgroup><col class="wiki-r1-col-p1"><col class="wiki-r1-col-stone"><col class="wiki-r1-col-res"><col class="wiki-r1-col-p2"><col class="wiki-r1-col-stone"></colgroup>' + renderRow(mA) + renderRow(mB);
         const caption = document.createElement('caption');
         caption.className = 'wiki-details-caption';
         [mA, mB].forEach((m, i) => {

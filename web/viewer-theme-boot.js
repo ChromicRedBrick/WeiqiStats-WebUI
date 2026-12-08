@@ -5,8 +5,9 @@
   var density = 'compact';
   var tableZebra = true;
   var fontScale = 1;
-  var uiFont = 'serif';
-  var titleFont = 'inherit';
+  var uiFont = 'sans';
+  var titleFont = 'serif';
+  var uiTone = 'paper';
   var uiWidth = '';
   var uiAccent = 'indigo';
   var uiBoard = 'wood';
@@ -15,6 +16,7 @@
   var currentRank = {enabled: true, profiles: true, events: true, games: false};
   var spoiler = 'visible';
   var VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
+  var VALID_TONES = ['paper', 'snow', 'neutral', 'celadon', 'parchment'];
   var VALID_UI_FONTS = ['sans', 'serif', 'kai'];
   var VALID_TITLE_FONTS = ['inherit', 'serif', 'kai', 'sans'];
   var isIndex = Boolean(document.body && document.body.dataset && document.body.dataset.bootIndex === '1');
@@ -45,6 +47,7 @@
       if (isFinite(fs) && fs >= 0.9 && fs <= 1.25) fontScale = Math.round(fs * 100) / 100;
       if (VALID_UI_FONTS.indexOf(v2.uiFont) >= 0) uiFont = v2.uiFont;
       if (VALID_TITLE_FONTS.indexOf(v2.titleFont) >= 0) titleFont = v2.titleFont;
+      if (VALID_TONES.indexOf(v2.tone) >= 0) uiTone = v2.tone;
       if (v2.width !== null && v2.width !== undefined) {
         var pw = parseInt(v2.width, 10);
         if (isFinite(pw) && pw >= 60 && pw <= 100) uiWidth = String(pw);
@@ -147,6 +150,9 @@
   var qTitleFont = params.get('titleFont');
   if (qTitleFont && VALID_TITLE_FONTS.indexOf(qTitleFont) >= 0) titleFont = qTitleFont;
 
+  var qTone = params.get('tone');
+  if (qTone && VALID_TONES.indexOf(qTone) >= 0) uiTone = qTone;
+
   var qAccent = params.get('accent');
   if (qAccent && VALID_ACCENTS.indexOf(qAccent) >= 0) uiAccent = qAccent;
 
@@ -184,6 +190,7 @@
   document.documentElement.dataset.tableZebra = tableZebra ? 'on' : 'off';
   document.documentElement.dataset.uiFont = uiFont;
   document.documentElement.dataset.titleFont = titleFont;
+  document.documentElement.dataset.tone = uiTone;
   document.documentElement.dataset.accent = uiAccent;
   document.documentElement.dataset.board = uiBoard;
   document.documentElement.dataset.resultColor = resultColor ? 'on' : 'off';
@@ -196,6 +203,7 @@
     document.documentElement.dataset.uiWidth = uiWidth;
     document.documentElement.style.setProperty('--ui-content-width', uiWidth + '%');
     document.documentElement.style.setProperty('--ui-content-vw', uiWidth + 'vw');
+    document.documentElement.style.setProperty('--ui-width-scale', String(Number(uiWidth) / 100));
   }
 
   if (document.body) {
@@ -206,6 +214,7 @@
     document.body.dataset.tableZebra = tableZebra ? 'on' : 'off';
     document.body.dataset.uiFont = uiFont;
     document.body.dataset.titleFont = titleFont;
+    document.body.dataset.tone = uiTone;
     document.body.dataset.accent = uiAccent;
     document.body.dataset.board = uiBoard;
     document.body.dataset.resultColor = resultColor ? 'on' : 'off';

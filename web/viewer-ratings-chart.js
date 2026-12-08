@@ -975,9 +975,7 @@ class RatingChartRenderer {
 
     const labelMode = resolveLabelMode(this.options.labelMode, mode);
     const showPoints = this.options.showPoints !== false;
-    const themeColors = getThemeColors(this.options.theme);
-    const isDark = themeColors.isDark;
-    const colors = themeColors;
+    const colors = getThemeColors(this.options.theme);
     const colorMap = buildPlayerColorMap(allPlayers, colors.series);
     const notes = [];
 

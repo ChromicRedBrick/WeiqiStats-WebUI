@@ -589,17 +589,46 @@ body[data-theme="dark"].h2h-page {
 
 /* --- 逐局列表 --------------------------------------------------------- */
 
+.h2h-games-table td a:not(.btn),
+.h2h-games-table td a:not(.btn):visited {
+  color: var(--text-main);
+  font-weight: 500;
+  text-decoration: none;
+}
+.h2h-games-table td a:not(.btn):hover,
+.h2h-games-table td a:not(.btn):focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .h2h-games-table td small { display: block; color: var(--text-secondary); font-size: var(--text-sm); }
 .h2h-date { white-space: nowrap; font-size: var(--text-base); color: var(--table-date-text); font-variant-numeric: tabular-nums; }
 .h2h-actions { white-space: nowrap; }
 .h2h-actions .btn {
-  margin-right: .35rem;
+  margin-right: 0;
   border-color: transparent;
   background: transparent;
   color: var(--text-secondary);
   text-decoration: none;
+  vertical-align: middle;
 }
-.h2h-no-sgf { color: var(--text-muted); font-size: var(--text-sm); margin-right: .35rem; }
+.h2h-actions .h2h-btn-sgf,
+.h2h-actions .h2h-no-sgf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 4.5rem;
+  margin-right: 0.25rem;
+  padding: 0 0.5rem;
+  text-align: center;
+  vertical-align: middle;
+}
+.h2h-actions .h2h-no-sgf {
+  height: var(--control-sm);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
 
 .h2h-stone {
   display: inline-flex;
@@ -738,6 +767,8 @@ body[data-theme="dark"].h2h-page {
   .h2h-color-table th, .h2h-color-table td { padding: .45rem .4rem; font-size: var(--text-sm); }
   .h2h-series-score { text-align: left; }
   .h2h-table-wrap { border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+  .h2h-actions .h2h-btn-sgf,
+  .h2h-actions .h2h-no-sgf { min-width: auto; }
 }
 
 @media (max-width: 600px) {

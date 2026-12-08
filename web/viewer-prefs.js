@@ -24,6 +24,7 @@
   const VALID_DENSITIES = ['compact', 'standard', 'comfortable'];
   const VALID_UI_FONTS = ['sans', 'serif', 'kai'];
   const VALID_TITLE_FONTS = ['inherit', 'serif', 'kai', 'sans'];
+  const VALID_TONES = ['paper', 'snow', 'neutral', 'celadon', 'parchment'];
   const VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
   const VALID_BOARDS = ['wood', 'plain', 'contrast'];
   const VALID_SPOILERS = ['visible', 'hidden'];
@@ -91,8 +92,9 @@
       density: 'compact',
       tableZebra: true,
       fontScale: 1,
-      uiFont: 'serif',
-      titleFont: 'inherit',
+      uiFont: 'sans',
+      titleFont: 'serif',
+      tone: 'paper',
       width: null,
       accent: 'indigo',
       board: 'wood',
@@ -154,6 +156,7 @@
     if (src.fontScale !== undefined) base.fontScale = normalizeFontScale(src.fontScale);
     if (VALID_UI_FONTS.includes(src.uiFont)) base.uiFont = src.uiFont;
     if (VALID_TITLE_FONTS.includes(src.titleFont)) base.titleFont = src.titleFont;
+    if (VALID_TONES.includes(src.tone)) base.tone = src.tone;
     if (src.width !== undefined) base.width = normalizeWidth(src.width);
     if (VALID_ACCENTS.includes(src.accent)) base.accent = src.accent;
     if (VALID_BOARDS.includes(src.board)) base.board = src.board;
@@ -264,6 +267,8 @@
     if (VALID_UI_FONTS.includes(qUiFont)) out.uiFont = qUiFont;
     const qTitleFont = params.get('titleFont');
     if (VALID_TITLE_FONTS.includes(qTitleFont)) out.titleFont = qTitleFont;
+    const qTone = params.get('tone');
+    if (VALID_TONES.includes(qTone)) out.tone = qTone;
     const qWidth = params.get('width');
     if (qWidth === 'auto' || qWidth === 'default') out.width = null;
     else if (qWidth !== null) {
@@ -322,6 +327,7 @@
     VALID_DENSITIES,
     VALID_UI_FONTS,
     VALID_TITLE_FONTS,
+    VALID_TONES,
     VALID_ACCENTS,
     VALID_BOARDS,
     defaultPrefs,
@@ -364,6 +370,7 @@
       root.dataset.tableZebra = prefs.tableZebra ? 'on' : 'off';
       root.dataset.uiFont = prefs.uiFont;
       root.dataset.titleFont = prefs.titleFont;
+      root.dataset.tone = prefs.tone;
       root.dataset.accent = prefs.accent;
       root.dataset.board = prefs.board;
       root.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
@@ -376,10 +383,12 @@
         root.dataset.uiWidth = String(prefs.width);
         root.style.setProperty('--ui-content-width', `${prefs.width}%`);
         root.style.setProperty('--ui-content-vw', `${prefs.width}vw`);
+        root.style.setProperty('--ui-width-scale', String(prefs.width / 100));
       } else {
         delete root.dataset.uiWidth;
         root.style.removeProperty('--ui-content-width');
         root.style.removeProperty('--ui-content-vw');
+        root.style.removeProperty('--ui-width-scale');
       }
     }
     if (body) {
@@ -391,6 +400,7 @@
       body.dataset.tableZebra = prefs.tableZebra ? 'on' : 'off';
       body.dataset.uiFont = prefs.uiFont;
       body.dataset.titleFont = prefs.titleFont;
+      body.dataset.tone = prefs.tone;
       body.dataset.accent = prefs.accent;
       body.dataset.board = prefs.board;
       body.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
@@ -427,6 +437,11 @@
     });
     target.querySelectorAll('[data-title-font-option]').forEach(btn => {
       const active = btn.dataset.titleFontOption === current.titleFont;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    target.querySelectorAll('[data-tone-option]').forEach(btn => {
+      const active = btn.dataset.toneOption === current.tone;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
@@ -552,6 +567,9 @@
     });
     target.querySelectorAll('[data-title-font-option]').forEach(btn => {
       btn.onclick = () => update({titleFont: btn.dataset.titleFontOption}, {controlsRoot: target});
+    });
+    target.querySelectorAll('[data-tone-option]').forEach(btn => {
+      btn.onclick = () => update({tone: btn.dataset.toneOption}, {controlsRoot: target});
     });
     target.querySelectorAll('[data-accent-option]').forEach(btn => {
       btn.onclick = () => update({accent: btn.dataset.accentOption}, {controlsRoot: target});

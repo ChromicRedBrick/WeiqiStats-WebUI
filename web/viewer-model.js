@@ -44,8 +44,9 @@
     return `${number}段`;
   }
   function currentRankLabel(player) {
+    const current = formatRank(player?.current_rank, true);
     const rank = String(player?.default_rank ?? '').trim();
-    return rank && rank !== '—' ? formatRank(rank) : formatRank(player?.current_rank, true);
+    return current || (rank === '—' ? '' : formatRank(rank));
   }
   function currentRankHtml(player, scope) {
     const rank = currentRankLabel(player);
@@ -86,6 +87,15 @@
     'bw_t_d4dcc7baac', // 日本小型赛事汇编
     'cwql_related',    // 围甲热身与周边赛事汇编
   ]);
+  // These four annual catalogs are containers, not editions of one tournament.
+  // Do not collapse similarly named finals or infer advancement across events.
+  function isRegionalCompetitionCollection(data) {
+    const e = data?.edition || {};
+    const tid = data?.tournament?.id || e.tournament_id;
+    return COMPILATION_TOURNAMENTS.has(tid) && tid !== 'cwql_related'
+      && Number(e.year) >= 1900 && !e.edition_number && !e.champion_id
+      && !e.runner_up_id && !e.bracket_size;
+  }
   const isCompilationTournament = (item = {}, data = null) => {
     if (item?.isCompilation) return true;
     const rawTid = item?.tournament_id ?? item?.tournamentId ?? data?.tournament?.id ?? item?.id ?? '';
@@ -128,11 +138,33 @@
   }
   const TEAM_TOURNAMENTS = new Set(['cwql', 'cwbl', 'cwcl', 'cwwl', 'cwwbl', 'kb',
     'kr_wleague', 'kr_senior', 'kr_futures', 'kr_challenge', 'kr_ggauction','kr_rookie_league','kr_olleh_giga','kr_queen_team','csk_cup']);
-  const isTeamCompetition = (data, meta = {}) => !!data?.team_competition || meta?.competition_type === 'team'
+  const isAsianGamesMultiEvent = (data, meta = {}) => {
+    const tid = data?.tournament?.id || data?.edition?.tournament_id || meta?.tournament_id;
+    const eid = data?.edition?.id || meta?.id;
+    return tid === 'asian_games' && ['asian_games_16','asian_games_19'].includes(eid);
+  };
+  const isBeijingMindSportsGames = (data, meta = {}) => {
+    const tid = data?.tournament?.id || data?.edition?.tournament_id || meta?.tournament_id;
+    return tid === 'bw_t_83c0fbab27' && (data?.edition?.id || meta?.id) === 'bw_e_4030a27190';
+  };
+  const isChineseMultiSportEdition = (data, meta = {}) => {
+    const tid = data?.tournament?.id || data?.edition?.tournament_id || meta?.tournament_id;
+    const id = data?.edition?.id || meta?.id;
+    return tid === 'bw_t_c9e5d869ca' && ['bw_e_8b86d16e4b','bw_e_6a34180996'].includes(id)
+      || tid === 'bw_t_036a40967a' && id === 'bw_e_1049865ade'
+      || tid === 'bw_t_f9acd72474' && id === 'bw_e_da08109bc7'
+      || tid === 'bw_t_7c7b7e257f' && id === 'bw_e_ffb53726e6';
+  };
+  const isYouthAgeGroupEdition = data => {
+    const eid = data?.edition?.id;
+    return (data?.tournament?.id || data?.edition?.tournament_id) === 'ing_youth'
+      && ['bw_e_4e82e3e75a','ing_youth_12','ing_youth_37'].includes(eid);
+  };
+  const isTeamCompetition = (data, meta = {}) => !isAsianGamesMultiEvent(data, meta) && !isBeijingMindSportsGames(data, meta) && !isChineseMultiSportEdition(data, meta) && (!!data?.team_competition || meta?.competition_type === 'team'
     || data?.competition_type === 'team' || TEAM_TOURNAMENTS.has(data?.tournament?.id || meta?.tournament_id)
     || WORLD_TEAM_TOURNAMENTS.has(data?.tournament?.id || meta?.tournament_id)
     || /团体|團體|团队|擂台|围甲|圍甲/.test(data?.tournament?.name_zh || meta?.tournament_name || '')
-    || (data?.rounds || []).some(r => /(?:^|｜)(?:擂台赛|团体赛个人对局)｜/.test(r.round_name || ''));
+    || (data?.rounds || []).some(r => /(?:^|｜)(?:擂台赛|团体赛个人对局)｜/.test(r.round_name || '')));
   const worldTier = (item = {}, data = null) => {
     const tid = item.tournament_id || item.tournamentId || data?.tournament?.id || '';
     if (WORLD_TEAM_TOURNAMENTS.has(tid) || isTeamCompetition(data || item, item)) return 2;
@@ -148,13 +180,228 @@
   // Source-verified exceptions whose imported round labels omit the format.
   // Longxing changed to group ladders from edition 8 (Sport.gov.cn c22860930).
   // The inaugural Future Stars used two seven-player leagues (Korea Ki-in 1506).
+  const isTbcHistoricalStreakQualifier = data => {
+    const id = data?.edition?.id;
+    const last = {'bw_e_8750d09309':24, 'bw_e_b42dae911d':26}[id];
+    if (!last) return false;
+    const numbered = (data.rounds || []).map(r => [/^本赛[｜|]连胜选拔[｜|]第(\d+)局$/.exec(r.round_name || ''), r])
+      .filter(([n]) => n);
+    if (numbered.some(([n, r]) => +n[1] < 1 || +n[1] > last || r.matches?.length !== 1)) return false;
+    const set = new Set(numbered.map(([n]) => +n[1]));
+    return set.size === numbered.length && (set.size === last
+      || (id === 'bw_e_b42dae911d' && set.size === last - 1 && !set.has(25)));
+  };
+  const isBCRookieWinningStreak = data => {
+    if (data.tournament?.id !== 'kr_bc_rookie' || ![11,15].includes(Number(data.edition?.edition_number))) return false;
+    // Numbered 20-player winner-stays sequence, then four playoff ties and a best-of-three final.
+    const rounds = data.rounds || [];
+    const chain = rounds.map(r => [/^本赛[｜|]连胜选拔[｜|]第(\d+)局$/.exec(r.round_name || ''),r.matches || []])
+      .filter(([m]) => m).map(([m,ms]) => [Number(m[1]),ms]).sort((a,b)=>a[0]-b[0]);
+    if (chain.length !== 19 || !chain.every(([n,ms],i)=>n===i+1&&ms.length===1)) return false;
+    const gs=chain.map(x=>x[1][0]);
+    const entrants=m => [m.black_player_id||m.participant_1_id||m.black_player?.id||m.participant_1?.id,
+                         m.white_player_id||m.participant_2_id||m.white_player?.id||m.participant_2?.id];
+    const winner=m=>m.winner_id||m.winner?.id;
+    const loss=new Set(), seen=new Set();
+    for (let i=0; i<gs.length;i++){
+      const ids=entrants(gs[i]),w=winner(gs[i]);
+      if (!w || !ids[0] || !ids[1] || ids[0]===ids[1] || !ids.includes(w) || ids.some(id=>loss.has(id))) return false;
+      if (i && (!entrants(gs[i]).includes(winner(gs[i-1])) || gs[i-1].next_match_id!==gs[i].id)) return false;
+      loss.add(ids.find(id=>id!==w)); ids.forEach(id=>seen.add(id));
+    }
+    const playoff=rounds.filter(r=>/^六强淘汰赛[｜|](?:首轮|半决赛)/.test(r.round_name || '')).flatMap(r=>r.matches||[]);
+    const trials=rounds.filter(r=>/^决赛第[123]局$/.test(r.round_name || '')).flatMap(r=>r.matches||[]);
+    const playoffPlayers=new Set(playoff.flatMap(entrants));
+    const finalPlayers=trials.length ? entrants(trials[0]) : [];
+    const fp=new Set(finalPlayers);
+    return loss.size===19 && seen.size===20 && playoff.length===4 && playoffPlayers.size===6
+      && [...playoffPlayers].every(id=>seen.has(id))
+      && trials.length===(Number(data.edition.edition_number)===11?2:3) && fp.size===2
+      && trials.every(g=>entrants(g).every(id=>fp.has(id))&&fp.has(winner(g)))
+      && playoff.filter(g=>!g.next_match_id || trials.some(f=>f.id===g.next_match_id)).length===2
+      && playoff.every(g=>winner(g)&&entrants(g).includes(winner(g))
+        && [...playoff,...trials].some(ng=>ng.id===g.next_match_id&&entrants(ng).includes(winner(g))));
+  };
+  // Documentary personal ladders use a single defending player, not two teams or a binary bracket.
+  const isIndividualChallengeLadder = data => {
+    if (data?.edition?.finals_type !== '个人擂台（单局攻守）') return false;
+    const rounds = (data.rounds || []).filter(r => r.matches?.length);
+    return rounds.length > 0 && rounds.every(r =>
+      /^个人擂台｜(?:[四五六七八九]段组|总擂主决战)$/.test(r.round_name || ''));
+  };
   const isHistoricalStreakQualifier = data => data.tournament?.id === 'kr_sbs_streak'
+    || isTbcHistoricalStreakQualifier(data)
+    || isBCRookieWinningStreak(data)
+    // Dong Suh Foods and the KBA's historic draws: editions 1–4 used a winning-streak phase before the knockout.
+    || (data.tournament?.id === 'kr_maxim' && [1, 2, 3, 4].includes(Number(data.edition?.edition_number)))
     || (data.tournament?.id === 'kr_pawang' && [35, 36, 37].includes(Number(data.edition?.edition_number)))
     || (data.tournament?.id === 'kr_bc_rookie' && [12, 13, 14].includes(Number(data.edition?.edition_number)));
-  const isParallelClassKnockout = data => ['jp_k_open','bw_t_9c540fcd03'].includes(data.tournament?.id);
+  // The 2025 Mungyeong board publishes two different elimination draws.
+  // Validate the winner arrows separately before treating the edition as parallel.
+  function mungyeong18ClassStages(data) {
+    if ((data?.edition?.id !== 'kr_mungyeong_18') || data?.tournament?.id !== 'kr_mungyeong') return null;
+    const source=data.rounds||[];
+    const specs=[
+      ['公开最强部',[['64强',32],['32强',16],['16强',8],['8强',4],['4强',2],['决赛',1]]],
+      ['女子公开最强部',[['32强',5],['16强',8],['8强',4],['4强',2],['决赛',1]]]
+    ];
+    const groups=[];
+    const side=(m,s)=>m?.[s==='%1'?'participant_1_id':s==='%2'?'participant_2_id':s+'_player_id']
+      || m?.[s==='%1'?'participant_1':s==='%2'?'participant_2':s+'_player']?.id;
+    const slotMap={black:'black',white:'white',participant_1:'%1',participant_2:'%2'};
+    for (const [prefix, spec] of specs) {
+      const rr=spec.map(([name,count])=>source.find(r=>r.round_name===prefix+name && r.matches?.length===count));
+      if (rr.some(r=>!r)) return null;
+      const used=new Set();
+      for (let i=0;i<rr.length;i++) for (const m of rr[i].matches) {
+        const winner=m.winner_id||m.winner?.id;
+        const pair=[side(m,'black')||side(m,'%1'),side(m,'white')||side(m,'%2')];
+        if(!winner||!pair[0]||!pair[1]||pair[0]===pair[1]||!pair.includes(winner)) return null;
+        if(i===rr.length-1) {if(m.next_match_id)return null;continue;}
+        const t=rr[i+1].matches.find(a=>a.id===m.next_match_id);
+        const key=t?.id+':'+m.next_slot;
+        if(!t||!slotMap[m.next_slot]||side(t,slotMap[m.next_slot])!==winner||used.has(key)
+           || (m.date&&t.date&&m.date>t.date)) return null;
+        used.add(key);
+      }
+      groups.push(rr);
+    }
+    return source.filter(r=>r.matches?.length).length===11 ? groups : null;
+  }
+  // Preserve 2014 title-selection business numbers. The stored ordinal rounds
+  // remain archival buckets, but drawing them as one elimination tournament
+  // silently combines three different national-team qualification slots.
+  function guksu2014ClassStages(data) {
+    const id=data?.edition?.id;
+    if (id!=='kr_guksu_select_2014'||data?.tournament?.id!=='kr_guksu_select'
+        ||data.edition.finals_type!=='三支独立单淘汰（选出3人）') return null;
+    const rows=new Map(), incoming=new Map();
+    for (const r of (data.rounds||[])) {
+      const st=Number(/第([1-7])轮/.exec(r.round_name||'')?.[1]);
+      if (!st) return null;
+      for (const m of (r.matches||[])) {
+        if(!m.id||rows.has(m.id))return null;
+        rows.set(m.id,{st,m});
+      }
+    }
+    if (rows.size!==229) return null;
+    const gates=[
+      ['pro_m_c9a2fedb719315a6','kim_seungjae','金升宰晋级线',[16,32,16,8,4,2,1]],
+      ['pro_m_d3d56d86d500eb06','kang_dongyun','姜东润晋级线',[14,30,15,8,4,2,1]],
+      ['pro_m_67aec828db882473','p_91d1663e707f','金显灿晋级线',[15,31,15,8,4,2,1]]
+    ];
+    const byeFeeds=new Set(['pro_m_ae55f3019bd60d12','pro_m_7454bf92c33e7a77']);
+    const wins=m=>m.winner_id||m.winner?.id;
+    const slots=m=>({black:m.black_player_id||m.black_player?.id,white:m.white_player_id||m.white_player?.id,
+       participant_1:m.participant_1_id||m.participant_1?.id,participant_2:m.participant_2_id||m.participant_2?.id});
+    const assigned=new Set(), used=new Set();
+    let skips=0;
+    for (const [i,{st,m}] of rows) {
+      const w=wins(m), pair=[slots(m).black||slots(m).participant_1,slots(m).white||slots(m).participant_2];
+      if(!w||!pair[0]||!pair[1]||pair[0]===pair[1]||!pair.includes(w))return null;
+      if (!m.next_match_id) {
+        if(st!==7||!gates.some(g=>g[0]===i&&g[1]===w))return null;
+        continue;
+      }
+      const d=rows.get(m.next_match_id), sl=String(m.next_slot||''), k=m.next_match_id+':'+sl;
+      if(!d||!sl||slots(d.m)[sl]!==w||used.has(k)||!m.date||!d.m.date||m.date>d.m.date)return null;
+      if(d.st!==st+1){
+        if(!(st===2&&d.st===4&&byeFeeds.has(i)))return null;
+        skips++;
+      }
+      used.add(k);
+      if(!incoming.has(d.m.id))incoming.set(d.m.id,[]);
+      incoming.get(d.m.id).push(i);
+    }
+    if(skips!==2||used.size!==226)return null;
+    const virtual=[];
+    for(let gi=0;gi<gates.length;gi++){
+      const [finalId,win,label,counts]=gates[gi];
+      if(!rows.has(finalId)||wins(rows.get(finalId).m)!==win)return null;
+      const rounds=Array.from({length:7},()=>[]);
+      const todo=[finalId];
+      for(const i of todo) {
+        if(assigned.has(i))return null;
+        assigned.add(i);
+        const e=rows.get(i);rounds[e.st-1].push(e.m);
+        todo.push(...(incoming.get(i)||[]));
+      }
+      for(let st=0;st<7;st++) {
+        const ms=rounds[st];if(ms.length!==counts[st])return null;
+        const dates=ms.map(m=>m.date).sort();
+        virtual.push({id:id+'_known_'+gi+'_'+(st+1),edition_id:id,round_order:10*gi+st+1,
+          round_name:label+'｜'+(st===6?'出线决定战':'第'+(st+1)+'轮'),
+          date_range:dates.at(0)===dates.at(-1)?dates.at(0):dates.at(0)+' ～ '+dates.at(-1),matches:ms});
+      }
+    }
+    return assigned.size===229 ? virtual : null;
+  }
+
+  function hwaseong2017ClassStages(data) {
+    if (data?.edition?.id !== 'kr_hwaseong_challenge_2017' || data?.tournament?.id !== 'kr_hwaseong_challenge'
+        || data.edition.finals_type !== '三组独立单淘汰') return null;
+    const specs = [
+      ['一般组',['第1轮','第2轮','第3轮','16强','8强','半决赛','决赛'],[3,32,16,8,4,2,1],'p_673467506839'],
+      ['KB联赛组',['第1轮','16强','8强','半决赛','决赛'],[3,8,4,2,1],'byun_sangil'],
+      ['元老及女子组',['第1轮','16强','8强','半决赛','决赛'],[8,8,4,2,1],'p_5433653f5a25'],
+    ];
+    const active = (data.rounds || []).filter(r => r.matches?.length);
+    if (active.length !== 17) return null;
+    const groups=[], all=new Set(), used=new Set();
+    for (const [label,names,shape,champion] of specs) {
+      const rs=names.map((name,i) => active.find(r => r.round_name === label+'｜'+name && r.matches.length===shape[i]));
+      if (rs.some(r=>!r) || (rs.at(-1).matches[0].winner?.id || rs.at(-1).matches[0].winner_id) !== champion) return null;
+      for (let i=0;i<rs.length;i++) for (const m of rs[i].matches) {
+        const winner=m.winner?.id || m.winner_id;
+        if (!m.id || all.has(m.id) || !winner || !participants(m).some(p=>p.id===winner)) return null;
+        all.add(m.id);
+        if (i===rs.length-1) { if(m.next_match_id || m.next_slot) return null; continue; }
+        const target=rs[i+1].matches.find(t=>t.id===m.next_match_id);
+        const map={black:'black_player',white:'white_player',participant_1:'participant_1',participant_2:'participant_2'};
+        const k=map[m.next_slot];const slot=target && k && (target[k]?.id || target[k+'_id']);
+        const dest=target?.id+':'+m.next_slot;
+        if (slot!==winner || used.has(dest) || !m.date || !target?.date || m.date>target.date) return null;
+        used.add(dest);
+      }
+      groups.push(rs);
+    }
+    return all.size===107 && used.size===104 ? groups : null;
+  }
+  const isParallelClassKnockout = data => ['jp_k_open','bw_t_9c540fcd03'].includes(data.tournament?.id) || Boolean(mungyeong18ClassStages(data)) || Boolean(guksu2014ClassStages(data)) || Boolean(hwaseong2017ClassStages(data));
   const hasStaggeredEarlyKnockout = data => {
     const id = data.edition?.id;
     if (['tw_zhonghuan_2009', 'tw_zhonghuan_2010'].includes(id)) return true;
+    // First Kansai women's tournament: nine entrants opened in round 2
+    // and the two finalists opened in round 3. Verify every recorded feeder.
+    if (id === 'bw_e_cfdda1689d' && data.tournament?.id === 'bw_t_52becaef94') {
+      const rs = (data.rounds || []).filter(r => r.matches?.length)
+        .sort((a,b) => a.round_order - b.round_order);
+      if (rs.map(r => r.matches.length).join(',') !== '3,6,4,2,1') return false;
+      const winner = m => m.winner?.id || m.winner_id;
+      return rs.slice(0,-1).every((r,i) => r.matches.every(m => {
+        const next = rs[i+1].matches.find(t => t.id === m.next_match_id);
+        return !!next && !!winner(m) && hasPlayer(next, {id: winner(m)});
+      }));
+    }
+
+    // Xinhua's first TV Asia draw: three first-round games, then the three
+    // winners redrew and one received a bye directly to the final.
+    if (id === 'tv_asia_01' && data.tournament?.id === 'tv_asia'
+        && data.edition?.draw_policy === 'redraw' && Number(data.edition?.bye_count) === 1
+        && Number(data.edition?.bracket_size) === 6) {
+      const active = (data.rounds || []).filter(r => r.matches?.length);
+      const first = active.find(r => r.round_name === '本赛｜第1轮')?.matches || [];
+      const semi = active.find(r => r.round_name === '半决赛')?.matches || [];
+      const final = active.find(r => r.round_name === '决赛')?.matches || [];
+      const winner = m => m.winner?.id || m.winner_id;
+      const route = (from,to) => from.next_match_id === to.id
+        && ['black','white','participant_1','participant_2'].includes(from.next_slot)
+        && (to[({black:'black_player_id', white:'white_player_id',participant_1:'participant_1_id',participant_2:'participant_2_id'})[from.next_slot]]
+          || to[({black:'black_player',white:'white_player',participant_1:'participant_1',participant_2:'participant_2'})[from.next_slot]]?.id) === winner(from);
+      return active.length === 3 && first.length === 3 && semi.length === 1 && final.length === 1
+        && first.every(m => winner(m)) && first.filter(m => route(m,semi[0])).length === 2
+        && first.filter(m => route(m,final[0])).length === 1 && route(semi[0],final[0]);
+    }
     // Korea Ki-in's Olleh Cup used freshly paired rounds, with seeds
     // joining at different rounds. A fixed
     // bracket cannot represent that format. Keep it in list mode only when
@@ -218,7 +465,12 @@
       tw_guoshou_16: [['本赛第1轮', 21], ['本赛第2轮', 16], ['本赛32强', 16], 16],
       tw_guoshou_18: [['第1轮', 11], ['第2轮', 16], ['第3轮', 16], 11],
       tw_guoshou_19: [['本赛第1轮', 18], ['本赛第2轮', 18], ['本赛32强', 16], 14],
-      tw_guoshou_22: [['本赛｜第1轮', 22], ['本赛｜第2轮', 16], ['本赛｜第3轮', 16], 16]
+      tw_guoshou_22: [['本赛｜第1轮', 22], ['本赛｜第2轮', 16], ['本赛｜第3轮', 16], 16],
+      // Haifong's published Qisheng draws explicitly feed the first two rounds into the round of 32.
+      tw_qisheng_12: [['1回', 20], ['2回', 16], ['3回', 16], 16],
+      tw_qisheng_13: [['1回', 16], ['2回', 14], ['3回', 16], 16],
+      tw_qisheng_08: [['第1轮', 21], ['第2轮', 20], ['第3轮', 16], 12],
+      tw_qisheng_10: [['第1轮', 13], ['第2轮', 16], ['第3轮', 16], 13]
     };
     const spec = plans[id];
     if (!spec) return false;
@@ -264,6 +516,12 @@
   // In the second Guksu, the tie playoff and the seven played title games are
   // two matches of series, not consecutive knockout rounds of one single-game tree.
   const isHistoricalSeriesSequence = data => {
+    if (data.edition?.id === 'kr_top_vs_young_1982') {
+      const rs = (data.rounds || []).filter(r => r.matches?.length).sort((a,b) => a.round_order - b.round_order);
+      return rs.length === 12 && rs.every((r,i) =>
+        r.round_name === `系列赛｜第${i+1}局` && r.matches.length === 1
+        && !r.matches[0].next_match_id && Boolean(r.matches[0].winner?.id || r.matches[0].winner_id));
+    }
     if (data.edition?.id !== 'bw_e_30263d0b8e') return false;
     const rounds = data.rounds || [];
     const qualifier = rounds.find(r => r.round_name === '挑战者决定战（三番棋）')?.matches || [];
@@ -1441,13 +1699,20 @@
     label = label.replace(PRELIM_STAGE_PREFIX, '').replace(/^(?:综合预选|统合预选)\s*[｜|]\s*/, '').trim();
     return label || roundDisplayName(round);
   }
-  function prelimGroupTree(group) {
+  function prelimGroupTree(group, {allowStaggeredFeed = false} = {}) {
     const rawRounds = group?.rounds || [];
     if (rawRounds.length < 2) return null;
     if (rawRounds.some(round => !(round?.matches || []).length)) return null;
     const lastRound = rawRounds[rawRounds.length - 1];
     if ((lastRound.matches || []).length !== 1) return null;
 
+    // STICK's five-player qualifying groups have two opening games. One
+    // winner goes to the intermediate game, the other directly to the final.
+    // Preserve the recorded round numbers and require the real slot and date.
+    const staggered = allowStaggeredFeed && rawRounds.length === 3
+      && rawRounds[0].matches.length === 2 && rawRounds[1].matches.length === 1;
+    const occupiedSlots = new Set();
+    let skips = 0;
     const stageMaps = rawRounds.map(round => new Map((round.matches || []).map(match => [match.id, match])));
     const feederCounts = new Map();
     const edges = [];
@@ -1463,9 +1728,20 @@
           if (!match.winner?.id && !match.winner_id && isNoResult(match)) continue;
           return null;
         }
-        const target = nextMap.get(match.next_match_id);
+        const direct = nextMap.get(match.next_match_id);
+        const target = direct || (staggered && i === 0 && stageMaps[2].get(match.next_match_id));
         if (!target) return null;
         const winId = match.winner?.id || match.winner_id || '';
+        if (staggered) {
+          const slot = match.next_slot;
+          const day = dateKey(match.date), later = dateKey(target.date);
+          const targetPlayer = target[slot + '_player']?.id || target[slot + '_player_id'];
+          const key = target.id + ':' + slot;
+          if (!winId || !['black','white'].includes(slot) || targetPlayer !== winId
+              || !day || !later || day > later || occupiedSlots.has(key)) return null;
+          occupiedSlots.add(key);
+          if (!direct) skips++;
+        }
         const winnerObj = match.winner?.id ? match.winner : (winId ? {id: winId, name_zh: match.winner?.name_zh || ''} : null);
         if (winId && !hasPlayer(target, winnerObj)) return null;
         const feeders = (feederCounts.get(target.id) || 0) + 1;
@@ -1480,6 +1756,8 @@
       }
     }
 
+    if (staggered && (skips !== 1 || feederCounts.get(lastRound.matches[0].id) !== 2
+        || feederCounts.get(rawRounds[1].matches[0].id) !== 1)) return null;
     const rounds = rawRounds.map(round => ({
       ...round,
       source_round_name: round.source_round_name || round.round_name,
@@ -1497,11 +1775,14 @@
     const groups = prelimGroups(data).map(group => ({
       ...group,
       key: `${group.region}::${group.label || ''}`,
-      tree: prelimGroupTree(group),
+      tree: prelimGroupTree(group, {
+        allowStaggeredFeed: data.tournament?.id === 'kr_stick' && Number(data.edition?.edition_number) === 1,
+      }),
     }));
     return {groups, hasTrees: groups.some(group => Boolean(group.tree))};
   }
   function prelimGroups(data) {
+    if (guksu2014ClassStages(data)) return [];
     const sections = new Map();
     for (const round of (data.rounds || [])) {
       if (!isPrelimRound(round)) continue;
@@ -1636,13 +1917,35 @@
     && /^分组淘汰赛[｜|][A-D]组[｜|](?:8强|半决赛|决赛)$/.test(round?.round_name || '');
 
   const isHistoricalKiseiFeeder = (data, round) => data?.tournament?.id === 'jp_kisei'
-    && [5,6,7,8,9,12].includes(Number(data.edition?.edition_number))
+    && [4,5,6,7,8,9,12].includes(Number(data.edition?.edition_number))
     && /^(?:全段争霸战|帕拉马斯战)[｜|]/.test(round?.round_name || '');
 
   function sourceRoundsForView(data) {
     // A retired, empty database index is not an advertised competition round.
+    const recordedSelection = guksu2014ClassStages(data);
+    if (recordedSelection) return { mainRounds: recordedSelection, thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
+    const parallelRounds = mungyeong18ClassStages(data) || hwaseong2017ClassStages(data);
+    if (parallelRounds) return { mainRounds: parallelRounds.flat(), thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
     const rounds = (data.rounds || []).filter(round =>
       !(/^历史索引[（(]空[）)]$/.test((round.round_name || "").trim()) && (round.matches || []).length === 0));
+    if (isAsianGamesMultiEvent(data) || isYouthAgeGroupEdition(data) || isBeijingMindSportsGames(data) || isChineseMultiSportEdition(data)) return {
+      mainRounds: rounds.filter(r => !isPrelimRound(r) && !isSideEventRound(r) && !isUnclassifiedRound(r)),
+      thirdPlaceRound: null, prelimRounds: rounds.filter(isPrelimRound).map(prelimDisplayRound),
+      sideEventRounds: rounds.filter(isSideEventRound), unclassifiedRounds: rounds.filter(isUnclassifiedRound),
+    };
+    if (isIndividualChallengeLadder(data)) return {
+      mainRounds: rounds.filter(r => r.matches?.length).map(r => ({...r,
+        matches: [...r.matches].sort((a, b) =>
+          (Number(a.draw_order) || Infinity) - (Number(b.draw_order) || Infinity)
+          || String(a.date || '').localeCompare(String(b.date || '')) || a.id.localeCompare(b.id)),
+      })),
+      thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [],
+    };
+    if (isRegionalCompetitionCollection(data)) return {
+      mainRounds: rounds.filter(r => (r.matches || []).length && !isUnclassifiedRound(r)),
+      thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [],
+      unclassifiedRounds: rounds.filter(isUnclassifiedRound),
+    };
     if (isTeamCompetition(data)) return {mainRounds:rounds.filter(r=>!isPrelimRound(r)&&!isSideEventRound(r)&&!isUnclassifiedRound(r)),thirdPlaceRound:null,
       prelimRounds:rounds.filter(isPrelimRound).map(prelimDisplayRound),
       sideEventRounds:rounds.filter(isSideEventRound),
@@ -1979,13 +2282,13 @@
   function roundsForView(data) {
     const view = sourceRoundsForView(data);
     const rounds = view.mainRounds.filter(r => !isRyuseiLadderRound(data, r));
-    const excluded = isTeamCompetition(data) || isMixedEliminationDraw(data) || rounds.some(r => isLeagueRound(r)
+    const excluded = isIndividualChallengeLadder(data) || isTeamCompetition(data) || isMixedEliminationDraw(data) || rounds.some(r => isLeagueRound(r)
       || /双败|雙敗|败者|敗者|败部|小组|小組/.test(r.round_name || '')
       || r.matches.some(m => m.draw_stage || /^GRP-/.test(m.bracket_code || '')))
       || (rounds.some(r => /一次战/.test(r.round_name || '')) && rounds.some(r => /二次战/.test(r.round_name || '')))
       || /三人争夺|三人爭奪|首轮败者|首輪敗者/.test((data.edition?.finals_type || '') + (data.edition?.notes || ''))
       || ['tianfu', 'cjk_ryusei', 'international_ryusei', 'world_meijin'].includes(data.tournament?.id);
-    if (excluded || rounds.length < 2) return {...view, orphanRounds: []};
+    if (isYouthAgeGroupEdition(data) || isAsianGamesMultiEvent(data) || isBeijingMindSportsGames(data) || isChineseMultiSportEdition(data) || isRegionalCompetitionCollection(data) || excluded || rounds.length < 2) return {...view, orphanRounds: []};
     const {penultimate, final} = bracketSeriesRounds(rounds);
     const nodes = rounds.flatMap(r => r === penultimate
       ? aggregateSeries(r, final?.matches[0]?.id) : r.matches);
@@ -2053,8 +2356,36 @@
       !/_series_\d+$/.test(m.id || '') &&
       !edges.some(e => e.sourceId === m.id && e.kind === 'winner'));
   }
+
+  // A published empty feeder is not a played match. These two 2014 senior
+  // draws show a first-round double loss sending the adjacent winner past R32.
+  // Convert the saved direct edge into a visual-only connector waypoint.
+  function seniorByeWaypoint(data, rounds) {
+    const ledger = {
+      kr_classic_kiwang_2014: ['pro_m_348cf0fd5e33d026','pro_m_bf27a7eefc694efc','white',667],
+      kr_classic_wangwi_2014: ['pro_m_865dffa2fa9d9097','pro_m_024764a7b6e8fda8','black',646],
+    };
+    const edition = data?.edition;
+    const proof = Object.hasOwn(ledger, edition?.id) ? ledger[edition.id] : null;
+    if (!proof || Number(edition.bracket_size) !== 57 || Number(edition.bye_count) !== 7
+        || !String(edition.notes || '').includes('gt_no=' + proof[3] + '&level=2')
+        || rounds.length !== 6 || rounds.some((r,i) => r.matches?.length !== [24,15,8,4,2,1][i])) return null;
+    const [sourceId, targetId, slot] = proof;
+    const src = rounds[0].matches.find(m => m.id === sourceId);
+    const dst = rounds[2].matches.find(m => m.id === targetId);
+    const winner = src?.winner;
+    const id = 'auto-advance-' + sourceId;
+    if (!winner?.id || !dst || src.next_match_id !== targetId || src.next_slot !== slot
+        || (dst[slot+'_player_id'] || dst[slot+'_player']?.id) !== winner.id
+        || !/^\d{4}-\d{2}-\d{2}$/.test(src.date || '') || !/^\d{4}-\d{2}-\d{2}$/.test(dst.date || '')
+        || src.date >= dst.date || !participants(src).some(p => p.id === winner.id)
+        || rounds[1].matches.some(m => participants(m).some(p => p.id === winner.id))
+        || rounds.some(r => r.matches.some(m => m.id === id))) return null;
+    return {id, sourceId, targetId, winner, participant_1: winner, participant_1_id: winner.id, visualAutoAdvance: true};
+  }
+
   function bracketEdgesForView(data, viewMode) {
-    if (isTeamCompetition(data)) return [];
+    if (isIndividualChallengeLadder(data) || isYouthAgeGroupEdition(data) || isAsianGamesMultiEvent(data) || isBeijingMindSportsGames(data) || isChineseMultiSportEdition(data) || isRegionalCompetitionCollection(data) || isTeamCompetition(data)) return [];
     const edges=edgesForView(data);
     const rounds=roundsForView(data).mainRounds.filter(r => !isRyuseiLadderRound(data, r));
     rounds.slice(0,-1).forEach((round,i)=>round.matches.forEach(source=>{
@@ -2092,6 +2423,13 @@
         });
       }
     }
+    const waypoint = seniorByeWaypoint(data, rounds);
+    if (waypoint) {
+      const edge = edges.find(e => e.sourceId === waypoint.sourceId && e.targetId === waypoint.targetId && e.kind === 'winner');
+      if (edge) {
+        return [...edges.filter(e => e !== edge), {...edge, targetId: waypoint.id}, {...edge, sourceId: waypoint.id}];
+      }
+    }
     return edges;
   }
   function stageNodesForRounds(mainRounds, data, opts = {}) {
@@ -2104,10 +2442,16 @@
         const summary = finalSeries(round, data);
         if (summary) return [summary];
       }
+      const games = round.matches || [];
+      if (rounds.length === 2 && index === 0 && games.length === 1
+          && /^(?:本赛[｜|])?(?:挑战者决定战|挑戦者決定戦)$/.test(round.round_name || '')) {
+        return [{...games[0], visualTitleQualifier: true}];
+      }
       if ((index === rounds.length - 2 || isSemifinalRoundName(round)) && index < rounds.length - 1) {
         return aggregateSeries(round, finalId);
       }
-      return round.matches || [];
+      const waypoint = index === 1 ? seniorByeWaypoint(data, rounds) : null;
+      return waypoint ? [...round.matches, waypoint] : games;
     });
   }
   function isConfirmedLadder(stages, edges) {
@@ -2175,6 +2519,12 @@
       mode: 'list', canRenderBracket: false, substageList: false, useSourceRounds: true, reason, plan: null,
     });
     if (!data) return listResult('no_data');
+    if (isYouthAgeGroupEdition(data)) return listResult('youth_age_group_edition');
+    if (isAsianGamesMultiEvent(data)) return listResult('asian_games_multi_event');
+    if (isBeijingMindSportsGames(data)) return listResult('beijing_mind_sports_games');
+    if (isChineseMultiSportEdition(data)) return listResult('chinese_multi_sport_edition');
+    if (isRegionalCompetitionCollection(data)) return listResult('regional_collection');
+    if (isIndividualChallengeLadder(data)) return listResult('individual_challenge_ladder');
     if (isHistoricalStreakQualifier(data)) return listResult('historical_streak_qualifier');
     if (isParallelClassKnockout(data)) return listResult('parallel_class_knockout');
     if (hasStaggeredEarlyKnockout(data)) return listResult('staggered_early_knockout');
@@ -2482,9 +2832,9 @@
   }
   const api = {escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
     isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
-    aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
+    aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
-    matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
+    matchesPlayerQuery, findPlayer, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, isRegionalCompetitionCollection, isAsianGamesMultiEvent, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
     matchStatus, statusLabel, STATUS_LABELS, winnerId, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerModel = api;

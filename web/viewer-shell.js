@@ -351,10 +351,10 @@
       keywords: '表格 列表 底色 交错 斑马纹 纯色 zebra',
       run: () => window.GoViewerPrefs?.update?.({tableZebra: !currentZebra()}),
     };
-    const currentUiFont = () => window.GoViewerPrefs?.get?.().uiFont || document.body.dataset.uiFont || 'serif';
+    const currentUiFont = () => window.GoViewerPrefs?.get?.().uiFont || document.body.dataset.uiFont || 'sans';
     const uiFontCommands = [
+      ['sans', '界面字体：思源黑体', 'table', '界面 字体 黑体 思源黑体 sans font'],
       ['serif', '界面字体：思源宋体', 'table', '界面 字体 宋体 思源宋体 serif font'],
-      ['sans', '界面字体：系统黑体', 'table', '界面 字体 黑体 sans font'],
       ['kai', '界面字体：霞鹜文楷', 'table', '界面 字体 楷体 霞鹜文楷 kai font'],
     ].map(([key, label, icon, keywords]) => ({
       section: 'view',
@@ -364,6 +364,22 @@
       icon,
       keywords,
       run: () => window.GoViewerPrefs?.update?.({uiFont: key}),
+    }));
+    const currentTone = () => window.GoViewerPrefs?.get?.().tone || document.body.dataset.tone || 'paper';
+    const toneCommands = [
+      ['paper', '纸面色调：宣纸', 'palette', '色调 宣纸 暖灰 paper tone'],
+      ['snow', '纸面色调：净白', 'palette', '色调 净白 纯白 白 snow white tone'],
+      ['neutral', '纸面色调：素白', 'palette', '色调 素白 淡灰 neutral tone'],
+      ['celadon', '纸面色调：青瓷', 'palette', '色调 青瓷 淡青 celadon tone'],
+      ['parchment', '纸面色调：缃黄', 'palette', '色调 缃黄 古籍 羊皮纸 parchment tone'],
+    ].map(([key, label, icon, keywords]) => ({
+      section: 'view',
+      id: `tone-${key}`,
+      label,
+      meta: currentTone() === key ? '当前' : '',
+      icon,
+      keywords,
+      run: () => window.GoViewerPrefs?.update?.({tone: key}),
     }));
     const currentAccent = () => window.GoViewerPrefs?.get?.().accent || document.body.dataset.accent || 'indigo';
     const accentCommands = [
@@ -447,6 +463,7 @@
         ...densityCommands,
         zebraCommand,
         ...uiFontCommands,
+        ...toneCommands,
         ...accentCommands,
         ...presetCommands,
         {
@@ -488,6 +505,7 @@
         ...densityCommands,
         zebraCommand,
         ...uiFontCommands,
+        ...toneCommands,
         ...accentCommands,
         ...presetCommands,
         {
@@ -855,10 +873,20 @@
             </div>
           </div>
           <div class="ui-settings-row">
+            <span class="ui-settings-label">纸面色调</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="纸面色调">
+              <button class="view-toggle-btn" data-tone-option="paper" type="button" aria-pressed="true" title="温润宣纸档案底色（默认）">宣纸</button>
+              <button class="view-toggle-btn" data-tone-option="snow" type="button" aria-pressed="false" title="接近纯白的洁净纸面">净白</button>
+              <button class="view-toggle-btn" data-tone-option="neutral" type="button" aria-pressed="false" title="清爽淡灰中性底色">素白</button>
+              <button class="view-toggle-btn" data-tone-option="celadon" type="button" aria-pressed="false" title="清淡竹青青瓷底色">青瓷</button>
+              <button class="view-toggle-btn" data-tone-option="parchment" type="button" aria-pressed="false" title="复古缃黄棋谱纸面">缃黄</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
             <span class="ui-settings-label">界面字体</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面字体">
-              <button class="view-toggle-btn" data-ui-font-option="serif" type="button" aria-pressed="true" title="全站默认使用思源宋体">思源宋体</button>
-              <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="false" title="系统黑体">系统黑体</button>
+              <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="true" title="全站默认使用思源黑体">思源黑体</button>
+              <button class="view-toggle-btn" data-ui-font-option="serif" type="button" aria-pressed="false" title="全站使用思源宋体">思源宋体</button>
               <button class="view-toggle-btn" data-ui-font-option="kai" type="button" aria-pressed="false" title="全站使用霞鹜文楷">霞鹜文楷</button>
             </div>
           </div>
@@ -905,10 +933,10 @@
               <div class="ui-settings-row">
                 <span class="ui-settings-label">标题字体</span>
                 <div class="view-toggle-group ui-settings-group" role="group" aria-label="标题字体">
-                  <button class="view-toggle-btn" data-title-font-option="inherit" type="button" aria-pressed="true" title="标题跟随正文字体">同正文</button>
-                  <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="false" title="标题使用思源宋体">宋体</button>
+                  <button class="view-toggle-btn" data-title-font-option="inherit" type="button" aria-pressed="false" title="标题跟随正文字体">同正文</button>
+                  <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="true" title="标题使用思源宋体">宋体</button>
                   <button class="view-toggle-btn" data-title-font-option="kai" type="button" aria-pressed="false" title="标题使用霞鹜文楷">文楷</button>
-                  <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用系统黑体">黑体</button>
+                  <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用思源黑体">黑体</button>
                 </div>
               </div>
               <div class="ui-settings-row ui-settings-row--width">

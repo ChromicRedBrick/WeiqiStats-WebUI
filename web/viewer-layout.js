@@ -392,6 +392,24 @@
   function orderKnockoutStages(stages, edges, options = {}) {
     const full = orderBinaryStages(stages, edges);
     if (full) return {stages: full, hasByeFirstRound: false, r0Slots: null, byeCompact: false};
+    // Some early title archives preserve only a group winners' play-off and
+    // the challenge series. Show that sourced tail without inventing groups.
+    if (stages.length === 2 && stages[0]?.length === 1 && stages[1]?.length === 1) {
+      const q = stages[0][0], f = stages[1][0], firstGame = f.subgames?.[0];
+      const slots = ['black','white','participant_1','participant_2'];
+      const winner = q.winner?.id || q.winner_id;
+      const slot = q.next_slot;
+      const key = slot === 'black' || slot === 'white' ? slot+'_player' : slot;
+      const incoming = edges.filter(e => e.targetId === f.id);
+      if (q.visualTitleQualifier && f.isFinalSeries && f.id && q.id && q.id !== f.id
+          && firstGame?.id === f.id && q.next_match_id === f.id && slots.includes(slot)
+          && winner && (firstGame[key]?.id || firstGame[key+'_id']) === winner
+          && /^\d{4}-\d{2}-\d{2}$/.test(q.date || '') && /^\d{4}-\d{2}-\d{2}$/.test(firstGame.date || '')
+          && q.date < firstGame.date && incoming.length === 1 && incoming[0].kind === 'winner'
+          && incoming[0].sourceId === q.id) {
+        return {stages: stages.map(stage => stage.slice()), hasByeFirstRound: false, r0Slots: null, byeCompact: false};
+      }
+    }
     if (stages.length === 2 && stages[1].length > 1) {
       const partialByeHead = orderByeHead(stages, edges, options, true);
       if (partialByeHead) return partialByeHead;
