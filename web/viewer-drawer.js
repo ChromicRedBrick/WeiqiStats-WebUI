@@ -209,9 +209,11 @@ async function loadPlayerRatingSection(pInfo, pName) {
   }
 }
 
-function show(playerNameOrId) {
+let drawerRequest = 0;
+function show(playerNameOrId, profile = null) {
+  const request = ++drawerRequest;
   const {playerList, playerAliases} = host.sources();
-  const pInfo = M.findPlayer(playerList, playerNameOrId, playerAliases);
+  const pInfo = profile || M.findPlayer(playerList, playerNameOrId, playerAliases);
   const pName = pInfo ? pInfo.name_zh : playerNameOrId;
 
   const drawer = document.getElementById("playerDrawer");
@@ -239,7 +241,14 @@ function show(playerNameOrId) {
   `;
 
   drawer.classList.add("open");
-  loadPlayerRatingSection(pInfo, pName);
+  const client = window.GoStatsDataClient;
+  if (!profile && client?.player && location.protocol !== 'file:' && !window.GoViewerEditor?.enabled()) {
+    client.player(pInfo?.id || playerNameOrId).then(payload => {
+      if (request !== drawerRequest || !drawer.classList.contains('open') || !payload?.player?.id) return;
+      show(playerNameOrId, {...pInfo, ...payload.player});
+    }).catch(() => {});
+  }
+  if (pInfo?.id || profile) loadPlayerRatingSection(pInfo, pName);
 
   if (!isPublic() && pInfo?.id) window.GoViewerReview?.infoInto('playerReviewInfo', 'players', pInfo.id);
   if (!isPublic() && pInfo?.id && window.GoViewerEditor?.enabled()) {

@@ -210,20 +210,15 @@
         };
         refreshPlayerDirectory();
         const requestedEdition = (initialRoute ? initialRoute.ed : urlParams.get('ed')) || '';
-        const defaultId = (boot && boot.defaultEdition && boot.defaultEdition.id)
-          || (boot && boot.featured && boot.featured.items && boot.featured.items[0] && boot.featured.items[0].latest_edition_id)
-          || (indexList[0] && indexList[0].id)
-          || '';
-        let targetId = requestedEdition || currentEditionId || defaultId;
+        let targetId = requestedEdition;
+        if (!targetId) clearEditionView();
         if (lazyMode && dataClient && targetId) {
-          try { await ensureEditionData(targetId); } catch (_) {
-            if (requestedEdition && defaultId && defaultId !== requestedEdition) {
-              targetId = defaultId;
-              try { await ensureEditionData(targetId); } catch (__) {}
-              deepLinkNotice('未找到指定届次，已切换至默认届次。');
-            } else {
-              deepLinkNotice('读取届次资料失败，请稍后重试。');
-            }
+          try {
+            if (!await ensureEditionData(targetId)) throw new Error('edition not found');
+          } catch (_) {
+            clearEditionView();
+            targetId = '';
+            deepLinkNotice('无法读取指定届次，请从赛事目录选择，或稍后重试。');
           }
         }
         const bootStats = lazyMode && boot ? boot.stats : null;
@@ -280,14 +275,13 @@
         } catch (_) {}
 
         const initialTournamentId = (allData[currentEditionId] && allData[currentEditionId].tournament && allData[currentEditionId].tournament.id)
-          || (boot && boot.defaultEdition && boot.defaultEdition.tournament_id)
           || '';
         await catalog.initView({
-          mode: requestedEdition ? 'tournament' : 'home',
+          mode: initialTournamentId ? 'tournament' : 'home',
           tournamentId: initialTournamentId,
           editionId: currentEditionId,
         });
-        await loadEdition(currentEditionId, {push: false, skipCatalogSwitch: true, skipUrlSync: !requestedEdition});
+        if (currentEditionId) await loadEdition(currentEditionId, {push: false, skipCatalogSwitch: true});
         applyingDeepLink = true;
         try {
           if (routeView === 'table') {
@@ -303,12 +297,15 @@
           });
         }
         setupEventListeners();
+        if (!currentEditionId && routeView !== 'table') {
+          window.GoViewerSidebar?.setCollapsed?.(false, {persist: false});
+        }
         setupPanZoom();
         setupSegmentedControls();
         bindRouterPopState();
       }
 
-      // 深链接：index.html?ed=<届次>&match=<对局>，查看棋谱附加 tab=sgf。
+      // 深链接：tournaments.html?ed=<届次>&match=<对局>，查看棋谱附加 tab=sgf。
       // 只有确认该记录属于当前届次才继续；先在签表中定位，无法定位时回退到原始
       // 单局详情，再不行退到对局表格。绝不默认打开整个系列的第一局。
       function deepLinkNotice(message) {
@@ -360,7 +357,7 @@
 
       // Edition Navigation (always along the current tournament's editions)
       function orderedTournamentEditionsAsc() {
-        return window.GoViewerCatalog.sortEditions(currentTournamentEditions || [], 'asc');
+        return window.GoViewerCatalog.sortSingleTournamentEditions(currentTournamentEditions || [], 'asc');
       }
       function updateNavigation() {
         const list = orderedTournamentEditionsAsc();
@@ -395,6 +392,17 @@
         if (routeView === 'table') url.searchParams.set('view', 'table');
         else url.searchParams.delete('view');
         try { history[opts.push ? 'pushState' : 'replaceState'](null, '', url); } catch (_) {}
+      }
+
+      function clearEditionView() {
+        currentEditionId = '';
+        document.body.dataset.editionState = 'directory';
+        document.getElementById('bannerTitle').textContent = '赛事资料';
+        const buttons = ['btnEditionRoster', 'btnExportBracket', 'btnPrevEd', 'btnNextEd'];
+        for (const id of buttons) document.getElementById(id).disabled = true;
+        // Preserve the SVG node held by the pan/zoom renderer, but discard hidden stale controls.
+        Array.from(canvas.children).forEach(node => { if (node !== svg) node.remove(); });
+        svg.replaceChildren();
       }
 
       // Load a Specific Tournament Edition
@@ -432,6 +440,8 @@
           prelimViewMode = 'tree';
         }
         currentEditionId = edId;
+        document.body.dataset.editionState = 'selected';
+        for (const id of ['btnEditionRoster', 'btnExportBracket']) document.getElementById(id).disabled = false;
         clearHighlight();
         // 预选赛视图只在含预选轮次的届次生效；其余届次自动回到正赛
         if (currentScope === 'prelim' && !M.prelimGroups(allData[edId]).length) currentScope = 'main';
@@ -641,7 +651,11 @@
             const nextOrient = route.orient && ['horizontal', 'vertical'].includes(route.orient) ? route.orient : storedOrientation;
             currentOrientation = nextOrient;
             currentScope = route.scope || 'main';
-            const targetEd = route.ed || currentEditionId;
+            const targetEd = route.ed;
+            if (!targetEd && currentEditionId) {
+              clearEditionView();
+              await catalog?.openHome?.();
+            }
             if (targetEd && targetEd !== currentEditionId) {
               currentViewMode = nextMode;
               await loadEdition(targetEd, {push: false, fromRoute: true});
@@ -854,7 +868,7 @@
         const podiumEl = document.getElementById("bannerPodium");
         document.getElementById('currentTournamentLabel').textContent = data.tournament.short_name;
         const editionCrumb = document.getElementById('currentEditionLabel');
-        if (editionCrumb) editionCrumb.textContent = `${M.editionLabel(data.edition)}`;
+        if (editionCrumb) editionCrumb.textContent = `${M.editionLabel({...data.edition, tournament_id: data.tournament.id})}`;
         const tournamentLabel = document.getElementById('currentTournamentLabel');
         if (!publicMode) {
           tournamentLabel.dataset.objectTable = 'tournaments';
@@ -1008,7 +1022,7 @@
             <div class="podium-box">
               <div class="podium-icon podium-icon--rank-1">01</div>
               <div>
-                <div class="podium-label">${M.isWorld(data) ? '世界冠军' : '本届冠军'}</div>
+                <div class="podium-label">${M.isCoreWorld(meta, data) ? '世界冠军' : (meta.category === 'domestic' ? '本届冠军' : '冠军')}</div>
                 <div class="podium-name${data.champion.id ? ' is-clickable' : ''}" onclick="${data.champion.id ? `window.showPlayer('${data.champion.id}')` : ''}">
                   ${meta.champion ? getFlagSvg({...data.champion, nationality: data.champion?.nationality || meta.champion_nat}, finalMatch) : ''}
                   ${esc(meta.champion || (M.editionOngoing(meta) ? '进行中' : '—'))}
@@ -4574,7 +4588,7 @@ window.showPlayer = function(playerNameOrId) {
           if (matchedEditions.length) {
             html += '<div class="search-group">赛事届次</div>';
             matchedEditions.slice(0, 6).forEach(ed => {
-              html += item(`<div><span class="search-name">${esc(ed.tournament_short)} ${M.editionLabel(ed)}</span>
+              html += item(`<div><span class="search-name">${esc(M.editionListTitle(ed))}</span>
                 <span class="search-side">${ed.year ? ed.year + '年' : ''}</span></div>
                 <span class="search-tag">${esc(ed.champion || '—')}${ed.finals_score ? ` (${esc(ed.finals_score)})` : ''}</span>`,
                 () => window.GoViewerEditor?.enabled() ? window.GoViewerEditor.open('editions', ed.id) : loadEdition(ed.id, {push: true, clearMatch: true, openTournament: true}));
@@ -4615,7 +4629,7 @@ window.showPlayer = function(playerNameOrId) {
             item.champion.toLowerCase().includes(query) ||
             item.runner_up.toLowerCase().includes(query) ||
             String(item.year).includes(query) ||
-            `${M.editionLabel(item)}`.includes(query));
+            M.editionLabel(item).toLowerCase().includes(query));
           const matchedMatches = [], seen = new Set();
           outer: for (const item of indexList) {
             const data = allData[item.id];
@@ -4635,9 +4649,10 @@ window.showPlayer = function(playerNameOrId) {
             headerSearchTimer = setTimeout(async () => {
               try {
                 const term = raw.trim();
-                const [catRes, matchRes] = await Promise.allSettled([
+                const [catRes, matchRes, playerRes] = await Promise.allSettled([
                   dataClient.catalogSearch ? dataClient.catalogSearch(term, 6) : Promise.resolve(null),
                   dataClient.search ? dataClient.search({q: term, page: 1, page_size: 8, sort: 'date_desc'}) : Promise.resolve(null),
+                  dataClient.searchComparePlayers ? dataClient.searchComparePlayers(term, 8) : Promise.resolve(null),
                 ]);
                 if (token !== headerSearchToken || searchDropdown.style.display === 'none' || normalizeQuery(searchInput.value) !== query) return;
                 const serverEditions = (catRes.status === 'fulfilled' && (catRes.value?.editions || catRes.value?.items)) || [];
@@ -4659,7 +4674,13 @@ window.showPlayer = function(playerNameOrId) {
                 const total = payload && payload.page && typeof payload.page.total === 'number'
                   ? payload.page.total.toLocaleString('zh-CN')
                   : String(serverMatches.length);
-                renderSearchMenu(raw, matchedPlayers, mergedEditions, serverMatches.length ? serverMatches : matchedMatches, total);
+                const serverPlayers = (playerRes.status === 'fulfilled' && playerRes.value?.items) || [];
+                const knownIds = new Set(matchedPlayers.map(p => p.id));
+                for (const p of serverPlayers) {
+                  if (p.id && !playerList.some(local => local.id === p.id)) playerList.push(p);
+                }
+                const mergedPlayers = [...matchedPlayers, ...serverPlayers.filter(p => !knownIds.has(p.id))];
+                renderSearchMenu(raw, mergedPlayers, mergedEditions, serverMatches.length ? serverMatches : matchedMatches, total);
               } catch (_) { /* 保持本地已呈现结果 */ }
             }, 80);
           }
@@ -4696,6 +4717,7 @@ window.showPlayer = function(playerNameOrId) {
         document.getElementById("btnHof").onclick = () => {
           lastHofTrigger = document.activeElement || document.getElementById("btnHof");
           renderHofGrid();
+          boot?.loadLeaderboards?.().catch(() => {});
           hofModal.classList.add("open");
           document.getElementById("closeHofBtn")?.focus();
         };
@@ -4974,8 +4996,8 @@ window.showPlayer = function(playerNameOrId) {
           const native = String(t?.name_native || '').trim();
           return zh && native && native !== zh ? `${zh}（${native}）` : zh;
         };
-        let champion = teamTitleName(data.team_competition?.champion) || data.champion?.name_zh || (ongoing ? '' : '—');
-        let runner = teamTitleName(data.team_competition?.runner_up) || data.runner_up?.name_zh || (ongoing ? '' : '—');
+        let champion = teamTitleName(data.team_competition?.champion) || data.champion?.name_zh || meta.champion || (ongoing ? '' : '—');
+        let runner = teamTitleName(data.team_competition?.runner_up) || data.runner_up?.name_zh || meta.runner_up || (ongoing ? '' : '—');
         let score = data.edition.finals_score || (ongoing ? '' : '—');
         let scoreLabel = data.team_competition && data.edition.edition_number != null && data.edition.edition_number < 3 ? '团体总局分' : '决赛总比分';
         let statusText = !champion && ongoing ? '进行中' : '';

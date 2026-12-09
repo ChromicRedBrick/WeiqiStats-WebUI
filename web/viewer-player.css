@@ -140,6 +140,8 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
 .career-third { background: var(--career-third-bg); color: var(--career-result-text); }
 .career-fourth { background: var(--career-fourth-bg); color: var(--career-result-text); }
 .career-ongoing { background: var(--career-ongoing-bg); color: var(--career-result-text); }
+.career-relay-finisher { color: var(--award); font-weight: 700; }
+.career-nongshim-streak { background: var(--accent-soft-strong); color: var(--text-main); }
 .career-zero-wins { font-style: italic; }
 .career-unknown, .career-no-edition { color: var(--text-muted); }
 .career-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; font-size: var(--text-sm); }
@@ -1655,7 +1657,7 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
   min-width: 8.5rem;
 }
 .titles-ledger-tag {
-  width: 3.2rem;
+  width: 5.2rem;
   text-align: center;
   white-space: nowrap;
 }

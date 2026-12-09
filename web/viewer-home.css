@@ -1,0 +1,56 @@
+.home-page .app-header--standalone .global-nav { flex-wrap: wrap; overflow: visible; }
+@layer page {
+  .home-page .header-actions[hidden] { display: none; }
+  .home-page .ui-settings-panel { min-width: max-content; }
+  .home-main {
+    width: min(calc(100% - 2 * var(--space-7)), var(--ui-content-width, 100%), 66rem);
+    margin: 0 auto;
+    padding-block: clamp(var(--space-7), 7vh, var(--space-10));
+  }
+  .home-main h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-3xl);
+    line-height: var(--leading-tight);
+  }
+  .home-intro { margin: var(--space-2) 0 var(--space-7); color: var(--text-muted); }
+  .home-entries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+  .home-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-height: 7rem;
+    padding: var(--space-5);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-xl);
+    background: var(--surface-card);
+    color: var(--text-main);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .home-card strong { font-size: var(--text-lg); }
+  .home-card span { color: var(--text-muted); font-size: var(--text-base); }
+  .home-card--primary {
+    grid-column: 1 / -1;
+    border-color: var(--accent-border);
+    background: var(--accent-tint-bg);
+  }
+  .home-card--primary strong { font-size: var(--text-xl); }
+  .home-card:hover { border-color: var(--accent); }
+  .home-card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .home-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-5); }
+  .home-tools .btn { min-height: 2.75rem; text-decoration: none; }
+  @media (max-width: 900px) {
+    .home-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .home-main { width: calc(100% - 2 * var(--space-4)); }
+    .home-page .app-header--standalone .global-nav { row-gap: var(--space-1); }
+  }
+  @media (max-width: 600px) {
+    .home-entries { grid-template-columns: minmax(0, 1fr); }
+    .home-card { min-height: 5rem; padding: var(--space-4); }
+  }
+}

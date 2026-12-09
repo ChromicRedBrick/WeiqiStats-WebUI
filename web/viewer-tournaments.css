@@ -1,0 +1,11 @@
+/* A tournament without a selected edition is a directory, not an empty bracket canvas. */
+.directory-prompt { display: none; }
+body[data-edition-state="directory"] :is(#currentTournamentLabel, #currentEditionLabel, .crumb-sep, #workspaceMore, #workspaceMoreToggle, .board-strip, #viewport) {
+  display: none;
+}
+body[data-edition-state="directory"] :is(.banner-chips, .banner-podium, #toggleBannerCompactBtn, .mobile-edition-info) { display: none; }
+body[data-edition-state="directory"]:not([data-content-view="table"]) .directory-prompt {
+  display: block;
+  margin: var(--space-5);
+  color: var(--text-muted);
+}

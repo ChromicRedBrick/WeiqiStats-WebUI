@@ -33,6 +33,7 @@ let rankingLimit = 50;
 const rankingState = {system: '', month: null, search: '', validOnly: true, region: '', sort: {key: 'rank', direction: 1}};
 const rankingRegions = [['CHN', '中国'], ['KOR', '韩国'], ['JPN', '日本'], ['TPE', '中国台北']];
 let rankingData = null;
+let rankingComplete = false;
 let rankingViewEvents = null;
 let candidatePage = 1;
 let candidateLimit = 30;
@@ -692,6 +693,8 @@ async function fetchAndDisplayRanking() {
   const exportButton = document.getElementById('btnExportCurrentMonthCsv');
   if (!tableWrap) return;
   rankingData = null;
+  rankingComplete = false;
+  if (summaryBadge) summaryBadge.textContent = '';
   if (isPublicRatings() && exportButton) exportButton.disabled = true;
   if (!currentMonth) {
     tableWrap.innerHTML = '<div class="ratings-empty">暂无榜单。</div>';
@@ -713,15 +716,10 @@ async function fetchAndDisplayRanking() {
     const entries = [...(data.entries || [])];
     const pageSize = data.page_size || limit;
     const pages = Math.ceil(data.total_entries / pageSize);
-    for (let page = 2; page <= pages; page += 4) {
-      const rest = await Promise.all(Array.from({length: Math.min(4, pages - page + 1)}, (_, i) =>
-        apiGet(`${url}&page=${page + i}`)));
-      if (!isCurrent()) return;
-      for (const next of rest) entries.push(...next.entries);
-    }
     const snap = data.snapshot;
 
-    if (summaryBadge && snap) {
+    const renderSummary = () => {
+      if (!summaryBadge || !snap) return;
       const notes = (!isPublicRatings() && getRatingsAdmin()?.snapshotNoteHtml) ? getRatingsAdmin().snapshotNoteHtml(snap) : '';
       const unitLabel = currentSystem === 'goratings' ? '本期收录' : '本月收录';
       const hidden = data.inactive_hidden ? ` · 已隐藏 <strong>${data.inactive_hidden}</strong> 位不活跃棋手` : '';
@@ -730,13 +728,33 @@ async function fetchAndDisplayRanking() {
       summaryBadge.innerHTML = isPublicRatings()
         ? `${unitLabel} <strong>${totalEntries}</strong> 人${hidden}`
         : `${unitLabel} <strong>${totalEntries}</strong> 人（有效 <strong>${validCount}</strong> 人）${hidden}${notes}`;
-    }
+    };
 
+    if (pages > 1) {
+      if (isPublicRatings() || snap?.summary?.valid_entries != null) renderSummary();
+      rankingData = entries;
+      displayRanking();
+      for (let page = 2; page <= pages; page += 4) {
+        const rest = await Promise.all(Array.from({length: Math.min(4, pages - page + 1)}, (_, i) =>
+          apiGet(`${url}&page=${page + i}`)));
+        if (!isCurrent()) return;
+        for (const next of rest) entries.push(...next.entries);
+      }
+    }
     rankingData = entries;
+    rankingComplete = true;
+    renderSummary();
     if (isPublicRatings() && exportButton) exportButton.disabled = entries.length === 0;
     displayRanking();
   } catch (err) {
-    if (isCurrent()) tableWrap.innerHTML = `<div class="ratings-error">${esc(ratingsErrorText(err, '榜单加载失败，请稍后重试。'))}</div>`;
+    if (isCurrent()) {
+      const errorText = ratingsErrorText(err, '榜单加载失败，请稍后重试。');
+      if (rankingData?.length) {
+        document.getElementById('rankingPager').textContent = errorText;
+      } else {
+        tableWrap.innerHTML = `<div class="ratings-error">${esc(errorText)}</div>`;
+      }
+    }
   }
 }
 
@@ -747,7 +765,8 @@ function displayRanking() {
   const isGoRatings = currentSystem === 'goratings';
   const {validOnly, region, sort} = rankingState;
   const search = rankingState.search.trim().toLowerCase();
-  const rows = sortedByNumber(rankingData.filter(row => {
+  const pendingCriteria = !rankingComplete && Boolean(search || (isGoRatings && region) || sort.key !== 'rank' || sort.direction !== 1);
+  const rows = pendingCriteria ? [] : sortedByNumber(rankingData.filter(row => {
     if (validOnly && !(Number.isFinite(row.public_rating) && row.public_rating > 0)) return false;
     if (isGoRatings && region) {
       const code = window.GoViewerFlags?.normalize(row.country) || row.country;
@@ -756,9 +775,10 @@ function displayRanking() {
     return !search || [row.player_clean, row.player_orig, row.name_en].some(name =>
       String(name || '').toLowerCase().includes(search));
   }), sort);
-  rankingPage = Math.max(1, Math.min(rankingPage, Math.ceil(rows.length / rankingLimit)));
+  if (rankingComplete) rankingPage = Math.max(1, Math.min(rankingPage, Math.ceil(rows.length / rankingLimit)));
   const offset = (rankingPage - 1) * rankingLimit;
-  const rowsHtml = rows.slice(offset, offset + rankingLimit).map(e => {
+  const pendingPage = !rankingComplete && (pendingCriteria || offset >= rows.length);
+  const rowsHtml = (pendingPage ? [] : rows.slice(offset, offset + rankingLimit)).map(e => {
     const flagHtml = (isGoRatings && e.country && window.GoViewerFlags?.html)
       ? window.GoViewerFlags.html({nationality: e.country}) + ' '
       : (isGoRatings && e.country ? `<span class="player-orig-sub">[${esc(e.country)}]</span> ` : '');
@@ -797,7 +817,7 @@ function displayRanking() {
           <th>走势对比</th>
         </tr>
       </thead>
-      <tbody>${rowsHtml || `<tr><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">未找到匹配的棋手或记录。</td></tr>`}</tbody>
+      <tbody>${rowsHtml || `<tr><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">${pendingPage ? '正在读取完整榜单…' : '未找到匹配的棋手或记录。'}</td></tr>`}</tbody>
     </table>
   `;
 
@@ -819,6 +839,10 @@ function displayRanking() {
     rankingPage = 1;
     displayRanking();
   });
+  if (!rankingComplete) {
+    pager.textContent = '正在读取其余名次…';
+    return;
+  }
   renderRatingsPager(pager, {page: rankingPage, limit: rankingLimit, total: rows.length}, (page, limit) => {
     rankingPage = page;
     rankingLimit = limit;
@@ -1505,6 +1529,7 @@ async function renderTrendView(targetPlayer = '') {
     document.getElementById('btnToggleTable').classList.remove('active');
     document.getElementById('trendChartWrap').style.display = 'block';
     document.getElementById('trendTableWrap').style.display = 'none';
+    renderChartPlot();
     syncControlVisibility();
     syncWorkspaceUrlState();
   };
@@ -1515,6 +1540,7 @@ async function renderTrendView(targetPlayer = '') {
     document.getElementById('btnToggleChart').classList.remove('active');
     document.getElementById('trendChartWrap').style.display = 'none';
     document.getElementById('trendTableWrap').style.display = 'block';
+    renderTrendTable(document.getElementById('trendTableWrap'), currentChartData);
     syncControlVisibility();
     syncWorkspaceUrlState();
   };
@@ -2166,6 +2192,7 @@ function renderChartPlot() {
     : '拖拽画布框选放大';
   syncTrendZoom();
   syncWorkspaceUrlState();
+  if (currentViewType !== 'chart') return;
   const sparseX = Boolean(document.getElementById('chkChartSparse')?.checked);
   const smooth = Boolean(document.getElementById('chkChartSmooth')?.checked ?? true);
   const showGrid = Boolean(document.getElementById('chkChartGrid')?.checked ?? true);
@@ -2359,7 +2386,7 @@ function renderTrendStatsCards(cardsWrap, chartData, bounds) {
 }
 
 function renderTrendTable(tableWrap, chartData) {
-  if (!tableWrap || !chartData) return;
+  if (!tableWrap || !chartData || currentViewType !== 'table') return;
   const players = chartData.players || [];
   const isDate = chartData.time_scale === 'date' || chartData.system_id === 'goratings';
   const inRange = trendRangeFilter(chartData, trendBounds());
@@ -2530,7 +2557,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (isStandalonePage()) {
     const state = readRatingsUrlState();
     if (!isPublicRatings()) {
-      await getRatingsAdmin()?.initStandaloneEditSupport(state.edit, () => currentTab);
+      const initEdit = getRatingsAdmin()?.initStandaloneEditSupport(state.edit, () => currentTab);
+      if (state.edit) await initEdit;
     }
 
     if (state.month) currentMonth = state.month;

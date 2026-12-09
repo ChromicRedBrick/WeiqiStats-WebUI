@@ -1397,9 +1397,11 @@ class RatingChartRenderer {
       const flatPoints = [];
       segments.forEach(segment => segment.forEach(pt => flatPoints.push(pt)));
       const flatVals = flatPoints.map(pt => pt.value);
+      const minPointValue = Math.min(...flatVals);
+      const maxPointValue = Math.max(...flatVals);
 
       flatPoints.forEach((point, idx) => {
-        const isMinMax = point.value === Math.min(...flatVals) || point.value === Math.max(...flatVals);
+        const isMinMax = point.value === minPointValue || point.value === maxPointValue;
         const isEdge = edgeMonths.has(point.date || point.month_key);
         if (showPoints && shouldDrawPointDot(idx, flatPoints.length, isMinMax || isEdge)) {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');

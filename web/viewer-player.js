@@ -15,7 +15,7 @@
   const career = window.GoViewerCareer;
 
   if (!query) {
-    root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="index.html">返回赛事档案</a>';
+    root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
     return;
   }
 
@@ -55,7 +55,7 @@
     return {
       q: (p.get(GAMES_URL_KEYS.q) || '').slice(0, 120),
       category: p.get(GAMES_URL_KEYS.category) || 'all',
-      stage: ['all', 'main', 'prelim', 'unclassified'].includes(rawStage) ? rawStage : 'all',
+      stage: ['all', 'main', 'prelim', 'exhibition', 'unclassified'].includes(rawStage) ? rawStage : 'all',
       strict: ['1', 'true'].includes(String(p.get(GAMES_URL_KEYS.strict) || '').toLowerCase()),
       color: p.get(GAMES_URL_KEYS.color) || 'all',
       outcome: p.get(GAMES_URL_KEYS.outcome) || 'all',
@@ -97,7 +97,7 @@
     setOrDel(GAMES_URL_KEYS.q, gamesFilterState.q);
     setOrDel(GAMES_URL_KEYS.category, gamesFilterState.category !== 'all' ? gamesFilterState.category : '');
     setOrDel(GAMES_URL_KEYS.stage, gamesFilterState.stage !== 'all' ? gamesFilterState.stage : '');
-    setOrDel(GAMES_URL_KEYS.strict, gamesFilterState.strict ? '1' : '');
+    setOrDel(GAMES_URL_KEYS.strict, gamesFilterState.category !== 'world' && gamesFilterState.strict ? '1' : '');
     setOrDel(GAMES_URL_KEYS.color, gamesFilterState.color !== 'all' ? gamesFilterState.color : '');
     setOrDel(GAMES_URL_KEYS.outcome, gamesFilterState.outcome !== 'all' ? gamesFilterState.outcome : '');
     setOrDel(GAMES_URL_KEYS.sgf_only, gamesFilterState.sgf_only ? '1' : '');
@@ -159,7 +159,6 @@
               <div class="player-career-actions">
                 <label>赛事范围 <select id="careerCategory"><option value="all">全部国际赛事</option><option value="world" selected>世界大赛</option><option value="women_world">女子世界大赛</option><option value="international">其他国际比赛</option><option value="domestic">国内赛事</option></select></label>
                 <label>年份顺序 <select id="careerYearOrder"><option value="asc">旧→新</option><option value="desc">新→旧</option></select></label>
-                <label class="player-strict-toggle" title="仅含公认个人赛（世界大赛不含中环杯、世界最强／最高棋士战及世界团体赛；其他分类不含团体赛）"><input type="checkbox" id="careerStrictToggle" checked><span>严格口径</span></label>
                 <button type="button" class="btn career-export-btn" id="btnExportCareer">导出截图</button>
               </div>
             </div>
@@ -172,6 +171,8 @@
               <span class="career-ongoing" title="当届尚未产生最终名次">进行中</span>
               <span title="本赛阶段未能取得胜局即止步"><em>斜体 = 未胜一局</em></span>
               <span title="团体赛格子显示个人胜负（胜:负）">胜:负 = 团体赛</span>
+              <span class="career-relay-finisher" title="赢下擂台赛夺冠一局">终结</span>
+              <span class="career-nongshim-streak">农心杯单届 ≥5 连胜</span>
               <span title="“—”表示当届暂无对应届次，“?”表示暂无参赛记录，“预选”表示仅见预选赛">? / — / 预选</span>
             </div>
           </div>
@@ -198,12 +199,12 @@
             <summary>更多筛选</summary>
             <div class="player-games-more-body">
               <label><span>类别</span><select id="gamesCategoryFilter"><option value="all">全部类别</option><option value="world">世界大赛</option><option value="women_world">女子世界大赛</option><option value="international">其他国际比赛</option><option value="domestic">国内比赛</option></select></label>
-              <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="unclassified">待归类赛段</option></select></label>
+              <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="exhibition">热身／表演</option><option value="unclassified">待归类赛段</option></select></label>
               <label><span>年份</span><input type="number" id="gamesYearFilter" min="1950" max="2100" inputmode="numeric" placeholder="如 2024"></label>
               <label><span>对手地区</span><select id="gamesOppCountryFilter"><option value="">全部地区</option><option value="CHN">中国</option><option value="KOR">韩国</option><option value="JPN">日本</option><option value="TPE">中国台北</option><option value="USA">美国</option><option value="EUR">欧洲</option></select></label>
               <label><span>棋色</span><select id="gamesColorFilter"><option value="all">全部</option><option value="black">黑棋</option><option value="white">白棋</option><option value="unknown">未知</option></select></label>
-              <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="scheduled">待赛</option>${publicMode ? '' : '<option value="pending">赛果待补</option>'}</select></label>
-              <label class="player-games-check" title="仅含公认个人赛（世界大赛不含中环杯、世界最强／最高棋士战及世界团体赛；其他分类不含团体赛）"><input type="checkbox" id="gamesStrictOnly"><span>严格口径</span></label>
+              <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="draw">和棋</option><option value="forfeit">弃权／不战</option><option value="review">统计待核</option><option value="scheduled">待赛</option>${publicMode ? '' : '<option value="pending">赛果待补</option>'}</select></label>
+              <label class="player-games-check" title="筛除团体赛"><input type="checkbox" id="gamesStrictOnly"><span>仅个人赛</span></label>
               <label class="player-games-check"><input type="checkbox" id="gamesSgfOnly"><span>仅看有棋谱</span></label>
               <label><span>排序</span><select id="gamesSortOrder"><option value="desc">最新优先</option><option value="asc">最早优先</option></select></label>
               <label><span>每页</span><select id="gamesPageSize"><option value="25">25 局</option><option value="50">50 局</option><option value="100">100 局</option></select></label>
@@ -387,8 +388,8 @@
       const dateStr = M.dateKey(r.date) || r.date || '日期未知';
       const tip = `${dateStr} · ${r.tournament || ''} · 对 ${r.opponent_name || '—'}（${r.outcome_label || (isWin ? '胜' : '负')}）`;
       const href = r.hasSgf
-        ? `index.html?ed=${encodeURIComponent(r.editionId)}&amp;match=${encodeURIComponent(r.id)}&amp;tab=sgf`
-        : `index.html?ed=${encodeURIComponent(r.editionId)}&amp;match=${encodeURIComponent(r.id)}`;
+        ? `tournaments.html?ed=${encodeURIComponent(r.editionId)}&amp;match=${encodeURIComponent(r.id)}&amp;tab=sgf`
+        : `tournaments.html?ed=${encodeURIComponent(r.editionId)}&amp;match=${encodeURIComponent(r.id)}`;
       const sgfAttr = r.hasSgf ? ' data-sgf-link="1"' : '';
       return `<a href="${href}"${sgfAttr} class="recent-form-dot recent-form-dot--${isWin ? 'win' : 'loss'}" title="${E(tip)}" aria-label="${E(tip)}">${isWin ? '胜' : '负'}</a>`;
     }).join('');
@@ -433,11 +434,12 @@
   }
 
   function computeYearDetailFromGames(rows) {
-    const mkBucket = extra => ({wins: 0, losses: 0, no_result: 0, total: 0, win_rate: null, ...extra});
+    const mkBucket = extra => ({wins: 0, losses: 0, no_result: 0, draws: 0, total: 0, win_rate: null, ...extra});
     const addOutcome = (b, k) => {
       b.total += 1;
       if (k === 'win') b.wins += 1;
       else if (k === 'loss') b.losses += 1;
+      else if (k === 'draw') b.draws += 1;
       else b.no_result += 1;
     };
     const finalize = b => {
@@ -451,6 +453,7 @@
     const cats = Object.fromEntries(catKeys.map(k => [k, mkBucket()]));
     const catsStrict = Object.fromEntries(catKeys.map(k => [k, mkBucket()]));
     const countries = new Map();
+    const associationCountries = new Map();
     const months = new Map();
     const tournaments = new Map();
     let curWinStreak = 0;
@@ -460,7 +463,7 @@
 
     for (const r of rows || []) {
       const k = r?.outcome?.key;
-      if (k !== 'win' && k !== 'loss' && k !== 'no_result') continue;
+      if (!['win', 'loss', 'no_result', 'draw'].includes(k)) continue;
 
       if (k === 'win') {
         curWinStreak += 1;
@@ -497,9 +500,12 @@
 
       const natRaw = r.opponent?.nationality;
       const nat = natRaw && window.GoViewerFlags?.normalize ? window.GoViewerFlags.normalize(natRaw) : '';
-      if (nat && nat !== 'UNK') {
-        if (!countries.has(nat)) countries.set(nat, mkBucket({code: nat}));
-        addOutcome(countries.get(nat), k);
+      const region = r.opponentAssociationCountry || nat;
+      for (const [buckets, code] of [[countries, nat], [associationCountries, region]]) {
+        if (code && code !== 'UNK') {
+          if (!buckets.has(code)) buckets.set(code, mkBucket({code}));
+          addOutcome(buckets.get(code), k);
+        }
       }
 
       const mMatch = /^(\d{4})-(\d{1,2})/.exec(String(r.date || '').trim());
@@ -517,7 +523,7 @@
         ? M.isCompilationTournament(r)
         : Boolean(r.isCompilation || /汇编/.test(tName) || tId === 'cwql_related');
       if (tName && !isCompilation) {
-        const tStage = r.stage === 'prelim' ? 'prelim' : 'main';
+        const tStage = ['prelim', 'main', 'exhibition'].includes(r.stage) ? r.stage : 'unclassified';
         const tKey = `${tId}::${tStage}`;
         if (!tournaments.has(tKey)) {
           tournaments.set(tKey, mkBucket({id: r.tournamentId || '', name: tName, category: catKey, stage: tStage}));
@@ -530,13 +536,16 @@
       Object.entries(obj).filter(([, b]) => b.total > 0).map(([k, b]) => [k, finalize(b)])
     );
 
+    const countryBreakdown = buckets => [...buckets.values()].map(finalize)
+      .sort((a, b) => (b.total - a.total) || (b.wins - a.wins) || a.code.localeCompare(b.code))
+      .slice(0, 5);
+
     return {
       by_color: pickNonEmpty(colors),
       by_category: pickNonEmpty(cats),
       by_category_strict: pickNonEmpty(catsStrict),
-      by_opponent_country: [...countries.values()].map(finalize)
-        .sort((a, b) => (b.total - a.total) || (b.wins - a.wins) || a.code.localeCompare(b.code))
-        .slice(0, 5),
+      by_opponent_country: countryBreakdown(countries),
+      by_opponent_association_country: countryBreakdown(associationCountries),
       by_month: [...months.values()].map(finalize).sort((a, b) => a.month - b.month),
       top_tournaments: [...tournaments.values()].map(finalize)
         .sort((a, b) => (b.total - a.total) || (b.wins - a.wins) || a.name.localeCompare(b.name, 'zh-CN')
@@ -583,9 +592,12 @@
     const whiteRate = colorMap.white?.win_rate;
     const colorDiffPp = (blackRate != null && whiteRate != null) ? (whiteRate - blackRate) * 100 : null;
 
-    const catSource = strictMode && source.by_category_strict
-      ? source.by_category_strict
-      : (source.by_category || {});
+    const strictCats = source.by_category_strict || {};
+    const catSource = {
+      ...(strictMode && source.by_category_strict ? strictCats : source.by_category || {}),
+      world: strictCats.world,
+      world_all: strictCats.world_all,
+    };
     const worldMainTotal = catSource.world?.total || 0;
     const worldAllTotal = catSource.world_all?.total || 0;
     const catDefs = [
@@ -597,9 +609,12 @@
     ];
     const catRows = catDefs.map(([key, label, filterCat, filterStage]) => ({
       key, label, filterCat, filterStage, data: catSource[key]
-    })).filter(r => r.data && r.data.total > 0);
+    })).filter(r => r.data && r.data.total > 0 && (r.key !== 'women_world' || career.canShowWomen(activePlayer)));
 
-    const allCountries = (source.by_opponent_country || []).map(c => ({
+    const byRegion = opponentRegionBasis() === 'association'
+      ? (source.by_opponent_association_country ?? source.by_opponent_country)
+      : source.by_opponent_country;
+    const allCountries = (byRegion || []).map(c => ({
       key: c.code,
       label: window.GoViewerFlags.info(c.code).name,
       flag: window.GoViewerFlags.html(c.code),
@@ -762,7 +777,7 @@
         ).join('')}</div>`
       : '';
 
-    const strictToggleHtml = `<label class="player-strict-toggle" title="仅含公认个人赛（世界大赛不含中环杯、世界最强／最高棋士战及世界团体赛；其他分类不含团体赛）"><input type="checkbox" id="analyticsStrictToggle"${careerStrict ? ' checked' : ''}><span>严格口径</span></label>`;
+    const strictToggleHtml = `<label class="player-strict-toggle" title="此选项仅筛除世界大赛以外类别的团体赛"><input type="checkbox" id="analyticsStrictToggle"${careerStrict ? ' checked' : ''}><span>其他类别仅个人赛</span></label>`;
     const spanText = years.length > 1
       ? `${years[0].year}—${years[years.length - 1].year} · ${years.length} 年`
       : `${years[0].year}年`;
@@ -852,7 +867,8 @@
     const exportAnalyticsBtn = document.getElementById('btnExportAnalytics');
     if (exportAnalyticsBtn) {
       exportAnalyticsBtn.addEventListener('click', () => {
-        exportAnalyticsSnapshot().catch(err => console.error('Analytics snapshot export failed:', err));
+        openStatsExport(exportAnalyticsBtn, '导出年度胜负统计', includeCaption =>
+          exportAnalyticsSnapshot(includeCaption));
       });
     }
 
@@ -925,7 +941,7 @@
       else if (fType === 'category') {
         patch.category = fVal;
         patch.stage = btn.dataset.filterStage || 'all';
-        patch.strict = careerStrict;
+        patch.strict = fVal !== 'world' && careerStrict;
       } else if (fType === 'opp_country') {
         patch.opp_country = fVal;
       }
@@ -1048,8 +1064,8 @@
         eventsHtml = `<div class="career-year-events"><h5 class="career-year-section-title">主要赛事</h5><div class="career-year-events-grid">${topEvents.map(t => {
           const pct = t.win_rate != null ? Math.round(t.win_rate * 100) : 0;
           const rateText = t.win_rate != null ? `${pct}%` : '—';
-          const stage = t.stage === 'prelim' ? 'prelim' : (t.stage === 'main' ? 'main' : '');
-          const displayName = stage === 'prelim' && !/[（(]预选[）)]$/.test(t.name) ? `${t.name}（预选）` : t.name;
+          const stage = ['prelim', 'main', 'exhibition', 'unclassified'].includes(t.stage) ? t.stage : '';
+          const displayName = stage === 'prelim' && !/[（(]预选[）)]$/.test(t.name) ? `${t.name}（预选）` : stage === 'unclassified' ? `${t.name}（待归类）` : stage === 'exhibition' ? `${t.name}（热身／表演）` : t.name;
           const stageAttr = stage ? ` data-filter-stage="${E(stage)}"` : '';
           return `<button type="button" class="career-breakdown-row" data-year-tournament="${E(t.name)}" data-filter-year="${item.year}"${stageAttr}>
             <span class="career-breakdown-name" title="${E(displayName)}">${E(displayName)}</span>
@@ -1087,7 +1103,7 @@
           : '';
         splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">黑白胜负</h5>${breakdownListHtml(yColors, 'color', item.year)}${yColorFootHtml}</div>`);
       }
-      splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">赛事类别</h5>${yCats.length ? breakdownListHtml(yCats, 'category', item.year) : '<p class="career-breakdown-empty">严格口径下无记录</p>'}</div>`);
+      splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">赛事类别</h5>${yCats.length ? breakdownListHtml(yCats, 'category', item.year) : '<p class="career-breakdown-empty">暂无相应记录</p>'}</div>`);
       if (yCountries.length || ySmallCountries.length) {
         const ySmallHtml = ySmallCountries.length
           ? `<div class="career-breakdown-foot career-small-sample-wrap"><span class="career-small-sample-label">小样本（&lt;5局）：</span>${ySmallCountries.map(c =>
@@ -1151,7 +1167,8 @@
         if (exportYearBtn) {
           const y = Number(exportYearBtn.dataset.yearExport);
           if (Number.isFinite(y)) {
-            exportYearDetailSnapshot(y, exportYearBtn).catch(err => console.error('Year detail export failed:', err));
+            openStatsExport(exportYearBtn, y + ' 年战绩截图', includeCaption =>
+              exportYearDetailSnapshot(y, exportYearBtn, includeCaption));
           }
           return;
         }
@@ -1243,7 +1260,14 @@
       if (!allTitles.length) {
         titlesEl.innerHTML = '';
       } else {
-        const regionShort = code => ({CHN: '中', KOR: '韩', JPN: '日', TPE: '台', INTL: '国', DOM: '国内'}[code] || '国');
+        const regionLabel = (code, category) => {
+          if (code === 'CROSS') return '跨地区';
+          const short = {KOR: '韩', CHN: '中', JPN: '日', TPE: '台', TWN: '台'}[code];
+          if (short) return short;
+          const region = window.GoViewerFlags?.info(code);
+          if (region && region.name && region.name !== '—' && region.name !== code) return region.name;
+          return category === 'domestic' ? '地区待核' : '国';
+        };
         const bucketOf = t => t.is_world_major ? 'world' : (t.category === 'domestic' ? 'domestic' : 'intl');
         const counts = {all: allTitles.length, world: 0, intl: 0, domestic: 0};
         for (const t of allTitles) counts[bucketOf(t)] += 1;
@@ -1269,10 +1293,10 @@
           const rowsHtml = [...grouped.values()]
             .sort((a, b) => (b.isMajor - a.isMajor) || (b.items.length - a.items.length) || ((a.items[0]?.year || 0) - (b.items[0]?.year || 0)))
             .map(g => {
-              const tagLabel = g.isMajor ? '世界' : regionShort(g.region);
+              const tagLabel = g.isMajor ? '世界' : regionLabel(g.region, g.category);
               const tagCls = g.isMajor ? ' is-major' : (g.category === 'domestic' ? ' is-dom' : ' is-intl');
               const yearsHtml = g.items.map(it =>
-                `<a class="title-year-link" href="index.html?ed=${encodeURIComponent(it.edition_id)}" title="${E(`${g.fullName} ${it.edition_label}${it.finals_score ? `（${it.finals_score}）` : ''}`)}">${E(it.year_label || it.year)}</a>`
+                `<a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(it.edition_id)}" title="${E(`${g.fullName} ${it.edition_label}${it.finals_score ? `（${it.finals_score}）` : ''}`)}">${E(it.year_label || it.year)}</a>`
               ).join('');
               return `<tr class="${g.isMajor ? 'is-major-row' : ''}">
                 <td class="titles-ledger-name" title="${E(g.fullName)}">${E(g.name)}</td>
@@ -1357,10 +1381,7 @@
     careerStrict = Boolean(enabled);
     const analyticsToggle = document.getElementById('analyticsStrictToggle');
     if (analyticsToggle) analyticsToggle.checked = careerStrict;
-    const careerToggle = document.getElementById('careerStrictToggle');
-    if (careerToggle) careerToggle.checked = careerStrict;
     if (latestSummaryData) renderCareerAnalytics(latestSummaryData);
-    if (careerReady) render();
   }
 
   function syncGamesFilterControls() {
@@ -1374,6 +1395,8 @@
     setVal('gamesCategoryFilter', gamesFilterState.category);
     setVal('gamesStageFilter', gamesFilterState.stage);
     setVal('gamesStrictOnly', gamesFilterState.strict);
+    const strictLabel = document.getElementById('gamesStrictOnly')?.closest('label');
+    if (strictLabel) strictLabel.style.display = gamesFilterState.category === 'world' ? 'none' : '';
     setVal('gamesColorFilter', gamesFilterState.color);
     setVal('gamesResultFilter', gamesFilterState.outcome);
     setVal('gamesSgfOnly', gamesFilterState.sgf_only);
@@ -1401,11 +1424,11 @@
     if (pills) {
       const items = [];
       if (gamesFilterState.stage !== 'all') {
-        const stageLabel = {main: '本赛', prelim: '预选', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
+        const stageLabel = {main: '本赛', prelim: '预选', exhibition: '热身／表演', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
         items.push(`<button type="button" class="player-filter-pill" data-clear-pill="stage">赛段：${E(stageLabel)} ×</button>`);
       }
-      if (gamesFilterState.strict) {
-        items.push('<button type="button" class="player-filter-pill" data-clear-pill="strict">严格口径 ×</button>');
+      if (gamesFilterState.category !== 'world' && gamesFilterState.strict) {
+        items.push('<button type="button" class="player-filter-pill" data-clear-pill="strict">仅个人赛 ×</button>');
       }
       if (gamesFilterState.year) {
         items.push(`<button type="button" class="player-filter-pill" data-clear-pill="year">${gamesFilterState.year} 年 ×</button>`);
@@ -1482,13 +1505,13 @@
     const resultDetail = gamesResultDetail(row.outcome);
     const detail = resultDetail && resultDetail !== row.outcome.label
       ? `<small class="player-games-detail">${E(resultDetail)}</small>` : '';
-    const link = `index.html?ed=${encodeURIComponent(row.editionId)}&amp;match=${encodeURIComponent(row.id)}`;
+    const link = `tournaments.html?ed=${encodeURIComponent(row.editionId)}&amp;match=${encodeURIComponent(row.id)}`;
     const sgfBtn = row.hasSgf
       ? `<a class="btn btn-small player-games-sgf-btn" href="${link}&amp;tab=sgf" data-sgf-link="1" aria-label="查看棋谱" title="查看棋谱">棋谱</a>`
       : '';
     return `<tr data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
-      <td data-label="赛事／届次" class="player-games-edition"><a href="index.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
+      <td data-label="赛事／届次" class="player-games-edition"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
       <td data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
       <td data-label="对手">${opponent}${opponentRank}</td>
       <td data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
@@ -1516,12 +1539,13 @@
     try {
       const params = {
         q, category, stage,
-        strict: strict ? '1' : undefined,
+        strict: category !== 'world' && strict ? '1' : undefined,
         color, outcome,
         sgf_only: sgf_only ? '1' : undefined,
         sort,
         year: year || undefined,
         opp_country: opp_country || undefined,
+        opp_country_basis: opp_country ? opponentRegionBasis() : undefined,
         page: gamesPage,
         page_size: gamesPageSize
       };
@@ -1548,7 +1572,7 @@
       isFiltered ? `筛选 ${filteredCount} / ${total} 局` : `共 ${total} 局`,
       `${counts.win || 0} 胜 ${counts.loss || 0} 负`,
     ];
-    for (const [key, label] of [['no_result', '无胜负'], ['other_result', '其他完成结果'], ['scheduled', '待赛'], ...(publicMode ? [] : [['pending', '待定']])]) {
+    for (const [key, label] of [['no_result', '无胜负'], ['draw', '和棋'], ['forfeit', '含弃权／不战'], ['review', '统计待核'], ['scheduled', '待赛'], ...(publicMode ? [] : [['pending', '待定']])]) {
       if (counts[key]) summary.push(`${label} ${counts[key]}`);
     }
     summaryEl.textContent = summary.join(' · ');
@@ -1710,7 +1734,14 @@
   };
 
   window.addEventListener('popstate', () => {
+    if (careerReady) {
+      requestedCareerScope = new URLSearchParams(location.search).get('career_scope') || 'world';
+      render();
+    }
     const {page, pageSize, ...next} = readGamesUrlState();
+    if (next.category === 'women_world' && !career.canShowWomen(activePlayer)) {
+      Object.assign(next, {category: 'all', stage: 'all', strict: false});
+    }
     const changed = Object.keys(next).some(key => next[key] !== gamesFilterState[key])
       || page !== gamesPage || pageSize !== gamesPageSize;
     if (!changed) return;
@@ -1746,13 +1777,14 @@
   async function hydratePublicCareer(player) {
     const directory = [];
     const [, matches] = await Promise.all([
-      dataClient.catalogAllPages(100, items => directory.push(...items)),
+      dataClient.catalogAllPages(100, items => directory.push(...items), true),
       publicCareerMatches(player.id),
     ]);
     index.splice(0, index.length, ...directory);
     indexById = new Map(index.map(item => [item.id, item]));
     const byEdition = new Map();
     for (const match of matches) {
+      if (!indexById.has(match.edition_id)) continue;
       if (!byEdition.has(match.edition_id)) byEdition.set(match.edition_id, []);
       byEdition.get(match.edition_id).push(match);
     }
@@ -1778,10 +1810,10 @@
           champion_id: meta.champion_id, runner_up_id: meta.runner_up_id,
           third_place_id: meta.third_place_id, fourth_place_id: meta.fourth_place_id,
           finals_score: meta.finals_score, start_date: meta.start_date,
-          end_date: meta.end_date},
+          end_date: meta.end_date, status: meta.status},
         champion: {id: meta.champion_id}, runner_up: {id: meta.runner_up_id},
         third_place: {id: meta.third_place_id}, fourth_place: {id: meta.fourth_place_id},
-        rounds: [...rounds.values()], roster: []
+        rounds: [...rounds.values()], roster: [], podium_groups: meta.matrix_podium_groups || []
       };
     }
   }
@@ -1794,26 +1826,29 @@
     Object.assign(allData, payload.editions || {});
   }
 
+  let requestedCareerScope = new URLSearchParams(location.search).get('career_scope') || 'world';
+
   function refreshDomesticOptions() {
     const info = career.resolveDomestic(index, allData, activePlayer);
     const select = document.getElementById('careerCategory');
     if (!select) return info;
-    const currentValue = select.value;
-    const baseOpt = select.querySelector('option[value="domestic"]');
-    if (baseOpt) baseOpt.textContent = `国内赛事（${info.primaryLabel}）`;
+    if (!career.canShowWomen(activePlayer)) select.querySelector('option[value="women_world"]')?.remove();
+    select.querySelectorAll('option[value="domestic"], option[value^="domestic:"]').forEach(opt => opt.remove());
     for (const c of info.countries) {
-      if (c.code === info.primaryCountry || c.count <= 0) continue;
-      const val = `domestic:${c.code}`;
-      if (!select.querySelector(`option[value="${val}"]`)) {
-        const opt = document.createElement('option');
-        opt.value = val;
-        opt.textContent = `国内赛事（${c.label}）`;
-        select.appendChild(opt);
-      }
+      const opt = document.createElement('option');
+      opt.value = c.code === info.primaryCountry ? 'domestic' : 'domestic:' + c.code;
+      opt.textContent = '国内赛事（' + c.label + '）';
+      select.appendChild(opt);
     }
-    if (select.value !== currentValue && [...select.options].some(o => o.value === currentValue)) {
-      select.value = currentValue;
-    }
+    const explicitPrimary = 'domestic:' + info.primaryCountry;
+    const intended = requestedCareerScope === explicitPrimary ? 'domestic' : requestedCareerScope;
+    select.value = [...select.options].some(o => o.value === intended) ? intended : 'world';
+    requestedCareerScope = select.value;
+    const url = new URL(location.href);
+    if (requestedCareerScope === 'world') url.searchParams.delete('career_scope');
+    else if (requestedCareerScope === 'domestic') url.searchParams.set('career_scope', explicitPrimary);
+    else url.searchParams.set('career_scope', requestedCareerScope);
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
     return info;
   }
 
@@ -1827,8 +1862,8 @@
       : resolvedDomestic.primaryCountry;
     const domesticLabel = domesticCode ? career.countryLabel(domesticCode) : '';
     const matrix = isDomestic
-      ? career.build(index, allData, activePlayer, {category: 'domestic', country: domesticCode, strict: careerStrict})
-      : career.build(index, allData, activePlayer, {category: selected, strict: careerStrict});
+      ? career.build(index, allData, activePlayer, {category: 'domestic', country: domesticCode})
+      : career.build(index, allData, activePlayer, {category: selected});
     const titleEl = document.getElementById('careerTitle');
     if (titleEl) titleEl.textContent = isDomestic ? '国内战绩' : '国际战绩';
     hasCareerRows = matrix.rows.length > 0;
@@ -1849,10 +1884,10 @@
     const cell = ({meta, result}, colIdx) => {
       const prefix = `${meta.tournament_short} ${M.editionLabel(meta)} · ${M.editionYearLabel(meta)}年`;
       if (!result) {
-        return `<a class="career-result career-unknown" href="index.html?ed=${encodeURIComponent(meta.id)}" data-col-idx="${colIdx}" title="${E(prefix)}：暂无该棋手参赛记录" aria-label="${E(prefix)}：暂无该棋手参赛记录">?</a>`;
+        return `<a class="career-result career-unknown" href="tournaments.html?ed=${encodeURIComponent(meta.id)}" data-col-idx="${colIdx}" title="${E(prefix)}：暂无该棋手参赛记录" aria-label="${E(prefix)}：暂无该棋手参赛记录">?</a>`;
       }
       const title = `${prefix}：${result.label}；${result.detail}`;
-      return `<a class="career-result ${result.tone ? `career-${result.tone}` : ''} ${result.ongoing ? 'career-ongoing' : ''} ${result.zeroWins ? 'career-zero-wins' : ''}" href="index.html?ed=${encodeURIComponent(meta.id)}" title="${E(title)}" aria-label="${E(title)}" data-career-edition="${E(meta.id)}" data-col-idx="${colIdx}" data-hover-head="${E(prefix)}" data-hover-stage="${E(result.label)}" data-hover-detail="${E(result.detail)}">${E(result.label)}${result.ongoing ? '<small>进行中</small>' : ''}</a>`;
+      return `<a class="career-result ${result.tone ? `career-${result.tone}` : ''} ${result.ongoing ? 'career-ongoing' : ''} ${result.zeroWins ? 'career-zero-wins' : ''} ${result.nongshimStreak >= 5 ? 'career-nongshim-streak' : ''}" href="tournaments.html?ed=${encodeURIComponent(meta.id)}" title="${E(title)}" aria-label="${E(title)}" data-career-edition="${E(meta.id)}" data-col-idx="${colIdx}" data-hover-head="${E(prefix)}" data-hover-stage="${E(result.label)}" data-hover-detail="${E(result.detail)}">${E(result.label)}${result.relayFinisher ? '<small class="career-relay-finisher">终结</small>' : ''}${result.ongoing ? '<small>进行中</small>' : ''}</a>`;
     };
     const tableTitle = isDomestic
       ? `${activePlayer.name_zh}${domesticLabel}国内赛事年度战绩`
@@ -1879,7 +1914,12 @@
       if (c4) parts.push(`<span class="career-sum-top4">四强${c4}</span>`);
       return parts.length ? parts.join(' ') : '<span class="career-no-edition">—</span>';
     };
-    target.innerHTML = `<div class="career-scroll" tabindex="0" role="region" aria-label="${E(regionLabel)}"><table class="career-matrix"><caption>${E(tableTitle)}</caption><thead><tr><th scope="col">赛事</th>${orderIndices.map((origIdx, dispIdx) => `<th scope="col" data-col-idx="${dispIdx}">${matrix.years[origIdx]}</th>`).join('')}<th scope="col" class="career-sum-col">合计</th></tr></thead><tbody>${matrix.rows.map(row => `<tr><th scope="row">${E(row.name)}</th>${orderIndices.map((origIdx, dispIdx) => { const c = row.cells[origIdx]; return `<td data-col-idx="${dispIdx}">${c.editions.length ? c.editions.map(ed => cell(ed, dispIdx)).join('') : '<span class="career-no-edition" title="该年暂无对应届次">—</span>'}</td>`; }).join('')}<td class="career-sum-col">${rowSummary(row)}</td></tr>`).join('')}</tbody></table></div><div id="careerMatrixTooltip" class="career-matrix-tooltip" role="tooltip" hidden></div>`;
+    const sectionLabel = label => `<tr class="career-group-heading"><th scope="rowgroup" colspan="${matrix.years.length + 2}" style="text-align:left">${label}</th></tr>`;
+    const rowsHtml = (rows, groupLabel = '') => rows.length ? `<tbody>${groupLabel ? sectionLabel(groupLabel) : ''}${rows.map(row => `<tr><th scope="row">${E(row.name)}</th>${orderIndices.map((origIdx, dispIdx) => {
+      const c = row.cells[origIdx];
+      return `<td data-col-idx="${dispIdx}">${c.editions.length ? c.editions.map(ed => cell(ed, dispIdx)).join('') : '<span class="career-no-edition" title="该年暂无对应届次">—</span>'}</td>`;
+    }).join('')}<td class="career-sum-col">${rowSummary(row)}</td></tr>`).join('')}</tbody>` : '';
+    target.innerHTML = `<div class="career-scroll" tabindex="0" role="region" aria-label="${E(regionLabel)}"><table class="career-matrix"><caption>${E(tableTitle)}</caption><thead><tr><th scope="col">赛事</th>${orderIndices.map((origIdx, dispIdx) => `<th scope="col" data-col-idx="${dispIdx}">${matrix.years[origIdx]}</th>`).join('')}<th scope="col" class="career-sum-col">合计</th></tr></thead>${rowsHtml(matrix.rows.filter(row => !row.team))}${rowsHtml(matrix.rows.filter(row => row.team), '团体与联赛')}</table></div><div id="careerMatrixTooltip" class="career-matrix-tooltip" role="tooltip" hidden></div>`;
   }
 
   // 战绩矩阵列高亮与悬停卡片（事件委托，无需每次渲染重绑）。
@@ -2122,17 +2162,6 @@
       copyStyled(section, copy);
       copy.querySelector('.career-export-btn')?.remove();
       copy.querySelector('.career-matrix-tooltip')?.remove();
-      const copyStrictLabel = copy.querySelector('.player-strict-toggle');
-      if (copyStrictLabel) {
-        if (careerStrict) {
-          const badge = document.createElement('span');
-          badge.textContent = '严格口径';
-          copyStrictLabel.replaceWith(badge);
-        } else {
-          copyStrictLabel.remove();
-        }
-      }
-
       copy.querySelector('#careerYearOrder')?.closest('label')?.remove();
       const copySelect = copy.querySelector('select');
       const scopeLabel = liveSelect.options[liveSelect.selectedIndex]?.textContent?.trim() || '战绩';
@@ -2309,7 +2338,44 @@
     }
   }
 
-  async function exportCardToPng({sourceEl, filename, headerTitle, headerSub, targetWidth, prepareClone, buttonEl, idleLabel}) {
+  function opponentRegionBasis() {
+    return window.GoViewerFlags.getOpponentRegionBasis?.() || 'association';
+  }
+
+  const statsExportDialog = document.getElementById('playerStatsExportDialog');
+  let statsExportControl;
+  let onStatsExport;
+  function openStatsExport(trigger, title, runExport) {
+    if (!statsExportDialog || exportingAnalytics || statsExportDialog.open) return;
+    if (!statsExportControl) {
+      statsExportControl = window.GoViewerUI.dialog(statsExportDialog, {backdrop: true, onClose: () => { onStatsExport = null; }});
+      statsExportDialog.querySelector('[data-player-stats-export-confirm]').addEventListener('click', async () => {
+        const action = onStatsExport;
+        if (!action) return;
+        onStatsExport = null;
+        const checkbox = statsExportDialog.querySelector('[data-opp-region-caption]');
+        if (!checkbox.disabled) window.GoViewerFlags.setOpponentRegionCaption?.(checkbox.checked);
+        const includeCaption = !checkbox.disabled && checkbox.checked;
+        await statsExportControl.requestClose();
+        try { await action(includeCaption); }
+        catch (err) { console.error('Stats export failed:', err); }
+      });
+    }
+    const checkbox = statsExportDialog.querySelector('[data-opp-region-caption]');
+    const byAssociation = opponentRegionBasis() === 'association';
+    checkbox.disabled = !byAssociation;
+    checkbox.checked = byAssociation && Boolean(window.GoViewerFlags.getOpponentRegionCaption?.());
+    statsExportDialog.querySelector('h3').textContent = title;
+    statsExportDialog.querySelector('#playerStatsExportHint').textContent = byAssociation
+      ? '说明对手地区按对局时所属棋院统计，无法确认时使用国籍。'
+      : '当前按国籍统计，不附棋院图注。';
+    onStatsExport = runExport;
+    statsExportControl.open(trigger);
+  }
+
+  const OPPONENT_REGION_CAPTION = '对手地区按棋院计算（例如：中国-中国围棋协会，韩国-韩国棋院，日本-日本棋院/关西棋院，中华台北：海峰棋院/台湾棋院），若不确定所属棋院，则采用所属国籍。';
+
+  async function exportCardToPng({sourceEl, filename, headerTitle, headerSub, targetWidth, prepareClone, buttonEl, idleLabel, includeCaption}) {
     if (!sourceEl || exportingAnalytics) return;
     exportingAnalytics = true;
     if (buttonEl) {
@@ -2389,6 +2455,16 @@
       });
       wrapper.appendChild(header);
       wrapper.appendChild(copy);
+      if (includeCaption) {
+        const caption = document.createElement('p');
+        caption.className = 'opponent-region-export-caption';
+        caption.textContent = OPPONENT_REGION_CAPTION;
+        Object.assign(caption.style, {
+          margin: '12px 0 0', fontSize: '13px', lineHeight: '1.6', color: mutedColor,
+          whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'normal',
+        });
+        wrapper.appendChild(caption);
+      }
       await inlineExportImages(wrapper);
       document.body.appendChild(wrapper);
       await nextFrame();
@@ -2413,7 +2489,7 @@
     }
   }
 
-  async function exportAnalyticsSnapshot() {
+  async function exportAnalyticsSnapshot(includeCaption) {
     const container = document.getElementById('playerCareerAnalytics');
     if (!container || container.hidden) return;
     const svgEl = container.querySelector('.career-annual-svg');
@@ -2429,7 +2505,7 @@
     const span = years.length > 1
       ? `${years[0].year}—${years[years.length - 1].year}`
       : (years[0]?.year ? `${years[0].year}年` : '');
-    const headerSub = [careerStrict ? '严格口径' : '', span].filter(Boolean).join(' · ');
+    const headerSub = span;
     const name = activePlayer.name_zh || activePlayer.id || '棋手';
     const yearSuffix = selectedAnalyticsYear ? `_${selectedAnalyticsYear}` : '';
     await exportCardToPng({
@@ -2438,6 +2514,7 @@
       headerTitle: '年度胜负统计',
       headerSub,
       targetWidth,
+      includeCaption,
       buttonEl: document.getElementById('btnExportAnalytics'),
       idleLabel: '导出截图',
       prepareClone: copy => {
@@ -2450,7 +2527,7 @@
         if (strictLabel) {
           if (careerStrict) {
             const badge = document.createElement('span');
-            badge.textContent = '严格口径';
+            badge.textContent = '其他类别仅个人赛';
             const bodyStyle = getComputedStyle(document.body);
             Object.assign(badge.style, {
               display: 'inline-block',
@@ -2471,7 +2548,7 @@
     });
   }
 
-  async function exportYearDetailSnapshot(year, btnEl) {
+  async function exportYearDetailSnapshot(year, btnEl, includeCaption) {
     const detailEl = document.getElementById('careerYearDetail');
     if (!detailEl || detailEl.hidden) return;
     const targetWidth = Math.max(720, Math.ceil(detailEl.getBoundingClientRect().width || 0));
@@ -2480,8 +2557,9 @@
       sourceEl: detailEl,
       filename: `${name}_${year}年战绩统计`,
       headerTitle: `${year}年战绩统计`,
-      headerSub: careerStrict ? '严格口径' : '',
+      headerSub: careerStrict ? '其他类别仅个人赛' : '',
       targetWidth,
+      includeCaption,
       buttonEl: btnEl,
       idleLabel: '导出图片',
       prepareClone: copy => {
@@ -2490,8 +2568,10 @@
     });
   }
 
-  document.getElementById('careerCategory').onchange = render;
-  document.getElementById('careerStrictToggle').onchange = event => setCareerStrict(event.target.checked);
+  document.getElementById('careerCategory').onchange = event => {
+    requestedCareerScope = event.target.value;
+    render();
+  };
   document.getElementById('btnExportCareer').onclick = () => {
     exportCareerSnapshot().catch(error => console.error('Career snapshot export failed:', error));
   };
@@ -2520,7 +2600,7 @@
         }
         const titleLinks = titles.map(r => {
           const meta = indexById.get(r.editionId);
-          return `<a href="index.html?ed=${encodeURIComponent(meta.id)}"><strong>${E(meta.tournament_short)}</strong><span>${E(M.editionLabel(meta))} · ${E(M.editionYearLabel(meta))}年</span><small>${E(meta.finals_score || '')}</small></a>`;
+          return `<a href="tournaments.html?ed=${encodeURIComponent(meta.id)}"><strong>${E(meta.tournament_short)}</strong><span>${E(M.editionLabel(meta))} · ${E(M.editionYearLabel(meta))}年</span><small>${E(meta.finals_score || '')}</small></a>`;
         }).join('');
         const titlesEl = document.getElementById('playerCareerTitles');
         if (titlesEl && titleLinks) {
@@ -2723,10 +2803,21 @@
       aborted = true;
       ratingsInstance?.destroy?.();
       if (gamesController) gamesController.abort();
-      root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="index.html">返回赛事档案</a>';
+      root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
       return null;
     }
     activePlayer = player;
+    if (!career.canShowWomen(activePlayer)) {
+      document.querySelector('#gamesCategoryFilter option[value="women_world"]')?.remove();
+      if (gamesFilterState.category === 'women_world') {
+        gamesFilterState.category = 'all';
+        gamesFilterState.stage = 'all';
+        gamesFilterState.strict = false;
+        gamesPage = 1;
+        writeGamesUrl('replace');
+      }
+      if (latestSummaryData) renderCareerAnalytics(latestSummaryData);
+    }
     document.title = `${player.name_zh} · 棋手资料 · 国际围棋赛事档案`;
     const h2hBtn = document.getElementById('h2hPickOpponent');
     if (h2hBtn) h2hBtn.href = `player-opponents.html?id=${encodeURIComponent(player.id)}`;
@@ -2774,22 +2865,47 @@
       aborted = true;
       ratingsInstance?.destroy?.();
       if (gamesController) gamesController.abort();
-      root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="index.html">返回赛事档案</a>';
+      root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
       return null;
     }
     throw error;
   });
 
-  const summaryTask = dataClient.playerSummary(query)
-    .then(summary => { if (summary) applySummary(summary); })
-    .catch(() => null);
+  async function loadPlayerSummary() {
+    const retry = document.querySelector('#playerCareerAnalytics [data-retry-summary]');
+    if (retry) retry.disabled = true;
+    try {
+      const summary = await dataClient.playerSummary(query, {fresh: Boolean(retry)});
+      if (summary) applySummary(summary);
+    } catch (error) {
+      if (aborted) return;
+      console.error('Player career summary unavailable:', error);
+      const container = document.getElementById('playerCareerAnalytics');
+      if (!container) return;
+      container.innerHTML = '<div class="player-ratings-notice" role="status"><p>战绩统计加载失败。历史对局仍可查看。</p><button type="button" class="btn btn-small" data-retry-summary>重试</button></div>';
+      container.hidden = false;
+      container.querySelector('[data-retry-summary]').addEventListener('click', loadPlayerSummary);
+    }
+  }
+  const summaryTask = loadPlayerSummary();
 
-  renderGames();
+  window.addEventListener('go:opponent-region-basis-changed', () => {
+    if (aborted) return;
+    if (latestSummaryData) renderCareerAnalytics(latestSummaryData);
+    if (gamesFilterState.opp_country) {
+      gamesPage = 1;
+      renderGames();
+    }
+  });
+
+  // Do not send a stale women-only URL filter before the profile capability arrives.
+  if (gamesFilterState.category === 'women_world') profileTask.then(() => renderGames()).catch(() => {});
+  else renderGames();
   loadOpponents();
 
   Promise.all([profileTask, summaryTask]).catch(() => {
     if (!aborted) {
-      root.innerHTML = '<h1>棋手档案加载失败</h1><p>请刷新页面后重试。</p><a class="btn" href="index.html">返回赛事档案</a>';
+      root.innerHTML = '<h1>棋手档案加载失败</h1><p>请刷新页面后重试。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
     }
   });
 

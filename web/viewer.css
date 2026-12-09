@@ -1817,6 +1817,11 @@ body[data-content-view="table"] .bracket-rounds { display: none; }
   overflow-wrap: anywhere;
 }
 
+.edition-item-tier {
+  display: block;
+  font-size: .72rem;
+  color: var(--muted, currentColor);
+}
 .edition-item-sub .country-flag {
   flex: 0 0 auto;
 }
@@ -4021,7 +4026,7 @@ body[data-view-mode] .round-col.team-results {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-1-5) var(--space-3);
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-2-5);
 }
 .team-lineup-meta { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .team-lineup-header .team-lineup-meta { margin: 0; font-size: var(--text-xs); color: var(--text-muted); }
@@ -10325,22 +10330,22 @@ html:not([data-rank-games]) [data-rank-scope="games"] {
    ========================================================================== */
 
 @media (min-width: 761px) {
-  /* 1. 流体独立页与表格视图：限制阅读列上限，并保留随字号缩放的安全底宽 */
-  html[data-ui-width] body :is(.annual-main, .h2h-main, .player-page-main, .players-main, .ratings-page-main, .compare-main) {
-    max-width: min(100%, max(calc(48rem * var(--bracket-scale)), var(--ui-content-width)));
+  /* 1. 流体独立页与表格视图：限制阅读列上限（默认 70%），并保留随字号缩放的安全底宽 */
+  html body :is(.annual-main, .h2h-main, .player-page-main, .players-main, .ratings-page-main, .compare-main) {
+    max-width: min(100%, max(calc(48rem * var(--bracket-scale)), var(--ui-content-width, 70%)));
   }
 
-  html[data-ui-width] body:not(.export-capture) .table-view {
-    max-width: max(calc(48rem * var(--bracket-scale)), var(--ui-content-vw));
+  html body:not(.export-capture) .table-view {
+    max-width: max(calc(48rem * var(--bracket-scale)), var(--ui-content-vw, 70vw));
     width: 100%;
     margin-inline: auto;
   }
 
   /* 2. 结构化对局列表：纯 CSS 在安全底宽(44rem)与舒适上限(60rem)间随宽度滑块线性调节，避免截断人名与段位 */
-  html[data-ui-width] body:not(.export-capture) :is(.prelim-view, .main-list-view:not(.is-substage)) {
+  html body:not(.export-capture) :is(.prelim-view, .main-list-view:not(.is-substage)) {
     width: min(
       calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 5rem),
-      calc((44rem + 16rem * (var(--ui-width-scale, 1) - 0.6) / 0.4) * var(--bracket-scale))
+      calc((44rem + 16rem * (var(--ui-width-scale, 0.7) - 0.6) / 0.4) * var(--bracket-scale))
     );
     min-width: 0;
     max-width: calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 5rem);
@@ -10349,9 +10354,9 @@ html:not([data-rank-games]) [data-rank-scope="games"] {
 
 @media (min-width: 901px) {
   /* 3. 可折行团体赛卡片网格随页面宽度调节；循环圈矩阵、农心杯泳道与晋级图保持内容自适应，不被页面宽度挤压 */
-  html[data-ui-width] body:not(.export-capture)[data-view-mode] .round-col.team-results:not(.nongshim-results) {
+  html body:not(.export-capture)[data-view-mode] .round-col.team-results:not(.nongshim-results) {
     width: min(
-      max(calc(48rem * var(--bracket-scale)), var(--ui-content-vw)),
+      max(calc(48rem * var(--bracket-scale)), var(--ui-content-vw, 70vw)),
       calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 5rem)
     );
     min-width: 0;
@@ -10496,6 +10501,25 @@ body.export-capture .league-knockout .round-col.finals-wide {
 body.export-capture[data-view-mode] .round-col.team-results {
   width: max(calc(64rem * var(--bracket-scale, 1)), calc(100vw - 24rem));
   min-width: calc(64rem * var(--bracket-scale, 1));
+}
+
+body.export-capture .team-round {
+  margin-top: 0;
+}
+
+body.export-capture .team-round > .team-view-title {
+  margin-bottom: var(--space-1);
+}
+
+body.export-capture .team-round > .team-round-meta {
+  margin: 0 0 var(--space-3-5);
+  line-height: 1.5;
+}
+
+body.export-capture .team-ties-grid .team-tie {
+  padding: var(--space-3) var(--space-3-5);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
 body.export-capture[data-view-mode] .round-col.team-results.nongshim-results {
@@ -10969,6 +10993,7 @@ body[data-spoiler="hidden"] .round-col:not(:first-of-type):not(.spoiler-revealed
   .bracket-viewport {
     display: block;
     width: auto;
+    max-width: none;
     height: auto;
     max-height: none;
     overflow: visible;

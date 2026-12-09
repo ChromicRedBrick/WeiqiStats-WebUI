@@ -16,6 +16,7 @@
       tournament_short: data.tournament_short || data.short_name || data.tournament_name || '',
       tournament_name: data.tournament_name || data.tournament_short || '',
       edition_number: data.edition_number ?? null,
+      sponsor_title: data.sponsor_title ?? null,
       year: data.year ?? null,
       seq: data.seq ?? 0,
       category: data.category || '',
@@ -300,17 +301,28 @@
     return {list, slice, pages};
   }
   /* 赛段维度筛选：数据来自编号索引的登记维度（阶段／轮次码），不切割编号字符串。 */
+  let numberingDimensionsTask = null;
+  let globalNumberingDimensions = null;
   function populateRoundDims() {
     const select = $('tableRoundDim');
     if (!select) return;
     const previous = select.value;
-    const index = window.__GO_NUMBERING__;
     const edition = $('tableEdition').value;
     const data = edition ? allData[edition] : null;
+    if (active && edition && data) window.GoNumbering?.ensureLoaded(edition);
+    if (active && !edition && !globalNumberingDimensions && !numberingDimensionsTask && lazyMode && !dataClient?.isPublic
+        && location.protocol !== 'file:') {
+      numberingDimensionsTask = fetch('/api/page-data/numbering-dimensions', {cache: 'no-store'})
+        .then(response => { if (!response.ok) throw new Error('numbering'); return response.json(); })
+        .then(data => {
+          globalNumberingDimensions = data || {};
+          if (active && !$('tableEdition').value) populateRoundDims();
+        }).catch(() => {}).finally(() => { numberingDimensionsTask = null; });
+    }
     const rounds = data ? (data.rounds || []).map(item => item.id)
-      : Object.keys((index && index.rounds) || {});
-    const phases = new Map();
-    const codes = new Map();
+      : (window.GoNumbering?.roundIds() || []);
+    const phases = new Map(!edition ? Object.entries(globalNumberingDimensions?.phases || {}) : []);
+    const codes = new Map(!edition ? Object.entries(globalNumberingDimensions?.roundCodes || {}) : []);
     for (const roundId of rounds) {
       const dims = window.GoNumbering?.dimsForRound?.(roundId);
       if (!dims) continue;
@@ -325,7 +337,11 @@
       : '';
     select.innerHTML = '<option value="">全部赛段</option>' +
       group('阶段', [...phases], 'phase:') + group('轮次码', [...codes], 'round:');
-    select.value = [...select.options].some(option => option.value === previous) ? previous : '';
+    // Keep a restored deep-link filter while the readable labels are loading.
+    if (previous && ![...select.options].some(option => option.value === previous)) {
+      select.add(new Option(previous.replace(/^(?:phase|round):/, ''), previous));
+    }
+    select.value = previous;
   }
   function ensureCatalogOptions() {
     const dataClient = window.GoStatsDataClient;
@@ -417,7 +433,7 @@
     }
     const sorted = window.GoViewerCatalog?.sortEditions ? window.GoViewerCatalog.sortEditions(list, 'desc') : list;
     select.innerHTML = '<option value="">全部届次</option>' + sorted.map(item =>
-      `<option value="${E(item.id)}">${E(item.tournament_short)} ${E(M.editionLabel(item))}${item.edition_number != null ? `（${item.year}）` : ''}</option>`).join('');
+      `<option value="${E(item.id)}">${E(M.editionListTitle(item))}${item.edition_number != null ? `（${item.year}）` : ''}</option>`).join('');
     select.value = sorted.some(item => item.id === previous) ? previous : '';
     populateRounds();
     populateRoundDims();
@@ -544,7 +560,13 @@
       }
       populateRounds(); populateRoundDims();
       for (const [key, id] of Object.entries(tableFields)) {
-        if (key !== 'tournament' && key !== 'filter_ed' && $(id)) $(id).value = filters[key] || (key === 'sort' ? 'date_desc' : '');
+        if (key === 'tournament' || key === 'filter_ed' || !$(id)) continue;
+        const value = filters[key] || (key === 'sort' ? 'date_desc' : '');
+        if (key === 'round_dim' && /^(?:phase|round):[A-Z0-9]+$/.test(value)
+            && ![...$(id).options].some(option => option.value === value)) {
+          $(id).add(new Option(value.split(':')[1], value));
+        }
+        $(id).value = value;
       }
       if (!$('tableSort').value) $('tableSort').value = 'date_desc';
       $('tableSgfOnly').checked = filters.sgf === '1';
@@ -789,6 +811,10 @@
       populateRounds();
       populateRoundDims();
       page = 0; render();
+    });
+    window.addEventListener('go:numbering-ready', event => {
+      if (!active || ($('tableEdition').value && $('tableEdition').value !== event.detail?.id)) return;
+      populateRoundDims();
     });
     window.addEventListener('go:scope-changed', () => {
       if (!active) return;

@@ -160,7 +160,7 @@
   function mainParams() {
     return {
       a: state.a, b: state.b, view: state.view, category: state.category,
-      tournament: state.tournament, stage: state.stage, competition: state.competition,
+      tournament: state.tournament, stage: state.stage, competition: state.view === 'series' ? 'all' : state.competition,
       strict: state.strict,
       a_color: state.color, date_from: state.from, date_to: state.to,
       include_unknown_date: state.unknown, result_status: state.result,
@@ -348,7 +348,7 @@
       const tone = winner ? item.winner_side : 'nr';
       const glyph = item.winner_side === 'a' ? mono.a : item.winner_side === 'b' ? mono.b : '—';
       const twoCharCls = Array.from(glyph).length > 1 ? ' is-two-char' : '';
-      const outcome = winner ? `${winner} 胜` : item.outcome === 'no_result' ? '无胜负' : '其他完成结果';
+      const outcome = winner ? `${winner} 胜` : item.outcome === 'no_result' ? '无胜负' : '和棋';
       const tip = [dateText(item), editionText(item), outcome].filter(Boolean).join(' · ');
       return `<span class="recent-form-dot h2h-dot--${tone}${twoCharCls}" role="img" title="${E(tip)}" aria-label="${E(tip)}">${E(glyph)}</span>`;
     }).join('');
@@ -378,7 +378,7 @@
         ? ` <span class="h2h-score-share">${rate(aRate)} : ${rate(bRate)}</span>` : ''}</p>`;
     const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const special = [
-      ['no_result', '无胜负', '局'], ['other_results', '其他完成', '局'],
+      ['no_result', '无胜负', '局'], ['other_results', '和棋', '局'], ['forfeits', '含弃权／不战', '局'],
       ['scheduled', '待赛', '局'],
       ...(!isPublic ? [['pending', '赛果待补', '局'], ['review', '统计待核', '条']] : []),
     ].filter(([key]) => summary[key] > 0).map(([key, label, unit]) =>
@@ -392,7 +392,7 @@
         ${recentFormHtml(payload.recent_games || [], a, b)}
         <details class="h2h-method">
           <summary>口径 <span aria-hidden="true">ⓘ</span></summary>
-          <p>总局数含胜负、无胜负及其他已完成单局。胜率按双方胜局之和计算。近期战绩按已载日期排列。</p>
+          <p>胜率按双方胜局之和计算，含已正式判定胜负的弃权、不战，但不把它们当作实战。和棋、无胜负不计入胜率。</p>
         </details>
         <a class="h2h-trend-link" href="ratings.html?${E(trend.toString())}">等级分走势对比 <span aria-hidden="true">→</span></a>
       </div>`;
@@ -429,7 +429,7 @@
           <thead><tr><th scope="col">黑白</th><th scope="col">局数</th><th scope="col">比例</th>
             <th scope="col" class="h2h-color-result h2h-color-win-heading">${E(a)} 胜</th><th scope="col" class="h2h-color-result h2h-color-win-heading">${E(b)} 胜</th>
             ${showNoResult ? '<th scope="col" class="h2h-color-result">无胜负</th>' : ''}
-            ${showOther ? '<th scope="col" class="h2h-color-result">其他</th>' : ''}</tr></thead>
+            ${showOther ? '<th scope="col" class="h2h-color-result">和棋</th>' : ''}</tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -468,9 +468,12 @@
       key: item.key, label: `${item.label}（${number(item.games)}）`,
     }))), state.stage, '赛段');
 
-    fillSelect(dom.competition, [{key: 'all', label: '个人与团体'}].concat((facets.competitions || []).map(item => ({
-      key: item.key, label: `${item.label}（${number(item.games)}）`,
-    }))), state.competition, '赛事范围');
+    const seriesView = state.view === 'series';
+    const competitionOptions = seriesView ? [{key: 'all', label: '个人番棋'}]
+      : [{key: 'all', label: '个人与团体'}].concat((facets.competitions || []).map(item => ({
+        key: item.key, label: `${item.label}（${number(item.games)}）`,
+      })));
+    fillSelect(dom.competition, competitionOptions, seriesView ? 'all' : state.competition, '赛事范围');
 
     fillSelect(dom.color, [{key: 'all', label: '全部'}].concat((facets.colors || []).map(item => ({
       key: item.key, label: playerColorLabel(item.key, payload.players.a.name_zh),
@@ -486,16 +489,14 @@
     if (dom.sgf) dom.sgf.checked = state.sgf;
     if (dom.strict) dom.strict.checked = state.strict;
 
-    // 系列赛页签继承赛事类别／赛事／个人团体与日期；其余单局筛选不适用时停用。
-    const seriesView = state.view === 'series';
-    for (const control of [dom.color, dom.stage, dom.result, dom.sgf]) {
+    // 个人番棋不继承单局棋色、赛段、团体或棋谱筛选。
+    for (const control of [dom.competition, dom.color, dom.stage, dom.result, dom.sgf]) {
       if (control) control.disabled = seriesView;
     }
     dom.listHint.textContent = seriesView
-      ? '系列赛页签继承赛事类别、赛事与个人／团体范围，并按系列赛时间区间筛选；棋色、赛段与单局结果筛选不适用。'
+      ? '番棋记录按赛事和日期筛选；棋色、赛段及单局结果筛选不适用。'
       : '结果与“仅看有棋谱”只筛选下方记录，不改变概览。';
     const notes = [];
-    if (seriesView) notes.push('当前为系列赛页签：棋色、赛段、单局结果筛选已停用。');
     if (state.exclude || state.excludePrelim) {
       const count = state.exclude ? state.exclude.split(',').length : 0;
       notes.push(`对比筛选已排除${[count ? `${count} 项赛事` : '', state.excludePrelim ? '预选赛' : ''].filter(Boolean).join('和')}。`);
@@ -584,12 +585,12 @@
         ? item.outcome_label : (detail || item.outcome_label || '—');
     const reviewDetail = item.outcome === 'review' && detail && detail !== result && !genericWin
       ? `<small>${E(detail)}</small>` : '';
-    const edition = `index.html?ed=${encodeURIComponent(item.edition_id)}&amp;match=${encodeURIComponent(item.match_id)}`;
+    const edition = `tournaments.html?ed=${encodeURIComponent(item.edition_id)}&amp;match=${encodeURIComponent(item.match_id)}`;
     const sgfHref = `${edition}&amp;tab=sgf`;
     const dateHint = precisionHint(item);
     return `<tr data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
       <td data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
-      <td data-label="赛事／届次"><a href="index.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
+      <td data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
       <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
       <td data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
@@ -624,51 +625,68 @@
   }
 
   // -------------------------------------------------------------------------
-  // 系列赛列表
+  // 番棋记录
   // -------------------------------------------------------------------------
 
-  function seriesCard(entry, payload) {
-    const a = payload.players?.a?.name_zh || '甲方';
-    const b = payload.players?.b?.name_zh || '乙方';
-    const winner = entry.winner_side === 'a' ? a : entry.winner_side === 'b' ? b : null;
-    const winnerText = entry.winner_confirmed
-      ? `${E(winner || '')}${entry.winner_source === 'calculated' ? '（按已收录子局推算）' : ''}`
-      : '胜者未确认';
-    const sourceText = {declared: '已保存摘要', matches: '子局摘要', calculated: '按已收录子局推算'}[entry.score_source] || '';
-    const gamesLink = `index.html?ed=${encodeURIComponent(entry.edition_id)}`;
-    const sample = entry.sample_match_id
-      ? `&amp;match=${encodeURIComponent(entry.sample_match_id)}` : '';
-    const sgf = entry.sample_sgf
-      ? `<a class="btn" href="index.html?ed=${encodeURIComponent(entry.edition_id)}${sample}&amp;tab=sgf" data-sgf-link="1">棋谱</a>` : '';
+  function seriesOverview(summary, a, b) {
+    if (!summary) return '';
+    const total = summary.total || 0;
+    const detail = [
+      summary.draws ? number(summary.draws) + ' 场战平' : '',
+      summary.unresolved ? number(summary.unresolved) + ' 场胜负待核' : '',
+    ].filter(Boolean).join(' · ');
+    return `<section class="h2h-series-summary" aria-labelledby="h2hSeriesSummaryTitle">
+      <div class="h2h-series-summary-head"><h3 id="h2hSeriesSummaryTitle">番棋交锋战绩</h3><span>共 ${number(total)} 场</span></div>
+      <div class="h2h-series-tally" aria-label="${E(a)}胜${number(summary.left_wins)}场，${E(b)}胜${number(summary.right_wins)}场">
+        <div data-side="a"><span>${E(a)}</span><strong>${number(summary.left_wins)}</strong><small>胜</small></div>
+        <span class="h2h-series-separator" aria-hidden="true">:</span>
+        <div data-side="b"><span>${E(b)}</span><strong>${number(summary.right_wins)}</strong><small>胜</small></div>
+      </div>
+      ${detail ? `<p>${E(detail)}</p>` : ''}
+    </section>`;
+  }
+
+  function seriesCard(entry, a, b) {
+    const winner = entry.winner_side === 'a' ? a : entry.winner_side === 'b' ? b : '';
+    const pairedScore = Number.isInteger(entry.left_score) && Number.isInteger(entry.right_score);
+    const oldScore = Object.hasOwn(entry, 'left_score') ? '' : entry.declared_score;
+    const status = entry.winner_confirmed && winner ? winner + ' 胜' : entry.series_outcome === 'draw' ? '战平' : '胜负待核';
+    const gamesLink = 'tournaments.html?ed=' + encodeURIComponent(entry.edition_id);
+    const sample = entry.sample_match_id ? '&amp;match=' + encodeURIComponent(entry.sample_match_id) : '';
+    const rounds = Array.isArray(entry.game_results) ? entry.game_results : [];
+    const gameLabels = {left_win: a + '胜', right_win: b + '胜', draw: '和棋', no_result: '无胜负', unknown: '待核'};
+    const gameSides = {left_win: 'a', right_win: 'b'};
+
+    const sequence = rounds.map(g => {
+      const label = g.match_id === null ? '未收录' : (gameLabels[g.outcome] || '待核');
+      const roundLabel = g.ordinal ? '第' + number(g.ordinal) + '局' : '局次未载';
+      const inner = `<small>${E(roundLabel)}${g.date ? ' · ' + E(g.date) : ''}</small><strong>${E(label)}</strong>`;
+      return `<li data-outcome="${E(g.outcome)}" data-side="${gameSides[g.outcome] || ''}">${g.match_id
+        ? `<a href="${gamesLink}&amp;match=${encodeURIComponent(g.match_id)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
+    }).join('');
+    const subtitle = [M.hideRoundParticipantCount(M.matchListLabels(entry, entry.round_name).round),
+      entry.finals_type, entry.date_label].filter(Boolean).join(' · ');
+    const scoreHelp = pairedScore ? a + ' ' + entry.left_score + ' 比 ' + entry.right_score + ' ' + b
+      : oldScore || '总比分待核';
+
     return `<article class="h2h-series" data-series-id="${E(entry.series_id)}">
       <header>
-        <div>
-          <h3><a href="index.html?ed=${encodeURIComponent(entry.edition_id)}${sample}">${E(editionText(entry))}</a></h3>
-          <p class="h2h-series-meta">${E(M.hideRoundParticipantCount(M.matchListLabels(entry, entry.round_name).round) || '—')}${entry.finals_type ? ` · ${E(entry.finals_type)}` : ''}${entry.single_game_final ? ' · 单局决赛' : ''}${entry.is_team ? ' · 团体赛' : ''}</p>
-          <p class="h2h-series-date">${E(entry.date_label || '日期未知')}</p>
+        <div class="h2h-series-heading">
+          <h3><a href="${gamesLink}${sample}">${E(editionText(entry))}</a></h3>
+          <p class="h2h-series-meta">${E(subtitle)}</p>
         </div>
         <div class="h2h-series-score">
-          <strong>${E(entry.declared_score || '—')}</strong>
-          <small>${sourceText}</small>
+          <span class="h2h-series-score-label">总比分</span>
+          <strong data-series-score aria-label="${E(scoreHelp)}" title="${E(scoreHelp)}">${pairedScore
+            ? `<span class="h2h-score-a">${entry.left_score}</span><span aria-hidden="true">:</span><span class="h2h-score-b">${entry.right_score}</span>`
+            : E(oldScore || '—')}</strong>
+          <small data-series-winner>${E(status)}${entry.protected ? ' · 含保留记录' : ''}</small>
         </div>
       </header>
-      <dl class="h2h-series-figures">
-        <div><dt>记录总比分</dt><dd data-series-score>${E(entry.declared_score || '—')}</dd></div>
-        <div><dt>已收录单局</dt><dd data-series-games>${number(entry.games_total)} 局</dd></div>
-        <div><dt>${E(a)} 胜</dt><dd>${number(entry.a_wins)}</dd></div>
-        <div><dt>${E(b)} 胜</dt><dd>${number(entry.b_wins)}</dd></div>
-        <div><dt>无胜负</dt><dd>${number(entry.no_result)}</dd></div>
-        <div><dt>系列赛胜者</dt><dd data-series-winner>${winnerText}</dd></div>
-      </dl>
-      ${entry.games_total === 0
-        ? '<p class="h2h-series-note">只有已保存的总比分与冠军，没有可确认的逐局记录；本页不生成不存在的单局。</p>' : ''}
-      ${entry.games_total > 0 && entry.no_result > 0
-        ? `<p class="h2h-series-note">已收录 ${number(entry.no_result)} 局无胜负，不计入任何一方胜局。</p>` : ''}
-      ${!entry.winner_confirmed
-        ? '<p class="h2h-series-note">系列结构与赛制尚不足以确认胜者，只显示已收录局分，不推算总比分。</p>' : ''}
-      ${entry.protected ? '<p class="h2h-series-note">本系列含受保护的保留记录。</p>' : ''}
+      ${sequence ? `<ol class="h2h-series-sequence" aria-label="按局次排列的胜负">${sequence}</ol>`
+        : `<p class="h2h-series-note">${entry.game_ids?.length ? '逐局顺序未加载' : '仅有番棋汇总，暂无逐局记录'}</p>`}
       <footer class="h2h-series-actions">
-        <a class="btn" href="${gamesLink}${sample}">查看赛事</a>${sgf}
+        ${entry.sample_sgf ? `<a class="btn" href="${gamesLink}${sample}&amp;tab=sgf" data-sgf-link="1">棋谱</a>` : ''}
         <button type="button" class="btn h2h-series-goto" data-games-tournament="${E(entry.tournament_id)}">查看逐局交锋</button>
       </footer>
     </article>`;
@@ -676,12 +694,14 @@
 
   function renderSeries(payload) {
     const items = payload.items || [];
+    const a = payload.players?.a?.name_zh || '左侧棋手';
+    const b = payload.players?.b?.name_zh || '右侧棋手';
+    const overview = seriesOverview(payload.series_summary, a, b);
     if (!items.length) {
-      dom.listBody.innerHTML = `<p class="h2h-empty">当前范围内本库尚未收录可确认的系列赛交锋。
-        无法确认系列关系的记录仍可在“逐局交锋”中查看。</p>`;
+      dom.listBody.innerHTML = overview + '<p class="h2h-empty">当前范围内暂无番棋记录。</p>';
       return;
     }
-    dom.listBody.innerHTML = `<div class="h2h-series-list">${items.map(entry => seriesCard(entry, payload)).join('')}</div>`;
+    dom.listBody.innerHTML = overview + `<div class="h2h-series-list">${items.map(entry => seriesCard(entry, a, b)).join('')}</div>`;
     dom.listBody.querySelectorAll('[data-games-tournament]').forEach(button => {
       button.addEventListener('click', () => {
         state.view = 'games';
@@ -707,7 +727,7 @@
       classes: {info: 'h2h-page-info', size: 'h2h-page-size'},
       labels: {
         sizeSuffix: '条',
-        info: (page, pages) => `第 ${page} / ${pages} 页 · 共 ${number(total)} ${state.view === 'series' ? '个系列赛' : '局'}${pagination.list_filtered ? '（列表筛选后）' : ''}`,
+        info: (page, pages) => `第 ${page} / ${pages} 页 · 共 ${number(total)} ${state.view === 'series' ? '场番棋' : '局'}${pagination.list_filtered ? '（列表筛选后）' : ''}`,
       },
       onPageChange: navigate,
       onPageSizeChange(size) { state.size = size; navigate(1); },
@@ -721,7 +741,7 @@
       <span>${E(note.detail)}</span></li>`).join('');
     dom.notes.innerHTML = `
       <h2 id="h2hNotesTitle">资料说明</h2>
-      <p class="h2h-section-note">胜率按有胜负的对局计算；系列赛总比分单列。</p>
+      <p class="h2h-section-note">胜率按有胜负的对局计算；番棋总比分单列。</p>
       ${list ? `<ul class="h2h-note-list">${list}</ul>` : ''}`;
   }
 
@@ -757,9 +777,9 @@
     } else if (!total && payload.pagination?.list_filtered) {
       setStatus('当前列表筛选下没有记录；概览仍按公共范围统计。', 'empty');
     } else if (!total && state.view === 'games' && !summary.total_games && seriesTotal) {
-      setStatus('本库只收录了双方的系列赛总比分，没有可确认的逐局记录；请切换到“系列赛交锋”查看。', 'info');
+      setStatus('本库只收录了双方的番棋总比分，没有可确认的逐局记录；请切换到“番棋记录”查看。', 'info');
     } else if (!total && state.view === 'series') {
-      setStatus('当前范围内暂无系列赛记录。', 'info');
+      setStatus('当前范围内暂无番棋记录。', 'info');
     } else {
       setStatus('');
     }

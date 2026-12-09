@@ -16,7 +16,7 @@
     year: '',          // '' or '2026'
     from: '',
     to: '',
-    strict: true,
+    strict: false,
     scope: 'all',      // 'all' | 'internal' | 'external'
     sortKey: 'win_rate',
     sortDir: -1,       // -1 desc, 1 asc
@@ -39,7 +39,7 @@
     state.year = p.get('year') || '';
     state.from = p.get('from') || '';
     state.to = p.get('to') || '';
-    state.strict = p.get('strict') !== '0';
+    state.strict = ['1', 'true', 'yes'].includes((p.get('strict') || '').trim().toLowerCase());
     const sc = p.get('scope') || 'all';
     state.scope = ['all', 'internal', 'external'].includes(sc) ? sc : 'all';
     state.exclusions = (p.get('exclude') || '').split(',').filter(Boolean);
@@ -68,7 +68,7 @@
       if (state[key]) url.searchParams.set(key, state[key]);
       else url.searchParams.delete(key);
     }
-    if (!state.strict) url.searchParams.set('strict', '0');
+    if (state.strict) url.searchParams.set('strict', '1');
     else url.searchParams.delete('strict');
     if (state.scope !== 'all') url.searchParams.set('scope', state.scope);
     else url.searchParams.delete('scope');

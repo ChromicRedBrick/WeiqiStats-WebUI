@@ -33,6 +33,7 @@
     optionsPromise: null,
     catalogMeta: null,
     bootstrapPromise: null,
+    compactBootstrapPromise: null,
     queryCache: new Map(),
   };
 
@@ -67,6 +68,7 @@
     state.cachedOptions = null;
     state.optionsPromise = null;
     state.bootstrapPromise = null;
+    state.compactBootstrapPromise = null;
     state.queryCache.clear();
   }
 
@@ -372,20 +374,22 @@
   }
 
   const remote = {
-    async catalogPage(page, size) {
-      const key = page + ':' + size;
+    async catalogPage(page, size, matrix = false) {
+      const key = page + ':' + size + (matrix ? ':matrix' : '');
       if (state.catalogPages.has(key)) return state.catalogPages.get(key);
-      const payload = await request('/catalog', {page, page_size: size});
+      const payload = await request('/catalog', {page, page_size: size, matrix: matrix ? 1 : undefined});
       state.catalogPages.set(key, payload);
       return payload;
     },
-    async catalogAllPages(size, onPage) {
-      const first = await this.catalogPage(1, size);
+    async catalogAllPages(size, onPage, matrix = false) {
+      const first = await this.catalogPage(1, size, matrix);
       if (onPage) onPage(first.items || [], first.page || {});
       const total = (first.page && first.page.pages) || 1;
-      for (let page = 2; page <= total; page += 1) {
-        const payload = await this.catalogPage(page, size);
-        if (onPage) onPage(payload.items || [], payload.page || {});
+      const concurrency = matrix ? 4 : 1;
+      for (let page = 2; page <= total; page += concurrency) {
+        const batch = await Promise.all(Array.from({length: Math.min(concurrency, total - page + 1)},
+          (_, offset) => this.catalogPage(page + offset, size, matrix)));
+        for (const payload of batch) if (onPage) onPage(payload.items || [], payload.page || {});
       }
     },
     ensureEdition(id) {
@@ -530,14 +534,15 @@
     catalogPage(page, size) {
       return local.catalogPage(page, size);
     },
-    bootstrap() {
-      if (!state.bootstrapPromise) {
-        state.bootstrapPromise = requestPageData('/bootstrap', {}).catch(error => {
-          state.bootstrapPromise = null;
+    bootstrap({compact = false} = {}) {
+      const slot = compact ? 'compactBootstrapPromise' : 'bootstrapPromise';
+      if (!state[slot]) {
+        state[slot] = requestPageData('/bootstrap', compact ? {compact: '1'} : {}).catch(error => {
+          state[slot] = null;
           throw error;
         });
       }
-      return state.bootstrapPromise;
+      return state[slot];
     },
     ensureEdition(id) {
       if (!id) return Promise.resolve(null);
@@ -647,13 +652,13 @@
     searchPlayers(q, limit, options) { return requestPageData('/api/head-to-head/players', {q, limit}, options); },
     playerCompare(params, options) { return requestPageData('/api/player-compare', params, options); },
     version() {
-      return this.bootstrap().then(payload => ({
+      return this.bootstrap({compact: true}).then(payload => ({
         data_version: payload.data_version || 'local',
         source: 'local',
         records: payload.stats || null,
       }));
     },
-    stats() { return this.bootstrap().then(payload => payload.stats || null); },
+    stats() { return this.bootstrap({compact: true}).then(payload => payload.stats || null); },
   };
 
   const backend = MODE === 'public' ? remote : localLazy;
@@ -671,13 +676,13 @@
     invalidateEdition,
     invalidateAllEditions,
     invalidateCatalog,
-    bootstrap: () => backend.bootstrap ? backend.bootstrap() : Promise.resolve(null),
+    bootstrap: options => backend.bootstrap ? backend.bootstrap(options) : Promise.resolve(null),
     playerCareer: (id, includeCatalog) => backend.playerCareer ? backend.playerCareer(id, includeCatalog) : Promise.resolve(null),
     edition: id => backend.edition ? backend.edition(id) : backend.ensureEdition(id),
     ensureEdition: id => backend.ensureEdition ? backend.ensureEdition(id) : backend.edition(id),
     catalogPage: (page, size) => backend.catalogPage(page, size),
-    catalogAllPages: (size, onPage) => backend.catalogAllPages
-      ? backend.catalogAllPages(size, onPage) : Promise.resolve(),
+    catalogAllPages: (size, onPage, matrix = false) => backend.catalogAllPages
+      ? backend.catalogAllPages(size, onPage, matrix) : Promise.resolve(),
     catalogFeatured: opts => backend.catalogFeatured(opts),
     catalogTournaments: (params, options) => backend.catalogTournaments(params, options),
     tournamentEditions: (tid, params, options) => backend.tournamentEditions(tid, params, options),

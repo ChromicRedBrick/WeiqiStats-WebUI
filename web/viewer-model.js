@@ -78,8 +78,12 @@
       : (item?.category || item?.tournament?.category || 'world');
     return ({world: '世界大赛', women_world: '女子世界大赛', international: '其他国际比赛', domestic: '国内比赛', archive_only: '仅赛事档案'})[key] || '其他国际比赛';
   };
+  const WORLD_CORE_TOURNAMENTS = new Set([
+    'fujitsu', 'ing', 'tongyang', 'samsung', 'lg', 'chunlan', 'toyota', 'bc_card',
+    'bailing', 'mlily', 'xinao', 'tianfu', 'lanke', 'beihai_xinyi', 'nanyang', 'shinhan',
+  ]);
   const WORLD_BOUNDARY_TOURNAMENTS = new Set(['world_cmc', 'world_masters', 'bw_t_b947b606eb']);
-  const WORLD_TEAM_TOURNAMENTS = new Set(['nongshim', 'jinro', 'sbs_world', 'jinlongcheng_team']);
+  const WORLD_TEAM_TOURNAMENTS = new Set(['nongshim', 'jinro', 'sbs_world', 'jinlongcheng_team', 'bw_t_216db9a7f0']);
   const COMPILATION_TOURNAMENTS = new Set([
     'bw_t_0e7ad4534b', // 其他地区小型赛事汇编
     'bw_t_2c500a2c1d', // 韩国小型赛事汇编
@@ -168,8 +172,7 @@
   const worldTier = (item = {}, data = null) => {
     const tid = item.tournament_id || item.tournamentId || data?.tournament?.id || '';
     if (WORLD_TEAM_TOURNAMENTS.has(tid) || isTeamCompetition(data || item, item)) return 2;
-    if (WORLD_BOUNDARY_TOURNAMENTS.has(tid)) return 1;
-    return 0;
+    return WORLD_CORE_TOURNAMENTS.has(tid) ? 0 : 1;
   };
   const isCoreWorld = (item, data = null) => isWorld(item || {}) && worldTier(item, data) === 0;
   const isStrictEvent = (item = {}, data = null) => {
@@ -628,25 +631,34 @@
     return `${sizeLabel || '对阵'} · ${data?.edition?.finals_type || '番棋'}`;
   }
   const isPublicMode = () => typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public';
-  const isNoResult = m => m.result_method === 'no_result' || m.result_detail === '无胜负' || m.result_type === '无胜负';
+  const resultMethod = m => String(m.result_method || '').trim().toLowerCase();
+  const resultTokens = (m, pattern) => [m.result_type, m.result_detail].some(value => pattern.test(String(value || '')));
+  const isNoResult = m => resultMethod(m) !== 'draw' && (resultMethod(m) === 'no_result' ||
+    m.match_status === 'no_result' || resultTokens(m, /无胜负|無勝負|无结果|無結果|no result|no_result/));
+  const isDraw = m => resultMethod(m) === 'draw' || (!isNoResult(m) && resultTokens(m, /和棋|和局|平局|draw|jigo|持碁/i));
+  const isForfeit = m => ['forfeit', 'walkover'].includes(resultMethod(m)) || (
+    !['resignation', 'points', 'timeout', 'penalty', 'draw', 'no_result'].includes(resultMethod(m)) &&
+    resultTokens(m, /弃权|棄權|不战|不戰|不戦|walkover/i));
   const STATUS_LABELS = {scheduled:'待赛', decided:'有胜负', no_result:'无胜负', pending:'赛果待补'};
   const pendingLabel = () => isPublicMode() ? '待定' : '赛果待补';
-  const matchStatus = m => isNoResult(m) || m.match_status === 'no_result' ? 'no_result'
-    : m.winner?.id || m.winner_id || m.match_status === 'decided' ? 'decided'
+  const matchStatus = m => isNoResult(m) ? 'no_result'
+    : isDraw(m) || isForfeit(m) || m.winner?.id || m.winner_id || m.match_status === 'decided' ? 'decided'
     : m.match_status === 'scheduled' ? 'scheduled' : 'pending';
   const statusLabel = m => {
     const status = matchStatus(m);
+    if (isDraw(m)) return '和棋';
     if (status === 'pending') return pendingLabel();
     return {scheduled: '待赛', decided: '有胜负', no_result: '无胜负'}[status];
   };
-  const winnerId = m => (!m || matchStatus(m) !== 'decided')
+  const winnerId = m => (!m || isDraw(m) || matchStatus(m) !== 'decided')
     ? ''
     : (m.winner?.id || m.winner_id || m.series_winner_id || '');
   const hasResult = m => matchStatus(m) !== 'pending' && matchStatus(m) !== 'scheduled';
   const shortenTimeoutText = text => String(text || '')
     .replace(/^((?:执)?[黑白])(?:棋方|棋|方)?因对手超时获胜/, (_, color) => `${color.replace(/^执/, '')}对手超时胜`)
     .replace(/因对手超时获胜/g, '对手超时胜');
-  const matchResult = (m, options) => matchStatus(m) === 'no_result' ? '无胜负'
+  const matchResult = (m, options) => isDraw(m) ? '和棋'
+    : matchStatus(m) === 'no_result' ? '无胜负'
     : matchStatus(m) === 'scheduled' ? '待赛'
     : matchStatus(m) === 'pending' ? pendingLabel()
     : (m.isSeries || m.series_score) && (!m.result_detail || m.result_detail === '胜' || m.result_detail === `${m.series_score} 胜出`) ? `${m.series_score} 胜出`
@@ -724,8 +736,15 @@
     const year = startYear || endYear || (Number.isFinite(fallback) && fallback > 0 ? fallback : null);
     return year ? String(year) : '';
   }
+  // AlphaGo 的每个历史分组单独显示题名；普通赛事保留冠名规则。
+  function archiveEditionTitle(edition = {}, meta = {}) {
+    if ((edition?.tournament_id || meta.tournament_id) !== 'alphago_archive') return '';
+    return String(edition?.sponsor_title || meta.sponsor_title || '').trim();
+  }
   // 可显示已保存的当届全称，但不能用一个赞助商简称覆盖赛事名。
   function editionTournamentTitle(edition, meta = {}) {
+    const childTitle = archiveEditionTitle(edition, meta);
+    if (childTitle) return childTitle;
     const name = String(meta.tournament_name || '');
     const full = String(edition?.sponsor_title || meta.sponsor_title || '').trim();
     if (!name || !full) return name;
@@ -741,13 +760,26 @@
     return `${number != null ? `第${number}届 ` : ''}${editionTournamentTitle(edition, meta)}${year ? `（${year}年）` : ''}`;
   }
   function editionLabel(edition = {}) {
+    const childTitle = archiveEditionTitle(edition);
+    if (childTitle) return childTitle;
     return edition.edition_number != null && edition.edition_number !== ''
       ? `第${edition.edition_number}届` : edition.year ? `${edition.year}年` : '—';
+  }
+  function editionListTitle(edition = {}) {
+    return archiveEditionTitle(edition) || `${edition.tournament_short || edition.tournament_name || ''} ${editionLabel(edition)}`.trim();
+  }
+  // 已确认的冠军（个人、团体或分组汇总）优先于预计结束日。
+  function editionHasChampion(item) {
+    if (!item) return false;
+    if (item.champion_id) return true;
+    const champion = item.champion;
+    if (typeof champion === 'string') return Boolean(champion.trim()) && champion.trim() !== '—';
+    return Boolean(champion?.id || champion?.name_zh);
   }
   // 冠军是缺值还是未决必须分开：只有结束日期未到、或无结束日期的当届，才可写“进行中”。
   // 已结束但未录冠军的届次按缺值显示，避免把历史届次标成仍在进行。
   function editionOngoing(item, today) {
-    if (!item) return false;
+    if (!item || editionHasChampion(item)) return false;
     const current = today || new Date().toISOString().slice(0, 10);
     const rawEnd = String(item.end_date || '').trim();
     const end = dateKey(rawEnd) || (/^\d{4}-\d{2}-\d{2}/.test(rawEnd) ? rawEnd.slice(0, 10) : null);
@@ -756,11 +788,11 @@
     return Number.isFinite(year) && year >= Number(current.slice(0, 4));
   }
   function editionChampionText(item, today) {
-    if (item && item.champion) return item.champion;
+    if (editionHasChampion(item)) return (typeof item.champion === 'string' ? item.champion : item.champion?.name_zh) || '—';
     return editionOngoing(item, today) ? '进行中 · 冠军待定' : '—';
   }
   function isMainOngoing(item, allData, today = new Date().toISOString().slice(0, 10)) {
-    if (!item || item.champion || item.champion_id || !editionOngoing(item, today)) return false;
+    if (!editionOngoing(item, today)) return false;
     const start = dateKey(item.start_date);
     if (start ? start > today : Number(item.year) > Number(today.slice(0, 4))) return false;
     if (typeof item.has_main_stage === 'boolean') return item.has_main_stage;
@@ -966,7 +998,7 @@
     if (/预选|预赛|本选|予選|예선|선발전|选拔|ファースト/.test(name.replace(/\s+/g,''))) return true;
     const matches = round.matches || [];
     return matches.length > 0 && !PENDING_ROUND_NAME.test(name)
-      && matches.every(m => PRELIM_ORIGIN.test(String(m.notes || '')));
+      && (round.matrix_prelim_origin_only ?? matches.every(m => PRELIM_ORIGIN.test(String(m.notes || ''))));
   }
   const SIDE_EVENT_RECORD_RE = /^赛果记录[｜|].*(?:（赛外）|\(赛外\)|特别赛|特别对局|特别棋战|特别快棋赛|特别公开赛|特别对抗赛|友谊赛|表演赛|热身赛|备战赛|元老对抗赛|希望之星|少年职业|青少年杯|大学生围棋赛)/;
   const SIDE_EVENT_EXCLUDE_RE = /跨届待归位|待迁|轮次未定|缺口待补|待归类|待核|未载/;
@@ -979,7 +1011,7 @@
     return isPlacementRound(round) || SIDE_EVENT_RECORD_RE.test(name) || /^本赛元老组/.test(name);
   };
   const isUnclassifiedRound = round => !isPrelimRound(round) && !isSideEventRound(round) && (
-    /^(?:赛果记录|待归类赛段|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)(?:[｜|]|$)/.test(String(round.round_name || '').trim())
+    !String(round.round_name || '').trim() || /(?:^|[｜|])(?:赛果记录|待归类赛段|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)(?:[｜|]|$)/.test(String(round.round_name || '').trim())
     || /^(?:本赛|本戦)[｜|]\d{4}-\d{1,2}-\d{1,2}$/.test(String(round.round_name || '').trim()));
   // 「循环赛｜」是部分韩国赛事沿用的赛段前缀：它也可能出现在本赛淘汰、
   // 挑战者决定战和头衔战之前，不能单凭前缀把整届都当成循环圈。
@@ -2768,7 +2800,7 @@
     return (rows || []).filter(row => {
       if (category !== 'all' && row.category !== category) return false;
       if (color === 'unknown' ? row.color !== '' : (color !== 'all' && row.color !== color)) return false;
-      if (outcome !== 'all' && row.outcome?.key !== outcome) return false;
+      if (outcome === 'forfeit' ? !row.outcome?.forfeit : outcome !== 'all' && row.outcome?.key !== outcome) return false;
       if (sgfOnly && !row.hasSgf) return false;
       if (query) {
         const hay = [row.opponent?.name_zh, row.tournament, row.editionMeta, row.roundName, row.displayRound, row.date]
@@ -2810,14 +2842,26 @@
       if (isPlayer(second)) return {color: '', opponent: first};
       return null;
     };
-    const outcome = match => {
+    const outcome = (match, opponent) => {
       const status = matchStatus(match);
       if (status === 'no_result') return {key: 'no_result', label: '无胜负', detail: ''};
       if (status === 'scheduled') return {key: 'scheduled', label: '待赛', detail: ''};
       if (status === 'pending') return {key: 'pending', label: pendingLabel(), detail: ''};
       const winner = side(match.winner_id, match.winner);
-      if (!winner.id && !winner.name) return {key: 'pending', label: pendingLabel(), detail: ''};
+      const review = {key: 'review', label: '统计待核', detail: ''};
+      if (['series', 'unit_uncertain'].includes(match.result_unit) || match.result_format_status === 'color_conflict') return review;
+      if (isDraw(match)) return winner.id || winner.name ? review : {key: 'draw', label: '和棋', detail: ''};
+      if (!winner.id && !winner.name) return review;
       const won = isPlayer(winner);
+      const canon = id => idAliases[id] || id;
+      if (!won && winner.id && canon(winner.id) !== canon(opponent.id)) return review;
+      if (isForfeit(match)) {
+        if ((!opponent.id && !opponent.name) || isPlayer(opponent)) return review;
+        const walkover = resultMethod(match) === 'walkover' || /不战|不戰|不戦|walkover/i.test(
+          [match.result_detail, match.result_type].filter(Boolean).join(' '));
+        const label = won ? '胜' : '负';
+        return {key: won ? 'win' : 'loss', label, detail: (walkover ? '不战' : '弃权') + label, forfeit: true};
+      }
       return {key: won ? 'win' : 'loss', label: won ? '胜' : '负',
         detail: winnerLabel(singleGamePresentation(match))};
     };
@@ -2868,7 +2912,8 @@
               nationality: person.opponent.nationality,
             },
             color: person.color,
-            outcome: outcome(match),
+            stage: isPrelimRound(round) ? 'prelim' : isUnclassifiedRound(round) ? 'unclassified' : 'main',
+            outcome: outcome(match, person.opponent),
             hasSgf: Boolean(match.has_sgf || match.sgf?.present),
           });
         }
@@ -2904,7 +2949,7 @@
       ? `<div class="profile-name-note">原记录国际拼写：${escape(p.name_romanized)}</div>` : '';
     return `<div class="profile-native-name"><span>原文姓名（${escape(language)}）：</span><strong>${escape(value)}</strong>${pending && p.name_native ? ' <span class="profile-name-note">（待核）</span>' : ''}${link}${spelling}${note}</div>`;
   }
-  const api = {escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+  const api = {escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
     isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,

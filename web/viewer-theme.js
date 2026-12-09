@@ -252,13 +252,14 @@
   };
 })();
 
-/* 横向宽度状态模块：通过滑块调节内容区最大宽度（60%~100%），空值随当前界面样式默认。 */
+/* 横向宽度状态模块：通过滑块调节内容区最大宽度（60%~100%），空值随当前界面样式默认（70%）。 */
 (function () {
   'use strict';
 
   const WIDTH_KEY = 'go_viewer_ui_width_v1';
   const MIN_WIDTH = 60;
   const MAX_WIDTH = 100;
+  const DEFAULT_WIDTH = 70;
   let currentWidth = null;
   let currentRoot = null;
   let listenersBound = false;
@@ -273,7 +274,7 @@
   }
 
   function defaultKnobValue() {
-    return 100;
+    return DEFAULT_WIDTH;
   }
 
   function getStoredWidth() {
@@ -419,6 +420,7 @@
     WIDTH_KEY,
     MIN_WIDTH,
     MAX_WIDTH,
+    DEFAULT_WIDTH,
     getStoredWidth,
     getUrlWidth,
     get,

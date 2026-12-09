@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const archive = new URL('index.html', location.href);
+  const archive = new URL('tournaments.html', location.href);
   const SGF_SCRIPTS = [
     'viewer-sgf-engine.js',
     'viewer-sgf-trial.js',
@@ -71,7 +71,7 @@
         <div class="modal-header">
           <h3 id="matchDialogTitle">棋谱浏览</h3>
           <div class="sgf-host-header-actions">
-            <a id="sgfOpenInArchive" class="btn btn-small sgf-host-archive-link" href="index.html" hidden>在赛事页打开</a>
+            <a id="sgfOpenInArchive" class="btn btn-small sgf-host-archive-link" href="tournaments.html" hidden>在赛事页打开</a>
             <form method="dialog"><button class="close-btn" aria-label="关闭棋谱">×</button></form>
           </div>
         </div>
@@ -127,7 +127,7 @@
     if (titleEl) titleEl.textContent = title || '棋谱浏览';
     const archiveLink = document.getElementById('sgfOpenInArchive');
     if (archiveLink) {
-      archiveLink.href = href || 'index.html';
+      archiveLink.href = href || 'tournaments.html';
       archiveLink.hidden = !href;
     }
     const sgf = window.GoViewerSgf;
@@ -144,7 +144,7 @@
       loaded.openMatch(matchId);
     }).catch(() => {
       if (!dialog.open || !panel) return;
-      const safeHref = href ? String(href).replace(/"/g, '&quot;') : 'index.html';
+      const safeHref = href ? String(href).replace(/"/g, '&quot;') : 'tournaments.html';
       panel.innerHTML = `<p class="sgf-message error" role="alert">棋谱组件加载失败。<a class="btn btn-small" href="${safeHref}">在赛事页打开</a></p>`;
     });
     return true;

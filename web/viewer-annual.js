@@ -15,13 +15,15 @@
   const QUICK_YEAR_LIMIT = 10;
   const VALID_STATUSES = new Set(['decided', 'no_result', 'scheduled', 'pending']);
   const VALID_SORTS = new Set(['date_desc', 'date_asc']);
-  const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final']);
+  const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final', 'exhibition']);
   const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台北', USA: '美国', EUR: '欧洲'};
-  const STAGE_LABELS = {main: '本赛', prelim: '预选', final: '决赛'};
+  const STAGE_LABELS = {main: '本赛', prelim: '预选', final: '决赛', exhibition: '热身／表演'};
 
   const state = {
     yearsData: null,
+    yearsError: '',
     tournaments: [],
+    catalogReady: false,
     year: '',
     category: '',
     tournament: '',
@@ -40,6 +42,7 @@
   };
 
   let requestToken = 0;
+  let metadataToken = 0;
   let activeController = null;
   let queryTimer = 0;
   let dateTimer = 0;
@@ -100,7 +103,11 @@
     const params = new URLSearchParams(window.location.search);
     const validYears = validYearKeys();
     const rawYear = (params.get('year') || '').trim().toLowerCase();
-    const year = validYears.has(rawYear) ? rawYear : defaultYearKey();
+    // An explicit year is enough to start the list; validate it once the menu arrives.
+    // Without a year in the URL, wait for the archive's own default year.
+    const queryable = rawYear === 'unknown' || (/^\d{4}$/.test(rawYear) && +rawYear >= 1900 && +rawYear <= 2100);
+    const provisional = !state.yearsData && queryable;
+    const year = provisional || validYears.has(rawYear) ? rawYear : defaultYearKey();
     const category = (params.get('category') || '').trim();
     const tournament = (params.get('tournament') || '').trim();
     const rawStage = (params.get('stage') || 'all').trim();
@@ -176,6 +183,7 @@
       const ib = order.indexOf(b);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
+    if (state.category && !categories.includes(state.category)) categories.push(state.category);
     const html = ['<option value="">全部大类</option>'];
     for (const cat of categories) {
       const label = typeof M.categoryLabel === 'function' ? M.categoryLabel(cat) : cat;
@@ -198,10 +206,11 @@
       const label = t.short_name || t.name_zh || t.id;
       html.push(`<option value="${E(t.id)}">${E(label)}</option>`);
     }
-    select.innerHTML = html.join('');
     if (state.tournament && !filtered.some(t => t && t.id === state.tournament)) {
-      state.tournament = '';
+      if (state.catalogReady) state.tournament = '';
+      else html.push('<option value="' + E(state.tournament) + '">' + E(state.tournament) + '</option>');
     }
+    select.innerHTML = html.join('');
     select.value = state.tournament;
   }
 
@@ -213,7 +222,14 @@
     const data = state.yearsData;
     const select = $('annualYearSelect');
     const chips = $('annualYearChips');
-    if (!data || !select || !chips) return;
+    if (!select || !chips) return;
+    if (!data) {
+      const key = state.year;
+      const label = key === 'unknown' ? '年份未知' : key ? key + ' 年' : '正在加载年份…';
+      select.innerHTML = '<option value="' + E(key) + '">' + E(label) + '</option>';
+      select.disabled = true;
+      return;
+    }
 
     const years = data.years || [];
     const options = years.map(item => {
@@ -239,7 +255,7 @@
     const data = state.yearsData;
     const heading = $('annualHeading');
     const statsEl = $('annualYearStats');
-    if (!data || !heading || !statsEl) return;
+    if (!heading || !statsEl) return;
 
     if (!state.year) {
       heading.textContent = '年度对局';
@@ -254,10 +270,13 @@
     document.title = `${label} · 国际围棋赛事档案`;
 
     const info = visibleYearStats(isUnknown
-      ? data.unknown
-      : (data.years || []).find(item => String(item.year) === state.year));
+      ? data?.unknown
+      : (data?.years || []).find(item => String(item.year) === state.year));
     if (!info) {
-      statsEl.innerHTML = '';
+      statsEl.innerHTML = state.yearsError
+        ? '<span class="annual-year-stat">年度目录未加载</span><button type="button" class="btn btn-sm">重试目录</button>'
+        : '';
+      statsEl.querySelector('button')?.addEventListener('click', () => bootstrap());
       return;
     }
     statsEl.innerHTML = [
@@ -353,7 +372,7 @@
 
   function playerCellHtml(player, match, isWinner = false, isLoser = false) {
     if (!player || !player.id) return '<span class="table-muted">—</span>';
-    const flagHtml = flags.html(player, match);
+    const flagHtml = flags.html(player, match, {hydratedList: true});
     const href = `player.html?id=${encodeURIComponent(player.id)}`;
     const cls = isWinner ? 'annual-player-link is-winner' : (isLoser ? 'annual-player-link is-loser' : 'annual-player-link');
     return `<a class="${cls}" href="${href}">${flagHtml}<span>${E(player.name_zh || player.id)}${M.matchRankHtml(match, player, 'games')}</span></a>`;
@@ -396,7 +415,7 @@
     const edLabel = labels.smallCompilation ? '' : M.editionLabel(meta);
     const title = labels.smallCompilation ? (labels.tournament || '—')
       : ([meta.tournament_short, edLabel].filter(Boolean).join(' ') || item.edition_id || '—');
-    const href = `index.html?ed=${encodeURIComponent(item.edition_id || '')}`;
+    const href = `tournaments.html?ed=${encodeURIComponent(item.edition_id || '')}`;
     return `<a class="annual-edition-link" href="${href}">${E(title)}</a>`;
   }
 
@@ -425,7 +444,7 @@
         const dateText = M.dateLabel(item.date) || '—';
         const roundText = M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—';
         const hasSgf = Boolean(item.has_sgf || (item.sgf && item.sgf.present));
-        const locateHref = `index.html?ed=${encodeURIComponent(item.edition_id || '')}&match=${encodeURIComponent(item.id || '')}`;
+        const locateHref = `tournaments.html?ed=${encodeURIComponent(item.edition_id || '')}&match=${encodeURIComponent(item.id || '')}`;
         const sgfHref = `${locateHref}&tab=sgf`;
         const p1 = players[0];
         const p2 = players[1];
@@ -488,16 +507,20 @@
     if (!state.showScheduled) {
       $('annualTableBody')?.querySelectorAll('.table-status-scheduled').forEach(cell => cell.closest('tr').remove());
     }
-    if (!state.year) {
-      renderRows({items: [], page: {index: 1, size: state.pageSize, total: 0, pages: 1}});
-      return;
-    }
     if (activeController) {
       try { activeController.abort(); } catch (_) {}
     }
+    const token = ++requestToken;
+    if (!state.year) {
+      activeController = null;
+      if (state.yearsData) setStatus('当前暂无已收录的对局记录。', 'empty');
+      else if (state.yearsError) setStatus(state.yearsError, 'error');
+      else setStatus('正在加载年度目录…', 'loading');
+      renderRows({items: [], page: {index: 1, size: state.pageSize, total: 0, pages: 1}});
+      return;
+    }
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     activeController = controller;
-    const token = ++requestToken;
 
     const hasDateRange = Boolean(state.dateFrom || state.dateTo);
     const params = client.isPublic ? {
@@ -730,10 +753,10 @@
     });
 
     window.addEventListener('popstate', () => {
-      if (!state.yearsData) return;
-      const wasShowingScheduled = state.showScheduled;
+      clearTimeout(queryTimer);
+      clearTimeout(dateTimer);
       Object.assign(state, readUrlState());
-      if (state.showScheduled !== wasShowingScheduled) renderYearControls();
+      renderYearControls();
       syncControlsFromState();
       loadMatches();
     });
@@ -743,29 +766,47 @@
     });
   }
 
-  async function bootstrap(fresh = false) {
-    setStatus('正在加载年度目录…', 'loading');
-    try {
-      const [yearsPayload, optionsPayload] = await Promise.all([
-        client.annualYears(fresh ? {fresh: true} : undefined),
-        client.catalogOptions().catch(() => ({tournaments: []})),
-      ]);
-      state.yearsData = yearsPayload || {default_year: null, years: [], unknown: {match_count: 0, sgf_count: 0, tournament_count: 0}};
-      state.tournaments = ((optionsPayload && optionsPayload.tournaments) || []).filter(item => item.category !== 'archive_only');
-      Object.assign(state, readUrlState());
-      populateCategoryOptions();
+  function bootstrap(fresh = false) {
+    const token = ++metadataToken;
+    state.yearsError = '';
+    Object.assign(state, readUrlState());
+    populateCategoryOptions();
+    renderYearControls();
+    syncControlsFromState();
+    if (state.year) loadMatches();
+    else setStatus('正在加载年度目录…', 'loading');
+
+    client.annualYears(fresh ? {fresh: true} : undefined).then(yearsPayload => {
+      if (token !== metadataToken) return;
+      state.yearsData = yearsPayload || {default_year: null, years: [], unknown: {match_count: 0}};
+      const current = state.year;
+      if (!validYearKeys().has(current)) Object.assign(state, readUrlState());
       renderYearControls();
       syncControlsFromState();
       syncUrl(false);
-      if (!state.year) {
-        setStatus('当前暂无已收录的对局记录。', 'empty');
-        renderRows({items: [], page: {index: 1, size: state.pageSize, total: 0, pages: 1}});
-        return;
+      if (!current || state.year !== current) loadMatches();
+    }).catch(error => {
+      if (token !== metadataToken) return;
+      state.yearsError = client.isPublic ? '加载年度目录失败，请稍后重试。' :
+        (error?.message || '加载年度目录失败，请稍后重试。');
+      // A directory failure must not replace the requested year's game list.
+      if (!state.year) setStatus(state.yearsError, 'error');
+      else renderYearHeading();
+    });
+
+    client.catalogOptions().then(optionsPayload => {
+      if (token !== metadataToken) return;
+      state.tournaments = (optionsPayload?.tournaments || []).filter(item => item.category !== 'archive_only');
+      state.catalogReady = true;
+      const current = state.tournament;
+      populateCategoryOptions();
+      populateTournamentOptions();
+      if (current !== state.tournament) {
+        state.page = 1;
+        syncUrl(false);
+        if (state.year) loadMatches();
       }
-      await loadMatches();
-    } catch (error) {
-      setStatus(client.isPublic ? '加载年度目录失败，请稍后重试。' : (error && error.message ? error.message : '加载年度目录失败，请稍后重试。'), 'error');
-    }
+    }).catch(() => {}); // The tournament menu is not required to query games.
   }
 
   function init() {

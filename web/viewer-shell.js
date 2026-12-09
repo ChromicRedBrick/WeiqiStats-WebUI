@@ -454,7 +454,7 @@
 
     function commandDefinitions() {
       if (standalone) return [
-        {section: 'nav', label: '赛事档案', icon: 'calendar', keywords: '赛事 目录', run: () => { location.href = 'index.html'; }},
+        {section: 'nav', label: '赛事档案', icon: 'calendar', keywords: '赛事 目录', run: () => { location.href = 'tournaments.html'; }},
         {section: 'nav', label: '年度对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
         {section: 'nav', label: '人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
         {section: 'nav', label: '对手交锋', icon: 'person', keywords: '对手 交锋', run: () => { location.href = 'head-to-head.html'; }},
@@ -591,12 +591,12 @@
           .slice(0, 6)
           .map(edition => ({
             kind: 'edition',
-            label: `${edition.tournament_short} ${M.editionLabel(edition)}`,
+            label: M.editionListTitle(edition),
             meta: `${edition.year} · ${edition.champion ? `冠军 ${edition.champion}` : '冠军待定'}`,
             badge: edition.id === currentEdition() ? '当前' : '',
             icon: 'calendar',
             run: () => {
-              if (standalone) location.href = 'index.html?ed=' + encodeURIComponent(edition.id);
+              if (standalone) location.href = 'tournaments.html?ed=' + encodeURIComponent(edition.id);
               else window.GoViewerNavigate?.loadEdition?.(edition.id);
             }
           }));
@@ -624,7 +624,7 @@
             meta: `${M.matchResult(item)} · ${M.dateLabel(item.date)}${item.has_sgf || item.sgf?.present ? ' · 有棋谱' : ''}`,
             icon: 'bracket',
             run: () => {
-              if (standalone) location.href = 'index.html?' + new URLSearchParams({ed: item.edition_id, match: item.id, ...(item.has_sgf ? {tab: 'sgf'} : {})});
+              if (standalone) location.href = 'tournaments.html?' + new URLSearchParams({ed: item.edition_id, match: item.id, ...(item.has_sgf ? {tab: 'sgf'} : {})});
               else if (window.GoViewerTable?.focusMatch) window.GoViewerTable.focusMatch(item.id, item.edition_id);
               else window.GoViewerNavigate?.focusMatch?.(item.id, item.edition_id);
             }
@@ -835,7 +835,7 @@
   function mountStandaloneHeader() {
     const {standalonePage: active} = document.body.dataset;
     const navItems = [
-      {key: 'tournaments', label: '赛事资料', href: 'index.html'},
+      {key: 'tournaments', label: '赛事资料', href: 'tournaments.html'},
       {key: 'annual', label: '年度对局', href: 'annual.html'},
       {key: 'players', label: '人物档案', href: 'players.html'},
       {key: 'ratings', label: '等级分', href: 'ratings.html'}
@@ -942,7 +942,7 @@
               <div class="ui-settings-row ui-settings-row--width">
                 <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
                 <div class="ui-settings-slider-wrap">
-                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="100" aria-label="横向宽度">
+                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
                   <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
                   <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
                 </div>
@@ -1006,6 +1006,29 @@
         window.GoViewerFlags.setBasis(btn.dataset.flagBasis);
       }));
       window.addEventListener('go:flag-basis-changed', sync);
+      sync();
+    }
+    if (panel && window.GoViewerFlags && !panel.querySelector('[data-opp-region-basis]')) {
+      panel.querySelector('[data-flag-basis]')?.closest('.ui-settings-row').insertAdjacentHTML('afterend', `
+        <div class="ui-settings-row">
+          <span class="ui-settings-label">对手地区统计</span>
+          <div class="view-toggle-group ui-settings-group" role="group" aria-label="对手地区统计">
+            <button class="view-toggle-btn" type="button" data-opp-region-basis="association" title="按对局当时所属棋院归类；不确定时用国籍">棋院</button>
+            <button class="view-toggle-btn" type="button" data-opp-region-basis="nationality">国籍</button>
+          </div>
+        </div>`);
+      const flags = window.GoViewerFlags;
+      const buttons = panel.querySelectorAll('[data-opp-region-basis]');
+      const sync = () => {
+        const basis = flags.getOpponentRegionBasis();
+        buttons.forEach(btn => {
+          const active = btn.dataset.oppRegionBasis === basis;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      };
+      buttons.forEach(btn => btn.addEventListener('click', () => flags.setOpponentRegionBasis(btn.dataset.oppRegionBasis)));
+      window.addEventListener('go:opponent-region-basis-changed', sync);
       sync();
     }
     if (panel && !panel.querySelector('[data-current-rank-pref]')) {

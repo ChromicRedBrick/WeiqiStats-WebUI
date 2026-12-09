@@ -26,6 +26,23 @@
     </div>
   </nav>
   <main class="player-page-main" id="playerProfile" aria-live="polite"></main>
+  <dialog id="playerStatsExportDialog" class="export-dialog" aria-labelledby="playerStatsExportTitle">
+    <div class="modal-header">
+      <h3 id="playerStatsExportTitle">导出战绩截图</h3>
+      <button type="button" class="close-btn" data-ui-dialog-close aria-label="关闭导出">×</button>
+    </div>
+    <div class="modal-body">
+      <label class="export-check" for="playerStatsCaption">
+        <input type="checkbox" id="playerStatsCaption" data-opp-region-caption aria-describedby="playerStatsExportHint">
+        <span>附上棋院统计图注</span>
+      </label>
+      <p class="export-setting-hint" id="playerStatsExportHint"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-gold" data-player-stats-export-confirm>导出 PNG 图片</button>
+        <button type="button" class="btn" data-ui-dialog-close>取消</button>
+      </div>
+    </div>
+  </dialog>
   <script defer src="viewer-data-client.js"></script>
   <script defer src="viewer-model.js"></script>
   <script defer src="viewer-flags.js"></script>

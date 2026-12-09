@@ -71,6 +71,16 @@
     return (list || []).slice().sort((a, b) => compareEditions(a, b, sort));
   }
 
+  function sortSingleTournamentEditions(list, sort = 'desc') {
+    const chronological = sortEditions(list, sort);
+    const numbered = item => Number.isInteger(item?.edition_number) && item.edition_number > 0;
+    const direction = sort === 'asc' ? 1 : -1;
+    const explicit = chronological.filter(numbered)
+      .sort((a, b) => direction * (a.edition_number - b.edition_number));
+    let next = 0;
+    return chronological.map(item => numbered(item) ? explicit[next++] : item);
+  }
+
   function editionScoreClass(item) {
     return Array.from(String(item?.finals_score || '').trim()).length > 12 ? ' edition-item--long-score' : '';
   }
@@ -168,7 +178,20 @@
   }) {
     const M = root.GoViewerModel;
     const esc = M.escape;
-    const flagHtml = nationality => (typeof getFlagSvg === 'function' ? getFlagSvg({nationality}) : '');
+    const flagHtml = edition => {
+      if (typeof getFlagSvg !== 'function') return '';
+      const player = {nationality: edition.champion_nat};
+      if (edition.competition_type === 'team' || edition.competition_type === 'grouped') {
+        return getFlagSvg(player);
+      }
+      player.id = edition.champion_id;
+      const match = edition.champion_flag_match;
+      const date = match?.date || edition.end_date || edition.start_date || String(edition.year || '');
+      // A verified final-game affiliation is sufficient; otherwise the flag
+      // renderer can fetch a dated affiliation from the player's history.
+      if (match && root.GoViewerFlags?.playerCountry?.(player, match)) player.affiliations = [];
+      return getFlagSvg(player, match || (date ? {date} : undefined));
+    };
 
     const searchInput = document.getElementById('catalogSearchInput');
     const filterToggle = document.getElementById('catalogFilterToggle');
@@ -499,7 +522,7 @@
       const items = featuredData?.ongoing_editions ??
         index.filter(item => M.isMainOngoing(item, root.ALL_TOURNAMENTS_DATA));
       const ongoing = sortOngoingEditions(items.map(item => ({...indexById.get(item.id), ...item}))
-        .filter(item => item.category !== 'archive_only'), root.ALL_TOURNAMENTS_DATA);
+        .filter(item => item.category !== 'archive_only' && !M.editionHasChampion(item)), root.ALL_TOURNAMENTS_DATA);
       ongoingGroup.hidden = view !== 'home' || !ongoing.length;
       if (ongoingGroup.hidden) return;
       ongoingCount.textContent = String(ongoing.length);
@@ -683,9 +706,13 @@
       }
       const currentEd = typeof getCurrentEditionId === 'function' ? getCurrentEditionId() : '';
       const fragment = document.createDocumentFragment();
+      // Explicit edition order can intentionally differ from period dates.
+      const years = items.map(item => Number(item.year)).filter(Boolean);
+      const yearDirection = editionSort === 'asc' ? 1 : -1;
+      const groupByYear = years.every((year, i) => !i || (year - years[i - 1]) * yearDirection >= 0);
       let previousYear = null;
       items.forEach(item => {
-        if (item.year && item.year !== previousYear) {
+        if (groupByYear && item.year && item.year !== previousYear) {
           const year = document.createElement('div');
           year.className = 'edition-year';
           year.textContent = String(item.year);
@@ -699,8 +726,9 @@
         if (item.id === currentEd) btn.setAttribute('aria-current', 'true');
         btn.innerHTML = `
           <span>
-            <span class="edition-item-title">${esc(item.tournament_short)} ${esc(M.editionLabel(item))}</span>
-            <span class="edition-item-sub">${item.champion ? flagHtml(item.champion_nat) : ''} ${esc(M.editionChampionText(item))}</span>
+            <span class="edition-item-title">${esc(M.editionListTitle(item))}${!groupByYear && item.edition_number != null && item.year ? ' (' + esc(item.year) + ')' : ''}</span>
+            <span class="edition-item-sub">${item.champion ? flagHtml(item) : ''} ${esc(M.editionChampionText(item))}</span>
+            ${item.competition_tier_label ? `<span class="edition-item-tier">${esc(item.competition_tier_label)}</span>` : ''}
           </span>
           <span class="edition-item-badge">${esc(item.finals_score || '')}</span>
         `;
@@ -724,7 +752,7 @@
       const rowsHtml = allItems.map(t => {
         const pinned = pinSet.has(t.tournament_id);
         const span = formatYearSpan(t);
-        const subParts = [span, `${t.edition_count} 届`, t.latest_champion ? `最新：${t.latest_champion}` : ''].filter(Boolean);
+        const subParts = [t.competition_tier_label, span, `${t.edition_count} 届`, t.latest_champion ? `最新：${t.latest_champion}` : ''].filter(Boolean);
         return `
           <div class="catalog-tournament-row${t.tournament_id === activeTournamentId ? ' is-active' : ''}" data-tournament-id="${esc(t.tournament_id)}">
             <button type="button" class="catalog-tournament-btn" data-open-tournament="${esc(t.tournament_id)}" title="${esc(t.tournament_name)}">
@@ -775,8 +803,9 @@
           return `
             <button type="button" class="catalog-search-option edition-item${editionScoreClass(ed)}${active}" data-search-opt="${rowIdx}" data-open-edition="${esc(ed.id)}" data-tournament-id="${esc(ed.tournament_id || '')}" data-id="${esc(ed.id)}">
               <span>
-                <span class="edition-item-title">${esc(ed.tournament_short)} ${esc(M.editionLabel(ed))}${ed.edition_number != null && ed.year ? ` (${ed.year})` : ''}</span>
-                <span class="edition-item-sub">${ed.champion ? flagHtml(ed.champion_nat) : ''} ${esc(M.editionChampionText(ed))}</span>
+                <span class="edition-item-title">${esc(M.editionListTitle(ed))}${ed.edition_number != null && ed.year ? ` (${ed.year})` : ''}</span>
+                <span class="edition-item-sub">${ed.champion ? flagHtml(ed) : ''} ${esc(M.editionChampionText(ed))}</span>
+                ${ed.competition_tier_label ? `<span class="edition-item-tier">${esc(ed.competition_tier_label)}</span>` : ''}
               </span>
               <span class="edition-item-badge">${esc(ed.finals_score || '')}</span>
             </button>
@@ -795,7 +824,7 @@
               <button type="button" class="catalog-search-option catalog-tournament-btn${active}" data-search-opt="${rowIdx}" data-open-tournament="${esc(t.tournament_id)}" title="${esc(t.tournament_name)}">
                 <span class="catalog-tournament-main">
                   <span class="catalog-tournament-name">${esc(t.tournament_short)}${t.status_group === 'closed' ? '<span class="catalog-status-tag">停办</span>' : ''}</span>
-                  <span class="catalog-tournament-sub">${esc([span, `${t.edition_count} 届`].filter(Boolean).join(' · '))}</span>
+                  <span class="catalog-tournament-sub">${esc([t.competition_tier_label, span, `${t.edition_count} 届`].filter(Boolean).join(' · '))}</span>
                 </span>
               </button>
               <button type="button" class="catalog-pin-btn" data-toggle-pin="${esc(t.tournament_id)}" aria-pressed="${pinned}" title="${pinned ? '移出常用赛事' : '加入常用赛事'}" aria-label="${pinned ? '移出' : '加入'} ${esc(t.tournament_short)}">${pinned ? '★' : '☆'}</button>
@@ -837,7 +866,7 @@
       if (token !== tournamentToken) return payload?.items || [];
       activeTournamentId = tournamentId;
       activeTournamentMeta = payload?.tournament || null;
-      activeTournamentEditions = payload?.items || [];
+      activeTournamentEditions = sortSingleTournamentEditions(payload?.items || [], editionSort);
       root.GoStatsBoot?.mergeIndex?.(activeTournamentEditions);
       if (typeof onTournamentEditions === 'function') {
         onTournamentEditions(tournamentId, activeTournamentEditions, activeTournamentMeta);
@@ -1249,7 +1278,7 @@
         if (tBtn) {
           const tid = tBtn.dataset.openTournament;
           const fromAll = view === 'all';
-          openTournament(tid, '', {loadLatest: true, fromAll});
+          openTournament(tid, '', {fromAll});
         }
       });
 
@@ -1313,5 +1342,5 @@
     };
   }
 
-  root.GoViewerCatalog = {create, filterEditions, compareEditions, sortEditions, sortOngoingEditions, countryOf};
+  root.GoViewerCatalog = {create, filterEditions, compareEditions, sortEditions, sortSingleTournamentEditions, sortOngoingEditions, countryOf};
 })(typeof window === 'undefined' ? globalThis : window);

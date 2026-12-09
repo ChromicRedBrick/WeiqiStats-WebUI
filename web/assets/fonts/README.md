@@ -13,3 +13,5 @@
 | `CascadiaMono-Tabular.woff2` | Cascadia Mono | SIL OFL 1.1 | ASCII 可打印字符及常用围棋/排版标点（共 107 码位），用作 `--font-mono` 等宽数字与代码标识 |
 
 版权声明和完整许可分别见 [Noto Sans SC](OFL-NotoSansSC.txt)、[Noto Serif SC](OFL-NotoSerifSC.txt)、[LXGW WenKai](OFL-LXGWWenKai.txt) 和 [Cascadia Mono](OFL-CascadiaMono.txt)。
+
+导航首页的六份 GoStatsHome*.woff2 是上表字体的进一步裁剪和重命名，沿用对应的 OFL 许可，仅用于首页可见文字及 ASCII。首页文案变更后执行 python -m pip install "fonttools[woff]"，再从仓库根目录运行 python -B scripts/build_home_fonts.py。生成器会在缺少文案字形时停止，避免浏览器回退下载完整字体。

@@ -4,7 +4,7 @@
  * - 全局数据对象在页面其余脚本加载前即保持稳定引用；
  * - `window.ALL_TOURNAMENTS_DATA` 只是“已载入届次缓存”，不承载整库快照；
  * - `window.TOURNAMENTS_INDEX` 仅保存已接触届次的元数据缓存（不再是全库 5 MB 索引）；
- * - 本地 HTTP 请求 /api/page-data/bootstrap 获取棋手名录、全库统计、默认届次与冠军榜；
+ * - 本地 HTTP 请求轻量 bootstrap，获取目录摘要；棋手直接按需查询；
  * - 公开站仅按需请求常用赛事、榜单、版本与当前届次，不拉取全量目录。
  */
 (function (root) {
@@ -51,6 +51,7 @@
     indexItemFromEdition,
     mergeIndex,
     readFeaturedPreference,
+    loadLeaderboards,
   };
 
   function readFeaturedPreference() {
@@ -73,21 +74,32 @@
     const tournament = data.tournament || {};
     const champion = data.champion || {};
     const runnerUp = data.runner_up || {};
+    const teamChampion = data.team_competition?.champion;
+    const teamRunnerUp = data.team_competition?.runner_up;
+    const groups = data.podium_groups || [];
+    const groupNames = field => groups.filter(g => g[field])
+      .map(g => `${g.group_label}：${g[field]}`).join('；');
+    const teamName = team => {
+      const zh = team?.name_zh || '';
+      const native = team?.name_native || '';
+      return zh && native && zh !== native ? `${zh}（${native}）` : zh || native;
+    };
     return {
       id: edition.id,
       tournament_id: tournament.id,
       tournament_short: tournament.short_name,
       tournament_name: tournament.name_zh,
       edition_number: edition.edition_number,
+      sponsor_title: edition.sponsor_title,
       seq: edition.chronological_order,
       year: edition.year,
       start_date: edition.start_date,
       end_date: edition.end_date,
-      champion: champion.name_zh || '',
-      champion_nat: champion.nationality || null,
+      champion: teamName(teamChampion) || groupNames('champion_name') || champion.name_zh || '',
+      champion_nat: teamChampion?.region || champion.nationality || null,
       champion_id: champion.id || edition.champion_id || null,
-      runner_up: runnerUp.name_zh || '',
-      runner_up_nat: runnerUp.nationality || null,
+      runner_up: teamName(teamRunnerUp) || groupNames('runner_up_name') || runnerUp.name_zh || '',
+      runner_up_nat: teamRunnerUp?.region || runnerUp.nationality || null,
       runner_up_id: runnerUp.id || edition.runner_up_id || null,
       finals_score: edition.finals_score,
       finals_type: edition.finals_type,
@@ -100,7 +112,7 @@
       category: tournament.category,
       status: tournament.status,
       domestic_country: null,
-      competition_type: (data.podium_groups || []).length ? 'grouped'
+      competition_type: groups.length ? 'grouped'
         : (data.team_competition || tournament.competition_type === 'team' ? 'team' : 'individual'),
       match_count: (data.counts || {}).match_count,
       sgf_count: (data.counts || {}).sgf_count,
@@ -150,20 +162,10 @@
       boot.defaultEdition = (featured && featured.default_edition) || null;
       if (boot.defaultEdition) mergeIndex([boot.defaultEdition]);
       if (requestedData) mergeIndex([indexItemFromEdition(requestedData)]);
-      const activeTid = (requestedData && requestedData.tournament && requestedData.tournament.id)
-        || (boot.defaultEdition && boot.defaultEdition.tournament_id);
+      const activeTid = requestedData?.tournament?.id;
       if (activeTid) {
         client.tournamentEditions(activeTid).catch(() => null);
       }
-      client.leaderboards().then(payload => {
-        const ranking = root.CHAMPIONS_RANKING;
-        ranking.splice(0, ranking.length,
-          ...(payload.items || []).map(item => ({
-            id: item.id, name: item.name, nationality: item.nationality,
-            kiin: item.kiin, titles: item.titles,
-          })));
-        root.dispatchEvent(new CustomEvent('go-stats:leaderboards'));
-      }).catch(() => {});
     } catch (error) {
       boot.error = error;
       root.dispatchEvent(new CustomEvent('go-stats:boot-error', {detail: {error}}));
@@ -177,7 +179,7 @@
       const requestedEd = requestedEditionFromUrl();
       const isPlayerPage = /\/player\.html$/i.test((root.location && root.location.pathname) || '');
       const tasks = [
-        client.bootstrap(),
+        client.bootstrap({compact: true}),
         client.catalogFeatured(readFeaturedPreference()).catch(() => null),
       ];
       if (!isPlayerPage && requestedEd) {
@@ -203,18 +205,9 @@
           Object.assign(root.PLAYER_NAME_ALIASES, payload.playerAliases.names || {});
         }
       }
-      if (!isPlayerPage) {
-        const targetEd = requestedEd || (boot.defaultEdition && boot.defaultEdition.id) || '';
-        const targetTid = (requestedData && requestedData.tournament && requestedData.tournament.id)
-          || (boot.defaultEdition && boot.defaultEdition.tournament_id) || '';
-        const followups = [];
-        if (!requestedEd && targetEd) {
-          followups.push(client.ensureEdition(targetEd).catch(() => null));
-        }
-        if (targetTid) {
-          followups.push(client.tournamentEditions(targetTid).catch(() => null));
-        }
-        if (followups.length) await Promise.all(followups);
+      const targetTid = requestedData?.tournament?.id;
+      if (!isPlayerPage && targetTid) {
+        client.tournamentEditions(targetTid).catch(() => null);
       }
       root.dispatchEvent(new CustomEvent('go-stats:bootstrap-ready', {detail: payload || {}}));
     } catch (error) {
@@ -222,6 +215,26 @@
       root.dispatchEvent(new CustomEvent('go-stats:boot-error', {detail: {error}}));
       throw error;
     }
+  }
+
+  let leaderboardPromise = null;
+  function loadLeaderboards() {
+    if (!isPublic) return Promise.resolve();
+    if (!leaderboardPromise) {
+      leaderboardPromise = client.leaderboards().then(payload => {
+        const ranking = root.CHAMPIONS_RANKING;
+        ranking.splice(0, ranking.length,
+          ...(payload.items || []).map(item => ({
+            id: item.id, name: item.name, nationality: item.nationality,
+            kiin: item.kiin, titles: item.titles,
+          })));
+        root.dispatchEvent(new CustomEvent('go-stats:leaderboards'));
+      }).catch(error => {
+        leaderboardPromise = null;
+        throw error;
+      });
+    }
+    return leaderboardPromise;
   }
 
   if (mode === 'public') boot.ready = startPublic();

@@ -427,7 +427,9 @@
     }
     if (source.matches('.team-ties-grid, .team-games-grid')) {
       Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
-    } else if (source.matches('.team-tie, .team-lineup-header, .team-lineup thead, .team-lineup tbody, .team-lineup tr, .team-lineup th, .team-lineup td')) {
+    } else if (source.matches('.team-lineup-header')) {
+      Object.assign(copy.style, {width: '100%', height: 'auto', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.team-tie, .team-lineup thead, .team-lineup tbody, .team-lineup tr, .team-lineup th, .team-lineup td')) {
       Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-lineup-player-inner')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
@@ -437,8 +439,12 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '0 1 auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-lineup-detail, .team-lineup-result, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .team-member-role')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
-    } else if (source.matches('.team-lineup-meta, .team-lineup-score, .team-lineup-score-team, .team-lineup-note, .team-round-meta')) {
+    } else if (source.matches('.team-lineup-score')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', marginLeft: 'auto', whiteSpace: 'nowrap'});
+    } else if (source.matches('.team-lineup-meta, .team-lineup-score-team, .team-lineup-note, .team-round-meta')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.league-double-win, .finals-container.finals-horizontal .finals-head .finals-score')) {
+      copy.style.marginLeft = 'auto';
     }
     if (source.matches('.stage-bridge')) {
       const makeBridgeLine = pseudo => {
@@ -708,7 +714,7 @@
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
       // Layout containers can be as tall as the viewport; crop to painted bracket content.
-      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-knockout .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
+      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-knockout .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
         .filter(el => getComputedStyle(el).display !== 'none')
         .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
       const left = Math.floor(Math.min(...boxes.map(r => (r.left - origin.left) / zoom)));
@@ -764,22 +770,39 @@
       const fontScale = Math.max(0.75, Math.min(2, parseFloat(palette.getPropertyValue('--ui-font-scale')) || 1));
       const bodySize = `${Math.round(13 * fontScale * 10) / 10}px`;
       const titleSize = `${Math.round(22 * fontScale * 10) / 10}px`;
+      const headerBg = palette.getPropertyValue('--bg-secondary').trim() || background;
+      const borderSubtle = palette.getPropertyValue('--border-color').trim()
+        || palette.getPropertyValue('--border-subtle').trim()
+        || 'rgba(128,128,128,0.22)';
+      const textSecondary = palette.getPropertyValue('--text-secondary').trim() || text;
+      const textMuted = palette.getPropertyValue('--text-muted').trim() || textSecondary;
+      const badgeBg = palette.getPropertyValue('--bg-tertiary').trim() || background;
       const webHeader = headerStyle.value === 'web';
       const header = webHeader ? webpageHeader(width) : document.createElement('div');
       if (!webHeader) {
         header.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-        Object.assign(header.style, {width: width + 'px', padding: '22px 32px 16px', boxSizing: 'border-box',
-          background, color: text, fontFamily: font, fontSize: bodySize, lineHeight: '1.6'});
+        Object.assign(header.style, {width: width + 'px', padding: '22px 24px 16px', boxSizing: 'border-box',
+          background: headerBg, borderBottom: `1px solid ${borderSubtle}`,
+          color: text, fontFamily: font, fontSize: bodySize, lineHeight: '1.6'});
         if (isDraw) header.style.textAlign = 'center';
-        const summary = [
-          context.statusText ? escape(context.statusText) : '',
-          ...[['冠军', context.champion], ['亚军', context.runner], [context.scoreLabel || '决赛总比分', context.score]]
-            .filter(([, value]) => value && value !== '待定' && (!isDraw || value !== '—'))
-            .map(([label, value]) => `${escape(label)}：${escape(value)}`)
-        ].filter(Boolean).join('　');
-        header.innerHTML = `<h1 style="font-size:${titleSize};line-height:1.4;margin:0 0 10px">${escape(context.title)}</h1>
-        ${summary ? `<p style="margin:0">${summary}</p>` : ''}
-        <p style="margin:4px 0 0">${escape(context.period)}${context.rules ? `　${escape(context.rules)}` : ''}</p>`;
+        const resultParts = [
+          ['冠军', context.champion],
+          ['亚军', context.runner],
+          [context.scoreLabel || '决赛总比分', context.score],
+        ]
+          .filter(([, value]) => value && value !== '待定' && (!isDraw || value !== '—'))
+          .map(([label, value]) => `${escape(label)}：${escape(value)}`);
+        const statusBadge = context.statusText
+          ? `<span style="display:inline-block;padding:1px 8px;border-radius:3px;background:${badgeBg};border:1px solid ${borderSubtle};color:${textSecondary};font-size:0.9em;line-height:1.45;vertical-align:baseline;margin-right:8px">${escape(context.statusText)}</span>`
+          : '';
+        const periodAndRules = [context.period, context.rules].filter(Boolean).map(escape).join(' · ');
+        const metaLines = resultParts.length > 0
+          ? `<p style="margin:0;color:${textSecondary};font-weight:500">${statusBadge}${resultParts.join('　')}</p>${periodAndRules ? `<p style="margin:5px 0 0;color:${textMuted}">${periodAndRules}</p>` : ''}`
+          : (statusBadge || periodAndRules)
+            ? `<p style="margin:0;color:${textMuted}">${statusBadge}${periodAndRules}</p>`
+            : '';
+        header.innerHTML = `<h1 style="font-size:${titleSize};line-height:1.35;letter-spacing:-0.01em;margin:0 0 8px;color:${text}">${escape(context.title)}</h1>
+        ${metaLines}`;
         const h1 = header.querySelector('h1');
         if (h1) {
           Object.assign(h1.style, {
@@ -856,6 +879,20 @@
     link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
+  let exportFlagsTask = null;
+  function loadExportFlags() {
+    if (window.GO_EXPORT_FLAGS) return Promise.resolve();
+    if (!exportFlagsTask) {
+      exportFlagsTask = new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = 'data/export_flags.js';
+        script.onload = resolve;
+        script.onerror = () => { exportFlagsTask = null; resolve(); };
+        document.head.append(script);
+      });
+    }
+    return exportFlagsTask;
+  }
   async function exportImage(type) {
     if (busy) return; busy = true; pngButton.disabled = svgButton.disabled = headerStyle.disabled = true;
     if (omitNote) omitNote.disabled = true;
@@ -869,6 +906,12 @@
     if (scopeSelect) scopeSelect.disabled = true;
     status.textContent = '正在生成完整对阵图…';
     try {
+      await Promise.all([
+        loadExportFlags(),
+        (showRoundNumber?.checked || showMatchNumber?.checked)
+          ? window.GoNumbering?.ensureLoaded() : null,
+      ]);
+      if (showRoundNumber?.checked || showMatchNumber?.checked) window.GoNumbering?.decorate(document);
       const snap = await snapshot();
       download(type === 'png' ? await rasterize(snap) : new Blob([snap.svg], {type:'image/svg+xml;charset=utf-8'}), snap.filename + '.' + type);
       status.textContent = `已生成 ${type.toUpperCase()}，请在浏览器下载列表查看。`;

@@ -49,6 +49,23 @@
   try { basis = normalizeBasis(root.localStorage?.getItem(preferenceKey)); } catch (_) {}
   const syncBasisAttribute = () => root.document?.documentElement?.setAttribute('data-player-flag-basis', basis);
   syncBasisAttribute();
+  // Separate from the display-only player flag setting.
+  const opponentBasisKey = 'go_opponent_region_basis_v1';
+  const opponentCaptionKey = 'go_opponent_region_export_caption_v1';
+  function readPreference(key) {
+    try { return root.localStorage?.getItem(key); } catch (_) { return null; }
+  }
+  let opponentBasis = readPreference(opponentBasisKey) === 'nationality' ? 'nationality' : 'association';
+  let opponentCaption = readPreference(opponentCaptionKey) === '1';
+  function setOpponentRegionSettings(key, value, persist = true) {
+    if (key === opponentBasisKey) opponentBasis = value === 'nationality' ? 'nationality' : 'association';
+    if (key === opponentCaptionKey) opponentCaption = value === '1';
+    if (persist) {
+      try { root.localStorage?.setItem(key, value); } catch (_) {}
+    }
+    if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent(
+      key === opponentBasisKey ? 'go:opponent-region-basis-changed' : 'go:opponent-region-caption-changed'));
+  }
   function associationCountry(value) {
     const name = String(value || '').trim();
     if (/海峰棋院|台湾棋院|台灣棋院|臺灣棋院|中国围棋会|中國圍棋會|中華職業圍棋協會/.test(name)) return 'TPE';
@@ -98,11 +115,27 @@
     if (basis === 'hidden') return `<span${attrs} hidden></span>`;
     return markup(basis === 'association' && association ? association : nationality).replace(/^(<\w+)/, '$1' + attrs);
   }
-  function html(value, match) {
+  function listMatchCountry(player, match) {
+    const black = match?.black_player?.id || match?.black_player_id;
+    const white = match?.white_player?.id || match?.white_player_id;
+    const recorded = player.id === black ? match?.black_association :
+      player.id === white ? match?.white_association : '';
+    const country = associationCountry(recorded) || playerCountry(player, match);
+    if (country) return country;
+    const periods = player.affiliations || [];
+    // Do not project today's affiliation into a gap in a known transfer history.
+    if (periods.some(period => period.start_date || period.end_before)) return '';
+    const known = new Set(periods.map(period => associationCountry(period.kiin)).filter(Boolean));
+    if (known.size === 1) return [...known][0];
+    return known.size ? '' : associationCountry(player.default_kiin);
+  }
+  function html(value, match, options) {
     if (!value || typeof value !== 'object') return markup(value);
     const nat = value.nationality || '';
-    const association = playerCountry(value, match);
-    const needsHistory = match?.date && value.id && !Array.isArray(value.affiliations);
+    // A complete list result carries its players' affiliation periods and recorded game affiliations.
+    const hydratedList = options?.hydratedList === true;
+    const association = hydratedList ? listMatchCountry(value, match) : playerCountry(value, match);
+    const needsHistory = !hydratedList && match?.date && value.id && !Array.isArray(value.affiliations);
     const attrs = ` data-player-flag-nationality="${escape(nat)}" data-player-flag-association="${escape(association)}"` +
       (needsHistory ? ` data-player-flag-id="${escape(value.id)}" data-player-flag-date="${escape(match.date)}"` : '');
     if (needsHistory && basis === 'association') scheduleHistory();
@@ -154,9 +187,16 @@
   }
   if (root.addEventListener) root.addEventListener('storage', event => {
     if (event.key === preferenceKey) setBasis(event.newValue);
+    if (event.key === opponentBasisKey || event.key === opponentCaptionKey) {
+      setOpponentRegionSettings(event.key, event.newValue, false);
+    }
   });
   const api = {countries, aliases, normalize, info, html, associationCountry, playerCountry, setBasis,
-    getBasis: () => basis, loadHistories};
+    getBasis: () => basis, loadHistories,
+    getOpponentRegionBasis: () => opponentBasis,
+    setOpponentRegionBasis: value => setOpponentRegionSettings(opponentBasisKey, value),
+    getOpponentRegionCaption: () => opponentCaption,
+    setOpponentRegionCaption: value => setOpponentRegionSettings(opponentCaptionKey, value ? '1' : '0')};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerFlags = api;
 })(typeof window === 'undefined' ? globalThis : window);

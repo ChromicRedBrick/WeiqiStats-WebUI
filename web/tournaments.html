@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <script>window.GO_STATS_DATA_MODE = "public";</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>赛事资料 · 国际围棋赛事档案</title>
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <!-- Catalog, editions and export assets load on demand. -->
+
+  <link rel="stylesheet" href="viewer-tokens.css">
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="viewer-bracket-orient.css">
+  <link rel="stylesheet" href="viewer-sgf.css">
+  <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-tournaments.css">
+</head>
+<body data-view-mode="wiki" data-boot-index="1" data-edition-state="directory">
+  <script src="viewer-theme-boot.js"></script>
+
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <a class="header-brand header-brand-link" href="index.html" aria-label="返回首页">
+      <div class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></div>
+      <div class="title-group"><h1>国际围棋赛事档案</h1><p id="dataSummary">加载中…</p></div>
+    </a>
+    <nav class="global-nav" id="globalNav" aria-label="全局导航">
+      <button class="nav-link is-active" id="btnNavTournaments" type="button" aria-current="page">赛事资料</button>
+      <a class="nav-link" id="btnNavAnnual" href="annual.html">年度对局</a>
+      <a class="nav-link" id="btnPeople" href="players.html">人物档案</a>
+      <a class="nav-link" id="btnRatings" href="ratings.html">等级分</a>
+
+
+    </nav>
+    <div class="header-center header-search-shell">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.5"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.5"/></svg>
+      <input type="search" id="searchInput" class="search-input" aria-label="搜索棋手或赛事" autocomplete="off" placeholder="搜索棋手、赛事或年份">
+      <button class="command-trigger command-trigger--inline" id="btnCommand" type="button" aria-label="打开命令菜单" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="打开命令菜单（Ctrl+K）">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 7 4 12l5 5M15 7l5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <kbd class="command-trigger-kbd">Ctrl K</kbd>
+      </button>
+      <div id="searchDropdown" class="search-dropdown"></div>
+    </div>
+    <div class="header-actions">
+      <details class="ui-settings-menu" id="uiSettingsMenu">
+        <summary class="btn btn-sm ui-settings-trigger" id="btnUiSettings" aria-haspopup="true">界面设置</summary>
+        <div class="ui-settings-panel" role="group" aria-label="界面设置">
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">外观主题</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
+              <button class="view-toggle-btn" id="btnThemeLight" data-theme-option="light" type="button" aria-pressed="false" title="浅色外观">浅色</button>
+              <button class="view-toggle-btn" id="btnThemeDark" data-theme-option="dark" type="button" aria-pressed="false" title="深色外观">深色</button>
+              <button class="view-toggle-btn" id="btnThemeAuto" data-theme-option="auto" type="button" aria-pressed="false" title="跟随系统外观">跟随系统</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">密度</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="密度">
+              <button class="view-toggle-btn" data-density-option="compact" type="button" aria-pressed="true">紧凑</button>
+              <button class="view-toggle-btn" data-density-option="standard" type="button" aria-pressed="false">标准</button>
+              <button class="view-toggle-btn" data-density-option="comfortable" type="button" aria-pressed="false">宽松</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <label class="ui-settings-label" for="rngFontScale">字号</label>
+            <div class="ui-settings-slider-wrap">
+              <input class="ui-settings-range" id="rngFontScale" data-font-scale-range type="range" min="90" max="125" step="5" value="100" aria-label="字号">
+              <span class="ui-settings-value" data-font-scale-value>100%</span>
+              <button class="btn btn-sm ui-settings-reset" data-font-scale-reset type="button" title="恢复默认字号" disabled>重置</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">纸面色调</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="纸面色调">
+              <button class="view-toggle-btn" data-tone-option="paper" type="button" aria-pressed="true" title="温润宣纸档案底色（默认）">宣纸</button>
+              <button class="view-toggle-btn" data-tone-option="snow" type="button" aria-pressed="false" title="接近纯白的洁净纸面">净白</button>
+              <button class="view-toggle-btn" data-tone-option="neutral" type="button" aria-pressed="false" title="清爽淡灰中性底色">素白</button>
+              <button class="view-toggle-btn" data-tone-option="celadon" type="button" aria-pressed="false" title="清淡竹青青瓷底色">青瓷</button>
+              <button class="view-toggle-btn" data-tone-option="parchment" type="button" aria-pressed="false" title="复古缃黄棋谱纸面">缃黄</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">界面字体</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面字体">
+              <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="true" title="全站默认使用思源黑体">思源黑体</button>
+              <button class="view-toggle-btn" data-ui-font-option="serif" type="button" aria-pressed="false" title="全站使用思源宋体">思源宋体</button>
+              <button class="view-toggle-btn" data-ui-font-option="kai" type="button" aria-pressed="false" title="全站使用霞鹜文楷">霞鹜文楷</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">主色</span>
+            <div class="ui-settings-accents" role="group" aria-label="主色">
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="黛蓝" aria-pressed="true" title="黛蓝"></button>
+              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="群青" aria-pressed="false" title="群青"></button>
+              <button class="ui-accent-dot" data-accent-option="sky" type="button" aria-label="天青" aria-pressed="false" title="天青"></button>
+              <button class="ui-accent-dot" data-accent-option="teal" type="button" aria-label="松石" aria-pressed="false" title="松石"></button>
+              <button class="ui-accent-dot" data-accent-option="violet" type="button" aria-label="紫棠" aria-pressed="false" title="紫棠"></button>
+              <button class="ui-accent-dot" data-accent-option="plum" type="button" aria-label="梅绛" aria-pressed="false" title="梅绛"></button>
+              <button class="ui-accent-dot" data-accent-option="amber" type="button" aria-label="榧木" aria-pressed="false" title="榧木"></button>
+              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="水墨" aria-pressed="false" title="水墨"></button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">对局配色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="对局配色">
+              <button class="view-toggle-btn" data-result-color-option="off" type="button" aria-pressed="true" title="对局列表与对阵图默认使用素色，仅以字重区分胜者">素色</button>
+              <button class="view-toggle-btn" data-result-color-option="on" type="button" aria-pressed="false" title="对局列表与对阵图以红胜绿负标示">红绿</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">表格底色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="表格底色">
+              <button class="view-toggle-btn" data-table-zebra-option="on" type="button" aria-pressed="true" title="启用奇偶双色交错底色，便于横向核对长行">交错</button>
+              <button class="view-toggle-btn" data-table-zebra-option="off" type="button" aria-pressed="false" title="使用统一纯白或纯黑底色">纯色</button>
+            </div>
+          </div>
+          <details class="ui-settings-advanced" id="uiSettingsAdvanced">
+            <summary class="ui-settings-advanced-summary">更多设置</summary>
+            <div class="ui-settings-advanced-body">
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">预设</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
+                  <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（浅色紧凑）">档案</button>
+                  <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（随系统标准）">阅读</button>
+                  <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
+                  <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
+                  <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">标题字体</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="标题字体">
+                  <button class="view-toggle-btn" data-title-font-option="inherit" type="button" aria-pressed="false" title="标题跟随正文字体">同正文</button>
+                  <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="true" title="标题使用思源宋体">宋体</button>
+                  <button class="view-toggle-btn" data-title-font-option="kai" type="button" aria-pressed="false" title="标题使用霞鹜文楷">文楷</button>
+                  <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用思源黑体">黑体</button>
+                </div>
+              </div>
+              <div class="ui-settings-row ui-settings-row--width">
+                <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
+                <div class="ui-settings-slider-wrap">
+                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
+                  <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
+                  <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">棋盘</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
+                  <button class="view-toggle-btn" data-board-option="wood" type="button" aria-pressed="true">木纹</button>
+                  <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
+                  <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
+      <button class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" type="button" aria-pressed="false" title="开启后隐藏胜负赛果，点击单局可单独揭示">防剧透</button>
+
+
+      <button class="nav-toggle" id="btnNavToggle" type="button" aria-label="打开导航" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+
+  <!-- Main Workspace -->
+  <div class="app-container">
+
+    <!-- Left Sidebar: On-demand Tournament & Edition Directory -->
+    <div class="catalog-backdrop" id="catalogBackdrop" hidden></div>
+    <aside class="app-sidebar" id="editionCatalog" aria-label="赛事目录">
+      <div class="sidebar-heading">
+        <span class="sidebar-heading-title">赛事目录</span>
+        <span id="sidebarCount" class="sidebar-heading-count"></span>
+        <button class="sidebar-collapse-btn" id="btnCollapseSidebar" type="button" aria-controls="editionCatalog" aria-expanded="true" title="收起赛事目录 (Ctrl+B)" aria-label="收起赛事目录">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 4.5v15M15.5 9.5 13 12l2.5 2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="btn catalog-close" id="closeEditionCatalog" type="button">关闭</button>
+      </div>
+      <div class="catalog-bar" id="catalogControls">
+        <input id="catalogSearchInput" class="catalog-search-input" type="search" aria-label="搜索赛事、年份或届次" placeholder="搜赛事、年份或届次，如 三星杯 2024" autocomplete="off">
+        <button id="catalogFilterToggle" class="catalog-filter-btn" type="button" aria-expanded="false" aria-controls="catalogFilterPanel"><span>筛选</span><span id="catalogFilterBadge" class="catalog-filter-badge" hidden>0</span></button>
+      </div>
+      <div id="catalogFilterPanel" class="catalog-filter-panel" hidden>
+        <span class="catalog-field-label" id="categoryFilterLabel">赛事大类</span>
+        <div id="categoryFilter" class="category-shortcuts" role="group" aria-labelledby="categoryFilterLabel"></div>
+        <div id="domesticCountrySection" hidden>
+          <span class="catalog-field-label" id="domesticCountryLabel">国内棋战地区</span>
+          <div id="domesticCountryFilter" class="category-shortcuts" role="group" aria-labelledby="domesticCountryLabel"></div>
+        </div>
+        <span class="catalog-field-label" id="statusFilterLabel">赛事状态</span>
+        <div id="catalogStatusFilter" class="catalog-status-group" role="group" aria-labelledby="statusFilterLabel"></div>
+        <label class="catalog-field-label" for="competitionTypeFilter">比赛形式</label>
+        <select id="competitionTypeFilter"><option value="all">全部形式</option><option value="individual">个人赛</option><option value="team">团体赛</option><option value="grouped">分组赛</option></select>
+        <span class="catalog-field-label" id="catalogYearRangeLabel">年份范围</span>
+        <div class="catalog-year-range" role="group" aria-labelledby="catalogYearRangeLabel">
+          <input id="catalogYearFrom" type="number" min="1900" max="2100" inputmode="numeric" aria-label="起始年份" placeholder="起始年">
+          <span aria-hidden="true">～</span>
+          <input id="catalogYearTo" type="number" min="1900" max="2100" inputmode="numeric" aria-label="结束年份" placeholder="结束年">
+        </div>
+        <div class="catalog-filter-footer">
+          <span id="catalogSummary" class="catalog-summary" role="status" aria-live="polite"></span>
+          <div class="catalog-filter-actions">
+            <button id="catalogFilterReset" class="btn btn-small" type="button">重置</button>
+            <button id="catalogFilterClose" class="btn btn-small" type="button">收起</button>
+          </div>
+        </div>
+      </div>
+      <div id="catalogActiveFilters" class="catalog-active-filters" aria-label="已选筛选条件" hidden></div>
+      <details class="sidebar-ongoing-group" id="ongoingEditionsGroup" open hidden>
+        <summary class="sidebar-ongoing-summary">
+          <span>本赛进行中</span>
+          <span class="sidebar-ongoing-count" id="ongoingEditionsCount"></span>
+        </summary>
+        <div class="sidebar-ongoing-list" id="ongoingEditionsList" role="group" aria-label="本赛进行中届次"></div>
+      </details>
+      <div id="catalogSubheader" class="catalog-subheader" hidden></div>
+      <div class="aside-list" id="editionList"></div>
+      <div class="sidebar-footer">国际围棋赛事档案</div>
+      <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="调整赛事目录宽度" aria-controls="editionList" aria-valuemin="13" aria-valuemax="26" aria-valuenow="17.25" tabindex="0" title="拖动调整宽度；双击恢复默认"></div>
+    </aside>
+
+    <!-- Main View: Tournament Banner & Bracket -->
+    <main id="mainView" class="app-main" data-view-mode="wiki">
+      <div class="workspace-toolbar">
+        <button class="btn sidebar-expand-btn" id="btnExpandSidebar" type="button" aria-controls="editionCatalog" aria-expanded="false" title="展开赛事目录 (Ctrl+B)" aria-label="展开赛事目录">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 4.5v15M13 9.5 15.5 12 13 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>赛事目录</span>
+        </button>
+        <nav class="breadcrumbs" aria-label="当前位置">
+          <button class="crumb" id="crumbHome" type="button">赛事资料</button>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <button class="crumb crumb-object" id="currentTournamentLabel" type="button">对阵图</button>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <span class="crumb crumb-current" id="currentEditionLabel"></span>
+        </nav>
+        <button class="btn mobile-catalog-toggle" id="openEditionCatalog" type="button" aria-controls="editionCatalog" aria-expanded="false">赛事目录</button>
+        <div class="workspace-actions">
+          <div class="view-toggle-group" data-segmented aria-label="内容视图">
+            <button class="view-toggle-btn active" id="btnViewChart" data-content="chart" type="button">对阵图</button>
+            <button class="view-toggle-btn" id="btnViewTable" data-content="table" type="button">对局表格</button>
+            <span class="segment-indicator" aria-hidden="true"></span>
+          </div>
+          <button class="btn view-tool-btn" id="btnExpandAll" type="button" data-expand-all hidden>展开全部</button>
+          <button class="btn workspace-more-toggle" id="workspaceMoreToggle" type="button" aria-controls="workspaceMore" aria-expanded="false">更多</button>
+          <div class="workspace-more" id="workspaceMore">
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <div class="view-toggle-group" data-segmented aria-label="对阵呈现">
+            <button class="view-toggle-btn active" id="btnViewWiki" data-mode="wiki" type="button">紧凑表格式</button>
+            <button class="view-toggle-btn" id="btnViewModern" data-mode="modern" type="button">卡片式</button>
+            <button class="view-toggle-btn" id="btnViewDraw" data-mode="draw" type="button" hidden>抽签展板式</button>
+            <span class="segment-indicator" aria-hidden="true"></span>
+          </div>
+          <div class="view-toggle-group" id="orientationToggleGroup" data-segmented aria-label="排布方向">
+            <button class="view-toggle-btn active" id="btnOrientHorizontal" data-orient="horizontal" type="button" aria-pressed="true" title="轮次自左向右排列">横版</button>
+            <button class="view-toggle-btn" id="btnOrientVertical" data-orient="vertical" type="button" aria-pressed="false" title="轮次自上而下排列">竖版</button>
+            <span class="segment-indicator" aria-hidden="true"></span>
+          </div>
+          <button class="btn view-tool-btn is-active" id="btnChampionPath" type="button" aria-pressed="true" title="突出显示本届冠军的晋级连线">冠军路线</button>
+          <button class="btn view-tool-btn" id="btnHoverTrack" type="button" aria-pressed="false" title="悬停棋手时高亮晋级路线" hidden>悬停追踪</button>
+          <details class="display-settings-menu" id="displaySettingsMenu">
+            <summary class="btn view-tool-btn display-settings-trigger" id="btnDisplaySettings">显示设置</summary>
+            <div class="display-settings-panel" role="group" aria-label="显示设置">
+              <label class="display-setting-field" for="settingSeriesMarkStyle">
+                <span>番棋逐局标记</span>
+                <select id="settingSeriesMarkStyle">
+                  <option value="check">✓ / ✕</option>
+                  <option value="text">胜 / 负</option>
+                </select>
+              </label>
+              <label class="display-setting-check" for="settingShowFinalsBadges">
+                <input type="checkbox" id="settingShowFinalsBadges" checked>
+                <span>显示冠亚标签</span>
+              </label>
+              <label class="display-setting-check" for="settingShowRecordNumbers">
+                <input type="checkbox" id="settingShowRecordNumbers">
+                <span>显示业务编号</span>
+              </label>
+            </div>
+          </details>
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <button class="btn view-tool-btn btn-export-primary" id="btnExportBracket" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>导出对阵图</button>
+          <div class="edition-navigation">
+            <button class="btn" id="btnPrevEd" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13"/></svg>上一届</button>
+            <button class="btn" id="btnNextEd" type="button">下一届<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7M17 12H4"/></svg></button>
+          </div>
+          <button class="btn mobile-edition-info" id="toggleEditionInfo" type="button" aria-expanded="false" aria-controls="editionBanner">赛事资料</button>
+          </div>
+        </div>
+      </div>
+      <div class="banner" id="editionBanner">
+        <div class="banner-main">
+          <div class="banner-head">
+            <div class="banner-head-text">
+              <p class="content-kicker" id="competitionCategoryLabel">国际围棋赛事 · 历届记录</p>
+              <h2 id="bannerTitle">赛事资料</h2>
+            </div>
+            <div class="banner-actions">
+              <button class="btn btn-small" id="toggleBannerCompactBtn" type="button" aria-pressed="false">收起横幅</button>
+              <button class="btn" id="btnHof" type="button">冠军榜</button>
+            </div>
+          </div>
+          <div class="banner-chips" id="bannerChips"></div>
+
+        </div>
+        <div class="banner-podium" id="bannerPodium"></div>
+      </div>
+      <div class="board-toolbar board-strip">
+        <div class="board-strip-left">
+          <div class="view-toggle-group scope-toggle-group" data-segmented id="scopeToggleGroup" role="group" aria-label="赛段范围" hidden>
+            <button class="view-toggle-btn" id="btnScopeMain" data-scope="main" type="button">正赛</button>
+            <button class="view-toggle-btn" id="btnScopePrelim" data-scope="prelim" type="button">预选赛</button>
+            <button class="view-toggle-btn" id="btnScopeSideEvent" data-scope="side_event" type="button" hidden>附设赛</button>
+            <button class="view-toggle-btn" id="btnScopeUnclassified" data-scope="unclassified" type="button">待归类赛段</button>
+            <span class="segment-indicator" aria-hidden="true"></span>
+          </div>
+          <span class="board-round-summary" id="boardRoundSummary"></span>
+        </div>
+        <nav class="bracket-rounds" id="bracketRoundNav" aria-label="跳转到轮次" hidden></nav>
+        <div class="board-controls">
+          <div class="board-legend" aria-label="连线图例"><i class="legend-line"></i>胜者晋级<i class="legend-line loser"></i>负者后续对局</div>
+          <button class="btn btn-small double-loser-toggle" id="btnToggleLoserLines" type="button" aria-pressed="true" hidden>跌落虚线：显示</button>
+          <button class="btn edition-roster-btn" id="btnEditionRoster" type="button">本届参赛名单</button>
+        </div>
+      </div>
+      <div id="editModeStatus" class="edit-mode-status" role="status" aria-live="polite"></div>
+      <div id="editorSyncStatus" class="editor-sync" role="status" aria-live="polite"></div>
+      <div class="bracket-viewport" id="viewport">
+        <div class="highlight-status-anchor" aria-live="polite">
+          <div class="highlight-status-bar" id="highlightStatusBar" role="status" hidden>
+            <span class="highlight-status-label" id="highlightStatusText"></span>
+            <button class="btn btn-small highlight-status-clear" id="btnHighlightStatusClear" type="button">清除高亮 ×</button>
+          </div>
+        </div>
+        <div class="bracket-canvas" id="canvas" data-expand-batch><svg class="svg-connectors" id="svgConnectors"></svg></div>
+        <div class="bracket-toolbar" aria-label="对阵图视角">
+          <button class="tool-btn" id="btnZoomOut" title="缩小" aria-label="缩小" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6m2 5 5 5"/></svg></button>
+          <button class="tool-btn tool-btn--reset" id="btnResetZoom" title="恢复100%并回到左上角" type="button">100%</button>
+          <button class="tool-btn" id="btnZoomIn" title="放大" aria-label="放大" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6m-3-3v6m5 2 5 5"/></svg></button>
+          <span class="dock-divider" aria-hidden="true"></span>
+          <button class="tool-btn" id="btnFitView" title="按整张对阵图适应窗口" aria-label="适应窗口" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+          <button class="tool-btn tool-btn--clear" id="btnHighlightClear" title="清除棋手高亮" aria-label="清除棋手高亮" type="button" disabled>清除高亮</button>
+        </div>
+      </div>
+      <p class="directory-prompt" id="directoryPrompt">在赛事目录中选择具体届次，即可查看对局和晋级图。</p>
+      <div id="viewerNotice" class="viewer-notice" role="status"></div>
+      <section id="tableView" class="table-view" hidden aria-label="对局表格">
+        <button class="btn table-filter-toggle" id="tableFilterToggle" type="button" aria-expanded="false">筛选</button>
+        <div class="table-filters">
+          <label class="table-filter-cross">赛事<select id="tableTournament"><option value="">全部赛事</option></select></label>
+          <label class="table-filter-cross">届次<select id="tableEdition"><option value="">全部届次</option></select></label>
+          <label>轮次<select id="tableRound"><option value="">全部轮次</option></select></label>
+          <label>赛段维度<select id="tableRoundDim"><option value="">全部赛段</option></select></label>
+          <label class="table-player-filter">棋手<input type="search" id="tablePlayer" placeholder="姓名或别名" autocomplete="off"></label>
+          <label>状态<select id="tableStatus">
+            <option value="">全部状态</option>
+            <option value="decided">有胜负</option>
+            <option value="no_result">无胜负</option>
+            <option value="scheduled">待赛</option>
+
+          </select></label>
+          <label>排序<select id="tableSort">
+            <option value="date_desc">日期：新→旧</option>
+            <option value="date_asc">日期：旧→新</option>
+            <option value="edition_desc">届次：新→旧</option>
+            <option value="edition_asc">届次：旧→新</option>
+            <option value="round_asc">轮次顺序</option>
+          </select></label>
+          <label>起始日期<input type="text" id="tableDateFrom" placeholder="YYYY-MM-DD" class="table-date-input" autocomplete="off"></label>
+          <label>截止日期<input type="text" id="tableDateTo" placeholder="YYYY-MM-DD" class="table-date-input" autocomplete="off"></label>
+          <label class="table-checkbox-label"><input type="checkbox" id="tableDateUnknown" checked>含未知日期</label>
+          <label class="table-checkbox-label"><input type="checkbox" id="tableSgfOnly">仅看有棋谱</label>
+          <button class="btn" id="tableReset" type="button">重置筛选</button>
+
+          <span id="tableCount" class="table-count" role="status" aria-live="polite"></span>
+          <span id="tableSearchError" role="status" hidden>检索失败 <button class="btn btn-small" type="button" id="tableSearchRetry">重试</button></span>
+        </div>
+        <div id="tableRounds" class="table-rounds" aria-label="按轮次查看"></div>
+        <div class="table-scroll">
+          <table class="matches-table data-table" id="matchesTable">
+            <thead><tr><th>届次</th><th>轮次</th><th>对局</th><th>棋手一</th><th>棋手二</th><th>赛果</th><th>日期</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="matchesTableBody"></tbody>
+          </table>
+        </div>
+        <div class="table-pager">
+          <button class="btn" id="tablePrev" type="button">上一页</button>
+          <span id="tablePageInfo"></span>
+          <button class="btn" id="tableNext" type="button">下一页</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Player Profile Drawer -->
+  <div class="drawer" id="playerDrawer">
+    <div class="drawer-header">
+      <div class="drawer-title" id="drawerPlayerName">棋手名录</div>
+      <button class="close-btn" id="closeDrawerBtn" type="button" aria-label="关闭棋手资料">&times;</button>
+    </div>
+    <div class="drawer-body" id="drawerBody">
+      <!-- Player content -->
+    </div>
+  </div>
+
+  <!-- Hall of Fame Modal -->
+  <div class="modal-overlay" id="hofModal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="hofModalTitle">
+      <div class="modal-header">
+        <h3 id="hofModalTitle">世界大赛冠军榜</h3>
+        <button class="close-btn" id="closeHofBtn" type="button" aria-label="关闭世界大赛冠军榜">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">
+          按已收录世界大赛冠亚军统计，点击棋手可查看明细。
+        </p>
+        <div class="ranking-grid" id="hofGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Core JavaScript Logic -->
+  <dialog id="matchDialog" class="match-dialog" aria-labelledby="matchDialogTitle">
+    <div class="modal-header">
+      <h3 id="matchDialogTitle">对局详情</h3>
+      <form method="dialog"><button class="close-btn" aria-label="关闭对局详情">×</button></form>
+    </div>
+    <div class="match-tabs" id="matchTabs" role="tablist" aria-label="对局详情页签">
+      <button class="match-tab active" id="matchTabInfo" type="button" role="tab" aria-selected="true" aria-controls="matchDialogBody">对局资料</button>
+      <button class="match-tab" id="matchTabSgf" type="button" role="tab" aria-selected="false" aria-controls="sgfPanel">棋谱</button>
+    </div>
+    <div id="matchDialogBody" class="modal-body" role="tabpanel" aria-labelledby="matchTabInfo"></div>
+    <div id="sgfPanel" class="sgf-panel" role="tabpanel" aria-labelledby="matchTabSgf" hidden></div>
+  </dialog>
+  <dialog id="rosterDialog" class="roster-dialog" aria-labelledby="rosterTitle">
+    <div class="modal-header"><h3 id="rosterTitle">本届参赛名单</h3><form method="dialog"><button class="close-btn" aria-label="关闭参赛名单">×</button></form></div>
+    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-controls="rosterScopePanel" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-controls="rosterScopePanel" aria-selected="false">全部（含预选）</button></div><div id="rosterScopePanel" role="tabpanel" aria-labelledby="rosterTabMain"><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文或原文姓名查找" aria-label="查找本届参赛棋手"></div><div id="rosterPlayers"></div></div></div>
+  </dialog>
+
+  <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportDialogTitle">
+    <div class="modal-header"><h3 id="exportDialogTitle">导出对阵图</h3><button class="close-btn" type="button" id="closeExportDialog" aria-label="关闭导出">×</button></div>
+    <div class="modal-body">
+      <div id="exportScopeField" hidden>
+        <label class="export-setting" for="exportScope">
+          <span>导出范围</span>
+          <select id="exportScope" aria-describedby="exportScopeHint">
+            <option value="all">循环圈分组与淘汰赛</option>
+            <option value="knockout">仅淘汰赛</option>
+          </select>
+        </label>
+        <p class="export-setting-hint" id="exportScopeHint">全部循环圈分组自上而下排列。</p>
+      </div>
+      <div id="exportNongshimDetailField" hidden>
+        <label class="export-check" for="exportShowNongshimDetail">
+          <input type="checkbox" id="exportShowNongshimDetail" checked aria-describedby="exportShowNongshimDetailHint">
+          <span>包含逐局明细表</span>
+        </label>
+        <p class="export-setting-hint" id="exportShowNongshimDetailHint">在泳道进程图下方保留紧凑逐局明细表。</p>
+      </div>
+      <div id="exportTeamGridField" hidden>
+        <label class="export-setting" for="exportTeamGrid">
+          <span>场次排布（行 × 列）</span>
+          <select id="exportTeamGrid" aria-describedby="exportTeamGridHint">
+            <option value="auto">自动排布</option>
+          </select>
+        </label>
+        <p class="export-setting-hint" id="exportTeamGridHint">按当前页面宽度自动排列各场次。</p>
+      </div>
+      <div id="exportOrientationField">
+        <label class="export-setting" for="exportOrientation">
+          <span>导出排布方向</span>
+          <select id="exportOrientation" aria-describedby="exportOrientationHint">
+            <option value="current">跟随当前视图</option>
+            <option value="horizontal">横版（自左向右）</option>
+            <option value="vertical">竖版（自上而下）</option>
+          </select>
+        </label>
+        <p class="export-setting-hint" id="exportOrientationHint">导出时按当前页面排布方向生成。</p>
+      </div>
+      <label class="export-setting" for="exportScale">
+        <span>PNG 清晰度倍率</span>
+        <select id="exportScale" aria-describedby="exportScaleHint">
+          <option value="1">1× 标准</option>
+          <option value="2" selected>2× 高清</option>
+          <option value="3">3× 超清（打印适用）</option>
+        </select>
+      </label>
+      <p class="export-setting-hint" id="exportScaleHint">仅对 PNG 导出生效；超大图会自动按浏览器上限收敛。</p>
+      <label class="export-setting" for="exportHeaderStyle">
+        <span>标题样式</span>
+        <select id="exportHeaderStyle" aria-describedby="exportHeaderStyleHint">
+          <option value="compact">简洁标题</option>
+          <option value="web">网页版标题</option>
+        </select>
+      </label>
+      <p class="export-setting-hint" id="exportHeaderStyleHint">包含赛事名称、冠亚军、比分与比赛资料。</p>
+      <label class="export-check" for="exportOmitNote">
+        <input type="checkbox" id="exportOmitNote">
+        <span>不导出描述性说明文字</span>
+      </label>
+      <p class="export-setting-hint" id="exportOmitNoteHint">仅适用于网页版标题。</p>
+      <label class="export-check" for="exportShowRoundNumber">
+        <input type="checkbox" id="exportShowRoundNumber" aria-describedby="exportShowRoundNumberHint">
+        <span>显示赛段编号</span>
+      </label>
+      <p class="export-setting-hint" id="exportShowRoundNumberHint">导出结果不显示赛段编号。</p>
+      <label class="export-check" for="exportShowMatchNumber">
+        <input type="checkbox" id="exportShowMatchNumber" aria-describedby="exportShowMatchNumberHint">
+        <span>显示对局编号</span>
+      </label>
+      <p class="export-setting-hint" id="exportShowMatchNumberHint">导出结果不显示对局编号。</p>
+      <label class="export-check" for="exportShowSeriesDates">
+        <input type="checkbox" id="exportShowSeriesDates" aria-describedby="exportShowSeriesDatesHint">
+        <span>显示番棋每局日期</span>
+      </label>
+      <p class="export-setting-hint" id="exportShowSeriesDatesHint">导出结果不显示番棋逐局日期。</p>
+      <p id="exportStatus" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-gold" id="btnExportPng" type="button">导出 PNG 图片</button>
+        <button class="btn" id="btnExportSvg" type="button">导出 SVG 文件</button>
+      </div>
+    </div>
+  </dialog>
+  <script src="viewer-ui.js"></script>
+  <script src="viewer-data-client.js"></script>
+  <script src="viewer-public-boot.js"></script>
+  <script src="viewer-model.js"></script>
+  <script src="viewer-flags.js"></script>
+  <script src="viewer-layout.js"></script>
+  <script src="viewer-drawer.js"></script>
+
+  <script src="viewer-catalog.js"></script>
+  <script src="viewer-team.js"></script>
+  <script src="viewer-league.js"></script>
+  <script src="viewer-group-double.js"></script>
+  <script src="viewer-prefs.js"></script>
+  <script src="viewer-theme.js"></script>
+  <script src="viewer-router.js"></script>
+  <script src="viewer.js"></script>
+  <script src="viewer-query.js"></script>
+  <script src="viewer-sgf-engine.js"></script>
+  <script src="viewer-sgf-trial.js"></script>
+  <script src="viewer-sgf-find.js"></script>
+
+  <script src="viewer-sgf.js"></script>
+  <script src="viewer-export.js"></script>
+  <script src="viewer-shell.js"></script>
+</body>
+</html>

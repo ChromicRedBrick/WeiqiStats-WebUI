@@ -531,6 +531,12 @@
     return data;
   }
 
+  async function loadDirectory() {
+    const payload = await apiJson(isPublic ? 'players-directory.json' : '/api/page-data/players-directory');
+    if (!Array.isArray(payload?.players)) throw new Error('人物档案加载失败。');
+    return payload;
+  }
+
   function setDirectory(payload) {
     state.indexed = buildIndex(payload.players, payload.playerAliases);
     state.indexed.sort((a, b) => compareEntries(a, b, 'default', false));
@@ -543,7 +549,7 @@
     if (!playersEditor) {
       playersEditor = window.GoViewerPlayersEditor.create({
         E, Flags, els, state, applyFiltersAndRender, showStatus,
-        apiJson, setDirectory, parseNameAliasesField,
+        apiJson, loadDirectory, setDirectory, parseNameAliasesField,
       });
     }
     return playersEditor;
@@ -693,17 +699,20 @@
 
     try {
       const editor = getPlayersEditor();
-      const payload = isPublic
-        ? await apiJson('players-directory.json')
-        : await (editor ? editor.ensureEditorMeta(true) : dataClient.bootstrap()).catch(() => dataClient.bootstrap());
-      if (!Array.isArray(payload?.players)) throw new Error('人物档案加载失败。');
-      setDirectory(payload);
-      if (isPublic || !editor) {
+      const resumeEdit = Boolean(editor && history.state?.playersEditMode);
+      setDirectory(await loadDirectory());
+      if (!editor) {
         applyFiltersAndRender();
       } else {
-        els.editToggle.hidden = !payload.token;
-        state.editMode = Boolean(payload.token && history.state?.playersEditMode);
-        editor.applyEditModeUi();
+        els.editToggle.hidden = false;
+        if (resumeEdit) {
+          // Browse results are ready before editor schema/token preparation.
+          // Keep status/sort URL state until resume succeeds.
+          applyFiltersAndRender();
+          await editor.enterEditMode({resuming: true});
+        } else {
+          editor.applyEditModeUi();
+        }
       }
     } catch (error) {
       showStatus(isPublic ? '人物档案加载失败，请稍后重试。' : (error.message || '人物档案加载失败。'), true);
