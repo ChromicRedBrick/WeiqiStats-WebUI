@@ -1,5 +1,6 @@
 .home-page .app-header--standalone .global-nav { flex-wrap: wrap; overflow: visible; }
 @layer page {
+  body.home-page { height: auto; min-height: 100dvh; overflow: visible; }
   .home-page .header-actions[hidden] { display: none; }
   .home-page .ui-settings-panel { min-width: max-content; }
   .home-main {

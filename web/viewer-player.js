@@ -2818,7 +2818,7 @@
       }
       if (latestSummaryData) renderCareerAnalytics(latestSummaryData);
     }
-    document.title = `${player.name_zh} · 棋手资料 · 国际围棋赛事档案`;
+    document.title = `${player.name_zh} · 棋手资料 · 经纬·WeiqiStats`;
     const h2hBtn = document.getElementById('h2hPickOpponent');
     if (h2hBtn) h2hBtn.href = `player-opponents.html?id=${encodeURIComponent(player.id)}`;
     const headEl = document.getElementById('playerIdentityHead');

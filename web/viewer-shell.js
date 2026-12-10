@@ -967,7 +967,7 @@
     header.innerHTML = `
       <a class="header-brand header-brand-link" href="index.html">
         <div class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></div>
-        <div class="title-group"><span class="brand-title">国际围棋赛事档案</span></div>
+        <div class="title-group"><span class="brand-title">经纬·WeiqiStats</span></div>
       </a>
       <nav class="global-nav" aria-label="全局导航">${navHtml}</nav>
       <div class="header-actions">

@@ -783,7 +783,7 @@
     } else {
       setStatus('');
     }
-    document.title = `${payload.players.a.name_zh} 对 ${payload.players.b.name_zh} · 对手交锋 · 国际围棋赛事档案`;
+    document.title = `${payload.players.a.name_zh} 对 ${payload.players.b.name_zh} · 对手交锋 · 经纬·WeiqiStats`;
   }
 
   async function load() {

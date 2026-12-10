@@ -108,7 +108,7 @@
     const name = playerName(player);
     const title = `${name}的历史交锋`;
     $('Title').innerHTML = `${player.nationality ? flags.html(player) : ''}<span>${E(title)}</span>`;
-    document.title = `${title} · 国际围棋赛事档案`;
+    document.title = `${title} · 经纬·WeiqiStats`;
     let wins = 0, losses = 0, completed = 0;
     for (const item of items) {
       wins += item.a_wins;

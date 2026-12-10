@@ -260,14 +260,14 @@
     if (!state.year) {
       heading.textContent = '年度对局';
       statsEl.innerHTML = '';
-      document.title = '年度对局 · 国际围棋赛事档案';
+      document.title = '年度对局 · 经纬·WeiqiStats';
       return;
     }
 
     const isUnknown = state.year === 'unknown';
     const label = isUnknown ? '年份未知对局' : `${state.year} 年对局`;
     heading.textContent = label;
-    document.title = `${label} · 国际围棋赛事档案`;
+    document.title = `${label} · 经纬·WeiqiStats`;
 
     const info = visibleYearStats(isUnknown
       ? data?.unknown

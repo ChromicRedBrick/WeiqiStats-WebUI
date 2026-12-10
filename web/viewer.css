@@ -1865,6 +1865,18 @@ body[data-content-view="table"] .bracket-rounds { display: none; }
   border-top: 1px solid var(--border-color);
   color: var(--text-muted);
   font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.sidebar-footer a {
+  color: inherit;
+  text-decoration: none;
+  text-underline-offset: 0.18em;
+}
+
+.sidebar-footer a:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .app-main {
@@ -8820,6 +8832,87 @@ dialog[open] { animation: dialog-enter 180ms var(--ease-out-expo) both; }
 /* 棋手独立资料页与年度国际战绩矩阵。 */
 /* 独立文档页需要文档级滚动：基础样式的 html/body overflow:hidden 会锁住滚轮。 */
 html.standalone-document { height: auto; min-height: 100%; overflow: auto; }
+html.standalone-document body { height: auto; min-height: 100dvh; overflow: visible; }
+
+.site-footer {
+  width: 100%;
+  margin-top: auto;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  text-align: center;
+}
+
+.site-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: 66rem;
+  margin: 0 auto;
+}
+
+.site-footer a {
+  color: inherit;
+  text-decoration: none;
+  text-underline-offset: 0.18em;
+}
+
+.site-footer a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.site-footer a:focus-visible,
+.site-footer-link:focus-visible,
+.sidebar-footer .site-footer-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.site-footer-logout {
+  display: inline;
+  margin: 0;
+}
+
+.site-footer-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  text-underline-offset: 0.18em;
+}
+
+.site-footer-link:hover,
+.sidebar-footer .site-footer-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.site-footer--workspace {
+  display: none;
+}
+
+@media (min-width: 761px) {
+  body.sidebar-collapsed .site-footer--workspace {
+    display: block;
+    padding: var(--space-2) var(--space-4);
+  }
+}
+
+@media (max-width: 760px) {
+  .site-footer--workspace {
+    display: block;
+    padding: var(--space-3) var(--space-3);
+  }
+}
 
 /* 棋手页、对手交锋页与对阵排布方向样式已拆分至 viewer-player.css / viewer-h2h.css / viewer-bracket-orient.css。 */
 
@@ -10975,6 +11068,7 @@ body[data-spoiler="hidden"] .round-col:not(:first-of-type):not(.spoiler-revealed
   .board-toolbar,
   .banner,
   .viewer-notice,
+  .site-footer,
   .edit-mode-status,
   .editor-sync,
   .highlight-status-anchor,
