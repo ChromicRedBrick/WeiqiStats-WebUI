@@ -35,6 +35,8 @@
     bootstrapPromise: null,
     compactBootstrapPromise: null,
     queryCache: new Map(),
+    queryInflight: new Map(),
+    queryEpoch: 0,
   };
 
   function rememberQuery(key, payload) {
@@ -54,7 +56,22 @@
       state.queryCache.set(key, hit);
       return Promise.resolve(hit);
     }
-    return loader().then(payload => rememberQuery(key, payload));
+    // Do not share requests that one caller can cancel, or forced refreshes.
+    const share = !(options?.fresh || options?.signal || options?.controller);
+    if (share && state.queryInflight.has(key)) return state.queryInflight.get(key);
+    const epoch = state.queryEpoch;
+    const task = loader().then(payload => {
+      if (epoch === state.queryEpoch) rememberQuery(key, payload);
+      return payload;
+    });
+    if (share) {
+      state.queryInflight.set(key, task);
+      const clear = () => {
+        if (state.queryInflight.get(key) === task) state.queryInflight.delete(key);
+      };
+      task.then(clear, clear);
+    }
+    return task;
   }
 
   function dataVersion(payload) {
@@ -70,6 +87,8 @@
     state.bootstrapPromise = null;
     state.compactBootstrapPromise = null;
     state.queryCache.clear();
+    state.queryInflight.clear();
+    state.queryEpoch += 1;
   }
 
   function noteVersion(payload) {
@@ -170,6 +189,8 @@
     state.editionBytes = 0;
     state.inflight.clear();
     state.queryCache.clear();
+    state.queryInflight.clear();
+    state.queryEpoch += 1;
   }
 
   // 兼容层：既有页面模块仍按本地接口书写（/api/head-to-head、/api/ratings/...）。
@@ -301,6 +322,7 @@
       third_place: payload.third_place || {},
       fourth_place: payload.fourth_place || {},
       podium_groups: payload.podium_groups || [],
+      group_podium: payload.group_podium,
       team_competition: payload.team_competition || null,
       league_rankings: payload.league_rankings || [],
       counts: payload.counts || {},
@@ -336,12 +358,14 @@
     return matches;
   }
 
-  async function fetchRoster(editionId, controller) {
-    const roster = [];
-    let page = 1;
+  async function fetchRoster(editionId, controller, initial) {
+    const roster = Array.isArray(initial?.roster) ? initial.roster.slice() : [];
+    if (initial?.roster_page && !initial.roster_page.has_more) return roster;
+    const batched = Boolean(initial?.roster_page);
+    let page = batched ? initial.roster_page.index + 1 : 1;
     for (;;) {
       const payload = await request('/editions/' + encodeURIComponent(editionId),
-        {part: 'roster', page, page_size: ROSTER_PAGE}, {controller});
+        batched ? {part: 'roster_page', page} : {part: 'roster', page, page_size: ROSTER_PAGE}, {controller});
       roster.push(...(payload.roster || []));
       const meta = payload.roster_page || {};
       if (!meta.has_more) break;
@@ -356,21 +380,56 @@
     const payload = await request('/editions/' + encodeURIComponent(id),
       {part: 'bracket'}, {controller});
     if (!payload) return null;
-    if (payload.requires_round_fetch) {
-      const rounds = payload.rounds || [];
-      const loaded = [];
-      const queue = rounds.slice();
-      const workers = Array.from({length: Math.min(4, queue.length)}, async () => {
-        while (queue.length) {
-          const round = queue.shift();
-          round.matches = await fetchRoundMatches(id, round.id, controller);
-          loaded.push(round);
-        }
-      });
-      await Promise.all(workers);
-    }
-    const roster = await fetchRoster(id, controller);
+    const [roster] = await Promise.all([
+      fetchRoster(id, controller, payload),
+      loadBracketMatches(id, payload, controller),
+    ]).catch(error => {
+      controller?.abort();
+      throw error;
+    });
     return editionFromPayload(id, payload, roster);
+  }
+
+  async function loadBracketMatches(id, payload, controller) {
+    if (!payload.requires_round_fetch) return;
+    const rounds = payload.rounds || [];
+    if (payload.match_batch) {
+      const byId = new Map(rounds.map(round => {
+        round.matches = [];
+        return [round.id, round];
+      }));
+      const fields = {
+        black_player: 'black_player_id', white_player: 'white_player_id',
+        participant_1: 'participant_1_id', participant_2: 'participant_2_id',
+        winner: 'winner_id',
+      };
+      let batch = payload.match_batch;
+      for (let page = 1; ; page++) {
+        if (!Array.isArray(batch?.items) || batch.page?.index !== page) {
+          throw new Error('赛事对局分页不完整，请重新加载。');
+        }
+        for (const match of batch.items) {
+          for (const [field, ref] of Object.entries(fields)) {
+            const playerId = match[ref];
+            match[field] = playerId && Object.hasOwn(batch.players || {}, playerId)
+              ? batch.players[playerId] : null;
+          }
+          byId.get(match.round_id)?.matches.push(match);
+        }
+        if (!batch.page.has_more) break;
+        batch = await request('/editions/' + encodeURIComponent(id) + '/match-batch',
+          {page: page + 1}, {controller});
+      }
+      return;
+    }
+    // Compatibility with an older API during a rolling update.
+    const queue = rounds.slice();
+    await Promise.all(Array.from({length: Math.min(4, queue.length)}, async () => {
+      while (queue.length) {
+        const round = queue.shift();
+        round.matches = await fetchRoundMatches(id, round.id, controller);
+      }
+    }));
   }
 
   const remote = {
@@ -457,7 +516,9 @@
     catalogSearch(q, limit, options) {
       const term = String(q || '').trim().slice(0, 60);
       if (!term) return Promise.resolve({items: [], editions: [], tournaments: []});
-      return request('/catalog/search', {q: term, limit: limit || 8}, options);
+      const params = {q: term, limit: limit || 8};
+      return cachedQuery('catalog:search:' + query(params),
+        () => request('/catalog/search', params, options), options);
     },
     catalogOptions() {
       if (state.cachedOptions) return Promise.resolve(state.cachedOptions);

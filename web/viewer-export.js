@@ -134,9 +134,15 @@
         }
       }
     }
-    const needsHistory = [...players.values()].filter(player => games.some(game =>
-      dateBounds(game.date) && [game.black_player, game.white_player, game.participant_1, game.participant_2]
-        .some(participant => participant?.id === player.id)));
+    const datedIds = new Set();
+    for (const game of games) {
+      if (!dateBounds(game.date)) continue;
+      for (const participant of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
+        if (participant?.id) datedIds.add(participant.id);
+      }
+    }
+    const needsHistory = [...players.values()].filter(player =>
+      datedIds.has(player.id) && !histories.has(player.id));
     let cursor = 0;
     async function loadHistory() {
       while (cursor < needsHistory.length) {
@@ -154,6 +160,12 @@
       for (const participant of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
         if (!participant?.id || !playerIds.has(participant.id)) continue;
         const player = participant;
+        const represented = flags.representation?.(player, game);
+        if (represented) {
+          const shown = flags.info(represented.country).name;
+          notes.set(player.id + ':representation', `${player.name_zh}本届代表${shown}出战，图中显示参赛代表旗。`);
+          continue;
+        }
         const country = flags.normalize(player.nationality);
         const nation = flags.info(country);
         if (!country || nation.name === '—' || nation.name === country) continue;
@@ -191,9 +203,11 @@
   const headerStyle = document.getElementById('exportHeaderStyle');
   const omitNote = document.getElementById('exportOmitNote');
   const omitNoteHint = document.getElementById('exportOmitNoteHint');
-  const showRoundNumber = document.getElementById('exportShowRoundNumber');
+  // Public exports never opt into internal numbering, even with older saved settings.
+  const publicMode = Boolean(window.GoStatsDataClient?.isPublic);
+  const showRoundNumber = publicMode ? null : document.getElementById('exportShowRoundNumber');
   const showRoundNumberHint = document.getElementById('exportShowRoundNumberHint');
-  const showMatchNumber = document.getElementById('exportShowMatchNumber');
+  const showMatchNumber = publicMode ? null : document.getElementById('exportShowMatchNumber');
   const showMatchNumberHint = document.getElementById('exportShowMatchNumberHint');
   const showSeriesDates = document.getElementById('exportShowSeriesDates');
   const showSeriesDatesHint = document.getElementById('exportShowSeriesDatesHint');
@@ -416,7 +430,7 @@
       copy.style.gridTemplateRows = source.style.gridTemplateRows;
     } else if (source.matches('.nongshim-bracket, .nongshim-summary, .nongshim-header, .nongshim-header > div, .nongshim-kpis, .nongshim-section, .nongshim-sec-head, .nongshim-sec-title, .nongshim-lanes-card, .nongshim-detail-card, .nongshim-stage, .nongshim-stage-head, .nongshim-legend, .nongshim-team-card, .nongshim-team-head, .nongshim-team-name, .nongshim-roster-pips')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.team-view-title, .nongshim-meta, .nongshim-sec-head > h3, .nongshim-sec-sub, .nongshim-stage-head > *, .nongshim-legend > span, .nongshim-kpi, .nongshim-kpi-player, .nongshim-kpi-tie, .nongshim-team-left, .nongshim-team-score, .nongshim-team-record, .nongshim-roster-pip, .nongshim-roster-rec, .nongshim-rank-badge, .nongshim-champ-badge, .nongshim-out-badge, .nongshim-streak-badge, .nongshim-detail-badge, .nongshim-kifu-btn, .nongshim-lane-tail, .nongshim-lane-void')) {
+    } else if (source.matches('.team-view-title, .nongshim-meta, .nongshim-sec-head > h3, .nongshim-sec-sub, .nongshim-stage-head > *, .nongshim-legend > span, .nongshim-legend-badge, .nongshim-kpi, .nongshim-kpi-player, .nongshim-kpi-tie, .nongshim-team-left, .nongshim-team-score, .nongshim-team-record, .nongshim-roster-pip, .nongshim-roster-rec, .nongshim-rank-badge, .nongshim-champ-badge, .nongshim-out-badge, .nongshim-streak-badge, .nongshim-detail-badge, .nongshim-kifu-btn, .nongshim-lane-tail, .nongshim-lane-void')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
     } else if (source.matches('.nongshim-lane-stage, .nongshim-lane-game, .nongshim-lane-out')) {
       Object.assign(copy.style, {height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
@@ -424,6 +438,12 @@
       Object.assign(copy.style, {minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.wiki-pname, .player-name, .player-outcome, .match-date, .match-code, .finals-badge-title, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label, .gsl-player-name')) {
       copy.style.width = 'auto';
+    }
+    if (source.matches('.nongshim-detail-card, .nongshim-detail')) {
+      Object.assign(copy.style, {width: '100%', maxWidth: 'none', height: 'auto', minHeight: '0'});
+    } else if (source.matches('.nongshim-export-detail-grid')) {
+      Object.assign(copy.style, {width: '100%', height: 'auto', minHeight: '0'});
+      copy.style.gridTemplateColumns = source.style.gridTemplateColumns;
     }
     if (source.matches('.team-ties-grid, .team-games-grid')) {
       Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
@@ -443,7 +463,7 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', marginLeft: 'auto', whiteSpace: 'nowrap'});
     } else if (source.matches('.team-lineup-meta, .team-lineup-score-team, .team-lineup-note, .team-round-meta')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.league-double-win, .finals-container.finals-horizontal .finals-head .finals-score')) {
+    } else if (source.matches('.league-double-win')) {
       copy.style.marginLeft = 'auto';
     }
     if (source.matches('.stage-bridge')) {
@@ -531,12 +551,13 @@
     const parent = liveLeague.parentNode, slot = liveLeague.nextSibling;
     const knockout = canvas.querySelector('.league-knockout');
     const knockoutOnly = Boolean(knockout) && scopeSelect?.value === 'knockout';
-    const finals = knockout?.querySelector('.round-col.finals-wide');
-    const previousFinalsWidth = finals?.style.width;
+    const games = canvas.querySelector(':scope > .league-final-games');
+    const previousGamesWidth = games?.style.width;
+    const liveLeagueWidth = liveLeague.offsetWidth;
     liveLeague.remove();
     let temp = null;
     const restore = () => {
-      if (finals) finals.style.width = previousFinalsWidth;
+      if (games) games.style.width = previousGamesWidth;
       temp?.remove();
       parent.insertBefore(liveLeague, slot);
     };
@@ -547,13 +568,10 @@
       } catch (error) { restore(); throw error; }
       parent.insertBefore(temp, slot);
     }
-    const games = finals?.querySelector('.series-games-horizontal');
     if (games) {
-      // Expand before taking measurements so the table and final stay in the same flow.
-      const finalsWidth = finals.offsetWidth + Math.max(0, games.scrollWidth - games.clientWidth);
-      const width = `${Math.max(temp?.offsetWidth || 0, finalsWidth)}px`;
-      finals.style.width = width;
-      if (temp) temp.style.width = width;
+      const matrixWidth = temp && Math.max(0, ...[...temp.querySelectorAll('.league-table')]
+        .map(table => table.getBoundingClientRect().width));
+      games.style.width = `${Math.floor(matrixWidth || liveLeagueWidth)}px`;
     }
     return {restore, knockoutOnly};
   }
@@ -666,6 +684,60 @@
     if (canvas.querySelector('.main-list-view')) return '对局列表';
     return '对阵图';
   }
+
+  function applyNongshimLanesExport(canvas, hideDetail) {
+    const bracket = canvas.querySelector('.nongshim-bracket[data-nongshim-layout="lanes"]');
+    const card = bracket?.querySelector('.nongshim-detail-card');
+    const table = card?.querySelector('.nongshim-detail');
+    if (!card || !table || hideDetail) return null;
+
+    const previousStyle = card.getAttribute('style');
+    // Measure the five exported columns without the live card's viewport cap.
+    Object.assign(card.style, {width: 'max-content', minWidth: '0', maxWidth: 'none'});
+    const intrinsic = Math.ceil(card.getBoundingClientRect().width);
+    const lanesCard = bracket.querySelector('.nongshim-lanes-card');
+    const available = Math.floor(lanesCard?.getBoundingClientRect().width || 0);
+    const rows = [...table.tBodies[0].rows];
+    const games = rows.filter(row => row.classList.contains('nongshim-detail-row'));
+    const gap = 16;
+    const restoreStyle = () => {
+      if (previousStyle === null) card.removeAttribute('style');
+      else card.setAttribute('style', previousStyle);
+    };
+    if (intrinsic <= 0 || games.length < 10 || available < (intrinsic + 24) * 2 + gap) {
+      Object.assign(card.style, {width: '100%', minWidth: '0', maxWidth: 'none'});
+      return {restore: restoreStyle};
+    }
+    const split = Math.ceil(games.length / 2);
+    let boundary = rows.indexOf(games[split]);
+    // Carry the stage header with its opening game, not with the previous column.
+    if (rows[boundary - 1]?.classList.contains('nongshim-detail-stage')) boundary -= 1;
+    const makeColumn = (columnRows, continuation) => {
+      const clone = card.cloneNode(false);
+      const t = table.cloneNode(false);
+      t.append(table.tHead.cloneNode(true));
+      const body = t.createTBody();
+      if (continuation) {
+        const label = continuation.cloneNode(true);
+        const strong = label.querySelector('strong');
+        if (strong) strong.append('（续）');
+        body.append(label);
+      }
+      columnRows.forEach(row => body.append(row.cloneNode(true)));
+      clone.append(t);
+      Object.assign(clone.style, {width: '100%', minWidth: '0', maxWidth: 'none'});
+      return clone;
+    };
+    const continuation = rows[boundary]?.classList.contains('nongshim-detail-stage') ? null
+      : rows.slice(0, boundary).reverse().find(row => row.classList.contains('nongshim-detail-stage'));
+    const grid = document.createElement('div');
+    grid.className = 'nongshim-export-detail-grid';
+    Object.assign(grid.style, {display: 'grid', width: '100%', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: gap + 'px', alignItems: 'start'});
+    grid.append(makeColumn(rows.slice(0, boundary), null), makeColumn(rows.slice(boundary), continuation));
+    card.replaceWith(grid);
+    return {restore() { grid.replaceWith(card); restoreStyle(); }};
+  }
+
   async function snapshot() {
     let context = window.getBracketExportContext();
     const canvas = document.getElementById('canvas');
@@ -691,6 +763,7 @@
     let leagueExport = null;
     let groupDoubleExport = null;
     let teamGridExport = null;
+    let nongshimLanesExport = null;
     let switchedOrient = false;
     try {
       const targetOrient = exportOrientation?.value;
@@ -707,6 +780,7 @@
       leagueExport = applyLeagueExport(canvas, context);
       groupDoubleExport = applyGroupDoubleExport(canvas);
       teamGridExport = applyTeamGridExport(canvas);
+      nongshimLanesExport = applyNongshimLanesExport(canvas, hideNongshimDetail);
       await frame(); window.prepareBracketExport();
       await window.GoViewerFlags?.loadHistories?.();
       const notes = await affiliationNotes(context.data, canvas);
@@ -714,7 +788,7 @@
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
       // Layout containers can be as tall as the viewport; crop to painted bracket content.
-      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-knockout .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
+      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-final-games .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
         .filter(el => getComputedStyle(el).display !== 'none')
         .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
       const left = Math.floor(Math.min(...boxes.map(r => (r.left - origin.left) / zoom)));
@@ -847,6 +921,7 @@
       ].filter(Boolean).join('_').replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, '_');
       return {svg, width, height: totalHeight, filename, fontFamilies: [font, titleFont, palette.getPropertyValue('--font-mono').trim()]};
     } finally {
+      nongshimLanesExport?.restore?.();
       teamGridExport?.restore?.();
       groupDoubleExport?.restore?.();
       leagueExport?.restore?.();
@@ -894,7 +969,7 @@
     return exportFlagsTask;
   }
   async function exportImage(type) {
-    if (busy) return; busy = true; pngButton.disabled = svgButton.disabled = headerStyle.disabled = true;
+    if (document.body.dataset.spoiler === 'hidden' || busy) return; busy = true; pngButton.disabled = svgButton.disabled = headerStyle.disabled = true;
     if (omitNote) omitNote.disabled = true;
     if (showRoundNumber) showRoundNumber.disabled = true;
     if (showMatchNumber) showMatchNumber.disabled = true;
@@ -913,7 +988,9 @@
       ]);
       if (showRoundNumber?.checked || showMatchNumber?.checked) window.GoNumbering?.decorate(document);
       const snap = await snapshot();
-      download(type === 'png' ? await rasterize(snap) : new Blob([snap.svg], {type:'image/svg+xml;charset=utf-8'}), snap.filename + '.' + type);
+      const blob = type === 'png' ? await rasterize(snap) : new Blob([snap.svg], {type:'image/svg+xml;charset=utf-8'});
+      if (document.body.dataset.spoiler === 'hidden') return;
+      download(blob, snap.filename + '.' + type);
       status.textContent = `已生成 ${type.toUpperCase()}，请在浏览器下载列表查看。`;
     } catch (error) { status.textContent = window.GoStatsDataClient?.isPublic ? '导出失败，请稍后重试。' : error.message; }
     finally {

@@ -2,6 +2,8 @@
 (function () {
   const M = window.GoViewerModel, E = M.escape;
   const engine = window.GoSgfEngine;
+  // Temporary replay policy; original SGFs, versions and downloads are unchanged.
+  const SHOW_SGF_VARIATIONS = false;
   const dialog = document.getElementById('matchDialog');
   const body = document.getElementById('matchDialogBody');
   const panel = document.getElementById('sgfPanel');
@@ -253,7 +255,7 @@
     if (!tabSgf) return;
     tabSgf.hidden = !games.length;
     const has = games.some(g => g.sgf?.present || g.has_sgf);
-    tabSgf.textContent = has ? '棋谱 · 已关联' : '棋谱';
+    tabSgf.textContent = has && !hideSpoilers() ? '棋谱 · 已关联' : '棋谱';
   }
 
   /*
@@ -315,8 +317,11 @@
         ? `/api/sgf/version/${encodeURIComponent(id)}/${encodeURIComponent(version)}`
         : `/api/sgf/match/${encodeURIComponent(id)}`);
       if (request !== seq) return;
-      data = result; nodeId = result.sgf?.tree?.root || null;
-      if (result.sgf?.tree) navigator = new engine.Navigator(result.sgf.board_size, result.sgf.tree, result.sgf.meta?.handicap);
+      const sgf = result.sgf;
+      const tree = sgf?.tree && (SHOW_SGF_VARIATIONS ? sgf.tree : engine.mainlineOnlyTree(sgf.tree));
+      data = tree && tree !== sgf.tree ? {...result, sgf: {...sgf, tree}} : result;
+      nodeId = tree?.root || null;
+      navigator = tree ? new engine.Navigator(sgf.board_size, tree, sgf.meta?.handicap) : null;
       loadedFor = id;
       renderShell();
       if (studyAfterLoad) {
@@ -344,6 +349,17 @@
       `<option value="${E(item.id)}" ${item.id === (versionId || data.browsing_version_id || data.current_version_id) ? 'selected' : ''}>${E(`版本${index + 1} · ${item.filename} · ${item.main_line_moves}手${item.is_current ? ' · 当前' : ''}`)}</option>`).join('')}</select></label>`;
   }
 
+  const hideSpoilers = () => document.body.dataset.spoiler === 'hidden';
+
+  function replayPlayers(game) {
+    const players = matchPlayerDisplay(game, data);
+    if (hideSpoilers() && players.mode === 'unknown') {
+      // An archive may store winner first when neither color was recorded.
+      [players.p1, players.p2] = [players.p1, players.p2].sort((a,b) => String(a).localeCompare(String(b),'zh-Hans-CN'));
+    }
+    return players;
+  }
+
   function header() {
     const sgf = data?.sgf;
     const current = (data?.versions || []).find(item => item.id === data?.current_version_id);
@@ -364,9 +380,9 @@
     if (games.length > 1 && (g?.sourceGameLabel || matchNum)) eyebrowParts.push(g?.sourceGameLabel || `第${matchNum}局`);
     const eyebrow = eyebrowParts.join(' · ') || match.label || '围棋对局';
 
-    const players = matchPlayerDisplay(g, data);
+    const players = replayPlayers(g);
     const resultColor = /^B\+/.test(sgf?.meta?.result || '') ? 'B' : /^W\+/.test(sgf?.meta?.result || '') ? 'W' : '';
-    const winnerColor = g?.winner_id && g.winner_id === g.black_player_id ? 'B'
+    const winnerColor = hideSpoilers() ? '' : g?.winner_id && g.winner_id === g.black_player_id ? 'B'
       : g?.winner_id && g.winner_id === g.white_player_id ? 'W' : (g ? '' : resultColor);
     let titleHtml = '';
     if (players.mode === 'known') {
@@ -549,7 +565,7 @@
     if (games.length > 1 && (g?.sourceGameLabel || matchNum)) eyebrowParts.push(g?.sourceGameLabel || `第${matchNum}局`);
     const eyebrow = eyebrowParts.join(' · ') || match.label || '围棋对局';
 
-    const players = matchPlayerDisplay(g, data);
+    const players = replayPlayers(g);
     let titleHtml = '';
     if (players.mode === 'known') {
       titleHtml = `<span class="sgf-player"><span class="sgf-stone-dot black" aria-hidden="true"></span>黑：${E(players.black.name)}</span>
@@ -583,7 +599,7 @@
       <div class="sgf-focus-actions">
         ${data.sgf && !trialSession ? `<button id="sgfFocusBtnTrial" class="btn btn-trial" type="button" data-sgf-trial title="以当前局面进入试下研究">试下研究</button>` : ''}
         ${data.sgf && trialSession ? `<button id="sgfFocusBtnExitTrial" class="btn sgf-trial-btn-exit" type="button" data-sgf-trial-exit title="退出试下研究并返回原谱">返回原谱</button>` : ''}
-        <button id="sgfFocusCommentsToggle" class="btn ${focusCommentsOpen ? 'active' : ''}" type="button" data-sgf-toggle-comments aria-expanded="${focusCommentsOpen}" aria-controls="sgfInfoPanel" title="展开或收起解说与变化">解说与变化<span class="sgf-badge" id="sgfBranchBadge" hidden></span></button>
+        <button id="sgfFocusCommentsToggle" class="btn ${focusCommentsOpen ? 'active' : ''}" type="button" data-sgf-toggle-comments aria-expanded="${focusCommentsOpen}" aria-controls="sgfInfoPanel" title="展开或收起解说">${SHOW_SGF_VARIATIONS ? '解说与变化<span class="sgf-badge" id="sgfBranchBadge" hidden></span>' : '解说'}</button>
         <button class="btn" type="button" data-sgf-open-details title="展开棋谱详情">棋谱详情</button>
         <button id="sgfBtnExitFocus" class="btn btn-focus-exit" type="button" data-sgf-focus-exit title="退出专注模式（Esc）">退出专注</button>
       </div>
@@ -653,7 +669,7 @@
 
     const nextId = navigator.next(nodeId);
     if (!nextId) {
-      stopAutoplay('已播放到当前变化末尾。');
+      stopAutoplay(SHOW_SGF_VARIATIONS ? '已播放到当前变化末尾。' : '已播放到主谱末尾。');
       return;
     }
 
@@ -674,7 +690,7 @@
 
     // Check if new node is at the end
     if (!navigator.next(nodeId)) {
-      stopAutoplay('已播放到当前变化末尾。');
+      stopAutoplay(SHOW_SGF_VARIATIONS ? '已播放到当前变化末尾。' : '已播放到主谱末尾。');
       return;
     }
 
@@ -683,6 +699,7 @@
 
   function selectBranchAndAdvance(childId) {
     if (!navigator || !data?.sgf) return;
+    if (hideSpoilers() && ['end', 'jump', 'fast-next'].includes(action)) return;
     stopAutoplay();
     navigator.selectBranch(nodeId, childId);
     nodeId = childId;
@@ -950,10 +967,10 @@
             <span>最后一手标记</span>
           </label>
         </div>
-        <div class="sgf-control-group sgf-control-group--branch">
+        ${SHOW_SGF_VARIATIONS ? `<div class="sgf-control-group sgf-control-group--branch">
           <button class="btn" type="button" data-sgf-nav="fork" id="sgfBtnFork" title="返回上一个分叉节点" disabled>${svgIcon('branch')}返回分叉处</button>
           <button class="btn" type="button" data-sgf-nav="mainline" id="sgfBtnMainline">${svgIcon('branch')}回到主线</button>
-        </div>` : ''}
+        </div>` : ''}` : ''}
       </div>
     </details>`;
   }
@@ -998,15 +1015,15 @@
         <div class="sgf-status-detail" id="sgfMoveDetail"></div>
         <div class="sgf-status-error" id="sgfErrorBanner" hidden></div>
       </div>
-      <div class="sgf-branches" id="sgfBranches" hidden></div>
+      ${SHOW_SGF_VARIATIONS ? `<div class="sgf-branches" id="sgfBranches" hidden></div>` : ''}
       <div class="sgf-comment-section">
         <h4>解说与评论</h4>
         <p id="sgfNodeComment" class="sgf-comment"></p>
       </div>
-      <details class="sgf-tree-card" id="sgfTreeCard">
+      ${SHOW_SGF_VARIATIONS ? `<details class="sgf-tree-card" id="sgfTreeCard">
         <summary class="sgf-tree-summary"><span>变化路径结构</span><span class="sgf-tree-pill" id="sgfTreePill">实战主线</span></summary>
         <div class="sgf-tree-body" id="sgfTreeBody"></div>
-      </details>
+      </details>` : ''}
       ${techDetailsHtml()}
     </section></div>` : emptyHtml()) +
       `<div id="sgfImportArea"></div><p id="sgfMessage" class="sgf-message" role="status" aria-live="polite">${E(message)}</p>`;
@@ -1017,6 +1034,10 @@
     bindShell();
     if (data.sgf) renderPosition();
   }
+
+  window.addEventListener('go:spoiler-changed', () => {
+    if (data && dialog.open && !panel.hidden) renderShell();
+  });
 
   function bindShell() {
     sgfEditor()?.bindPanelActions();

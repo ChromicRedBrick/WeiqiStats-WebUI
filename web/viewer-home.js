@@ -1,10 +1,82 @@
-/* Local-only appearance controls. No data client or global application bootstrap. */
+/* Appearance and the lightweight launcher. Search code is loaded on demand. */
 (function () {
   'use strict';
+  const trigger = document.getElementById('btnCommand');
   const control = document.getElementById('homeTheme');
-  if (!control || !window.GoViewerTheme) return;
-  const firstTheme = document.body.dataset.themePref;
-  window.GoViewerTheme.init({buttonsRoot: control, fallback: firstTheme});
-  window.GoViewerTheme.apply(firstTheme, {buttonsRoot: control, persist: false});
-  control.hidden = false;
+  if (control && window.GoViewerTheme) {
+    const firstTheme = document.body.dataset.themePref;
+    window.GoViewerTheme.init({buttonsRoot: control, fallback: firstTheme});
+    window.GoViewerTheme.apply(firstTheme, {buttonsRoot: control, persist: false});
+    control.hidden = false;
+  }
+  if (!trigger) return;
+  const source = new URL(document.currentScript.src);
+  const osKey = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K';
+  trigger.querySelector('kbd').textContent = osKey;
+  trigger.title = '全站搜索（' + osKey + '）';
+  trigger.hidden = false;
+  const asset = name => {
+    const url = new URL(name, source);
+    url.search = source.search;
+    return url.href;
+  };
+  const loaded = new Set();
+  const dependencies = [
+    'viewer-dialogs.css', 'viewer-model.js', 'viewer-flags.js',
+    'viewer-data-client.js', 'viewer-ui.js', 'viewer-shell.js'
+  ];
+  function load(name) {
+    if (loaded.has(name)) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const css = name.endsWith('.css');
+      const node = document.createElement(css ? 'link' : 'script');
+      node.onload = () => { loaded.add(name); resolve(); };
+      node.onerror = () => { node.remove(); reject(new Error(name)); };
+      if (css) {
+        node.rel = 'stylesheet';
+        node.href = asset(name);
+      } else node.src = asset(name);
+      document.head.append(node);
+    });
+  }
+  let opening = null;
+  const status = document.createElement('span');
+  status.className = 'home-search-status';
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  trigger.after(status);
+  function openSearch() {
+    if (opening || window.GoViewerCommand) return;
+    status.hidden = true;
+    trigger.setAttribute('aria-busy', 'true');
+    opening = (async () => {
+      if (document.querySelector('meta[name="go-stats-search-mode"][content="public"]')) {
+        window.GO_STATS_DATA_MODE = 'public';
+      }
+      await Promise.all(dependencies.slice(0, 5).map(load));
+      await load(dependencies[5]);
+      if (!window.GoViewerCommand) throw new Error('search');
+      window.removeEventListener('keydown', shortcut);
+      trigger.removeEventListener('click', openSearch);
+      window.GoViewerCommand.open();
+    })().catch(() => {
+      status.textContent = '搜索未能打开，请重试';
+      status.hidden = false;
+    }).finally(() => {
+      opening = null;
+      trigger.removeAttribute('aria-busy');
+    });
+  }
+  function shortcut(event) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || event.altKey ||
+        document.querySelector('dialog[open],.modal-overlay.open')) return;
+    const modK = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'k';
+    const slash = ['/', '／'].includes(event.key) && !event.ctrlKey && !event.metaKey &&
+      !(event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable],[role="textbox"]'));
+    if (!modK && !slash) return;
+    event.preventDefault();
+    openSearch();
+  }
+  trigger.addEventListener('click', openSearch);
+  window.addEventListener('keydown', shortcut);
 })();

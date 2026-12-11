@@ -292,19 +292,19 @@
      并提供“进入试下研究”、核查、主题、呈现与导出等快捷动作。
      --------------------------------------------------------- */
   function initCommands() {
-    if (!document.getElementById('btnCommand')) return;
+    if (!document.getElementById('btnCommand') || document.getElementById('commandDialog')) return;
     document.body.insertAdjacentHTML('beforeend', `<dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle">
     <div class="command-head">
       <div class="command-head-text">
-        <span class="command-title" id="commandTitle">命令菜单</span>
+        <span class="command-title" id="commandTitle">全站搜索</span>
       </div>
-      <button class="close-btn" id="commandClose" type="button" aria-label="关闭命令菜单">×</button>
+      <button class="close-btn" id="commandClose" type="button" aria-label="关闭搜索">×</button>
     </div>
     <div class="command-search">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <input id="commandInput" type="text" role="combobox" aria-label="搜索命令、棋手、赛事或对局" aria-autocomplete="list" aria-expanded="true" aria-controls="commandList" aria-activedescendant="" placeholder="搜索棋手、赛事、对局，或输入命令…" autocomplete="off" spellcheck="false">
+      <input id="commandInput" type="text" role="combobox" aria-label="搜索命令、棋手、赛事或对局" aria-autocomplete="list" aria-expanded="true" aria-controls="commandList" aria-activedescendant="" placeholder="搜棋手、赛事、对局，或输入快捷操作…" autocomplete="off" spellcheck="false">
     </div>
-    <div class="command-list" id="commandList" role="listbox" aria-label="命令与搜索结果"></div>
+    <div class="command-list" id="commandList" role="listbox" aria-label="搜索结果与快捷操作"></div>
     <div class="command-foot">
       <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
       <span><kbd>Enter</kbd> 执行</span>
@@ -318,110 +318,32 @@
     const count = document.getElementById('commandCount');
     const trigger = document.getElementById('btnCommand');
     if (!dialog || !input || !list || !trigger) return;
-    let items = [], active = -1, lastFocus = null;
-    let remoteQuery = '', remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
+    let items = [], active = -1, lastFocus = null, explicitSelection = false, enterQuery = null, composing = false;
+    let exactPlayerId = null;
+    let remoteQuery = '', remotePlayersConfirmed = false, remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
     const standalone = !document.getElementById('mainView');
-    const currentDensity = () => window.GoViewerPrefs?.get?.().density || document.body.dataset.density || 'compact';
-    const currentZebra = () => (window.GoViewerPrefs?.get?.().tableZebra ?? (document.body.dataset.tableZebra !== 'off'));
-    const themeCommands = [
-      ['light', '浅色外观', 'sun', '浅色 主题 外观 light'],
-      ['dark', '深色外观', 'moon', '深色 主题 外观 dark'],
-      ['auto', '跟随系统外观', 'monitor', '跟随 系统 自动 主题 auto'],
-    ].map(([key, label, icon, keywords]) => ({section: 'view', label, icon, keywords,
-      run: () => window.GoViewerTheme?.setPreference(key)}));
-    const densityCommands = [
-      ['compact', '界面密度：紧凑', 'table', '界面 密度 紧凑 高密度 compact'],
-      ['standard', '界面密度：标准', 'table', '界面 密度 标准 standard'],
-      ['comfortable', '界面密度：宽松', 'table', '界面 密度 宽松 comfortable'],
-    ].map(([key, label, icon, keywords]) => ({
-      section: 'view',
-      id: `density-${key}`,
-      label,
-      meta: currentDensity() === key ? '当前' : '',
-      icon,
-      keywords,
-      run: () => window.GoViewerPrefs?.update?.({density: key}),
-    }));
-    const zebraCommand = {
-      section: 'view',
-      id: 'table-zebra-toggle',
-      label: currentZebra() ? '表格底色：关闭双色交错' : '表格底色：开启双色交错',
-      meta: currentZebra() ? '当前：交错' : '当前：纯色',
-      icon: 'table',
-      keywords: '表格 列表 底色 交错 斑马纹 纯色 zebra',
-      run: () => window.GoViewerPrefs?.update?.({tableZebra: !currentZebra()}),
+    const spoilerHidden = () => window.GoViewerSpoiler?.isHidden?.() || document.body.dataset.spoiler === 'hidden';
+    const safeEditionMatch = (edition, q) => {
+      const identity = normalize([edition.tournament_short, edition.tournament_name, edition.tournament_id,
+        M.editionLabel(edition), edition.edition_number, edition.year, edition.id].join(' '));
+      return q.split(/\s+/).every(word => identity.includes(word));
     };
-    const currentUiFont = () => window.GoViewerPrefs?.get?.().uiFont || document.body.dataset.uiFont || 'sans';
-    const uiFontCommands = [
-      ['sans', '界面字体：思源黑体', 'table', '界面 字体 黑体 思源黑体 sans font'],
-      ['serif', '界面字体：思源宋体', 'table', '界面 字体 宋体 思源宋体 serif font'],
-      ['kai', '界面字体：霞鹜文楷', 'table', '界面 字体 楷体 霞鹜文楷 kai font'],
-    ].map(([key, label, icon, keywords]) => ({
-      section: 'view',
-      id: `ui-font-${key}`,
-      label,
-      meta: currentUiFont() === key ? '当前' : '',
-      icon,
-      keywords,
-      run: () => window.GoViewerPrefs?.update?.({uiFont: key}),
-    }));
-    const currentTone = () => window.GoViewerPrefs?.get?.().tone || document.body.dataset.tone || 'paper';
-    const toneCommands = [
-      ['paper', '纸面色调：宣纸', 'palette', '色调 宣纸 暖灰 paper tone'],
-      ['snow', '纸面色调：净白', 'palette', '色调 净白 纯白 白 snow white tone'],
-      ['neutral', '纸面色调：素白', 'palette', '色调 素白 淡灰 neutral tone'],
-      ['celadon', '纸面色调：青瓷', 'palette', '色调 青瓷 淡青 celadon tone'],
-      ['parchment', '纸面色调：缃黄', 'palette', '色调 缃黄 古籍 羊皮纸 parchment tone'],
-    ].map(([key, label, icon, keywords]) => ({
-      section: 'view',
-      id: `tone-${key}`,
-      label,
-      meta: currentTone() === key ? '当前' : '',
-      icon,
-      keywords,
-      run: () => window.GoViewerPrefs?.update?.({tone: key}),
-    }));
-    const currentAccent = () => window.GoViewerPrefs?.get?.().accent || document.body.dataset.accent || 'indigo';
-    const accentCommands = [
-      ['indigo', '主色：黛蓝', 'palette', '主色 黛蓝 靛青 默认 indigo accent'],
-      ['blue', '主色：群青', 'palette', '主色 群青 蓝 blue accent'],
-      ['sky', '主色：天青', 'palette', '主色 天青 sky accent'],
-      ['teal', '主色：松石', 'palette', '主色 松石 青绿 teal accent'],
-      ['violet', '主色：紫棠', 'palette', '主色 紫棠 紫 violet accent'],
-      ['plum', '主色：梅绛', 'palette', '主色 梅绛 粉紫 plum accent'],
-      ['amber', '主色：榧木', 'palette', '主色 榧木 琥珀 amber accent'],
-      ['ink', '主色：水墨', 'palette', '主色 水墨 灰墨 ink accent'],
-    ].map(([key, label, icon, keywords]) => ({
-      section: 'view',
-      id: `accent-${key}`,
-      label,
-      meta: currentAccent() === key ? '当前' : '',
-      icon,
-      keywords,
-      run: () => window.GoViewerPrefs?.update?.({accent: key}),
-    }));
-    const currentPreset = () => window.GoViewerPrefs?.get?.().preset || document.body.dataset.preset || 'archive';
-    const presetCommands = [
-      ['archive', '预设：档案', 'table', '预设 档案 默认 archive'],
-      ['reading', '预设：阅读', 'monitor', '预设 阅读 reading'],
-      ['present', '预设：演示', 'monitor', '预设 演示 投屏 present'],
-      ['print', '预设：打印', 'table', '预设 打印 素色 print'],
-    ].map(([key, label, icon, keywords]) => ({
-      section: 'view',
-      id: `preset-${key}`,
-      label,
-      meta: currentPreset() === key ? '当前' : '',
-      icon,
-      keywords,
-      run: () => window.GoViewerPrefs?.applyPreset?.(key),
-    }));
-
+    const settingsCommand = {
+      section: 'view', label: '打开界面设置', icon: 'palette',
+      keywords: '设置 主题 外观 深色 浅色 密度 字体 字号 配色 颜色 zebra theme settings',
+      run: () => {
+        const menu = document.getElementById('uiSettingsMenu') || document.querySelector('#homeTheme details');
+        if (menu) {
+          menu.open = true;
+          menu.querySelector('summary')?.focus();
+        }
+      }
+    };
     const tableOpen = () => !document.getElementById('tableView')?.hidden;
     const editMode = () => document.body.classList.contains('edit-mode');
     const isWiki = () => document.getElementById('btnViewWiki')?.classList.contains('active');
     const isDraw = () => document.getElementById('btnViewDraw')?.classList.contains('active');
     const isVertical = () => document.body.dataset.bracketOrientation === 'vertical';
-    const themePref = () => document.body.dataset.themePref || 'light';
     const currentEdition = () => window.GoViewerNavigate?.currentEdition?.() || '';
     const currentData = () => allData[currentEdition()] || null;
 
@@ -454,28 +376,13 @@
 
     function commandDefinitions() {
       if (standalone) return [
-        {section: 'nav', label: '赛事档案', icon: 'calendar', keywords: '赛事 目录', run: () => { location.href = 'tournaments.html'; }},
+        {section: 'nav', label: '赛事资料', icon: 'calendar', keywords: '赛事 目录', run: () => { location.href = 'tournaments.html'; }},
         {section: 'nav', label: '年度对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
         {section: 'nav', label: '人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
         {section: 'nav', label: '对手交锋', icon: 'person', keywords: '对手 交锋', run: () => { location.href = 'head-to-head.html'; }},
         {section: 'nav', label: '等级分', icon: 'trophy', keywords: '等级分 榜单', run: () => { location.href = 'ratings.html'; }},
-        ...themeCommands,
-        ...densityCommands,
-        zebraCommand,
-        ...uiFontCommands,
-        ...toneCommands,
-        ...accentCommands,
-        ...presetCommands,
-        {
-          section: 'view',
-          id: 'result-color-toggle',
-          label: document.body.dataset.resultColor === 'on' ? '关闭对局配色（恢复素色）' : '开启对局红胜绿负配色',
-          meta: document.body.dataset.resultColor === 'on' ? '当前：红胜绿负' : '当前：素色',
-          icon: 'palette',
-          keywords: '对局 胜负 配色 红绿 素色 颜色 result color',
-          run: () => window.GoViewerPrefs?.update?.({resultColor: document.body.dataset.resultColor !== 'on'}),
-        },
-        {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
+        settingsCommand,
+        {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '隐藏晋级、战绩等结果线索', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
       ];
       const isPublic = window.GO_STATS_DATA_MODE === 'public';
       const definitions = [
@@ -486,8 +393,8 @@
           {section: 'nav', id: 'review', label: (window.GoViewerReview && window.GoViewerReview.commandLabel) || '核查队列', meta: '连续核查、记录结论与撤销', icon: 'review', keywords: '核查 问题 review issue', run: () => click('btnReview'), element: 'btnReview'},
           {section: 'nav', id: 'history', label: '打开修改历史', meta: '按届次、对局与日期筛选', icon: 'history', keywords: '修改 历史 撤销 history undo', run: () => click('btnHistory'), element: 'btnHistory'},
         ] : []),
-        {section: 'nav', id: 'hof', label: '查看冠军榜', meta: '世界大赛冠亚军统计', icon: 'trophy', keywords: '冠军 榜 排名 hof champion', run: () => click('btnHof')},
-        {section: 'nav', id: 'roster', label: '查看本届参赛名单', meta: '本届已登记棋手与规模', icon: 'users', keywords: '参赛 名单 棋手 roster players', run: () => click('btnEditionRoster')},
+        ...(!spoilerHidden() ? [{section: 'nav', id: 'hof', label: '查看冠军榜', meta: '世界大赛冠亚军统计', icon: 'trophy', keywords: '冠军 榜 排名 hof champion', run: () => click('btnHof')}] : []),
+        ...(!spoilerHidden() ? [{section: 'nav', id: 'roster', label: '查看本届参赛名单', meta: '本届已登记棋手与规模', icon: 'users', keywords: '参赛 名单 棋手 roster players', run: () => click('btnEditionRoster')}] : []),
         ...(!isPublic ? [
           {section: 'nav', id: 'entry', label: '新增比赛', meta: '分步录入，草稿不进入正式目录', icon: 'edit', keywords: '新增 比赛 录入 entry', run: () => click('btnEntry'), element: 'btnEntry'},
         ] : []),
@@ -499,25 +406,8 @@
         ...(!document.getElementById('orientationToggleGroup')?.hidden ? [{section: 'view', id: 'orientation', label: isVertical() ? '切换为横版对阵' : '切换为竖版对阵', meta: `当前：${isVertical() ? '竖版（自上而下）' : '横版（自左向右）'}`, icon: 'bracket', keywords: '横版 竖版 方向 orientation horizontal vertical', run: () => click(isVertical() ? 'btnOrientHorizontal' : 'btnOrientVertical')}] : []),
         ...(!document.getElementById('btnExportBracket')?.hidden ? [{section: 'view', id: 'export', label: '导出对阵图', meta: '导出 PNG 或 SVG', icon: 'download', keywords: '导出 图片 svg png export', run: () => click('btnExportBracket')}] : []),
         {section: 'view', id: 'sidebar-toggle', label: window.GoViewerSidebar?.isCollapsed?.() ? '展开赛事目录' : '收起赛事目录', meta: `${isMac ? '⌘B' : 'Ctrl+B'} · 切换左侧列表显示`, icon: 'sidebar', keywords: '侧栏 目录 折叠 收起 展开 sidebar collapse', run: () => window.GoViewerSidebar?.toggle?.()},
-        {section: 'view', id: 'theme-light', label: '切换为浅色外观', meta: themePref() === 'light' ? '当前' : '暖灰浅色', icon: 'sun', keywords: '浅色 主题 外观 theme light', run: () => window.GoViewerTheme?.setPreference('light')},
-        {section: 'view', id: 'theme-dark', label: '切换为深色外观', meta: themePref() === 'dark' ? '当前' : '分层炭灰', icon: 'moon', keywords: '深色 主题 外观 theme dark', run: () => window.GoViewerTheme?.setPreference('dark')},
-        {section: 'view', id: 'theme-auto', label: '跟随系统外观', meta: themePref() === 'auto' ? '当前' : '随系统明暗自动切换', icon: 'monitor', keywords: '跟随 系统 自动 主题 theme auto', run: () => window.GoViewerTheme?.setPreference('auto')},
-        ...densityCommands,
-        zebraCommand,
-        ...uiFontCommands,
-        ...toneCommands,
-        ...accentCommands,
-        ...presetCommands,
-        {
-          section: 'view',
-          id: 'result-color-toggle',
-          label: document.body.dataset.resultColor === 'on' ? '关闭对局配色（恢复素色）' : '开启对局红胜绿负配色',
-          meta: document.body.dataset.resultColor === 'on' ? '当前：红胜绿负' : '当前：素色',
-          icon: 'palette',
-          keywords: '对局 胜负 配色 红绿 素色 颜色 result color',
-          run: () => window.GoViewerPrefs?.update?.({resultColor: document.body.dataset.resultColor !== 'on'}),
-        },
-        {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '可点击单局单独揭示', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
+        settingsCommand,
+        {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '隐藏晋级、战绩等结果线索', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
         ...(!isPublic ? [{section: 'view', id: 'edit-mode', label: editMode() ? '关闭编辑模式' : '开启编辑模式', meta: editMode() ? '退出编辑' : '允许修改资料与棋谱关联', icon: 'edit', keywords: '编辑 模式 edit', run: () => click('btnEditMode'), element: 'btnEditMode'}] : [])
       ];
       return definitions.filter(item => !item.element || canUse(item.element));
@@ -529,9 +419,15 @@
       return haystack.includes(query);
     }
 
+    function playerFields(player) {
+      return [player.name_zh, player.name_native, player.name_romanized, player.romanized,
+        player.matched_alias, ...(Array.isArray(player.aliases) ? player.aliases : [])]
+        .filter(Boolean).map(value => normalize(value).trim());
+    }
+
     function playerScore(player, query) {
-      const fields = [player.name_zh, player.name_native, player.name_romanized, player.id].filter(Boolean).map(normalize);
-      if (fields.some(value => value === query)) return 0;
+      const fields = playerFields(player);
+      if (fields.includes(query)) return 0;
       if (fields.some(value => value.startsWith(query))) return 1;
       return 2;
     }
@@ -539,6 +435,7 @@
     function collect(query) {
       const q = normalize(query).trim();
       const groups = [];
+      exactPlayerId = null;
       const definitions = commandDefinitions().filter(item => matchesCommand(item, q));
       for (const [section, label] of [['nav', '前往'], ['view', '视图与外观']]) {
         const sectionItems = definitions.filter(item => item.section === section).map(item => ({
@@ -548,88 +445,105 @@
       }
 
       if (q) {
-        const currentPlayers = standalone ? (remoteQuery === q ? remotePlayers : [])
-          : ((window.PLAYERS_DATA && window.PLAYERS_DATA.length) ? window.PLAYERS_DATA : playerDirectory);
+        const localPlayers = standalone ? [] : (window.PLAYERS_DATA?.length ? window.PLAYERS_DATA : playerDirectory);
         const currentAliases = {
           ids: window.PLAYER_ID_ALIASES || aliases.ids || {},
           names: window.PLAYER_NAME_ALIASES || aliases.names || {},
         };
+        const currentPlayers = [...new Map([
+          ...localPlayers.filter(p => M.matchesPlayerQuery(p, q, currentAliases)),
+          ...(remoteQuery === q ? remotePlayers : []),
+        ].filter(p => p?.id).map(p => [p.id, p])).values()];
+        const exactPlayers = currentPlayers.filter(player => playerScore(player, q) === 0);
+        if (exactPlayers.length === 1) exactPlayerId = exactPlayers[0].id;
         const matchedPlayers = currentPlayers
-          .filter(player => standalone || M.matchesPlayerQuery(player, q, currentAliases))
           .map(player => ({player, score: playerScore(player, q)}))
           .sort((a, b) => a.score - b.score || String(a.player.name_zh || '').localeCompare(String(b.player.name_zh || ''), 'zh-CN'))
           .slice(0, 6)
           .map(({player}) => ({
             kind: 'player',
             label: player.name_zh || player.id,
+            playerId: player.id,
+            exact: player.id === exactPlayerId,
             meta: [player.name_native && player.name_native !== player.name_zh ? player.name_native : '',
               player.name_romanized && player.name_romanized !== player.name_native ? player.name_romanized : '',
               flags.info(player.nationality).name || ''].filter(Boolean).join(' · '),
             iconHtml: player.nationality ? flags.html({nationality: player.nationality}) : svg('person'),
             run: () => {
-              if (standalone) location.href = 'player.html?id=' + encodeURIComponent(player.id);
+              if (standalone || spoilerHidden()) location.href = spoilerHref('player.html?id=' + encodeURIComponent(player.id));
               else window.showPlayer(player.id);
             }
           }));
         if (matchedPlayers.length) groups.push({key: 'players', label: '棋手', items: matchedPlayers});
 
+          const hideContext = spoilerHidden();
         const localEditions = (window.TOURNAMENTS_INDEX || indexList)
           .filter(edition => normalize([edition.tournament_short, edition.tournament_name,
-            `${M.editionLabel(edition)}`, edition.edition_number, edition.year, edition.champion,
-            edition.runner_up, edition.id].join(' ')).includes(q))
+            `${M.editionLabel(edition)}`, edition.edition_number, edition.year, spoilerHidden() ? '' : edition.champion,
+            spoilerHidden() ? '' : edition.runner_up, edition.id].join(' ')).includes(q))
           .sort((a, b) => (b.seq || 0) - (a.seq || 0));
         const seenEditions = new Set();
         const combinedEditions = [];
         for (const list of [remoteQuery === q ? remoteEditions : [], localEditions]) {
           for (const edition of list) {
-            if (!edition || !edition.id || seenEditions.has(edition.id)) continue;
+            if (!edition || !edition.id || seenEditions.has(edition.id) || (hideContext && !safeEditionMatch(edition, q))) continue;
             seenEditions.add(edition.id);
             combinedEditions.push(edition);
           }
         }
+        if (hideContext) combinedEditions.sort((a,b) => Number(b.year || 0) - Number(a.year || 0) || String(a.id).localeCompare(String(b.id)));
         const matchedEditions = combinedEditions
           .slice(0, 6)
           .map(edition => ({
             kind: 'edition',
             label: M.editionListTitle(edition),
-            meta: `${edition.year} · ${edition.champion ? `冠军 ${edition.champion}` : '冠军待定'}`,
+            meta: [edition.year, spoilerHidden() ? '' : (edition.champion ? '冠军 '+edition.champion : '冠军待定')].filter(Boolean).join(' · '),
             badge: edition.id === currentEdition() ? '当前' : '',
             icon: 'calendar',
             run: () => {
-              if (standalone) location.href = 'tournaments.html?ed=' + encodeURIComponent(edition.id);
+              if (standalone) location.href = spoilerHref('tournaments.html?ed=' + encodeURIComponent(edition.id));
+              else if (window.GoViewerEditor?.enabled()) window.GoViewerEditor.open('editions', edition.id);
               else window.GoViewerNavigate?.loadEdition?.(edition.id);
             }
           }));
         if (matchedEditions.length) groups.push({key: 'editions', label: '赛事', items: matchedEditions});
 
-        const localMatches = currentMatches()
+        const localMatches = (hideContext ? [] : currentMatches())
           .filter(({round, match}) => normalize([round.round_name, match.bracket_code,
-            matchText(match), M.matchResult(match), M.dateLabel(match.date), match.id,
+            matchText(match), spoilerHidden() ? null : M.matchResult(match), M.dateLabel(match.date), match.id,
             match.sgf?.present ? '有棋谱 棋谱' : '', '对局 比赛 match'].join(' ')).includes(q))
           .sort(latestFirst);
         const seenMatchIds = new Set(localMatches.map(({match}) => match.id));
-        const extraRemote = (remoteQuery === q ? remoteMatches : [])
+        const extraRemote = (!hideContext && remoteQuery === q ? remoteMatches : [])
           .filter(item => item && item.id && item.category !== 'archive_only' && !seenMatchIds.has(item.id));
         const matchedMatches = [
           ...localMatches.slice(0, 5).map(({round, match}) => ({
             kind: 'match',
             label: `${round.round_name} · ${matchText(match)}`,
-            meta: `${M.matchResult(match)} · ${M.dateLabel(match.date)}${match.sgf?.present || match.has_sgf ? ' · 有棋谱' : ''}`,
+            meta: [spoilerHidden() ? '' : M.matchResult(match), M.dateLabel(match.date), match.sgf?.present || match.has_sgf ? '有棋谱' : ''].filter(Boolean).join(' · '),
             icon: 'bracket',
-            run: () => window.GoViewerNavigate?.showMatchDetails?.(match)
+            run: () => window.GoViewerEditor?.enabled() ? window.GoViewerEditor.open('matches', match.id) : window.GoViewerNavigate?.showMatchDetails?.(match)
           })),
           ...extraRemote.slice(0, Math.max(0, 5 - localMatches.length)).map(item => ({
             kind: 'match',
             label: `${item.tournament_short || ''} · ${item.round_name || ''} · ${matchText(item)}`,
-            meta: `${M.matchResult(item)} · ${M.dateLabel(item.date)}${item.has_sgf || item.sgf?.present ? ' · 有棋谱' : ''}`,
+            meta: [spoilerHidden() ? '' : M.matchResult(item), M.dateLabel(item.date), item.has_sgf || item.sgf?.present ? '有棋谱' : ''].filter(Boolean).join(' · '),
             icon: 'bracket',
             run: () => {
               if (standalone) location.href = 'tournaments.html?' + new URLSearchParams({ed: item.edition_id, match: item.id, ...(item.has_sgf ? {tab: 'sgf'} : {})});
+              else if (window.GoViewerEditor?.enabled()) window.GoViewerEditor.open('matches', item.id);
               else if (window.GoViewerTable?.focusMatch) window.GoViewerTable.focusMatch(item.id, item.edition_id);
               else window.GoViewerNavigate?.focusMatch?.(item.id, item.edition_id);
             }
           })),
         ];
+        if (!hideContext && (matchedPlayers.length || matchedEditions.length || matchedMatches.length)) matchedMatches.push({
+          kind: 'all-matches', label: '查看符合条件的对局', icon: 'table',
+          run: () => {
+            if (!standalone && window.GoViewerTable?.openQuery) window.GoViewerTable.openQuery(query.trim());
+            else location.href = 'annual.html?' + new URLSearchParams({q: query.trim()});
+          }
+        });
         if (matchedMatches.length) groups.push({key: 'matches', label: '对局', items: matchedMatches});
 
         const dataClient = window.GoStatsDataClient;
@@ -639,11 +553,11 @@
           remoteTimer = setTimeout(async () => {
             const term = query.trim().slice(0, 40);
             try {
-              const reqMatches = typeof dataClient.search === 'function'
+              const reqMatches = !hideContext && typeof dataClient.search === 'function'
                 ? dataClient.search({q: term, page: 1, page_size: 6, sort: 'date_desc'})
                 : Promise.resolve({items: []});
-              const reqPlayers = standalone && typeof dataClient.searchPlayers === 'function'
-                ? dataClient.searchPlayers(term, 6)
+              const reqPlayers = typeof dataClient.searchPlayers === 'function'
+                ? dataClient.searchPlayers(term, 20)
                 : Promise.resolve({items: []});
               const reqCatalog = typeof dataClient.catalogSearch === 'function'
                 ? dataClient.catalogSearch(term, 6)
@@ -652,6 +566,7 @@
               if (token !== remoteToken) return;
               remoteQuery = q;
               remoteMatches = matches.value?.items || [];
+              remotePlayersConfirmed = players.status === 'fulfilled';
               remotePlayers = players.value?.items || [];
               const cat = catalog.value || {};
               const eds = Array.isArray(cat.editions) && cat.editions.length ? cat.editions : [];
@@ -670,13 +585,19 @@
                 .filter(it => it && it.id && it.kind !== 'tournament');
               if (dialog.open && normalize(input.value).trim() === q) {
                 render(input.value);
+                if (enterQuery === q) {
+                  enterQuery = null;
+                  submit();
+                }
               }
-            } catch (_) {}
+            } catch (_) {
+              if (token === remoteToken) { remoteQuery = q; enterQuery = null; }
+            }
           }, 120);
         }
       }
 
-      const studies = currentMatches()
+      const studies = (spoilerHidden() ? [] : currentMatches())
         .filter(({match}) => match.sgf?.present)
         .filter(({round, match}) => !q || normalize([round.round_name, matchText(match), M.dateLabel(match.date),
           match.bracket_code, match.id, '研究 试下 棋谱 study'].join(' ')).includes(q))
@@ -704,6 +625,7 @@
     }
 
     function render(query) {
+      const selected = explicitSelection ? items[active] : null;
       const groups = collect(query);
       const order = ['nav', 'players', 'editions', 'matches', 'studies', 'view'];
       groups.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
@@ -726,11 +648,23 @@
         }
         markup += '</div>';
       }
-      list.innerHTML = markup || '<div class="command-empty"><strong>没有匹配的命令、棋手或赛事</strong><p>试试姓名、赛事简称、年份，或输入“研究”“待核”“深色”。</p></div>';
+      list.innerHTML = markup || '<div class="command-empty"><strong>没有匹配的结果</strong><p>试试姓名、赛事简称、年份，或输入“研究”“待核”“设置”。</p></div>';
       if (count) count.textContent = `${items.length} 项`;
-      active = items.length ? 0 : -1;
+      const selectedIndex = selected ? items.findIndex(item => item.kind === selected.kind && item.label === selected.label && item.meta === selected.meta) : -1;
+      explicitSelection = selectedIndex >= 0;
+      const exactPlayers = items.filter(item => item.kind === 'player' && item.exact);
+      active = selectedIndex >= 0 ? selectedIndex : exactPlayers.length === 1 ? items.indexOf(exactPlayers[0]) : items.length ? 0 : -1;
       setActive(active, false);
     }
+
+    window.addEventListener('go:spoiler-changed', () => {
+      clearTimeout(remoteTimer);
+      ++remoteToken;
+      remoteQuery = '';
+      remoteMatches = [];
+      remoteEditions = [];
+      if (dialog.open) render(input.value);
+    });
 
     function setActive(next, scroll = true) {
       if (!items.length) {
@@ -759,6 +693,9 @@
     function close(restore = true) {
       if (!dialog.open) return;
       dialog.close();
+      clearTimeout(remoteTimer);
+      remoteToken += 1;
+      enterQuery = null;
       if (restore && lastFocus instanceof HTMLElement && lastFocus.isConnected) {
         lastFocus.focus({preventScroll: true});
       }
@@ -773,6 +710,7 @@
       if (dropdown) dropdown.style.display = 'none';
       document.getElementById('searchInput')?.setAttribute('aria-expanded', 'false');
       input.value = '';
+      explicitSelection = false;
       render('');
       dialog.showModal();
       requestAnimationFrame(focusInput);
@@ -784,16 +722,42 @@
       try { item.run(); } catch (error) { console.error('命令执行失败', error); }
     }
 
-    input.addEventListener('input', () => render(input.value));
+    function submit() {
+      const q = normalize(input.value).trim();
+      if (explicitSelection || !q) {
+        if (active >= 0) execute(items[active]);
+        return;
+      }
+      if (window.GoStatsDataClient && remoteQuery !== q) {
+        enterQuery = q;
+        if (count) count.textContent = '正在搜索…';
+        return;
+      }
+      const exact = items.filter(item => item.kind === 'player' && item.exact);
+      const choices = items.filter(item => item.kind !== 'all-matches');
+      if (exact.length === 1 && (!window.GoStatsDataClient || remotePlayersConfirmed)) execute(exact[0]);
+      else if (choices.length === 1 && choices[0].kind === 'command') execute(choices[0]);
+      else if (count && choices.length) count.textContent = '请先选择一项';
+    }
+    const refresh = () => {
+      explicitSelection = false;
+      enterQuery = null;
+      remoteToken += 1;
+      clearTimeout(remoteTimer);
+      render(input.value);
+    };
+    input.addEventListener('compositionstart', () => { composing = true; enterQuery = null; });
+    input.addEventListener('compositionend', () => { composing = false; refresh(); });
+    input.addEventListener('input', event => { if (!event.isComposing && !composing) refresh(); });
     input.addEventListener('keydown', event => {
-      if (event.isComposing) return;
-      if (event.key === 'ArrowDown') { event.preventDefault(); setActive(active + 1); }
-      else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(active - 1); }
-      else if (event.key === 'Home') { event.preventDefault(); setActive(0); }
-      else if (event.key === 'End') { event.preventDefault(); setActive(items.length - 1); }
+      if (event.isComposing || composing || event.keyCode === 229) return;
+      if (event.key === 'ArrowDown') { event.preventDefault(); explicitSelection = true; setActive(active + 1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); explicitSelection = true; setActive(active - 1); }
+      else if (event.key === 'Home') { event.preventDefault(); explicitSelection = true; setActive(0); }
+      else if (event.key === 'End') { event.preventDefault(); explicitSelection = true; setActive(items.length - 1); }
       else if (event.key === 'Enter') {
         event.preventDefault();
-        if (active >= 0) execute(items[active]);
+        if (!event.repeat) submit();
       } else if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -819,8 +783,9 @@
     if (label) label.textContent = shortcutLabel;
     const triggerLabel = document.querySelector('.command-trigger-kbd');
     if (triggerLabel) triggerLabel.textContent = shortcutLabel;
-    trigger.title = `命令菜单（${shortcutLabel}）`;
-    trigger.setAttribute('aria-keyshortcuts', isMac ? 'Meta+K' : 'Control+K');
+    trigger.title = '全站搜索（' + shortcutLabel + '）';
+    trigger.setAttribute('aria-controls', dialog.id);
+    trigger.setAttribute('aria-keyshortcuts', (isMac ? 'Meta+K' : 'Control+K') + ' /');
     trigger.addEventListener('click', open);
 
     registerShortcut('mod+k', () => {
@@ -828,6 +793,16 @@
       else open();
     }, {description: '打开命令菜单', dialogId: 'commandDialog'});
 
+    window.addEventListener('keydown', event => {
+      const safe = window.GoViewerUI?.isSearchShortcut?.(event) ??
+        (!event.defaultPrevented && !event.isComposing && event.keyCode !== 229 &&
+          ['/', '／'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey &&
+          !(event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable],[role="textbox"]')) &&
+          !document.querySelector('dialog[open],.modal-overlay.open'));
+      if (!safe || event.repeat) return;
+      event.preventDefault();
+      open();
+    });
     window.GoViewerCommand = {open, close: () => close(true), isOpen: () => dialog.open};
   }
 
@@ -964,23 +939,41 @@
       </details>`;
     const header = document.createElement('header');
     header.className = 'app-header app-header--standalone';
+    const compactProfile = active === 'player';
+    const searchButton = `<button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">${shortcutLabel}</kbd></button>`;
     header.innerHTML = `
       <a class="header-brand header-brand-link" href="index.html">
         <div class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></div>
         <div class="title-group"><span class="brand-title">经纬·WeiqiStats</span></div>
       </a>
-      <nav class="global-nav" aria-label="全局导航">${navHtml}</nav>
-      <div class="header-actions">
-        <button class="command-trigger" id="btnCommand" type="button" aria-label="打开命令菜单" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="打开命令菜单（${shortcutLabel}）">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 7 4 12l5 5M15 7l5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="command-trigger-label">搜索</span>
-          <kbd class="command-trigger-kbd">${shortcutLabel}</kbd>
-        </button>
-        <button type="button" class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" aria-pressed="false" title="开启后隐藏胜负赛果，点击单局可单独揭示">防剧透</button>
+      ${compactProfile ? searchButton : ''}
+      ${compactProfile ? '<button id="playerGlobalMenu" class="btn btn-sm player-global-menu" type="button" aria-expanded="false" aria-controls="playerGlobalLinks playerGlobalActions">菜单</button>' : ''}
+      <nav class="global-nav"${compactProfile ? ' id="playerGlobalLinks"' : ''} aria-label="全局导航">${navHtml}</nav>
+      <div class="header-actions"${compactProfile ? ' id="playerGlobalActions"' : ''}>
+        ${!compactProfile ? searchButton : ''}
+        <button type="button" class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" aria-pressed="false" title="隐藏胜负及可推知结果的内容，按区块揭示">防剧透</button>
         <button type="button" class="btn btn-sm" id="btnExpandAll" data-expand-all hidden>展开全部</button>
         ${settingsMenuHtml}
       </div>`;
     document.body.insertBefore(header, document.body.firstChild);
+    const menu = header.querySelector('#playerGlobalMenu');
+    if (menu) {
+      const close = () => menu.setAttribute('aria-expanded', 'false');
+      menu.addEventListener('click', () => {
+        const opened = menu.getAttribute('aria-expanded') === 'true';
+        menu.setAttribute('aria-expanded', String(!opened));
+      });
+      document.addEventListener('click', event => {
+        if (!header.contains(event.target) && menu.getAttribute('aria-expanded') === 'true'
+            && !document.querySelector('#commandDialog[open]')) close();
+      });
+      document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || menu.getAttribute('aria-expanded') !== 'true'
+            || header.querySelector('#uiSettingsMenu[open]') || document.querySelector('dialog[open]')) return;
+        close();
+        if (menu.getClientRects().length) menu.focus();
+      });
+    }
   }
 
   function initUiSettingsMenu() {
@@ -1051,6 +1044,23 @@
     if (!menu || menu.dataset.settingsBound === '1') return;
     menu.dataset.settingsBound = '1';
     const summary = menu.querySelector('summary');
+    if (panel) {
+      const bar = document.createElement('div');
+      bar.className = 'ui-settings-mobile-bar';
+      const title = document.createElement('strong');
+      title.textContent = '界面设置';
+      const dismiss = document.createElement('button');
+      dismiss.type = 'button';
+      dismiss.className = 'btn btn-sm';
+      dismiss.textContent = '关闭';
+      dismiss.setAttribute('aria-label', '关闭界面设置');
+      dismiss.addEventListener('click', () => {
+        menu.open = false;
+        summary?.focus();
+      });
+      bar.append(title, dismiss);
+      panel.prepend(bar);
+    }
     document.addEventListener('click', event => {
       if (menu.open && !menu.contains(event.target)) {
         menu.open = false;
@@ -1136,6 +1146,14 @@
     }
   }
 
+  function spoilerHref(href) {
+    if (!spoilerMemoryHidden || canUseStorage()) return href;
+    const url = new URL(href, location.href);
+    if (url.origin !== location.origin || !/^https?:$/.test(url.protocol)) return href;
+    url.searchParams.set('spoiler', '1');
+    return url.href;
+  }
+
   function syncSpoilerLinks(hidden) {
     if (canUseStorage()) return;
     document.querySelectorAll('.app-header--standalone .global-nav a[href], .app-header--standalone .header-brand-link[href]').forEach(link => {
@@ -1154,7 +1172,7 @@
     btn.classList.toggle('is-active', hidden);
     btn.setAttribute('aria-pressed', String(hidden));
     btn.textContent = hidden ? '已防剧透' : '防剧透';
-    btn.title = hidden ? '防剧透已开启：点击关闭并显示全部赛果' : '开启后隐藏胜负赛果，点击单局可单独揭示';
+    btn.title = hidden ? '防剧透已开启：点击关闭并显示全部赛果' : '隐藏胜负及可推知结果的内容，按区块揭示';
   }
 
   function setSpoilerHidden(hidden, persist = true) {
@@ -1166,10 +1184,15 @@
         document.querySelectorAll('.spoiler-revealed').forEach(el => el.classList.remove('spoiler-revealed'));
       }
     }
+    // Apply runtime, unified preferences, and cross-tab state together.
+    const pref = next ? 'hidden' : 'visible';
+    if (window.GoViewerPrefs?.get?.()?.spoiler !== pref) {
+      window.GoViewerPrefs?.update?.({spoiler: pref}, {keepPreset: true, persist, source: 'spoiler'});
+    }
     if (persist) {
       try { localStorage.setItem(SPOILER_KEY, next ? 'hidden' : 'visible'); } catch (_) {}
       const url = new URL(location.href);
-      if (url.searchParams.has('spoiler') || !canUseStorage()) {
+      if (url.searchParams.has('spoiler') || url.searchParams.get('preset') === 'spoiler' || !canUseStorage()) {
         url.searchParams.set('spoiler', next ? '1' : '0');
         try { history.replaceState(history.state, '', url); } catch (_) {}
       }
@@ -1182,8 +1205,100 @@
     return next;
   }
 
+  // Local reveals are UI-only and reset when navigating to a different view.
+  const spoilerSections = [
+    ['#viewport', '对阵图', '后续轮次的名单、连线和擂台次序可能透露胜者。'],
+    ['#tableView', '对局表格', '对阵、轮次和筛选结果可能透露晋级情况。'],
+    ['#bannerPodium', '本届名次', '包括冠军、名次和总比分。'],
+    ['#annualList', '年度对局列表', '后续轮次的对阵和列表中的记录可能透露晋级情况。'],
+    ['#playerCareerStats', '概览统计', '胜负、冠军数和等级分可能反映最新赛果。'],
+    ['#playerRatingsSection', '棋手等级分', '走势和排名变化可能透露近期赛果。'],
+    ['#career', '生涯战绩', '包括历年矩阵、年度和区间统计。'],
+    ['#playerGamesSection', '历史对局', '对手、轮次和对局数量可能透露晋级情况。'],
+    ['#playerH2hSection', '对手交锋', '交锋次数和排序可能透露胜负。'],
+    ['#h2hSummaryDetails', '交锋汇总', '显示双方交锋纪录、近期战绩和其他统计。'],
+    ['#h2hBody', '逐局与番棋记录', '包含逐局名单、筛选、交锋比分和番棋局数。'],
+    ['#compareBody', '棋手对比结果', '排名、图表和汇总数值可能透露胜负。'],
+    ['#ratingsContent', '等级分排行', '排名、分数和走势可能透露近期赛果。'],
+    ['#matchDialogBody', '对局资料', '包括胜者、比分、手数和文字附注。'],
+    ['.player-opponents-page main', '交锋记录', '对手名单、排序和交手次数可能透露胜负。'],
+    ['.sgf-info', '棋谱解说与变化', '解说、后续变化和资料可能直接透露结果。'],
+  ];
+  const spoilerExportControls = '#btnExportBracket, #exportDialog, #btnExportCareer, #btnExportAnalytics, #playerStatsExportDialog, #btnExportGamesCsv, #compareExportActions, #compareExportDialog, #compareMarkdownDialog, [data-year-export], [data-interval-export]';
+  const spoilerGates = new Map();
+  function spoilerContext() {
+    const params = new URLSearchParams(location.search);
+    return [location.pathname, ...['ed','scope','view','mode','id','year','a','b','players','match'].map(key => params.get(key) || '')].join('|');
+  }
+  let spoilerRoute = spoilerContext();
+
+  function resetSpoilerSection(target) {
+    const gate = spoilerGates.get(target);
+    if (!gate) return;
+    target.removeAttribute('data-spoiler-unlocked');
+    gate.button.setAttribute('aria-expanded', 'false');
+    gate.button.textContent = '显示' + gate.label;
+  }
+
+  function resetSpoilerSections() {
+    spoilerGates.forEach((_, target) => resetSpoilerSection(target));
+  }
+
+  function installSpoilerSections() {
+    const route = spoilerContext();
+    if (route !== spoilerRoute) {
+      spoilerRoute = route;
+      resetSpoilerSections();
+    }
+    for (const [target, gate] of spoilerGates) {
+      if (!target.isConnected) {
+        gate.box.remove();
+        spoilerGates.delete(target);
+      }
+    }
+    if (!spoilerMemoryHidden) return;
+    for (const [selector, label, hint] of spoilerSections) {
+      const target = document.querySelector(selector);
+      if (!target || spoilerGates.has(target)) continue;
+      const box = document.createElement('div');
+      box.className = 'spoiler-gate';
+      const note = document.createElement('span');
+      note.textContent = hint;
+      const button = document.createElement('button');
+      button.className = 'btn btn-sm';
+      button.type = 'button';
+      button.textContent = '显示' + label;
+      button.setAttribute('aria-expanded', 'false');
+      if (target.id) button.setAttribute('aria-controls', target.id);
+      button.addEventListener('click', () => {
+        const open = target.toggleAttribute('data-spoiler-unlocked');
+        button.setAttribute('aria-expanded', String(open));
+        button.textContent = (open ? '隐藏' : '显示') + label;
+        // Bracket connectors and responsive charts need their visible dimensions.
+        if (open && selector === '.sgf-info') target.closest('.match-dialog')?.classList.remove('sgf-comments-collapsed');
+        if (open) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      });
+      box.append(button, note);
+      if (selector === '#viewport') note.textContent += ' 导出前请先关闭防剧透。';
+      const anchor = selector === '.sgf-info' ? target.closest('.sgf-layout') || target : target;
+      anchor.before(box);
+      spoilerGates.set(target, {box, button, label});
+    }
+  }
+
+  function refreshSpoilerProtection() {
+    resetSpoilerSections();
+    installSpoilerSections();
+    if (!spoilerMemoryHidden) return;
+    for (const dialog of document.querySelectorAll(spoilerExportControls)) {
+      if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close();
+    }
+  }
+
   window.GoViewerSpoiler = {
     isHidden: () => spoilerMemoryHidden,
+    resetSection: resetSpoilerSection,
+    set: setSpoilerHidden,
     setHidden: setSpoilerHidden,
     toggle: () => setSpoilerHidden(!spoilerMemoryHidden, true)
   };
@@ -1196,7 +1311,32 @@
       else if (q === '0' || q === 'visible') initial = false;
       else if (localStorage.getItem(SPOILER_KEY) === 'hidden') initial = true;
     } catch (_) {}
-    setSpoilerHidden(initial, false);
+    const optedIn = ['1', 'hidden'].includes(new URLSearchParams(location.search).get('spoiler'));
+    setSpoilerHidden(initial, optedIn);
+    const carrySpoiler = event => {
+      if (!(event.target instanceof Element) || !spoilerMemoryHidden || canUseStorage()) return;
+      const link = event.target.closest('a[href]');
+      const href = link?.getAttribute('href');
+      if (href && !href.startsWith('#') && !link.hasAttribute('download')) link.href = spoilerHref(href);
+    };
+    document.addEventListener('click', carrySpoiler, true);
+    document.addEventListener('auxclick', carrySpoiler, true);
+    installSpoilerSections();
+    const spoilerObserver = new MutationObserver(records => {
+      if (!spoilerMemoryHidden) return;
+      // Status/count text updates do not require rescanning the page.
+      if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1))) installSpoilerSections();
+    });
+    spoilerObserver.observe(document.body, {subtree: true, childList: true});
+    window.addEventListener('popstate', installSpoilerSections);
+    window.addEventListener('go:spoiler-changed', refreshSpoilerProtection);
+    // Defense in depth for shortcuts and already-open export dialogs.
+    document.addEventListener('click', event => {
+      if (!spoilerMemoryHidden || !(event.target instanceof Element)) return;
+      if (!event.target.closest(spoilerExportControls)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
 
     const btn = document.getElementById('btnSpoilerToggle');
     if (btn) btn.addEventListener('click', () => window.GoViewerSpoiler.toggle());
@@ -1228,7 +1368,8 @@
       if (el.closest('.spoiler-revealed')) return;
       const maskedHost = el.closest(
         '.career-matrix td, .wiki-r1-score, .wiki-score-td, .wiki-match-table, .match-card, .finals-container, ' +
-        '.draw-winner-box, .player-recent-form, .h2h-recent-form, .player-games-result, .annual-result-cell, ' +
+        '.draw-winner-box, .series-game-row, .series-outcomes, .series-node, .finals-champion, ' +
+        '.player-recent-form, .h2h-recent-form, .player-games-result, .annual-result-cell, ' +
         '.main-list-match, #matchesTableBody td:nth-child(6), .h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), .podium-box, .sgf-result-value'
       );
       if (!maskedHost) return;
@@ -1253,7 +1394,7 @@
       const source = event.target;
 
       // 放行棋谱链接与定位链接，保证防剧透下可直接打开棋谱复盘
-      if (source.closest('.player-games-sgf-btn, a[data-sgf-link="1"], .table-sgf, .table-locate')) return;
+      if (source.closest('.player-games-sgf-btn, a[data-sgf-link="1"], .table-sgf, .table-locate, .series-toggle, .series-details, .match-details-btn, .series-game-replay, [data-sgf-open]')) return;
 
       // 1) 棋手世赛/国内成绩表单元格（含内部 <a>）：未揭示时先阻止跳转并揭示
       const careerTd = source.closest('.career-matrix td');
@@ -1276,6 +1417,22 @@
           restoreTitles(col);
           return;
         }
+      }
+
+      // Reveal only the selected game, outcome row or award, not the full
+      // final (and therefore not the adjacent games or the champion).
+      const seriesResult = source.closest(
+        '.series-game-winner, .series-game-result, .series-outcomes, .finals-score, .finals-champion, .finals-award-badge'
+      );
+      if (seriesResult) {
+        const unit = seriesResult.closest('.series-game-row') || seriesResult;
+        const action = seriesResult.closest('a[href], button, [role="button"], .wiki-finals-champion');
+        if (action && unit.closest('.spoiler-revealed')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        unit.classList.toggle('spoiler-revealed');
+        if (unit.classList.contains('spoiler-revealed')) restoreTitles(unit);
+        return;
       }
 
       // 3) 对阵图第 2 轮起单局卡片/表格与抽签展板冠军/胜者框：未揭示时先阻止跳棋手页并揭示该局
@@ -1331,7 +1488,13 @@
       const target = score
         ? score.closest('.wiki-match-table, .wiki-r1-row, .team-lineup-game, .match-card, .series-game-row, .finals-container, .wiki-finals-node, .draw-winner-box, .main-list-match, tr[data-table-match], tr[data-annual-match], .h2h-games-table tr, .sgf-head-main, .sgf-meta-grid') || score
         : source.closest('.player-games-result, .player-games-summary, #playerCareerStats [data-kpi], #playerCareerTitles, #playerCareerAnalytics, .h2h-bar, .h2h-score, .h2h-special, .h2h-colors');
-      if (!target || control) return;
+      if (!target || (control && !score)) return;
+      // A masked result may itself open match details, or lie inside a link/button.
+      // Reveal once, then let the next activation perform that original action.
+      const activates = control || score?.closest(
+        '[role="button"], .wiki-score-td, .wiki-r1-score'
+      );
+      if (activates && target.closest('.spoiler-revealed')) return;
       event.preventDefault();
       event.stopPropagation();
       target.classList.toggle('spoiler-revealed');

@@ -102,6 +102,36 @@
     }
   }
 
+  function normalizedPlayerName(value) {
+    return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function uniqueExactPlayerName(term, candidates) {
+    const query = normalizedPlayerName(term);
+    if (!query) return null;
+    const names = item => [
+      item.name_zh, item.name_native, item.name_romanized, item.romanized,
+      item.matched_alias, ...(Array.isArray(item.aliases) ? item.aliases : []),
+    ];
+    const matches = new Map();
+    for (const item of candidates) {
+      if (item?.id && names(item).some(name => normalizedPlayerName(name) === query)) {
+        matches.set(item.id, item);
+      }
+    }
+    return matches.size === 1 ? matches.values().next().value : null;
+  }
+
+  function isSearchShortcut(event) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat
+        || event.altKey || event.ctrlKey || event.metaKey || (event.key !== '/' && event.key !== '／')) return false;
+    const selector = 'input, textarea, select, [contenteditable], [role="textbox"], dialog[open], [aria-modal="true"]';
+    if ([event.target, root.document.activeElement].some(node => node?.closest?.(selector))) return false;
+    return !Array.from(root.document.querySelectorAll('dialog[open], [aria-modal="true"]'))
+      .some(dialog => dialog.getClientRects().length
+        && root.getComputedStyle(dialog).visibility !== 'hidden');
+  }
+
   let listSerial = 0;
   function combobox(input, list, options) {
     const {
@@ -109,6 +139,7 @@
       fetchItems, renderOption, onSelect, pinnedActions = [],
       activeClass, messageClass, emptyMessage = '没有匹配的棋手。',
       openOnFocus = false, searchEmpty = false, initialActive = false, delay = 180,
+      exactPlayerLimit = 0,
     } = options;
     const listeners = new AbortController();
     const eventOptions = {signal: listeners.signal};
@@ -129,6 +160,9 @@
     let pointerChoosing = false;
     let items = [];
     let active = -1;
+    let queryInFlight = '';
+    let queryRendered = null;
+    let submitWhenReady = false;
 
     function announce(message, visible = false) {
       status.className = visible && messageClass ? messageClass : 'ui-combobox-status';
@@ -139,6 +173,9 @@
       clearTimeout(timer);
       request?.abort();
       request = null;
+      queryInFlight = '';
+      queryRendered = null;
+      submitWhenReady = false;
       pointerChoosing = false;
       items = [];
       active = -1;
@@ -172,10 +209,13 @@
       if (!term && !searchEmpty) return;
       const task = new AbortController();
       request = task;
+      queryInFlight = term;
       timer = setTimeout(async () => {
         try {
           const result = await fetchItems(term, task.signal);
-          if (task.signal.aborted) return;
+          if (task.signal.aborted || extractQuery(input) !== term) return;
+          request = null;
+          queryRendered = term;
           items = [...pinnedActions, ...result];
           list.innerHTML = items.map((item, index) => renderOption(item, {index})).join('');
           Array.from(list.children).forEach((node, index) => {
@@ -189,8 +229,16 @@
           input.setAttribute('aria-expanded', String(!list.hidden));
           if (items.length && initialActive) highlight(pinnedActions.length < items.length ? pinnedActions.length : 0, false);
           announce(result.length ? `找到 ${result.length} 位棋手。` : emptyMessage, !result.length);
+          if (submitWhenReady) {
+            submitWhenReady = false;
+            chooseExact(term);
+          }
         } catch (error) {
-          if (!task.signal.aborted) announce(options.errorMessage?.(error) || '搜索失败，请稍后重试。', true);
+          if (!task.signal.aborted) {
+            request = null;
+            submitWhenReady = false;
+            announce(options.errorMessage?.(error) || '搜索失败，请稍后重试。', true);
+          }
         }
       }, delay);
     }
@@ -198,6 +246,14 @@
     function choose(index) {
       const item = items[index];
       if (item && onSelect(item) !== false) hide();
+    }
+
+    function chooseExact(term) {
+      const candidates = items.slice(pinnedActions.length);
+      // A full page can hide another exact match beyond the returned candidates.
+      if (!exactPlayerLimit || candidates.length >= exactPlayerLimit) return;
+      const exact = uniqueExactPlayerName(term, candidates);
+      if (exact) choose(items.indexOf(exact));
     }
 
     input.addEventListener('compositionstart', () => {
@@ -221,6 +277,7 @@
     input.addEventListener('keydown', event => {
       if (event.isComposing || composing || event.keyCode === 229) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        submitWhenReady = false;
         if (!items.length) {
           if (openOnFocus && list.hidden && !request) search();
           return;
@@ -229,9 +286,20 @@
         const next = event.key === 'ArrowDown' ? (active + 1) % items.length
           : active <= 0 ? items.length - 1 : active - 1;
         highlight(next);
-      } else if (event.key === 'Enter' && active >= 0) {
-        event.preventDefault();
-        choose(active);
+      } else if (event.key === 'Enter' && (active >= 0 || exactPlayerLimit)) {
+        if (active >= 0) {
+          event.preventDefault();
+          choose(active);
+        } else {
+          const term = extractQuery(input);
+          if (!term) return;
+          event.preventDefault();
+          if (queryRendered === term) chooseExact(term);
+          else {
+            if (!request || queryInFlight !== term) search();
+            if (request) submitWhenReady = true;
+          }
+        }
       } else if (event.key === 'Escape' && (!list.hidden || request || options.onEscape)) {
         event.preventDefault();
         event.stopPropagation();
@@ -358,6 +426,6 @@
 
   root.GoViewerUI = {
     pager: {state: pageState, update: updatePager, render: renderPager},
-    combobox, tabs, dialog, assetUrl,
+    combobox, tabs, dialog, assetUrl, uniqueExactPlayerName, isSearchShortcut,
   };
 })(typeof window === 'undefined' ? globalThis : window);

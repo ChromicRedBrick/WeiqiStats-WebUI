@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="standalone-document">
 <head>
-  <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>多棋手对比 · 经纬·WeiqiStats</title>
@@ -10,6 +9,8 @@
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="viewer-compare.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-mobile-layout.css">
+  <script src="viewer-mobile-layout.js" defer></script>
 </head>
 <body class="compare-page" data-standalone-page="compare">
   <script src="viewer-theme-boot.js"></script>
@@ -39,8 +40,8 @@
           </label>
           <div class="compare-scope-group" id="compareScopeGroup" role="group" aria-label="对局范围口径">
             <button type="button" class="btn btn-sm is-active" data-scope="all" aria-pressed="true">全部对局</button>
-            <button type="button" class="btn btn-sm" data-scope="internal" aria-pressed="false">仅群内互战</button>
-            <button type="button" class="btn btn-sm" data-scope="external" aria-pressed="false">仅群外对局</button>
+            <button type="button" class="btn btn-sm" data-scope="internal" aria-pressed="false">所选棋手互战</button>
+            <button type="button" class="btn btn-sm" data-scope="external" aria-pressed="false">对阵其他棋手</button>
           </div>
           <label class="compare-strict-label" title="仅计个人赛，世界大赛采用本站公认世界大赛范围">
             <input type="checkbox" id="compareStrictToggle">
@@ -183,15 +184,16 @@
     </div>
   </main>
 
-
+  <!-- public-only -->
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
+      <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
-
+  <!-- /public-only -->
 
   <dialog class="compare-dialog" id="compareExportDialog" aria-labelledby="compareExportTitle">
     <form method="dialog">

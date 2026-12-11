@@ -642,6 +642,11 @@
     return color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : '';
   }
 
+  function relayFlag(flag, player, game, team) {
+    // These are national-team entries, not club labels or a player's passport.
+    return player?.id ? flag(player, game, {teamRegion: team?.region}) : '';
+  }
+
   function renderSummary({model, flag, layoutControls}) {
     const statusText = model.completed
       ? `${model.stages.length} 阶段`
@@ -652,7 +657,7 @@
     if (!model.completed && model.activeChampion) {
       const live = model.activeChampion;
       const livePid = live.player?.id || '';
-      kpis.push(`<span class="nongshim-kpi is-live" data-nongshim-player="${esc(livePid)}">擂主 ${live.team?.region ? flag({nationality: live.team.region}) : ''}<strong>${esc(live.player?.name_zh || '—')}</strong>${live.length >= 2 ? ` · ${live.length}连胜` : ''}</span>`);
+      kpis.push(`<span class="nongshim-kpi is-live" data-nongshim-player="${esc(livePid)}">擂主 ${relayFlag(flag, live.player, live.games.at(-1)?.match, live.team)}<strong>${esc(live.player?.name_zh || '—')}</strong>${live.length >= 2 ? ` · ${live.length}连胜` : ''}</span>`);
     }
     if (model.longestStreaks?.length || model.longestStreak) {
       const tops = model.longestStreaks?.length ? model.longestStreaks : [model.longestStreak];
@@ -667,10 +672,10 @@
       });
       if (uniqueTops.length === 1) {
         const top = uniqueTops[0];
-        kpis.push(`<span class="nongshim-kpi" data-nongshim-player="${esc(top.player?.id || '')}">最长连胜 ${top.team?.region ? flag({nationality: top.team.region}) : ''}<strong>${esc(top.player?.name_zh || '—')}</strong> ${maxLen}连胜</span>`);
+        kpis.push(`<span class="nongshim-kpi" data-nongshim-player="${esc(top.player?.id || '')}">最长连胜 ${relayFlag(flag, top.player, top.games[0]?.match, top.team)}<strong>${esc(top.player?.name_zh || '—')}</strong> ${maxLen}连胜</span>`);
       } else {
         const playersHtml = uniqueTops.map(s =>
-          `<span class="nongshim-kpi-player" data-nongshim-player="${esc(s.player?.id || '')}">${s.team?.region ? flag({nationality: s.team.region}) : ''}<strong>${esc(s.player?.name_zh || '—')}</strong></span>`
+          `<span class="nongshim-kpi-player" data-nongshim-player="${esc(s.player?.id || '')}">${relayFlag(flag, s.player, s.games[0]?.match, s.team)}<strong>${esc(s.player?.name_zh || '—')}</strong></span>`
         ).join('');
         kpis.push(`<span class="nongshim-kpi is-tied">最长连胜 ${playersHtml}<span class="nongshim-kpi-tie">（并列）</span>${maxLen}连胜</span>`);
       }
@@ -827,7 +832,7 @@
         const champ = isLastSeg && s.isChampionStreak ? '<span class="nongshim-champ-badge">夺冠</span>' : '';
         const isAltLane = (teamEntry.lane - 1) % 2 === 1;
         const fadeSpan = isLastSeg && s.isLive ? '<span class="nongshim-bar-fade" aria-hidden="true"></span>' : '';
-        parts.push(`<button type="button" class="nongshim-lane-bar${isLastSeg && s.isLive ? ' is-live' : ''}${isAltLane ? ' is-alt-lane' : ''}${s.isChampionStreak ? ' is-champion' : ''}" data-nongshim-player="${esc(s.player?.id || '')}" data-nongshim-game="${s.games[0].tieNumber}" title="${esc(tip)}" aria-label="${esc(tip)}" style="grid-row:${teamEntry.gridRow};grid-column:${seg.start}/${seg.end};--tc:${teamEntry.colorCss}">${s.team?.region ? flag({nationality: s.team.region}) : ''}<span class="nongshim-bar-name">${esc(s.player?.name_zh || '—')}</span>${badge}${champ}${fadeSpan}</button>`);
+        parts.push(`<button type="button" class="nongshim-lane-bar${isLastSeg && s.isLive ? ' is-live' : ''}${isAltLane ? ' is-alt-lane' : ''}${s.isChampionStreak ? ' is-champion' : ''}" data-nongshim-player="${esc(s.player?.id || '')}" data-nongshim-game="${s.games[0].tieNumber}" title="${esc(tip)}" aria-label="${esc(tip)}" style="grid-row:${teamEntry.gridRow};grid-column:${seg.start}/${seg.end};--tc:${teamEntry.colorCss}">${relayFlag(flag, s.player, s.games[0]?.match, s.team)}<span class="nongshim-bar-name">${esc(s.player?.name_zh || '—')}</span>${badge}${champ}${fadeSpan}</button>`);
       });
       if (s.isLive && model.tailCol) {
         parts.push(`<div class="nongshim-lane-tail" style="grid-row:${teamEntry.gridRow};grid-column:${model.tailCol};--tc:${teamEntry.colorCss}">守擂中 →</div>`);
@@ -874,8 +879,8 @@
           continue;
         }
         if (g.isNoResult || g.isPending) {
-          const p1Html = g.player1 ? `${g.team1?.region ? flag({nationality: g.team1.region}) : ''}${playerBtn(g.player1)}` : esc(g.team1?.name_zh || '—');
-          const p2Html = g.player2 ? `${g.team2?.region ? flag({nationality: g.team2.region}) : ''}${playerBtn(g.player2)}` : esc(g.team2?.name_zh || '—');
+          const p1Html = g.player1 ? `${flag(g.player1, g.match)}${playerBtn(g.player1)}` : esc(g.team1?.name_zh || '—');
+          const p2Html = g.player2 ? `${flag(g.player2, g.match)}${playerBtn(g.player2)}` : esc(g.team2?.name_zh || '—');
           const kifu = g.hasSgf
             ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
             : '<span class="nongshim-kifu-none">无</span>';
@@ -903,8 +908,8 @@
         rows.push(`<tr class="nongshim-detail-row${zebra}${sel}" data-nongshim-game="${g.tieNumber}" data-match-id="${esc(g.match.id)}" style="--tc:${winColorCss}">
           <td class="nongshim-detail-num">第${g.tieNumber}局</td>
           <td class="nongshim-detail-date">${dateCell}</td>
-          <td class="nongshim-detail-winner"><span class="nongshim-detail-player is-winner" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">${g.winnerTeam?.region ? flag({nationality: g.winnerTeam.region}) : (g.winnerPlayer?.nationality ? flag({nationality: g.winnerPlayer.nationality}) : '')}${playerBtn(g.winnerPlayer)}</span>${badgeHtml}</td>
-          <td class="nongshim-detail-loser"><span class="nongshim-detail-player is-loser" data-nongshim-player="${esc(g.loserPlayer?.id || '')}">${g.loserTeam?.region ? flag({nationality: g.loserTeam.region}) : (g.loserPlayer?.nationality ? flag({nationality: g.loserPlayer.nationality}) : '')}${playerBtn(g.loserPlayer)}</span></td>
+          <td class="nongshim-detail-winner"><span class="nongshim-detail-player is-winner" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">${flag(g.winnerPlayer, g.match)}${playerBtn(g.winnerPlayer)}</span>${badgeHtml}</td>
+          <td class="nongshim-detail-loser"><span class="nongshim-detail-player is-loser" data-nongshim-player="${esc(g.loserPlayer?.id || '')}">${flag(g.loserPlayer, g.match)}${playerBtn(g.loserPlayer)}</span></td>
           <td class="nongshim-detail-res"><span class="nongshim-detail-result">${res.html}</span></td>
           <td class="nongshim-detail-kifu nongshim-detail-kifu-col">${kifuHtml}</td>
         </tr>`);
@@ -989,8 +994,8 @@
               ${stageCell}
               <td class="nongshim-game-num">第${g.tieNumber}局</td>
               <td class="nongshim-game-date">${esc(g.date ? M.dateLabel(g.date) : '—')}</td>
-              <td class="nongshim-loser-cell">${p1 ? `<div class="nongshim-cell-player">${p1.nationality ? flag({nationality: p1.nationality}) : ''}${playerBtn(p1)}</div>` : '—'}</td>
-              <td class="nongshim-loser-cell">${p2 ? `<div class="nongshim-cell-player">${p2.nationality ? flag({nationality: p2.nationality}) : ''}${playerBtn(p2)}</div>` : '—'}</td>
+              <td class="nongshim-loser-cell">${p1 ? `<div class="nongshim-cell-player">${flag(p1, g.match)}${playerBtn(p1)}</div>` : '—'}</td>
+              <td class="nongshim-loser-cell">${p2 ? `<div class="nongshim-cell-player">${flag(p2, g.match)}${playerBtn(p2)}</div>` : '—'}</td>
               <td class="nongshim-result-cell">${g.match?.id ? `<button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}">${res.html}</button>` : esc(res.text)}</td>
             </tr>`;
           }
@@ -1003,7 +1008,7 @@
           const streakBadge = runLength >= 2 ? `<span class="nongshim-streak-badge">${runLength}连胜</span>` : '';
           const champBadge = isChampionEnd ? '<span class="nongshim-champ-badge">夺冠</span>' : '';
           const winCell = isRunStart ? `<td rowspan="${runLength}" class="nongshim-streak-winner${isChampionEnd ? ' is-champion' : ''}" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}" style="--tc:${winColorCss}">
-            <div class="nongshim-cell-player">${g.winnerPlayer?.nationality ? flag({nationality: g.winnerPlayer.nationality}) : ''}${playerBtn(g.winnerPlayer)}</div>
+            <div class="nongshim-cell-player">${flag(g.winnerPlayer, g.match)}${playerBtn(g.winnerPlayer)}</div>
             ${streakBadge || champBadge ? `<div class="nongshim-cell-badges">${streakBadge}${champBadge}</div>` : ''}
           </td>` : '';
           const res = formatNongshimResult(g);
@@ -1013,7 +1018,7 @@
             <td class="nongshim-game-date">${esc(M.dateLabel(g.date))}</td>
             ${winCell}
             <td class="nongshim-loser-cell" data-nongshim-player="${esc(g.loserPlayer?.id || '')}">
-              <div class="nongshim-cell-player">${g.loserPlayer?.nationality ? flag({nationality: g.loserPlayer.nationality}) : ''}${playerBtn(g.loserPlayer)}</div>
+              <div class="nongshim-cell-player">${flag(g.loserPlayer, g.match)}${playerBtn(g.loserPlayer)}</div>
             </td>
             <td class="nongshim-result-cell">
               <button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局：${esc(g.winnerPlayer?.name_zh || '—')}胜${esc(g.loserPlayer?.name_zh || '—')}，${esc(res.text)}，查看详情">
@@ -1045,7 +1050,7 @@
                 const title = `第${g.tieNumber}局（${M.dateLabel(g.date)}）：${g.winnerPlayer?.name_zh || '—'} 胜 ${g.loserPlayer?.name_zh || '—'}（${M.matchResult(g.match)}）`;
                 return `<td rowspan="${col.spanRows}" class="nongshim-step-cell${g.isFinalDecider ? ' is-champion' : ''}" data-match-id="${esc(g.match.id)}" data-nongshim-player="${esc(g.winnerPlayer?.id || '')}">
                   <button type="button" class="nongshim-step-btn" title="${esc(title)}" aria-label="${esc(title)}，查看详情">
-                    <span class="nongshim-step-winner">${g.winnerPlayer?.nationality ? flag({nationality: g.winnerPlayer.nationality}) : ''}<span class="nongshim-step-name">${esc(g.winnerPlayer?.name_zh || '—')}</span></span>
+                    <span class="nongshim-step-winner">${flag(g.winnerPlayer, g.match)}<span class="nongshim-step-name">${esc(g.winnerPlayer?.name_zh || '—')}</span></span>
                     <span class="nongshim-step-meta">${stoneHtml(g.color)}<span>${esc(g.conciseResult)}</span>${g.streak >= 2 ? `<span class="nongshim-streak-badge">${g.streak}连胜</span>` : ''}${g.isFinalDecider ? '<span class="nongshim-champ-badge">夺冠</span>' : ''}</span>
                   </button>
                 </td>`;
@@ -1055,7 +1060,7 @@
             }).join('');
             return `<tr>
               <th scope="row" class="nongshim-ladder-player" data-nongshim-player="${esc(pid)}">
-                <div class="nongshim-cell-player">${p?.nationality ? flag({nationality: p.nationality}) : ''}${playerBtn(p)}${entry.carried ? '<span class="nongshim-carry-tag">守擂</span>' : ''}</div>
+                <div class="nongshim-cell-player">${relayFlag(flag, p, null, entry.team)}${playerBtn(p)}${entry.carried ? '<span class="nongshim-carry-tag">守擂</span>' : ''}</div>
               </th>${cells}
             </tr>`;
           }).join('');
@@ -1450,7 +1455,7 @@
           const color = game.black_player_id === player.id ? 'black' : game.white_player_id === player.id ? 'white' : '';
           const stone = color ? `<span class="team-lineup-stone" role="img" aria-label="执${color === 'black' ? '黑' : '白'}">${stoneHtml(color)}</span>` : '';
           const wlCls = winner === player.id ? ' is-winner' : (winner && player.id ? ' is-loser' : '');
-          return `<td class="team-lineup-player${wlCls}"><div class="team-lineup-player-inner"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player)}<span class="team-player-name">${esc(player.name_zh || '—')}</span>${M.currentRankHtml(player, 'events')}</button>${stone}</div></td>`;
+          return `<td class="team-lineup-player${wlCls}"><div class="team-lineup-player-inner"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player, game)}<span class="team-player-name">${esc(player.name_zh || '—')}</span>${M.currentRankHtml(player, 'events')}</button>${stone}</div></td>`;
         };
         row.className = 'team-lineup-game';
         row.dataset.matchId = row.dataset.objectId = match.id;

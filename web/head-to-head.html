@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="standalone-document">
 <head>
-  <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>对手交锋 · 经纬·WeiqiStats</title>
@@ -11,6 +10,9 @@
   <link rel="stylesheet" href="viewer-h2h.css">
   <link rel="stylesheet" href="viewer-sgf.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-mobile-layout.css">
+  <link rel="stylesheet" href="viewer-mobile-matches.css" media="screen and (max-width: 760px)">
+  <script src="viewer-mobile-layout.js" defer></script>
 </head>
 <body class="h2h-page" data-standalone-page="h2h">
   <script src="viewer-theme-boot.js"></script>
@@ -49,8 +51,8 @@
             <button type="button" class="h2h-preset-chip" data-h2h-preset="sgf">仅看有棋谱</button>
           </div>
           <div class="h2h-filter-controls">
-            <label class="h2h-inline-field">赛事<select id="h2hTournament"></select></label>
-            <button type="button" class="btn h2h-filter-toggle" id="h2hFilterToggle" aria-expanded="false" aria-controls="h2hFilterBody">更多筛选</button>
+            <label class="h2h-inline-field" id="h2hMobileTournament">赛事<select id="h2hTournament"></select></label>
+            <button type="button" class="btn h2h-filter-toggle" id="h2hFilterToggle" aria-expanded="false" aria-controls="h2hFilterBody h2hMobileTournament h2hMobileResult">更多筛选</button>
             <button type="button" class="btn" id="h2hReset">重置</button>
           </div>
         </div>
@@ -65,7 +67,7 @@
           <label>起始日期<input type="text" id="h2hFrom" placeholder="YYYY[-MM[-DD]]" autocomplete="off" spellcheck="false"></label>
           <label>截止日期<input type="text" id="h2hTo" placeholder="YYYY[-MM[-DD]]" autocomplete="off" spellcheck="false"></label>
           <label class="h2h-check"><input type="checkbox" id="h2hUnknown" checked>含未知日期</label>
-          <label class="h2h-list-filter">结果<select id="h2hResult"></select></label>
+          <label class="h2h-list-filter" id="h2hMobileResult">结果<select id="h2hResult"></select></label>
           <span class="h2h-list-hint" id="h2hListHint">结果筛选仅作用于下方对局列表。</span>
         </div>
       </section>
@@ -85,15 +87,16 @@
     </div>
   </main>
 
-
+  <!-- public-only -->
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
+      <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
-
+  <!-- /public-only -->
 
   <noscript><p class="h2h-status">本页需要启用 JavaScript 才能读取交锋资料。</p></noscript>
 

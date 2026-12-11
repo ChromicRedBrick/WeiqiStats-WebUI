@@ -28,6 +28,22 @@
     };
   }
 
+  // Project the replay view without modifying the original SGF or tree.
+  function mainlineOnlyTree(tree) {
+    const nodes = Object.create(null);
+    const mainline = [];
+    let id = tree.root;
+    while (id) {
+      const node = tree.nodes[id];
+      if (!node || nodes[id]) throw new Error('棋谱主线不完整。');
+      const next = node.children?.[0];
+      nodes[id] = {...node, children: next ? [next] : [], mainline: true};
+      mainline.push(id);
+      id = next;
+    }
+    return {...tree, nodes, mainline};
+  }
+
   class Navigator {
     constructor(boardSize, tree, handicap) {
       if (!tree || !tree.nodes || !tree.nodes[tree.root]) throw new Error('棋谱树不完整。');
@@ -411,5 +427,5 @@
     }
   }
 
-  root.GoSgfEngine = {Navigator, coordinate, starPoints, COLUMNS};
+  root.GoSgfEngine = {Navigator, mainlineOnlyTree, coordinate, starPoints, COLUMNS};
 })(typeof window !== 'undefined' ? window : globalThis);

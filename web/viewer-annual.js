@@ -435,7 +435,7 @@
     state.page = currentPage;
 
     if (!items.length) {
-      body.innerHTML = '<tr><td colspan="7" class="table-empty">当前年份下没有符合筛选条件的对局。</td></tr>';
+      body.innerHTML = '<tr role="row"><td role="cell" colspan="7" class="table-empty">当前年份下没有符合筛选条件的对局。</td></tr>';
     } else {
       body.innerHTML = items.map(item => {
         const players = annualPlayers(item);
@@ -476,14 +476,14 @@
           const color = playerColor(player);
           return `${playerCellHtml(player, item, win, lose)}${color ? `<span class="table-flag">${color}</span>` : ''}`;
         };
-        return `<tr data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}" data-match-status="${E(status)}">
-          <td class="annual-date-cell" data-label="日期">${E(dateText)}</td>
-          <td data-label="赛事／届次">${editionCellHtml(item)}</td>
-          <td data-label="轮次">${E(roundText)}</td>
-          <td data-label="棋手一">${playerCell(p1, p1Win, p1Lose)}</td>
-          <td data-label="棋手二">${playerCell(p2, p2Win, p2Lose)}</td>
-          <td class="annual-result-cell" data-label="赛果">${resultHtml}${colorNote ? `<small class="annual-color-note">${colorNote}</small>` : ''}</td>
-          <td class="table-actions" data-label="操作">
+        return `<tr role="row" data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}" data-match-status="${E(status)}">
+          <td role="cell" class="annual-date-cell" data-label="日期">${E(dateText)}</td>
+          <td role="cell" data-label="赛事／届次">${editionCellHtml(item)}</td>
+          <td role="cell" data-label="轮次">${E(roundText)}</td>
+          <td role="cell" data-label="棋手一">${playerCell(p1, p1Win, p1Lose)}</td>
+          <td role="cell" data-label="棋手二">${playerCell(p2, p2Win, p2Lose)}</td>
+          <td role="cell" class="annual-result-cell" data-label="赛果">${resultHtml}${colorNote ? `<small class="annual-color-note">${colorNote}</small>` : ''}</td>
+          <td role="cell" class="table-actions" data-label="操作">
             <a class="btn btn-sm" href="${locateHref}">定位</a>
             ${hasSgf ? `<a class="btn btn-sm" href="${sgfHref}" data-sgf-link="1">棋谱</a>` : ''}
           </td>

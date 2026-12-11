@@ -7,7 +7,7 @@
     SVK:'斯洛伐克', THA:'泰国', TPE:'中华台北', UKR:'乌克兰', USA:'美国', VNM:'越南',
     AUS:'澳大利亚', AUT:'奥地利', AZE:'阿塞拜疆', BEL:'比利时', BIH:'波黑', BLR:'白俄罗斯',
     BRN:'文莱', BUL:'保加利亚', CHI:'智利', CRC:'哥斯达黎加', CRO:'克罗地亚', DEN:'丹麦',
-    ECU:'厄瓜多尔', ESP:'西班牙', FIN:'芬兰', HUN:'匈牙利', IND:'印度', IRL:'爱尔兰',
+    ECU:'厄瓜多尔', ESP:'西班牙', EUR:'欧洲', FIN:'芬兰', HUN:'匈牙利', IND:'印度', IRL:'爱尔兰',
     ITA:'意大利', LTU:'立陶宛', LUX:'卢森堡', MAC:'中国澳门', MAR:'摩洛哥', MEX:'墨西哥', MNG:'蒙古',
     NOR:'挪威', NZL:'新西兰', POR:'葡萄牙', PRK:'朝鲜', RSA:'南非', SLO:'斯洛文尼亚',
     SRB:'塞尔维亚', SUI:'瑞士', SWE:'瑞典', VEN:'委内瑞拉'
@@ -40,12 +40,11 @@
     const code = normalize(value), name = countries[code];
     if (name) return {code, name, file:`assets/flags/${code}.svg`,
       title: code === 'TPE' ? '中华台北' : name};
-    if (code === 'EUR') return {code, name:'欧洲', title:'欧洲'};
     return {code:code || 'UNK', name:code && code !== 'UNK' ? code : '—', title:'地区未知'};
   }
   const preferenceKey = 'go_player_flag_basis_v1';
-  const normalizeBasis = value => value === 'association' || value === 'hidden' ? value : 'nationality';
-  let basis = 'nationality';
+  const normalizeBasis = value => value === 'nationality' || value === 'hidden' ? value : 'association';
+  let basis = 'association';
   try { basis = normalizeBasis(root.localStorage?.getItem(preferenceKey)); } catch (_) {}
   const syncBasisAttribute = () => root.document?.documentElement?.setAttribute('data-player-flag-basis', basis);
   syncBasisAttribute();
@@ -83,63 +82,83 @@
     const end = m[3] ? start : m[2] ? new Date(Date.UTC(y, month, 0)) : new Date(Date.UTC(y, 11, 31));
     return [start.getTime(), end.getTime()];
   }
+  // One display policy for match lists, charts, replay and exports. Unlike
+  // statistics, known event representation is allowed to override the academy.
   function playerCountry(player, match) {
     if (!player) return '';
     if (!match) return associationCountry(player.default_kiin);
     if (Array.isArray(match.subgames) && match.subgames.length) {
-      const countries = new Set(match.subgames.map(game => playerCountry(player, game)).filter(Boolean));
-      return countries.size === 1 ? [...countries][0] : '';
+      const countries = match.subgames.map(game => playerCountry(player, game));
+      return countries[0] && countries.every(code => code === countries[0]) ? countries[0] : '';
     }
-    const when = dateBounds(match.date);
-    const countries = new Set((player.affiliations || []).filter(period => {
-      if (!when || (!period.start_date && !period.end_before)) return false;
-      const start = period.start_date ? dateBounds(period.start_date) : null;
-      const end = period.end_before ? dateBounds(period.end_before) : null;
-      return (!period.start_date || start && when[0] >= start[1]) &&
-        (!period.end_before || end && when[1] < end[0]);
-    }).map(period => associationCountry(period.kiin)).filter(Boolean));
-    if (countries.size === 1) return [...countries][0];
-    if (countries.size > 1) return '';
     const id = player.id;
-    if (!id) return '';
     const black = match.black_player?.id || match.black_player_id;
     const white = match.white_player?.id || match.white_player_id;
-    return associationCountry(id === black ? match.black_association : id === white ? match.white_association : '');
+    const recorded = id && associationCountry(id === black ? match.black_association : id === white ? match.white_association : '');
+    if (recorded) return recorded;
+
+    const periods = Array.isArray(player.affiliations) ? player.affiliations : [];
+    const dated = periods.filter(period => period.start_date || period.end_before);
+    const when = dateBounds(match.date);
+    const possible = new Set(), certain = new Set();
+    if (when) for (const period of dated) {
+      const start = period.start_date ? dateBounds(period.start_date) : null;
+      const end = period.end_before ? dateBounds(period.end_before) : null;
+      if ((period.start_date && !start) || (period.end_before && !end)) continue;
+      if ((start && when[1] < start[0]) || (end && when[0] >= end[1])) continue;
+      const code = associationCountry(period.kiin);
+      possible.add(code);
+      if ((!start || when[0] >= start[1]) && (!end || when[1] < end[0])) certain.add(code);
+    }
+    if (possible.size === 1 && certain.size === 1) return [...certain][0];
+    // Never extend today's academy into a known historical gap or an
+    // ambiguous transfer. A lone, non-dated academy is usable otherwise.
+    if (dated.length) return '';
+    const known = new Set(periods.map(period => associationCountry(period.kiin)));
+    if (known.size) return known.size === 1 ? [...known][0] : '';
+    return Array.isArray(player.affiliations) ? associationCountry(player.default_kiin) : '';
   }
   function markup(value) {
     const flag = info(value);
     return flag.file ? `<img class="country-flag" src="${flag.file}" alt="${flag.name}" title="${flag.title}" data-country="${flag.code}" width="24" height="16">`
       : `<span class="country-label" title="${escape(flag.title)}" data-country="${escape(flag.code)}">${escape(flag.name)}</span>`;
   }
-  function playerMarkup(nationality, association, attrs) {
-    if (basis === 'hidden') return `<span${attrs} hidden></span>`;
-    return markup(basis === 'association' && association ? association : nationality).replace(/^(<\w+)/, '$1' + attrs);
+  // Verified representation is scoped to the cited game, not a nationality or a kiin.
+  const representations = {
+    bw_m_566309: {player: 'pro_620872d5bd322a32', country: 'EUR', source: 'https://www.eurogofed.org/overview-of-european-go-in-2024/'},
+    bw_m_584686: {player: 'pro_620872d5bd322a32', country: 'EUR', source: 'https://www.eurogofed.org/ting-li-1p-at-the-8th-wu-qingyuan-cup/'},
+    bw_e_7d486bb086_main_r1_m05: {player: 'pro_620872d5bd322a32', country: 'EUR', source: 'https://www.nihonkiin.or.jp/match/goseigen/009.html'},
+  };
+  function representation(player, match) {
+    if (!player?.id || !match) return null;
+    if (Array.isArray(match.subgames) && match.subgames.length) {
+      const found = match.subgames.map(game => representation(player, game));
+      return found[0] && found.every(item => item?.country === found[0].country) ? found[0] : null;
+    }
+    const item = Object.hasOwn(representations, match.id ?? match.match_id) ? representations[match.id ?? match.match_id] : null;
+    return item?.player === player.id ? item : null;
   }
-  function listMatchCountry(player, match) {
-    const black = match?.black_player?.id || match?.black_player_id;
-    const white = match?.white_player?.id || match?.white_player_id;
-    const recorded = player.id === black ? match?.black_association :
-      player.id === white ? match?.white_association : '';
-    const country = associationCountry(recorded) || playerCountry(player, match);
-    if (country) return country;
-    const periods = player.affiliations || [];
-    // Do not project today's affiliation into a gap in a known transfer history.
-    if (periods.some(period => period.start_date || period.end_before)) return '';
-    const known = new Set(periods.map(period => associationCountry(period.kiin)).filter(Boolean));
-    if (known.size === 1) return [...known][0];
-    return known.size ? '' : associationCountry(player.default_kiin);
+  function playerMarkup(nationality, association, attrs, represented) {
+    if (basis === 'hidden') return `<span${attrs} hidden></span>`;
+    return markup(represented || (basis === 'association' && association ? association : nationality)).replace(/^(<\w+)/, '$1' + attrs);
   }
   function html(value, match, options) {
     if (!value || typeof value !== 'object') return markup(value);
     const nat = value.nationality || '';
-    // A complete list result carries its players' affiliation periods and recorded game affiliations.
-    const hydratedList = options?.hydratedList === true;
-    const association = hydratedList ? listMatchCountry(value, match) : playerCountry(value, match);
-    const needsHistory = !hydratedList && match?.date && value.id && !Array.isArray(value.affiliations);
+    // Search/annual results already batch-loaded histories; omission means
+    // no archived periods, not a need to issue one profile request per row.
+    const profile = options?.hydratedList && !Array.isArray(value.affiliations)
+      ? {...value, affiliations: []} : value;
+    const association = playerCountry(profile, match);
+    const teamRegion = normalize(options?.teamRegion);
+    const represented = representation(value, match)?.country || (countries[teamRegion] ? teamRegion : '');
+    const needsHistory = !represented && !association && match?.date && value.id && !Array.isArray(profile.affiliations)
+      && !match.subgames?.length;
     const attrs = ` data-player-flag-nationality="${escape(nat)}" data-player-flag-association="${escape(association)}"` +
-      (needsHistory ? ` data-player-flag-id="${escape(value.id)}" data-player-flag-date="${escape(match.date)}"` : '');
+      (needsHistory ? ` data-player-flag-id="${escape(value.id)}" data-player-flag-date="${escape(match.date || '')}"` : '') +
+      (represented ? ` data-player-flag-representation="${escape(represented)}"` : '');
     if (needsHistory && basis === 'association') scheduleHistory();
-    return playerMarkup(nat, association, attrs);
+    return playerMarkup(nat, association, attrs, represented);
   }
   const historyCache = new Map();
   let historyTimer;
@@ -157,13 +176,17 @@
         const id = ids[cursor++];
         if (!historyCache.has(id)) {
           historyCache.set(id, Promise.resolve(root.GoStatsDataClient.player(id, {page_size: 1}))
-            .then(profile => profile?.player?.affiliations || []).catch(() => []));
+            .then(profile => {
+              const player = profile?.player;
+              return player ? {id, default_kiin: player.default_kiin,
+                affiliations: Array.isArray(player.affiliations) ? player.affiliations : []} : null;
+            }).catch(() => { historyCache.delete(id); return null; }));
         }
-        const affiliations = await historyCache.get(id);
-        if (basis !== 'association') continue;
+        const profile = await historyCache.get(id);
+        if (basis !== 'association' || !profile) continue;
         root.document.querySelectorAll('[data-player-flag-id]').forEach(el => {
           if (el.dataset.playerFlagId !== id) return;
-          const country = playerCountry({id, affiliations}, {date: el.dataset.playerFlagDate});
+          const country = playerCountry(profile, {date: el.dataset.playerFlagDate});
           if (country) el.dataset.playerFlagAssociation = country;
           replaceFlag(el);
         });
@@ -175,7 +198,7 @@
     const nat = el.dataset.playerFlagNationality, association = el.dataset.playerFlagAssociation;
     const attrs = [...el.attributes].filter(attr => attr.name.startsWith('data-player-flag-'))
       .map(attr => ` ${attr.name}="${escape(attr.value)}"`).join('');
-    el.outerHTML = playerMarkup(nat, association, attrs);
+    el.outerHTML = playerMarkup(nat, association, attrs, el.dataset.playerFlagRepresentation);
   }
   function setBasis(value) {
     basis = normalizeBasis(value);
@@ -191,7 +214,7 @@
       setOpponentRegionSettings(event.key, event.newValue, false);
     }
   });
-  const api = {countries, aliases, normalize, info, html, associationCountry, playerCountry, setBasis,
+  const api = {countries, aliases, normalize, info, html, associationCountry, playerCountry, representation, setBasis,
     getBasis: () => basis, loadHistories,
     getOpponentRegionBasis: () => opponentBasis,
     setOpponentRegionBasis: value => setOpponentRegionSettings(opponentBasisKey, value),

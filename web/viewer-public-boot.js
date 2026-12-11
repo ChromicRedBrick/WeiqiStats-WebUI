@@ -98,6 +98,9 @@
       champion: teamName(teamChampion) || groupNames('champion_name') || champion.name_zh || '',
       champion_nat: teamChampion?.region || champion.nationality || null,
       champion_id: champion.id || edition.champion_id || null,
+      group_podium: data.group_podium,
+      champion_flag_profile: Array.isArray(champion.affiliations)
+        ? {default_kiin: champion.default_kiin, affiliations: champion.affiliations} : undefined,
       runner_up: teamName(teamRunnerUp) || groupNames('runner_up_name') || runnerUp.name_zh || '',
       runner_up_nat: teamRunnerUp?.region || runnerUp.nationality || null,
       runner_up_id: runnerUp.id || edition.runner_up_id || null,

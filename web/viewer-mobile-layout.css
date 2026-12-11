@@ -1,0 +1,280 @@
+/* Mobile-only layout and progressive disclosure; desktop controls remain visible. */
+.mobile-disclosure { display: none !important; }
+
+@media screen and (max-width: 760px) {
+  body:not(.export-capture) [data-mobile-collapsed]:not(.compare-export-frame *) { display: none !important; }
+  body .mobile-disclosure {
+    display: inline-flex !important;
+    min-height: 40px;
+    padding-inline: var(--space-2-5);
+    justify-content: flex-start;
+  }
+  .mobile-disclosure::after {
+    content: "";
+    width: .4em;
+    height: .4em;
+    margin-inline-start: .3em;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(45deg);
+  }
+  .mobile-disclosure[aria-expanded="true"]::after { transform: rotate(225deg); }
+  .home-page .app-header { gap: var(--space-2); }
+  .home-page .global-nav { flex: 0 0 100%; }
+  .home-page .home-main { padding-top: var(--space-4); }
+  .home-page .home-entry, .home-page .home-card { min-width: 0; }
+  .home-page .home-tools { flex-wrap: wrap; }
+
+  :is(.players-toolbar-card,.opponents-controls,#h2hFilters,.compare-controls,.ratings-toolbar,#chartControlsBar) {
+    min-width: 0;
+  }
+  :is(.players-main,.h2h-main,.player-page-main,.compare-main,.ratings-page-main) :is(input[type=search],input[type=text],input[type=number],select),
+  :is(.players-toolbar-row,.players-filter-selects,.player-games-more-body,.compare-picker-row,.compare-filter-controls,.ratings-filter-group,.ratings-month-stepper) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is(.players-toolbar-controls,.players-filter-selects,.opponents-controls,.compare-filter-controls,.ratings-filter-group,
+      .ratings-chart-controls-right,.ratings-chart-controls-left,.ratings-chart-controls,.compare-export-actions) { flex-wrap: wrap; }
+  .players-country-pills {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block: 2px;
+  }
+  .players-country-pills .players-pill { flex: 0 0 auto; }
+  .players-toolbar-card .mobile-disclosure { margin-top: var(--space-1); }
+  .players-table :is(.players-name-cell,.players-action-cell) a,
+  .player-games-table :is(.player-games-match-link,.player-games-sgf-btn),
+  .h2h-games-table .h2h-actions .btn,
+  .ratings-page .ratings-tab-btn,
+  .player-page-nav a[data-section-link] { min-height: 40px; }
+  .player-page-nav { max-width: 100%; }
+  .player-nav-switcher input { min-width: 0; max-width: 100%; }
+  .player-games-table td[data-label]::before, .h2h-games-table td[data-label]::before { flex-basis: auto; white-space: nowrap; }
+  :is(.player-games-table,.h2h-games-table) td { overflow-wrap: anywhere; }
+  .h2h-games-table .h2h-actions { flex-wrap: wrap; }
+  .h2h-filter-body :is(label, select, input[type=text]) { min-width: 0; max-width: 100%; }
+  #h2hFilters:has(#h2hFilterToggle[aria-expanded="false"]) :is(#h2hMobileTournament, #h2hMobileResult) {
+    display: none;
+  }
+  #h2hFilters :is(#h2hMobileTournament, #h2hMobileResult) { max-width: 100%; }
+  #h2hFilterToggle { min-height: 40px; }
+
+  /* Opponent rows use a compact scoreboard without dropping any table field. */
+  .opponents-table-wrap .opponents-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    position: relative;
+  }
+  .opponents-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .opponents-table tbody { display: block; }
+  .opponents-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+  .opponents-table tbody tr > :is(th,td) {
+    position: static;
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    white-space: normal !important;
+    text-align: start !important;
+    overflow-wrap: anywhere;
+  }
+  .opponents-table tbody th { grid-area: 1 / 1 / 2 / 4; background: transparent; }
+  .opponents-table tbody td:last-child { grid-area: 1 / 4 / 2 / 6; justify-self: end; font-size: var(--text-sm); }
+  .opponents-table tbody .opponents-outcomes { grid-column: 1 / -1; }
+  .opponents-table td[data-mobile-label]::before {
+    content: attr(data-mobile-label);
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+  .opponents-table .opponents-outcomes > span { display: inline-block; }
+
+  /* Matrix and comparison tables stay aligned; scroll is confined to their regions. */
+  :is(.career-scroll,.compare-table-scroll,.ratings-table-container,.players-table-wrap) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+  .compare-export-frame .compare-table-scroll { max-width: none; overflow: visible; }
+  .compare-card, .ratings-chart-container, .ratings-selection-tray, .trend-players-unified-bar { min-width: 0; max-width: 100%; }
+  .compare-controls .compare-search-wrap { width: 100%; }
+  .compare-chips, .ratings-selection-chips { flex-wrap: wrap; }
+  #compareExportActions { max-width: 100%; }
+  .ratings-page .ratings-month-stepper select { flex: 1 1 auto; }
+  .ratings-page .ratings-style-popover { max-width: 100%; }
+  .ratings-page .ratings-chart-controls-left { min-width: 0; }
+  .ratings-page .ratings-chart-controls-right { min-width: 0; }
+  .ratings-page :is(.ratings-chart-controls-left, #trendTimePresetsBar, #goratingsDiffAlignWrap, .compare-charts-toolbar) {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .ratings-page .compare-charts-toolbar .view-toggle-group { flex-wrap: wrap; max-width: 100%; }
+  .trend-players-unified-bar .trend-candidate-chips-list { max-width: 100%; overflow-x: auto; min-width: 0; }
+  .ratings-page .ratings-style-menu { max-width: min(21rem, calc(100vw - 2rem)); }
+
+
+  /* Keep sortable ranking headers; every field and row action remains in the row. */
+  #rankingTableWrap .ratings-data-table { display: block; width: 100%; min-width: 0; }
+  #rankingTableWrap :is(thead,tbody) { display: block; }
+  #rankingTableWrap thead tr { display: flex; flex-wrap: wrap; gap: 2px; }
+  #rankingTableWrap thead th { position: static; white-space: normal; padding: var(--space-1); }
+  #rankingTableWrap thead th:not([data-sort]) { font-size: var(--text-xs); }
+  #rankingTableWrap tbody tr {
+    display: grid;
+    grid-template-columns: minmax(2rem, .5fr) minmax(0, 2fr) minmax(4rem, 1fr);
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--table-divider);
+  }
+  #rankingTableWrap tbody td { min-width: 0; padding: 0; white-space: normal; border: 0; overflow-wrap: anywhere; text-align: start; }
+  #rankingTableWrap .cell-rank { grid-area: 1 / 1; }
+  #rankingTableWrap .cell-player { grid-area: 1 / 2; }
+  #rankingTableWrap .cell-rating { grid-area: 1 / 3; justify-self: end; }
+  #rankingTableWrap .cell-dan, #rankingTableWrap .cell-age { grid-column: 2; }
+  #rankingTableWrap .cell-diff { grid-column: 3; justify-self: end; }
+  #rankingTableWrap :is(.cell-diff,.cell-age)[data-mobile-label]::before {
+    content: attr(data-mobile-label) " ";
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+  #rankingTableWrap .cell-rank-actions { grid-column: 1 / -1; justify-self: end; }
+  #rankingTableWrap .cell-rank-actions button { min-height: 40px; }
+  #rankingTableWrap .ratings-empty-cell { grid-column: 1 / -1; }
+}
+
+
+@media screen and (max-width: 760px) {
+  .players-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(1.15rem, auto) minmax(0, 1fr) minmax(3.3rem, auto);
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    padding-block: var(--space-2-5);
+  }
+  .players-table tbody td { border: 0; width: auto; }
+  .players-table tbody td.players-col-country { grid-area: 1 / 1; }
+  .players-table tbody td.players-name-cell { grid-area: 1 / 2 / 2 / -1; min-width: 0; }
+  .players-table tbody td[data-label="所属棋院"] { grid-area: 2 / 2; }
+  .players-table tbody td.players-rank-cell { grid-area: 2 / 3; justify-self: end; }
+  .players-table tbody td.players-birth-cell { grid-area: 3 / 2; }
+  .players-table tbody td.players-col-status { grid-area: 3 / 3; }
+  .players-table tbody td.players-action-cell { grid-column: 2 / -1; }
+  .players-table tbody td[data-label]::before { min-width: 0; margin-inline-end: .35rem; }
+  .players-table tbody td.players-rank-cell::before { content: none; }
+  .players-table td.players-action-cell:not(:has(button, a:not(.players-row-arrow))) { display: none; }
+}
+
+/* Preserve the desktop flex structure; on phones keep the two navigation levels distinct. */
+.player-section-links { display: contents; }
+.player-global-menu { display: none !important; }
+.player-nav-count { font: inherit; }
+
+@media screen and (max-width: 760px) {
+  .player-profile-page .app-header--standalone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    min-height: 48px;
+    padding: 2px var(--space-3);
+    gap: 0 var(--space-2);
+  }
+  .player-profile-page .app-header--standalone .player-global-menu {
+    display: inline-flex !important;
+    min-height: 44px;
+    min-width: 52px;
+  }
+  .player-profile-page .app-header--standalone :is(.global-nav, .header-actions) {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-block: var(--space-1);
+  }
+  .player-profile-page .app-header--standalone .global-nav {
+    order: 0;
+    justify-content: flex-start;
+  }
+  .player-profile-page .app-header--standalone .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--space-1);
+  }
+  .player-profile-page .app-header--standalone:has(#playerGlobalMenu[aria-expanded="false"]) :is(.global-nav, .header-actions) {
+    display: none;
+  }
+  .player-profile-page .app-header--standalone .header-brand-link { max-width: 100%; }
+  .player-profile-page .app-header--standalone .header-brand-link .brand-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player-profile-page .subpage-bar.player-page-nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(7.25rem, .95fr);
+    gap: 0 var(--space-2);
+    padding: var(--space-1) var(--space-3) 0;
+  }
+  .player-page-nav #playerNavIdentity {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-width: 0;
+  }
+  .player-page-nav #playerNavIdentity > span {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .player-page-nav #playerNavIdentity > small { flex: 0 0 auto; }
+  .player-page-nav .player-nav-switcher {
+    grid-area: 1 / 2;
+    width: 100%;
+    margin: 0;
+  }
+  .player-page-nav .player-nav-quick-input {
+    width: 100%;
+    min-height: 40px;
+    padding-inline: var(--space-2);
+    font-size: 16px;
+    border-radius: var(--radius-sm);
+  }
+  .player-page-nav .player-nav-quick-results {
+    top: calc(100% + 42px + var(--space-1));
+    max-width: calc(100vw - 2 * var(--space-3));
+  }
+  .player-page-nav .player-section-links {
+    grid-area: 2 / 1 / 3 / -1;
+    display: grid;
+    grid-template-columns: .8fr .9fr 1.15fr 1.15fr 1.15fr;
+    align-items: stretch;
+    min-width: 0;
+    margin: 0 calc(-1 * var(--space-3));
+    padding-inline: var(--space-2);
+  }
+  .player-page-nav .player-section-links > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 1px;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    font-size: clamp(.72rem, 3.5vw, .92rem);
+    line-height: 1.15;
+    text-align: center;
+    text-decoration: none;
+  }
+  .player-page-nav .player-section-links > a.is-current {
+    border-bottom-color: var(--accent);
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .player-page-nav .player-nav-count { display: none; }
+  .player-profile-page :is(.player-ratings-anchor, #career, #playerOverviewSection) { scroll-margin-top: 5.75rem; }
+}

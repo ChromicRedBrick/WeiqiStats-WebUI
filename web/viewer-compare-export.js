@@ -8,7 +8,10 @@
   const period = q => q.year ? q.year + '年' : q.from || q.to
     ? (q.from || '不限') + ' 至 ' + (q.to || '不限') : '全部年份';
 
+  const spoilersHidden = () => document.body.dataset.spoiler === 'hidden';
+
   function download(blob, filename) {
+    if (spoilersHidden()) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -64,7 +67,7 @@
       for (const month of player.by_month) push('月份', name, month.month + '月', month, meta);
       if (data.query.scope !== 'external') {
         for (const opponent of data.players) {
-          if (opponent.id !== id) push('群内矩阵', name, opponent.name_zh, data.matrix[id][opponent.id],
+          if (opponent.id !== id) push('所选棋手交锋矩阵', name, opponent.name_zh, data.matrix[id][opponent.id],
             {id, itemId: opponent.id});
         }
       }
@@ -213,32 +216,32 @@
     };
     $('btnCompareCopyMd').onclick = async () => {
       const report = current();
-      if (!report) return;
+      if (!report || spoilersHidden()) return;
       const text = markdown(report);
       try {
         await navigator.clipboard.writeText(text);
         if (current()?.data === report.data) setStatus('已复制 Markdown。');
       } catch (_) {
-        if (current()?.data !== report.data) return;
+        if (current()?.data !== report.data || spoilersHidden()) return;
         const field = $('compareMarkdownText');
         field.value = text;
         $('compareMarkdownDialog').showModal();
         field.select();
       }
     };
-    $('btnCompareExportPng').onclick = () => { if (current()) dialog.showModal(); };
+    $('btnCompareExportPng').onclick = () => { if (current() && !spoilersHidden()) dialog.showModal(); };
     const save = $('btnCompareSavePng');
     controls.onchange = () => { save.disabled = !controls.querySelector('input:checked'); };
     save.onclick = async () => {
       const report = current();
       const selected = [...controls.querySelectorAll('input:checked')].map(input => modules[Number(input.value)]);
-      if (!report || !selected.length) return;
+      if (!report || !selected.length || spoilersHidden()) return;
       dialog.close();
       const button = $('btnCompareExportPng');
       button.disabled = true;
       const isCurrent = () => {
         const state = current();
-        return state?.data === report.data && state.footnote === report.footnote
+        return !spoilersHidden() && state?.data === report.data && state.footnote === report.footnote
           && JSON.stringify(state.groups) === JSON.stringify(report.groups);
       };
       setStatus('正在生成长图…');

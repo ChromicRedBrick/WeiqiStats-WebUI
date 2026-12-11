@@ -5,13 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>经纬围棋·WeiqiStats · 国际围棋赛事档案</title>
   <meta name="description" content="经纬围棋·WeiqiStats（weiqistats.cn）— 国际围棋赛事档案，查找围棋赛事、职业对局、棋手档案和等级分。">
-  <link rel="canonical" href="https://weiqistats.cn/">
+  <!-- public-only --><link rel="canonical" href="https://weiqistats.cn/"><!-- /public-only -->
   <script src="viewer-home-route.js"></script>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="viewer-tokens.css">
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="viewer-home.css">
   <link rel="stylesheet" href="viewer-home-fonts.css">
+  <link rel="stylesheet" href="viewer-mobile-layout.css">
+  <script src="viewer-mobile-layout.js" defer></script>
 </head>
 <body class="home-page">
   <script src="viewer-theme-boot.js"></script>
@@ -27,7 +29,9 @@
       <a class="nav-link" id="btnPeople" href="players.html">人物档案</a>
       <a class="nav-link" id="btnRatings" href="ratings.html">等级分</a>
     </nav>
-    <div class="header-actions" id="homeTheme" hidden>
+    <div class="header-actions">
+      <button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">Ctrl K</kbd></button>
+      <div id="homeTheme" hidden>
       <details class="ui-settings-menu">
         <summary class="btn btn-sm ui-settings-trigger">外观</summary>
         <div class="ui-settings-panel">
@@ -38,6 +42,7 @@
           </div>
         </div>
       </details>
+      </div>
     </div>
   </header>
   <main class="home-main" id="homeMain">
@@ -62,15 +67,16 @@
       <a class="btn" href="compare.html">多棋手对比</a>
     </nav>
   </main>
-
+  <!-- public-only -->
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
+      <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
-
+  <!-- /public-only -->
   <script src="viewer-prefs.js" defer></script>
   <script src="viewer-theme.js" defer></script>
   <script src="viewer-home.js" defer></script>

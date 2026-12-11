@@ -60,6 +60,9 @@
 
   const state = {
     indexed: [],
+    directoryReady: false,
+    exactSearchIntent: null,
+    searchComposing: false,
     editMode: false,
     editorMeta: null,
     activeForm: null,
@@ -422,6 +425,19 @@
     const start = (f.page - 1) * f.size;
     const slice = matched.slice(start, start + f.size);
     renderRows(slice, total, start, pages);
+    if (state.directoryReady && state.exactSearchIntent !== null) {
+      const requested = state.exactSearchIntent;
+      state.exactSearchIntent = null;
+      if (!state.searchComposing && document.activeElement === els.search
+          && requested === els.search.value.trim() && requested === f.q) {
+        const exact = window.GoViewerUI.uniqueExactPlayerName(requested, state.indexed.map(item => ({
+          ...item.raw, aliases: item.aliases.map(name => name.raw),
+        })));
+        if (exact && matched.some(item => item.id === exact.id)) {
+          location.href = `player.html?id=${encodeURIComponent(exact.id)}`;
+        }
+      }
+    }
   }
 
   function renderRows(rows, total, start, pages) {
@@ -461,7 +477,7 @@
             <a class="players-name-link" href="${E(href)}">${highlightText(item.nameZh || item.id, q)}</a>
             ${subName ? `<span class="players-name-sub">${highlightText(subName, q)}</span>` : ''}
           </div>
-          ${item._matchedAlias ? `<span class="players-alias-hit">匹配别名：${highlightText(item._matchedAlias, q)}</span>` : ''}
+          ${item._matchedAlias ? `<span class="players-alias-hit">匹配的其他姓名写法：${highlightText(item._matchedAlias, q)}</span>` : ''}
         </td>
         <td data-label="所属棋院" class="${item.kiin ? '' : 'players-cell-muted'}">${item.kiin ? E(item.kiin) : '—'}</td>
         <td data-label="当前段位" data-current-rank="profiles" class="players-rank-cell ${item.rank ? '' : 'players-cell-muted'}">${item.rank ? E(item.rank) : '—'}</td>
@@ -539,6 +555,7 @@
 
   function setDirectory(payload) {
     state.indexed = buildIndex(payload.players, payload.playerAliases);
+    state.directoryReady = true;
     state.indexed.sort((a, b) => compareEntries(a, b, 'default', false));
     populateFacetOptions();
   }
@@ -558,6 +575,7 @@
   /* ---------- 事件绑定与启动 ---------- */
   function bindEvents() {
     const updateSearch = () => {
+      state.exactSearchIntent = null;
       const val = els.search.value.trim();
       els.searchClear.hidden = !val;
       clearTimeout(state.debounceTimer);
@@ -567,11 +585,17 @@
       state.debounceTimer = setTimeout(applyFiltersAndRender, 120);
     };
     els.search.addEventListener('compositionstart', () => {
+      state.searchComposing = true;
+      state.exactSearchIntent = null;
       clearTimeout(state.debounceTimer);
     });
-    els.search.addEventListener('compositionend', updateSearch);
+    els.search.addEventListener('compositionend', () => {
+      state.searchComposing = false;
+      updateSearch();
+    });
+    els.search.addEventListener('blur', () => { state.exactSearchIntent = null; });
     els.search.addEventListener('input', event => {
-      if (!event.isComposing) updateSearch();
+      if (!event.isComposing && !state.searchComposing) updateSearch();
     });
 
     els.searchClear.addEventListener('click', () => {
@@ -641,12 +665,13 @@
     getPlayersEditor()?.bindEditEvents();
 
     document.addEventListener('keydown', event => {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229
+          || state.searchComposing || document.querySelector('dialog[open]')) return;
       const focused = document.activeElement;
       const inInput = focused?.matches('input, textarea, select, [contenteditable]');
       const canNavigate = focused === els.search || (!inInput && !focused?.closest('button, a, summary'));
 
-      if (event.key === '/' && !inInput && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (window.GoViewerUI.isSearchShortcut(event) && els.search.getClientRects().length) {
         event.preventDefault();
         els.search.focus();
         els.search.select();
@@ -654,6 +679,7 @@
       }
 
       if (event.key === 'Escape' && document.activeElement === els.search) {
+        state.exactSearchIntent = null;
         if (els.search.value) {
           event.preventDefault();
           els.search.value = '';
@@ -683,7 +709,16 @@
         if (activeRow && activeRow.dataset.playerHref) {
           event.preventDefault();
           location.href = activeRow.dataset.playerHref;
+          return;
         }
+      }
+
+      if (event.key === 'Enter' && focused === els.search && els.search.value.trim()) {
+        event.preventDefault();
+        const term = els.search.value.trim();
+        if (state.filters.q !== term) updateSearch();
+        state.exactSearchIntent = term;
+        if (state.directoryReady) applyFiltersAndRender();
       }
     });
   }
@@ -694,6 +729,7 @@
       return;
     }
 
+    state.directoryReady = false;
     showStatus('');
     readFiltersFromUrl();
 

@@ -363,7 +363,7 @@
     const wrap = $('compareMatrixWrap');
     if (!wrap) return;
     if (query.scope === 'external') {
-      wrap.innerHTML = '<p class="compare-section-hint">群外对局口径不含群内交锋。</p>';
+      wrap.innerHTML = '<p class="compare-section-hint">「对阵其他棋手」不含所选棋手之间的对局。</p>';
       return;
     }
     const {from, to} = dateBounds(query);
@@ -448,7 +448,7 @@
     $('compareGroupDuels').innerHTML = report.duels.length
       ? `<table class="matches-table compare-table data-table"><thead><tr><th>阵营</th><th>对手阵营</th><th>直接交锋</th><th>独立棋局</th></tr></thead><tbody>
         ${report.duels.map(duel => `<tr><td>${E(duel.from)}</td><td>${E(duel.to)}</td><td>${recordText(duel)}</td><td>${duel.total}</td></tr>`).join('')}</tbody></table>`
-      : `<p class="compare-section-hint">${data.query.scope === 'external' ? '当前口径不含群内交锋。' : '至少两个阵营可查看直接交锋。'}</p>`;
+      : `<p class="compare-section-hint">${data.query.scope === 'external' ? '当前筛选不含所选棋手之间的对局。' : '至少两个阵营可查看直接交锋。'}</p>`;
     $('compareFootnote').textContent = data.footnote + `阵营分组 ${report.mode}。`;
     return report;
   }
@@ -469,7 +469,7 @@
     yearSel.value = state.year;
 
     const t = data.cohort_totals || {};
-    const scopeLabels = {all: '全部对局', internal: '仅群内互战', external: '仅群外对局'};
+    const scopeLabels = {all: '全部对局', internal: '所选棋手互战', external: '对阵其他棋手'};
     const period = data.query.year ? `${data.query.year} 年`
       : data.query.from && data.query.to ? `${data.query.from} 至 ${data.query.to}`
       : data.query.from ? `自 ${data.query.from}`
@@ -477,7 +477,7 @@
     $('compareSummaryStrip').innerHTML = `
       <span>对比 <strong>${t.player_count || 0}</strong> 人</span>
       <span>${E(period)} · <strong>${scopeLabels[data.query.scope]}</strong>${data.query.strict ? ' · 严格口径' : ''}</span>
-      <span>已完成对局 <strong>${t.appearances_total || 0}</strong> 人次，去重后 <strong>${t.unique_matches_total || 0}</strong> 局，群内互战 <strong>${t.internal_unique_matches || 0}</strong> 局</span>
+      <span>已完成对局 <strong>${t.appearances_total || 0}</strong> 人次，去重后 <strong>${t.unique_matches_total || 0}</strong> 局，所选棋手互战 <strong>${t.internal_unique_matches || 0}</strong> 局</span>
       <span>合计胜率 <strong>${fmtPct(t.win_rate)}</strong></span>
       ${t.unknown_color_excluded ? `<span>黑白未知 <strong>${t.unknown_color_excluded}</strong> 人次，未计入黑白对比</span>` : ''}
     `;
@@ -574,6 +574,7 @@
     const resultsBox = $('compareSearchResults');
     const suggestions = window.GoViewerUI.combobox(searchInput, resultsBox, {
       messageClass: 'compare-section-hint',
+      exactPlayerLimit: 10,
       fetchItems: async (query, signal) => (await client.searchComparePlayers(query, 10, {signal})).items || [],
       renderOption: player => '<button type="button" class="compare-search-item" data-id="' + E(player.id) + '">'
         + flagHtml(player) + '<span>' + E(player.name_zh || player.id) + '</span></button>',
@@ -583,6 +584,13 @@
         }
         searchInput.value = '';
       },
+    });
+
+    document.addEventListener('keydown', event => {
+      if (!window.GoViewerUI.isSearchShortcut(event) || !searchInput.getClientRects().length) return;
+      event.preventDefault();
+      searchInput.focus();
+      searchInput.select();
     });
 
     $('compareYearSelect').addEventListener('change', ev => {

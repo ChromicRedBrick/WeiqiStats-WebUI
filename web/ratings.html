@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="standalone-document">
 <head>
-  <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>等级分 · 经纬·WeiqiStats</title>
@@ -9,6 +8,8 @@
   <link rel="stylesheet" href="viewer-tokens.css">
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-mobile-layout.css">
+  <script src="viewer-mobile-layout.js" defer></script>
 </head>
 <body class="ratings-page" data-standalone-page="ratings">
   <script src="viewer-theme-boot.js"></script>
@@ -17,7 +18,11 @@
     <div class="ratings-page-nav-left">
       <h1 class="ratings-page-title" id="ratingsTitle">等级分</h1>
     </div>
-
+    <!-- local-only -->
+    <div class="ratings-page-nav-actions">
+      <button type="button" class="btn btn-sm" id="ratingsEditToggle" hidden>编辑模式</button>
+    </div>
+    <!-- /local-only -->
   </div>
 
   <main class="ratings-page-main" id="ratingsPageMain">
@@ -26,17 +31,29 @@
     <div class="ratings-content ratings-page-content" id="ratingsContent"></div>
   </main>
 
-
+  <!-- public-only -->
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
+      <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
+  <!-- /public-only -->
 
-
-
+  <!-- local-only -->
+  <dialog id="ratingsConfirmDialog" class="confirm-dialog" aria-labelledby="ratingsConfirmTitle">
+    <form method="dialog">
+      <div class="modal-header"><h3 id="ratingsConfirmTitle">确认操作</h3></div>
+      <div class="modal-body"><p class="ratings-confirm-message"></p></div>
+      <div class="editor-footer">
+        <button class="btn" type="submit" value="cancel" autofocus>取消</button>
+        <button class="btn btn-gold" type="submit" value="confirm">确定</button>
+      </div>
+    </form>
+  </dialog>
+  <!-- /local-only -->
 
   <noscript><p class="ratings-error">本页需要启用 JavaScript 才能加载等级分。</p></noscript>
 
@@ -48,7 +65,7 @@
   <script src="viewer-ui.js"></script>
   <script src="viewer-shell.js"></script>
   <script src="viewer-ratings-chart.js"></script>
-
+  <!-- local-only --><script src="viewer-ratings-admin.js"></script><!-- /local-only -->
   <script src="viewer-ratings.js"></script>
 </body>
 </html>

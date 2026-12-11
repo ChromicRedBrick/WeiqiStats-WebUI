@@ -29,6 +29,17 @@
   ];
   const typeLabels = {individual: '个人赛', team: '团体赛', grouped: '分组赛'};
 
+  const hidingResults = () => root.document?.body?.dataset.spoiler === 'hidden';
+  const identityIncludes = (value, query) => String(query).trim().split(/\s+/).every(term => normalizeText(value).includes(normalizeText(term)));
+  const matchesEditionIdentity = (item, query) => {
+    const label = item.edition_number != null && item.edition_number !== '' ? '第' + item.edition_number + '届' : '';
+    return identityIncludes([item.tournament_short, item.tournament_name, item.tournament_id,
+      item.id, item.year, label].join(' '), query);
+  };
+  const matchesTournamentIdentity = (item, query) => identityIncludes([
+    item.tournament_short, item.tournament_name, item.tournament_id, item.name_zh, item.short_name,
+  ].join(' '), query);
+
   const categoryOf = item => item.category || 'world';
   function countryOf(item, allData) {
     if (categoryOf(item) !== 'domestic') return null;
@@ -82,7 +93,7 @@
   }
 
   function editionScoreClass(item) {
-    return Array.from(String(item?.finals_score || '').trim()).length > 12 ? ' edition-item--long-score' : '';
+    return !hidingResults() && Array.from(String(item?.finals_score || '').trim()).length > 12 ? ' edition-item--long-score' : '';
   }
 
   // 国内重点赛事清单只影响“本赛进行中”的显示顺序，不改变赛事分类。
@@ -140,7 +151,7 @@
       if (normalizedQuery) {
         const editionLabel = item.edition_number != null && item.edition_number !== '' ? `第${item.edition_number}届` : '';
         const fields = [item.year != null ? `${item.year}年` : '', item.year, editionLabel,
-          item.tournament_short, item.tournament_name, item.tournament_id, item.champion, item.runner_up, item.id];
+          item.tournament_short, item.tournament_name, item.tournament_id, hidingResults() ? '' : item.champion, hidingResults() ? '' : item.runner_up, item.id];
         if (!fields.some(value => normalizeText(value).includes(normalizedQuery))) return false;
       }
       return true;
@@ -168,6 +179,28 @@
     } catch (_) {}
   }
 
+  function groupPodiumHtml(edition, role = 'champion', getFlagSvg = root.GoViewerFlags?.html) {
+    const groups = edition.group_podium || [];
+    const escape = root.GoViewerModel.escape;
+    const date = edition.end_date || edition.start_date || String(edition.year || '');
+    const flag = (player, teamRegion) => getFlagSvg?.(player, date ? {date} : undefined,
+      {hydratedList: true, teamRegion}) || '';
+    const content = groups.map(group => {
+      const entry = group[role];
+      if (!entry) return '';
+      // A shared flag is only valid for an explicitly recorded representative team.
+      const members = (entry.members || [entry]).filter(member => member.name_zh);
+      if (!members.length) return '';
+      const region = root.GoViewerFlags?.normalize?.(entry.team_region);
+      const sharedTeam = Object.hasOwn(root.GoViewerFlags?.countries || {}, region);
+      const names = sharedTeam
+        ? flag(members[0], region) + members.map(member => escape(member.name_zh)).join('、')
+        : members.map(member => flag(member) + escape(member.name_zh)).join('、');
+      return `<span class="group-podium-entry">${names}${group.group_label ? `（${escape(group.group_label)}）` : ''}</span>`;
+    }).filter(Boolean).join('<span class="group-podium-separator"> | </span>');
+    return content ? `<span class="group-podium">${content}</span>` : '';
+  }
+
   function create({
     dataClient,
     boot,
@@ -184,14 +217,17 @@
       if (edition.competition_type === 'team' || edition.competition_type === 'grouped') {
         return getFlagSvg(player);
       }
-      player.id = edition.champion_id;
+      Object.assign(player, edition.champion_flag_profile, {id: edition.champion_id});
       const match = edition.champion_flag_match;
       const date = match?.date || edition.end_date || edition.start_date || String(edition.year || '');
       // A verified final-game affiliation is sufficient; otherwise the flag
       // renderer can fetch a dated affiliation from the player's history.
-      if (match && root.GoViewerFlags?.playerCountry?.(player, match)) player.affiliations = [];
+      if (!Array.isArray(player.affiliations) && match && root.GoViewerFlags?.playerCountry?.(player, match)) player.affiliations = [];
       return getFlagSvg(player, match || (date ? {date} : undefined));
     };
+
+    const championHtml = edition => groupPodiumHtml(edition, 'champion', getFlagSvg)
+      || `${edition.champion ? flagHtml(edition) : ''} ${esc(M.editionChampionText(edition))}`;
 
     const searchInput = document.getElementById('catalogSearchInput');
     const filterToggle = document.getElementById('catalogFilterToggle');
@@ -676,7 +712,9 @@
             ${recent.map(item => `
               <button type="button" class="catalog-recent-row${item.id === currentEd ? ' active' : ''}" data-open-edition="${esc(item.id)}" data-tournament-id="${esc(item.tournament_id || '')}">
                 <span class="catalog-recent-title">${esc(item.tournament_short)} ${esc(M.editionLabel(item))}</span>
-                <span class="catalog-recent-meta">${esc([item.year ? `${item.year}年` : '', item.champion].filter(Boolean).join(' · ') || '—')}</span>
+                <span class="catalog-recent-meta">${item.group_podium?.length
+              ? [item.year ? esc(`${item.year}年`) : '', groupPodiumHtml(item, 'champion', getFlagSvg)].filter(Boolean).join(' · ') || '—'
+              : esc([item.year ? `${item.year}年` : '', item.champion].filter(Boolean).join(' · ') || '—')}</span>
               </button>
             `).join('')}
           </div>
@@ -727,7 +765,7 @@
         btn.innerHTML = `
           <span>
             <span class="edition-item-title">${esc(M.editionListTitle(item))}${!groupByYear && item.edition_number != null && item.year ? ' (' + esc(item.year) + ')' : ''}</span>
-            <span class="edition-item-sub">${item.champion ? flagHtml(item) : ''} ${esc(M.editionChampionText(item))}</span>
+            <span class="edition-item-sub">${championHtml(item)}</span>
             ${item.competition_tier_label ? `<span class="edition-item-tier">${esc(item.competition_tier_label)}</span>` : ''}
           </span>
           <span class="edition-item-badge">${esc(item.finals_score || '')}</span>
@@ -752,7 +790,7 @@
       const rowsHtml = allItems.map(t => {
         const pinned = pinSet.has(t.tournament_id);
         const span = formatYearSpan(t);
-        const subParts = [t.competition_tier_label, span, `${t.edition_count} 届`, t.latest_champion ? `最新：${t.latest_champion}` : ''].filter(Boolean);
+        const subParts = [t.competition_tier_label, span, `${t.edition_count} 届`, !hidingResults() && t.latest_champion ? `最新：${t.latest_champion}` : ''].filter(Boolean);
         return `
           <div class="catalog-tournament-row${t.tournament_id === activeTournamentId ? ' is-active' : ''}" data-tournament-id="${esc(t.tournament_id)}">
             <button type="button" class="catalog-tournament-btn" data-open-tournament="${esc(t.tournament_id)}" title="${esc(t.tournament_name)}">
@@ -804,7 +842,7 @@
             <button type="button" class="catalog-search-option edition-item${editionScoreClass(ed)}${active}" data-search-opt="${rowIdx}" data-open-edition="${esc(ed.id)}" data-tournament-id="${esc(ed.tournament_id || '')}" data-id="${esc(ed.id)}">
               <span>
                 <span class="edition-item-title">${esc(M.editionListTitle(ed))}${ed.edition_number != null && ed.year ? ` (${ed.year})` : ''}</span>
-                <span class="edition-item-sub">${ed.champion ? flagHtml(ed) : ''} ${esc(M.editionChampionText(ed))}</span>
+                <span class="edition-item-sub">${championHtml(ed)}</span>
                 ${ed.competition_tier_label ? `<span class="edition-item-tier">${esc(ed.competition_tier_label)}</span>` : ''}
               </span>
               <span class="edition-item-badge">${esc(ed.finals_score || '')}</span>
@@ -891,6 +929,16 @@
         page_size: ALL_PAGE_SIZE,
       });
       if (token !== allToken) return payload;
+      if (hidingResults() && allFilters.query) {
+        const items = (payload?.items || []).filter(item => matchesTournamentIdentity(item, allFilters.query));
+        // Do not present the server's result-derived counts or paging.
+        if (page === 1) { allPageMeta = {index: 1, size: ALL_PAGE_SIZE, total: items.length, pages: 1, has_more: false}; }
+        allFacets = null;
+        allItems = items;
+        if (renderList && view === 'all') renderAllTournaments();
+        else refreshFilterControls();
+        return payload;
+      }
       allPageMeta = payload?.page || {index: page, size: ALL_PAGE_SIZE, total: 0, pages: 0, has_more: false};
       allFacets = payload?.facets || null;
       const nextItems = payload?.items || [];
@@ -928,6 +976,10 @@
         editions: payload?.editions || payload?.items || [],
         tournaments: payload?.tournaments || [],
       };
+      if (hidingResults()) {
+        searchResult.editions = searchResult.editions.filter(item => matchesEditionIdentity(item, q));
+        searchResult.tournaments = searchResult.tournaments.filter(item => matchesTournamentIdentity(item, q));
+      }
       root.GoStatsBoot?.mergeIndex?.(searchResult.editions);
       const total = searchResult.editions.length + searchResult.tournaments.length;
       searchActiveIdx = total > 0 ? 0 : -1;
@@ -1313,6 +1365,20 @@
     }
 
     bindEvents();
+    root.addEventListener?.('go:spoiler-changed', () => {
+      if (view === 'search' && searchQuery) {
+        searchResult = {editions: [], tournaments: []};
+        runCatalogSearch(searchQuery);
+      } else if (view === 'all' && allFilters.query) {
+        allItems = [];
+        allFacets = null;
+        allPageMeta = {index: 1, size: ALL_PAGE_SIZE, total: 0, pages: 1, has_more: false};
+        renderAllTournaments();
+        loadAll(1).catch(() => {});
+      } else {
+        renderCurrentView();
+      }
+    });
 
     return {
       openHome,
@@ -1342,5 +1408,5 @@
     };
   }
 
-  root.GoViewerCatalog = {create, filterEditions, compareEditions, sortEditions, sortSingleTournamentEditions, sortOngoingEditions, countryOf};
+  root.GoViewerCatalog = {create, filterEditions, compareEditions, sortEditions, sortSingleTournamentEditions, sortOngoingEditions, countryOf, groupPodiumHtml};
 })(typeof window === 'undefined' ? globalThis : window);

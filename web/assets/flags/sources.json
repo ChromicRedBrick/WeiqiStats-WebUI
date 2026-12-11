@@ -224,6 +224,17 @@
     "height": null
   },
   {
+    "code": "EUR",
+    "file": "EUR.svg",
+    "source": "https://european-union.europa.eu/principles-countries-history/symbols/european-flag_en",
+    "download_url": null,
+    "sha256": "b31db701bb5f4bd2c12cb72cd31b59b46ecb8e8ffa2915b7ba26225f7cd5405a",
+    "bytes": 2238,
+    "viewBox": "0 0 36 24",
+    "width": "36",
+    "height": "24"
+  },
+  {
     "code": "FIN",
     "file": "FIN.svg",
     "source": "https://github.com/hampusborgos/country-flags/blob/c09927e63705529bbf59ca6684cd9b23225dddad/svg/fi.svg",

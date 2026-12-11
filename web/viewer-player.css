@@ -1860,3 +1860,40 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
   color: var(--accent);
 }
 } /* end @layer page */
+
+.career-custom-years {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  margin: 0 0 0.55rem;
+}
+.career-custom-years[hidden] { display: none; }
+.career-custom-years label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.career-custom-years select {
+  font: inherit;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0.18rem 0.3rem;
+  color: var(--text-main);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--ui-chip-radius);
+}
+.career-custom-years-error { color: var(--text-main); font-size: var(--text-xs); }
+@media (max-width: 760px) {
+  .career-custom-years select,
+  .career-custom-years .btn { min-height: 44px; }
+}
+
+.career-personal-only-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem 0.55rem; }
+
+.career-interval-trigger { display: flex; justify-content: flex-end; margin: 0.4rem 0; }
+.career-interval-stats { margin-block-start: 0.55rem; }
+.career-interval-note { margin: 0.4rem 0; color: var(--text-muted); font-size: var(--text-xs); }

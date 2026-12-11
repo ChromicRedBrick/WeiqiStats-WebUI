@@ -214,7 +214,7 @@
       <div class="h2h-picker" id="h2hPicker${side.toUpperCase()}" data-picker="${side}" ${picking[side] ? '' : 'hidden'}>
         <label class="h2h-visually-hidden" for="h2hSearch${side.toUpperCase()}">搜索${position}棋手</label>
         <input type="search" id="h2hSearch${side.toUpperCase()}" data-search="${side}"
-               placeholder="中文名、原文名或已审核别名" autocomplete="off" spellcheck="false"
+               placeholder="姓名、原文名或其他写法" autocomplete="off" spellcheck="false"
                role="combobox" aria-expanded="${picking[side] ? 'true' : 'false'}" aria-autocomplete="list"
                aria-controls="h2hOptions${side.toUpperCase()}" aria-activedescendant="">
         <div class="h2h-picker-list" id="h2hOptions${side.toUpperCase()}" role="listbox" aria-label="棋手搜索候选"></div>
@@ -277,7 +277,7 @@
       item.birth_date ? '生日 ' + item.birth_date : null,
       item.romanized && item.romanized !== item.name_zh ? item.romanized : null]
       .filter(Boolean).join(' · ');
-    const alias = item.matched_alias ? '<span class="h2h-picker-alias">别名：' + E(item.matched_alias) + '</span>' : '';
+    const alias = item.matched_alias ? '<span class="h2h-picker-alias">其他姓名写法：' + E(item.matched_alias) + '</span>' : '';
     return '<button type="button" class="h2h-picker-option" data-pick-player="' + E(item.id) + '" data-side="' + side + '">'
       + '<span class="h2h-picker-flag">' + flag(item) + '</span>'
       + '<span class="h2h-picker-text"><strong>' + E(item.name_zh) + '</strong><small>' + E(meta) + '</small>' + alias + '</span></button>';
@@ -571,8 +571,10 @@
     const b = payload.players?.b || {};
     const colorText = item.color_a === 'black' ? `${E(a.name_zh)} 执黑`
       : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '黑白未知';
-    const winner = item.winner_side === 'a' ? E(a.name_zh)
-      : item.winner_side === 'b' ? E(b.name_zh) : '—';
+    const winner = item.winner_side === 'a' ? a : item.winner_side === 'b' ? b : null;
+    const withFlag = (player, label) => player?.id
+      ? '<span class="h2h-game-player">' + F.html(player, item) + E(label) + '</span>'
+      : E(label);
     const review = !isPublic && item.outcome === 'review'
       ? `<p class="h2h-review">待核：${E((item.review_labels || []).join('；') || '需人工确认')}</p>` : '';
     const protect = !isPublic && item.protected
@@ -588,22 +590,22 @@
     const edition = `tournaments.html?ed=${encodeURIComponent(item.edition_id)}&amp;match=${encodeURIComponent(item.match_id)}`;
     const sgfHref = `${edition}&amp;tab=sgf`;
     const dateHint = precisionHint(item);
-    return `<tr data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
-      <td data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
-      <td data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
+    return `<tr role="row" data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
+      <td role="cell" data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
+      <td role="cell" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
-      <td data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
-      <td data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
-        <small>${E(colorText)}</small></td>
-      <td data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${winner}</span></td>
-      <td data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(result)}</span>${reviewDetail}${protect}</td>
-      <td data-label="棋谱" class="h2h-actions">
+      <td role="cell" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
+      <td role="cell" data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
+        <small>${item.color_a ? withFlag(a, colorText) : E(colorText)}</small></td>
+      <td role="cell" data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${withFlag(winner, winner?.name_zh || '—')}</span></td>
+      <td role="cell" data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(result)}</span>${reviewDetail}${protect}</td>
+      <td role="cell" data-label="棋谱" class="h2h-actions">
         ${item.has_sgf
           ? `<a class="btn h2h-btn-sgf" href="${sgfHref}" data-sgf-link="1">棋谱</a>`
           : '<span class="h2h-no-sgf" title="本库尚未关联该局棋谱">无棋谱</span>'}
         <a class="btn" href="${edition}">查看赛事</a>
       </td>
-    </tr>${review ? `<tr class="h2h-review-row"><td colspan="7">${review}</td></tr>` : ''}`;
+    </tr>${review ? `<tr role="row" class="h2h-review-row"><td role="cell" colspan="7">${review}</td></tr>` : ''}`;
   }
 
   function renderGames(payload) {
@@ -616,11 +618,11 @@
       return;
     }
     dom.listBody.innerHTML = `<div class="h2h-table-wrap" tabindex="0" role="region" aria-label="逐局交锋记录，可横向滚动">
-      <table class="h2h-table h2h-games-table data-table">
+      <table role="table" class="mobile-game-table h2h-table h2h-games-table data-table">
         <caption class="h2h-visually-hidden">逐局交锋记录，最新在前</caption>
-        <thead><tr><th scope="col">日期</th><th scope="col">赛事／届次</th><th scope="col">轮次</th>
-          <th scope="col">黑白</th><th scope="col">胜者</th><th scope="col">赛果</th><th scope="col">记录</th></tr></thead>
-        <tbody>${items.map(item => gameRow(item, payload)).join('')}</tbody>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">日期</th><th role="columnheader" scope="col">赛事／届次</th><th role="columnheader" scope="col">轮次</th>
+          <th role="columnheader" scope="col">黑白</th><th role="columnheader" scope="col">胜者</th><th role="columnheader" scope="col">赛果</th><th role="columnheader" scope="col">记录</th></tr></thead>
+        <tbody role="rowgroup">${items.map(item => gameRow(item, payload)).join('')}</tbody>
       </table></div>`;
   }
 

@@ -68,18 +68,18 @@
       const text = `仅有系列赛摘要 ${formatNumber.format(opponent.summary_only)}`;
       notes.push(opponent.known ? `<span><a href="${pairLink(opponent, 'series')}">${text}</a></span>` : `<span>${text}</span>`);
     }
-    return `<tr>
-      <th scope="row"><div class="opponents-name">
+    return `<tr role="row">
+      <th role="rowheader" scope="row"><div class="opponents-name">
         ${opponent.nationality ? flags.html(opponent) : ''}
         <div>${identity}${M.currentRankHtml(opponent, 'games')}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
       </div></th>
-      <td>${formatNumber.format(opponent.completed)}</td>
-      <td>${formatNumber.format(opponent.total)}</td>
-      <td>${formatNumber.format(opponent.a_wins)}</td>
-      <td>${formatNumber.format(opponent.b_wins)}</td>
-      <td>${formatRate(opponent.a_win_rate)}</td>
-      <td class="opponents-outcomes">${notes.join('') || '—'}</td>
-      <td>${E(opponent.last_date_label || '—')}</td>
+      <td role="cell" data-mobile-label="已完成">${formatNumber.format(opponent.completed)}</td>
+      <td role="cell" data-mobile-label="有记录">${formatNumber.format(opponent.total)}</td>
+      <td role="cell" data-mobile-label="胜">${formatNumber.format(opponent.a_wins)}</td>
+      <td role="cell" data-mobile-label="负">${formatNumber.format(opponent.b_wins)}</td>
+      <td role="cell" data-mobile-label="胜率">${formatRate(opponent.a_win_rate)}</td>
+      <td role="cell" class="opponents-outcomes">${notes.join('') || '—'}</td>
+      <td role="cell">${E(opponent.last_date_label || '—')}</td>
     </tr>`;
   }
 

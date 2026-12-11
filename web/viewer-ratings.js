@@ -284,7 +284,7 @@ function formatDiff(diff, isRank) {
 }
 
 function inactiveFilterHtml() {
-  return `<label class="ratings-checkbox-label" ${currentSystem !== 'china' ? 'hidden' : ''}>
+  return `<label class="ratings-inactive-filter ratings-checkbox-label" ${currentSystem !== 'china' ? 'hidden' : ''}>
     <input type="checkbox" id="chkIncludeInactive" ${includeInactive ? 'checked' : ''}> 显示不活跃棋手
   </label>`;
 }
@@ -790,23 +790,23 @@ function displayRanking() {
       ? `<span class="rank-pill rank-pill--${rankNum}">${rankNum}</span>`
       : esc(e.rank ?? '—');
     return `
-    <tr>
-      <td class="cell-rank">${rankHtml}</td>
-      <td class="cell-player">${flagHtml}<a href="javascript:void(0)" class="player-link" data-player="${esc(e.player_clean)}" title="查看该棋手走势">${esc(e.player_clean)}</a>${subName}${playerProfileLinkHtml(e.player_id, e.player_clean)}</td>
-      ${isGoRatings ? '' : `<td class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
-      <td class="cell-age col-age">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
-      <td class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
-      <td class="cell-diff">${formatDiff(e.rating_change, false)}</td>
-      <td class="cell-diff">${formatDiff(e.rank_change, true)}</td>
-      <td class="cell-rank-actions"><button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(e.player_clean)} 加入走势对比">+ 对比</button></td>
+    <tr role="row">
+      <td role="cell" class="cell-rank">${rankHtml}</td>
+      <td role="cell" class="cell-player">${flagHtml}<a href="javascript:void(0)" class="player-link" data-player="${esc(e.player_clean)}" title="查看该棋手走势">${esc(e.player_clean)}</a>${subName}${playerProfileLinkHtml(e.player_id, e.player_clean)}</td>
+      ${isGoRatings ? '' : `<td role="cell" class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
+      <td role="cell" class="cell-age col-age" data-mobile-label="年龄">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
+      <td role="cell" class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
+      <td role="cell" class="cell-diff" data-mobile-label="分值">${formatDiff(e.rating_change, false)}</td>
+      <td role="cell" class="cell-diff" data-mobile-label="名次">${formatDiff(e.rank_change, true)}</td>
+      <td role="cell" class="cell-rank-actions"><button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(e.player_clean)} 加入走势对比">+ 对比</button></td>
     </tr>
   `;
   }).join('');
 
   tableWrap.innerHTML = `
-    <table class="ratings-data-table data-table">
-      <thead>
-        <tr>
+    <table role="table" class="ratings-data-table data-table">
+      <thead role="rowgroup">
+        <tr role="row">
           ${sortableHeading('名次', 'rank', sort)}
           <th>棋手</th>
           ${isGoRatings ? '' : '<th>段位</th>'}
@@ -817,7 +817,7 @@ function displayRanking() {
           <th>走势对比</th>
         </tr>
       </thead>
-      <tbody>${rowsHtml || `<tr><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">${pendingPage ? '正在读取完整榜单…' : '未找到匹配的棋手或记录。'}</td></tr>`}</tbody>
+      <tbody role="rowgroup">${rowsHtml || `<tr role="row"><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">${pendingPage ? '正在读取完整榜单…' : '未找到匹配的棋手或记录。'}</td></tr>`}</tbody>
     </table>
   `;
 

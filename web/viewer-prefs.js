@@ -515,10 +515,7 @@
     const opts = options || {};
     if (def.overlay) {
       const nextSpoiler = current.spoiler === 'hidden' && opts.toggle ? 'visible' : (def.spoiler || 'hidden');
-      const btn = document.getElementById('btnSpoilerToggle');
-      if (btn && window.GoViewerSpoiler?.set) {
-        window.GoViewerSpoiler.set(nextSpoiler === 'hidden');
-      }
+      if (window.GoViewerSpoiler?.set) window.GoViewerSpoiler.set(nextSpoiler === 'hidden', opts.persist !== false);
       return update({spoiler: nextSpoiler}, {keepPreset: true, persist: opts.persist !== false, controlsRoot: opts.controlsRoot});
     }
     const patch = {

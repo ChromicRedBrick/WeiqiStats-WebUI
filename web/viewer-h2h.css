@@ -858,3 +858,6 @@ body[data-theme="dark"].h2h-page {
   .h2h-color-bar-cell { min-width: 2.75rem; }
 }
 } /* end @layer page */
+
+.h2h-game-player { display: inline-flex; align-items: center; gap: .25em; }
+.h2h-game-player .country-label { display: none; }

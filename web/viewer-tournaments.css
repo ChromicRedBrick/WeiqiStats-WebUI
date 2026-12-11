@@ -9,3 +9,110 @@ body[data-edition-state="directory"]:not([data-content-view="table"]) .directory
   margin: var(--space-5);
   color: var(--text-muted);
 }
+
+#btnViewTable .mobile-match-label { display: none; }
+
+/* Keep global search at the trailing edge even when the tournament tools wrap. */
+.app-header--tournaments .header-actions { margin-inline-start: auto; }
+.app-header--tournaments > .global-search-trigger { flex-shrink: 0; margin-inline-start: auto; }
+
+@media (min-width: 901px) {
+  .app-header--tournaments > .global-nav { flex: 1 1 0; min-width: 0; }
+}
+
+@media (max-width: 600px) {
+  .app-header--tournaments {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .app-header--tournaments > .header-brand { grid-area: 1 / 1; }
+  .app-header--tournaments > .global-search-trigger { grid-area: 1 / 2; }
+  .app-header--tournaments > .header-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+/* One result-free replay entry point for both selected-edition layouts. */
+body[data-spoiler="hidden"][data-edition-state="selected"][data-content-view="table"] .spoiler-opening:not([hidden]) {
+  display: block;
+  padding: .6rem .75rem;
+  margin: .55rem 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+body[data-spoiler="hidden"]:not([data-content-view="table"]) .spoiler-opening:not([data-scope="main"]) {
+  display: none;
+}
+.spoiler-opening p { margin: .5rem 0 0; color: var(--text-secondary); font-size: .9em; }
+.spoiler-opening li { max-width: 100%; }
+.spoiler-opening button { max-width: 100%; text-align: start; }
+
+.series-game-replay { flex: none; }
+@media (pointer: coarse) { .series-game-replay { min-height: 42px; } }
+
+/* Asian Games: independent medal events and linked representative selections. */
+.asian-games-panel { box-sizing:border-box; width:min(100%,62rem); min-width:0; margin:0 auto; padding:var(--space-4); display:grid; gap:var(--space-4); }
+.asian-games-head h3,.asian-games-draw-head h4,.asian-games-stage h5,.asian-games-qualifier h4 { margin:0; color:var(--text-main); }
+.asian-games-head p,.asian-games-draw-head p { margin:.3rem 0 0; color:var(--text-muted); font-size:var(--text-xs); }
+.asian-games-projects,.asian-games-qualifiers { display:grid; gap:.65rem; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.asian-games-project,.asian-games-qualifier { text-align:start; min-width:0; border:1px solid var(--border-color); border-radius:var(--radius); background:var(--bg-secondary); color:var(--text-main); padding:.72rem .8rem; }
+.asian-games-project { cursor:pointer; display:grid; gap:.3rem; }
+.asian-games-project.active { border-color:var(--accent); background:var(--accent-soft); }
+.asian-games-project small,.asian-games-qualifier small { display:block; font-size:var(--text-2xs); color:var(--text-muted); }
+.asian-games-draw { isolation:isolate; position:relative; display:grid; grid-template-columns:repeat(var(--asian-cols,2),minmax(0,1fr)); column-gap:1.65rem; row-gap:.8rem; }
+.asian-games-connections { position:absolute; width:100%; height:100%; inset:0; pointer-events:none; overflow:visible; z-index:-1; }
+.asian-games-connections path { fill:none; stroke:var(--accent); stroke-width:1.5; vector-effect:non-scaling-stroke; }
+.asian-games-connections path[data-advance="loss"] { stroke:var(--text-muted); stroke-dasharray:4 4; }
+.asian-games-stage { display:flex; flex-direction:column; gap:.6rem; min-width:0; }
+.asian-games-stage h5 { font-size:var(--text-sm); border-bottom:1px solid var(--border-color); padding-bottom:.35rem; }
+.asian-games-stage-nodes { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:space-around; gap:.6rem; }
+.asian-games-node,.asian-games-seed { display:grid; gap:.22rem; text-align:start; min-width:0; padding:.55rem .65rem; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:var(--radius); color:var(--text-main); }
+.asian-games-node { cursor:pointer; }
+.asian-games-node:hover { border-color:var(--accent); }
+.asian-games-seed { background:var(--surface-sunken); border-style:dashed; color:var(--text-muted); font-size:var(--text-xs); }
+.asian-games-side { display:flex; gap:.38rem; align-items:center; min-width:0; font-size:var(--text-sm); }
+.asian-games-side > span:first-of-type { flex:1; overflow-wrap:anywhere; }
+.asian-games-side .country-flag { flex:none; }
+.asian-games-side.is-winner { font-weight:650; }
+.asian-games-win-label,.asian-games-node-label,.asian-games-result { font-size:var(--text-2xs); color:var(--text-muted); }
+.asian-games-win-label { color:var(--accent); }
+.asian-games-node[data-asian-node="gold"] .asian-games-node-label { color:var(--text-main); font-weight:650; }
+.asian-games-matchlist { min-width:0; border-top:1px solid var(--border-color); padding-top:.55rem; }
+.asian-games-matchlist summary { cursor:pointer; font-weight:600; }
+.asian-games-panel .main-list-view { width:100%; max-width:100%; padding:.55rem 0 0; margin:0; }
+.asian-games-qualifier { display:grid; gap:.5rem; align-content:start; }
+.asian-games-qualifier a { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.3rem; padding-top:.35rem; border-top:1px solid var(--border-color); }
+@media (max-width:700px) {
+  .asian-games-panel { padding:.68rem; }
+  .asian-games-qualifiers { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .asian-games-draw { column-gap:.85rem; }
+  .asian-games-project { padding:.52rem; }
+}
+@media (max-width:520px) {
+  .asian-games-draw { grid-template-columns:minmax(0,1fr); }
+  .asian-games-connections { display:none; }
+  .asian-games-projects { gap:.35rem; }
+  .asian-games-qualifiers { grid-template-columns:minmax(0,1fr); }
+}
+
+.asian-games-table-scroll { overflow-x:auto; margin:0.55rem 0 0.85rem; }
+.asian-games-table { width:100%; border-collapse:collapse; font-size:0.875rem; line-height:1.5; text-align:left; }
+.asian-games-table caption { text-align:left; font-weight:700; padding:0.4rem 0; }
+.asian-games-table th,.asian-games-table td { padding:0.42rem 0.55rem; border-block-end:1px solid color-mix(in srgb, currentColor 14%, transparent); vertical-align:middle; }
+.asian-games-table thead th { font-size:0.78rem; white-space:nowrap; background:color-mix(in srgb, currentColor 6%, transparent); }
+.asian-games-table td:first-child,.asian-games-table td:last-child { white-space:nowrap; }
+.asian-table-score { display:inline-block; padding-inline:0.15rem; font-variant-numeric:tabular-nums; }
+.asian-table-player,.asian-table-open { font:inherit; color:inherit; cursor:pointer; }
+.asian-table-player { display:inline-flex; gap:.3em; align-items:center; border:0; padding:0; background:none; text-align:left; }
+.asian-table-player:hover { text-decoration:underline; }
+.asian-table-open { border:1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius:.35rem; background:none; padding:.08rem .32rem; }
+.asian-table-note,.asian-table-versus { opacity:.72; }
+@media(max-width:540px) { .asian-games-table th,.asian-games-table td { padding:.33rem .36rem; } }
+
+.asian-games-project-modes {display:flex; gap:.4rem; margin:.55rem 0;}
+.asian-games-project-modes button[aria-pressed="true"] {font-weight:700; background:color-mix(in srgb,currentColor 10%,transparent);}

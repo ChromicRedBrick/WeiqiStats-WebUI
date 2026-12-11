@@ -174,6 +174,10 @@
       || (/^B[12]循环圈/.test(a.label) && /^B[12]循环圈/.test(b.label) ? a.label.localeCompare(b.label) : 0))
       .map(group => {
         buildGroup(group, data, qualifiers);
+        // A group's key and source rounds stay intact for views and standings.
+        // League captions and the export must use the same visible round vocabulary.
+        const [base, ...detail] = group.label.split(' · ');
+        group.displayLabel = [M.japaneseStageLabel(base, data.tournament?.id, data.edition?.id), ...detail].join(' · ');
         // 第六届最高棋士决定战的原始轮名沿用了“循环赛”。赛事公告确认
         // 16强是四人双败；仅在赛程关系完整吻合时展示推导出的阶段。
         if (data.edition?.id === 'kr_sawpal_06' && group.kind === 'group') {
@@ -203,7 +207,7 @@
     const key = `${data.edition.id}:${scope}`;
     if (!states.has(key)) states.set(key, {
       view: data?.tournament?.id === 'jp_kisei' ? 'rounds' : 'cross',
-      group: '', sort: 'record'});
+      group: '', sort: 'record', showGameDates: false});
     return states.get(key);
   }
   function revealMatch(data, id, scope = 'main') {
@@ -251,7 +255,11 @@
       const label = `${p.name_zh || p.id} 对 ${opponent?.name_zh || '—'}：${result.label}，${colorLabel}，${M.dateLabel(g.date)}`;
       const ownRank = commonRanks.get(p.id) ? '' : danLabel(M.matchRank(g, p.id));
       const opponentName = opponent?.id ? playerName(opponent, M.matchRank(g, opponent.id)) : '—';
-      return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span>${ownRank}</span>${withOpponent ? `<span class="league-opponent">${opponentName}</span>${M.dateKey(g.date) ? `<small class="league-game-date">${esc(M.dateKey(g.date).slice(5))}</small>` : ''}` : ''}</button>`;
+      const rawDate = String(g.date || '').trim();
+      // Keep source precision. Never turn a month/year into an invented day.
+      const date = M.dateKey(rawDate) || (/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(rawDate) ? rawDate : '');
+      const showDate = state.showGameDates && date;
+      return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}${showDate ? ' league-game-with-date' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span>${ownRank}</span>${withOpponent ? `<span class="league-opponent">${opponentName}</span>` : ''}${showDate ? `<time class="league-game-date" datetime="${esc(date)}">${esc(date)}</time>` : ''}</button>`;
     };
     const summary = r => `${r.win}胜 ${r.loss}负${r.draw ? ` ${r.draw}和` : ''}`;
     const remaining = r => [r['no-result'] ? `${r['no-result']}无胜负` : '', r.scheduled ? `${r.scheduled}待赛` : '', r.pending ? `${r.pending}待补` : '', r.bye ? `${r.bye}轮空` : ''].filter(Boolean).join(' · ');
@@ -265,7 +273,7 @@
       ? `${group.players.length} 名棋手 · ${group.entries.length} 局`
       : `${group.players.length}名循环圈棋手 共${group.entries.length}次对局`;
     const viewLabel = state.view === 'cross' ? '交叉战绩' : group.byDate ? '按月份' : '按轮次';
-    const tableHtml = `<div class="league-table-scroll" role="region" aria-label="${state.view === 'cross' ? '交叉战绩表' : '轮次战绩表'}" tabindex="0"><table class="league-table"><caption class="sr-only">${esc(group.label)} · 战绩</caption><thead><tr><th scope="col" class="league-sticky">棋手</th><th scope="col">战绩</th>${state.view === 'cross'
+    const tableHtml = `<div class="league-table-scroll" role="region" aria-label="${state.view === 'cross' ? '交叉战绩表' : '轮次战绩表'}" tabindex="0"><table class="league-table"><caption class="sr-only">${esc(group.displayLabel || group.label)} · 战绩</caption><thead><tr><th scope="col" class="league-sticky">棋手</th><th scope="col">战绩</th>${state.view === 'cross'
         ? players.map(r => `<th scope="col" data-league-col="${esc(r.player.id)}">${playerName(r.player, commonRanks.get(r.player.id))}</th>`).join('')
         : group.columns.map(c => `<th scope="col">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${players.map(r => {
         const p = r.player;
@@ -299,13 +307,14 @@
       if (focus === 'view') next.querySelector(`[data-league-view="${state.view}"]`).focus({preventScroll: true});
       if (focus === 'sort') next.querySelector(`[data-league-sort="${state.sort}"]`).focus({preventScroll: true});
       if (focus === 'group') next.querySelector('.league-group-select')?.focus({preventScroll: true});
+      if (focus === 'dates') next.querySelector('[data-league-dates]')?.focus({preventScroll: true});
       next.querySelector('.league-table-scroll').scrollTo(pos);
     };
     const view = groupView(group, state);
     block.innerHTML = `<header class="league-header"><div><h2>${view.heading}</h2><p class="league-meta">${view.meta}</p>${view.formatNote ? `<p class="league-format-note">${esc(view.formatNote)}</p>` : ''}</div>
-      ${view.doubleElimination ? '' : `<nav class="league-controls" aria-label="${view.heading}呈现方式">${[['cross', '交叉战绩'], ['rounds', group.byDate ? '按月份' : '按轮次']].map(([mode, label]) => `<button type="button" class="btn" data-league-view="${mode}" aria-pressed="${state.view === mode}">${label}</button>`).join('')}<span class="league-control-sep" aria-hidden="true">·</span>${[['record', '按战绩'], ['name', '按姓名']].map(([sortMode, label]) => `<button type="button" class="btn" data-league-sort="${sortMode}" aria-pressed="${state.sort === sortMode}" aria-label="${label}排序">${label}</button>`).join('')}</nav>`}</header>
-      ${groups.length > 1 ? `<label class="league-group-control league-controls">分组 / 赛段<select class="league-group-select" aria-label="选择${view.kind === 'group' ? '小组' : '循环圈分组'}">${groups.map(g => `<option value="${esc(g.id)}"${g.id === group.id ? ' selected' : ''}>${esc(g.label)}</option>`).join('')}</select></label>` : ''}
-      <h3 class="league-group-title" aria-live="polite">${esc(group.label)} · ${view.viewLabel}</h3>
+      ${view.doubleElimination ? '' : `<nav class="league-controls" aria-label="${view.heading}呈现方式">${[['cross', '交叉战绩'], ['rounds', group.byDate ? '按月份' : '按轮次']].map(([mode, label]) => `<button type="button" class="btn" data-league-view="${mode}" aria-pressed="${state.view === mode}">${label}</button>`).join('')}<span class="league-control-sep" aria-hidden="true">·</span>${[['record', '按战绩'], ['name', '按姓名']].map(([sortMode, label]) => `<button type="button" class="btn" data-league-sort="${sortMode}" aria-pressed="${state.sort === sortMode}" aria-label="${label}排序">${label}</button>`).join('')}<span class="league-control-sep" aria-hidden="true">·</span><button type="button" class="btn" data-league-dates aria-pressed="${state.showGameDates}">显示对局日期</button></nav>`}</header>
+      ${groups.length > 1 ? `<label class="league-group-control league-controls">分组 / 赛段<select class="league-group-select" aria-label="选择${view.kind === 'group' ? '小组' : '循环圈分组'}">${groups.map(g => `<option value="${esc(g.id)}"${g.id === group.id ? ' selected' : ''}>${esc(g.displayLabel || g.label)}</option>`).join('')}</select></label>` : ''}
+      <h3 class="league-group-title" aria-live="polite">${esc(group.displayLabel || group.label)} · ${view.viewLabel}</h3>
       ${view.sortNote ? `<p class="league-note">${view.sortNote}</p>` : ''}
       ${view.tableHtml}
       ${!group.players.length ? '<p class="league-note">暂无完整参赛棋手资料，可查看下方对局记录。</p>' : ''}
@@ -316,6 +325,8 @@
       if (view) {state.view = view.dataset.leagueView; rerender('view'); return;}
       const sort = event.target.closest('button[data-league-sort]');
       if (sort) {state.sort = sort.dataset.leagueSort; rerender('sort'); return;}
+      const dates = event.target.closest('button[data-league-dates]');
+      if (dates) {state.showGameDates = !state.showGameDates; rerender('dates'); return;}
       const player = event.target.closest('[data-league-player]');
       if (player) {showPlayer(player.dataset.leaguePlayer); return;}
       const game = event.target.closest('[data-match-id]');
@@ -359,7 +370,7 @@
         : `棋手按${official ? '官方顺位' : '战绩（胜→负→交手）'}排列，格内胜负以所在行棋手为准。`;
     container.innerHTML = `<header class="league-header"><div><h2>${heading}</h2><p class="league-meta">${meta}</p></div></header>
       ${note ? `<p class="league-note">${note}</p>` : ''}${views.map(({group, view}) => `<section class="league-export-group">
-        <h3 class="league-group-title">${esc(group.label)} · ${view.viewLabel}</h3>
+        <h3 class="league-group-title">${esc(group.displayLabel || group.label)} · ${view.viewLabel}</h3>
         ${view.formatNote ? `<p class="league-format-note">${esc(view.formatNote)}</p>` : ''}
         ${view.tableHtml}
         ${!group.players.length ? '<p class="league-note">暂无完整参赛棋手资料。</p>' : ''}

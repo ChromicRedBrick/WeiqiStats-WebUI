@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="standalone-document">
 <head>
-  <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>棋手资料 · 经纬·WeiqiStats</title>
@@ -10,31 +9,37 @@
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="viewer-player.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-mobile-layout.css">
+  <link rel="stylesheet" href="viewer-mobile-matches.css" media="screen and (max-width: 760px)">
+  <script src="viewer-mobile-layout.js" defer></script>
 </head>
 <body class="player-profile-page" data-standalone-page="player">
   <script src="viewer-theme-boot.js"></script>
   <nav class="subpage-bar player-page-nav" aria-label="棋手页内导航">
     <span class="subpage-bar-label" id="playerNavIdentity">棋手资料</span>
-    <a id="playerOverviewNav" href="#overview" data-section-link="playerOverviewSection">概览</a>
-    <a id="playerRatingsNav" href="#ratings" data-section-link="playerRatingsSection">等级分</a>
-    <a id="playerCareerNav" href="#career" data-section-link="career">生涯战绩</a>
-    <a id="playerGamesNav" href="#games" data-section-link="playerGamesSection">历史对局</a>
-    <a id="playerH2hNav" href="#h2h" data-section-link="playerH2hSection">对手交锋</a>
+    <div class="player-section-links">
+      <a id="playerOverviewNav" href="#overview" data-section-link="playerOverviewSection">概览</a>
+      <a id="playerRatingsNav" href="#ratings" data-section-link="playerRatingsSection">等级分</a>
+      <a id="playerCareerNav" href="#career" data-section-link="career">生涯战绩</a>
+      <a id="playerGamesNav" href="#games" data-section-link="playerGamesSection">历史对局</a>
+      <a id="playerH2hNav" href="#h2h" data-section-link="playerH2hSection">对手交锋</a>
+    </div>
     <div class="player-nav-switcher">
-      <input type="search" id="playerNavQuickSearch" class="player-nav-quick-input" placeholder="切换棋手（按 / 搜索）" aria-label="快速切换棋手" autocomplete="off">
+      <input type="search" id="playerNavQuickSearch" class="player-nav-quick-input" placeholder="切换棋手（按 / 聚焦）" aria-label="快速切换棋手" autocomplete="off">
       <div id="playerNavQuickResults" class="player-nav-quick-results" role="listbox" aria-label="棋手快速切换候选" hidden></div>
     </div>
   </nav>
   <main class="player-page-main" id="playerProfile" aria-live="polite"></main>
-
+  <!-- public-only -->
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
+      <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
-
+  <!-- /public-only -->
   <dialog id="playerStatsExportDialog" class="export-dialog" aria-labelledby="playerStatsExportTitle">
     <div class="modal-header">
       <h3 id="playerStatsExportTitle">导出战绩截图</h3>
@@ -46,6 +51,12 @@
         <span>附上棋院统计图注</span>
       </label>
       <p class="export-setting-hint" id="playerStatsExportHint"></p>
+      <div id="playerStatsChartOptions" hidden>
+        <label class="export-check" for="playerStatsIncludeChart">
+          <input type="checkbox" id="playerStatsIncludeChart" data-interval-export-chart>
+          <span>附上年度胜负与胜率图</span>
+        </label>
+      </div>
       <div class="dialog-actions">
         <button type="button" class="btn btn-gold" data-player-stats-export-confirm>导出 PNG 图片</button>
         <button type="button" class="btn" data-ui-dialog-close>取消</button>

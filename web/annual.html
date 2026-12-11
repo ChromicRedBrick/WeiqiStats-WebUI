@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="standalone-document">
 <head>
-  <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>年度对局 · 经纬·WeiqiStats</title>
@@ -11,6 +10,7 @@
   <link rel="stylesheet" href="viewer-annual.css">
   <link rel="stylesheet" href="viewer-sgf.css">
   <link rel="stylesheet" href="viewer-dialogs.css">
+  <link rel="stylesheet" href="viewer-mobile-matches.css" media="screen and (max-width: 760px)">
 </head>
 <body class="annual-page" data-standalone-page="annual">
   <script src="viewer-theme-boot.js"></script>
@@ -124,7 +124,7 @@
             <option value="decided">已分胜负</option>
             <option value="no_result">无胜负</option>
             <option value="scheduled">未开赛</option>
-
+            <!-- local-only --><option value="pending">待补录</option><!-- /local-only -->
           </select>
         </label>
         <label>
@@ -159,19 +159,19 @@
         <span class="table-count" id="annualCount" role="status" aria-live="polite"></span>
       </div>
       <div class="table-scroll annual-table-scroll">
-        <table class="matches-table annual-table data-table" id="annualTable">
-          <thead>
-            <tr>
-              <th>日期</th>
-              <th>赛事与届次</th>
-              <th>轮次</th>
-              <th>棋手一</th>
-              <th>棋手二</th>
-              <th>赛果</th>
-              <th>操作</th>
+        <table role="table" class="mobile-game-table matches-table annual-table data-table" id="annualTable">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">日期</th>
+              <th scope="col" role="columnheader">赛事与届次</th>
+              <th scope="col" role="columnheader">轮次</th>
+              <th scope="col" role="columnheader">棋手一</th>
+              <th scope="col" role="columnheader">棋手二</th>
+              <th scope="col" role="columnheader">赛果</th>
+              <th scope="col" role="columnheader">操作</th>
             </tr>
           </thead>
-          <tbody id="annualTableBody"></tbody>
+          <tbody role="rowgroup" id="annualTableBody"></tbody>
         </table>
       </div>
       <div class="table-pager annual-pager" id="annualPager">
@@ -182,15 +182,16 @@
     </section>
   </main>
 
-
+  <!-- public-only -->
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
+      <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
-
+  <!-- /public-only -->
 
   <noscript><p class="annual-status">本页需要启用 JavaScript 才能加载年度对局资料。</p></noscript>
 
