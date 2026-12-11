@@ -29,7 +29,7 @@
 
 @font-face {
   font-family: "Noto Sans SC Subset";
-  src: url("assets/fonts/NotoSansSC-Regular.woff2") format("woff2");
+  src: url("assets/fonts/NotoSansSC-Regular.34ce5ebedf7c3cb3.woff2") format("woff2");
   font-weight: 400 500;
   font-style: normal;
   font-display: swap;
@@ -37,7 +37,7 @@
 
 @font-face {
   font-family: "Noto Sans SC Subset";
-  src: url("assets/fonts/NotoSansSC-Bold.woff2") format("woff2");
+  src: url("assets/fonts/NotoSansSC-Bold.f3a0a5d3203673c9.woff2") format("woff2");
   font-weight: 600 700;
   font-style: normal;
   font-display: swap;
@@ -45,7 +45,7 @@
 
 @font-face {
   font-family: "Noto Serif SC Subset";
-  src: url("assets/fonts/NotoSerifSC-Medium.woff2") format("woff2");
+  src: url("assets/fonts/NotoSerifSC-Medium.93a83289d3e61656.woff2") format("woff2");
   font-weight: 400 500;
   font-style: normal;
   font-display: swap;
@@ -53,7 +53,7 @@
 
 @font-face {
   font-family: "Noto Sans SC Subset";
-  src: url("assets/fonts/NotoSansSC-Regular.woff2") format("woff2");
+  src: url("assets/fonts/NotoSansSC-Regular.34ce5ebedf7c3cb3.woff2") format("woff2");
   font-weight: 400 500;
   font-style: normal;
   font-display: swap;
@@ -61,7 +61,7 @@
 
 @font-face {
   font-family: "Noto Sans SC Subset";
-  src: url("assets/fonts/NotoSansSC-Bold.woff2") format("woff2");
+  src: url("assets/fonts/NotoSansSC-Bold.f3a0a5d3203673c9.woff2") format("woff2");
   font-weight: 600 700;
   font-style: normal;
   font-display: swap;
@@ -69,7 +69,7 @@
 
 @font-face {
   font-family: "Noto Serif SC Subset";
-  src: url("assets/fonts/NotoSerifSC-Bold.woff2") format("woff2");
+  src: url("assets/fonts/NotoSerifSC-Bold.5b7f12850345ac46.woff2") format("woff2");
   font-weight: 600 700;
   font-style: normal;
   font-display: swap;
@@ -77,7 +77,7 @@
 
 @font-face {
   font-family: "LXGW WenKai Subset";
-  src: url("assets/fonts/LXGWWenKai-Regular.woff2") format("woff2");
+  src: url("assets/fonts/LXGWWenKai-Regular.a0099320e2256b94.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -85,7 +85,7 @@
 
 @font-face {
   font-family: "LXGW WenKai Subset";
-  src: url("assets/fonts/LXGWWenKai-Medium.woff2") format("woff2");
+  src: url("assets/fonts/LXGWWenKai-Medium.fb9b7e29a15c0a3e.woff2") format("woff2");
   font-weight: 500 700;
   font-style: normal;
   font-display: swap;
@@ -93,7 +93,7 @@
 
 @font-face {
   font-family: "Cascadia Mono Tabular";
-  src: url("assets/fonts/CascadiaMono-Tabular.woff2") format("woff2");
+  src: url("assets/fonts/CascadiaMono-Tabular.302d1b0cdd21848d.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;

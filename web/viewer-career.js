@@ -5,6 +5,8 @@
   const TEAM_IDS = new Set(['nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'jinlongcheng_team']);
   const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TWN: '中华台北'};
   const COUNTRY_ORDER = ['CHN', 'KOR', 'JPN', 'TWN'];
+  const ASIAN_PROJECTS = {mens_individual: '男子个人', mens_team: '男子团体', womens_team: '女子团体'};
+  const ASIAN_AWARDS = {1: ['金牌', 'champion'], 2: ['银牌', 'runner'], 3: ['铜牌', 'third'], 4: ['第4名', 'fourth']};
   const CATEGORY_ORDER = {world: 0, women_world: 1, international: 2, domestic: 3};
   const getWorldTier = (meta, data) => typeof M.worldTier === 'function' ? M.worldTier(meta, data) : 0;
   const isStrict = (meta, data) => typeof M.isStrictEvent === 'function' ? M.isStrictEvent(meta, data) : true;
@@ -28,7 +30,8 @@
   function eligibleForPlayer(m, d, p) {
     const cat = categoryOf(m, d);
     return m.matrix_whitelisted !== false && !m.catalog_excluded && m.matrix_visibility !== 'exclude' && cat !== 'archive_only'
-      && (canShowWomen(p) || (cat !== 'women_world' && !m.matrix_women_only))
+      && (canShowWomen(p) || (cat !== 'women_world' && !m.matrix_women_only)
+          || (m.matrix_project === 'womens_team' && Object.hasOwn(m.matrix_asian_projects.womens_team, p.id)))
       && (cat !== 'world' || teamOf(m, d) || isStrict(m, d))
       && !M.isCompilationTournament(m, d)
       && ![m.tournament_name, m.tournament_short, d?.tournament?.name_zh, m.edition_name, d?.edition?.edition_name].some(n => nonFormal.test(n || ''));
@@ -90,10 +93,12 @@
     if (!eligibleForPlayer(meta, data, player)) return null;
     const rounds = data.rounds || [];
     const entries = rounds.flatMap(round => (round.matches || []).filter(m => has(m, player)).map(match => ({round, match})));
-    const official = entries.filter(({round, match}) => !M.isPrelimRound(round) && !nonFormal.test(round.round_name || '')
-      && (!M.isSideEventRound(round) || M.isPlacementRound(round))
-      && (!M.isUnclassifiedRound(round) || (team && /^赛果记录[｜|]/.test(round.round_name || '')))
+    const formal = entries.filter(({round, match}) => !nonFormal.test(round.round_name || '')
       && match.statistics_scope !== 'archive_only' && match.placeholder !== true);
+    const preliminary = formal.some(({round}) => M.isPrelimRound(round));
+    const official = formal.filter(({round}) => !M.isPrelimRound(round)
+      && (!M.isSideEventRound(round) || M.isPlacementRound(round))
+      && (!M.isUnclassifiedRound(round) || (team && /^赛果记录[｜|]/.test(round.round_name || ''))));
     const main = official.filter(({match}) => match.match_status !== 'scheduled' && (M.hasResult(match) || winnerId(match)));
     const podium = team ? null : [
       ['champion', 'champion_id', '冠军', 'champion'], ['runner_up', 'runner_up_id', '亚军', 'runner'],
@@ -113,7 +118,12 @@
         }
       }
     }
-    if (!main.length && !podium && !groupPodium) return null;
+    if (!main.length && !podium && !groupPodium) {
+      const enteredMain = official.length || meta.matrix_qualified_player_ids?.includes(player.id);
+      if (!enteredMain && !preliminary) return null;
+      return {editionId: meta.id, year: Number(meta.year), label: enteredMain ? '本赛' : '预选',
+        team, detail: enteredMain ? '已确认进入本赛，暂无本赛赛果' : '有预选参赛记录，未确认进入本赛'};
+    }
     const champion = data.champion?.id || edition.champion_id || meta.champion_id || data.team_competition?.champion?.id
       || podiumGroups.some(g => g.champion?.id || g.champion_id);
     const ongoing = !champion && (['ongoing', '进行中'].includes(edition.status) ||
@@ -196,7 +206,14 @@
   function build(index, allData, player, {category = 'all', country = null, today = new Date().toISOString().slice(0, 10)} = {}) {
     const resolvedCountry = category === 'domestic'
       ? country || resolveDomestic(index, allData, player, today).primaryCountry : null;
-    const eligible = (index || []).filter(e => {
+    // Keep canonical edition links but group the mixed-format Asian Games by
+    // official medal project. No generic edition result may count these boards.
+    const byProject = (index || []).flatMap(meta => meta.tournament_id !== 'asian_games' ? [meta]
+      : Object.keys(ASIAN_PROJECTS).filter(project => Object.hasOwn(meta.matrix_asian_projects || {}, project))
+        .map(project => ({...meta, matrix_project: project, matrix_women_only: project === 'womens_team',
+          matrix_visibility: project === 'mens_individual' ? 'individual' : 'team',
+          tournament_short: (meta.tournament_short || meta.tournament_name) + '·' + ASIAN_PROJECTS[project]})));
+    const eligible = byProject.filter(e => {
       const d = allData?.[e.id];
       if (!eligibleForPlayer(e, d, player)) return false;
       const cat = categoryOf(e, d);
@@ -205,9 +222,18 @@
       return ['world', 'women_world', 'international'].includes(scope) && (category === 'all' || scope === category);
     });
     const results = new Map();
+    const resultKey = meta => JSON.stringify([meta.id, meta.matrix_project || null]);
     for (const meta of eligible) {
-      const result = editionResult(meta, allData?.[meta.id], player, today);
-      if (result) results.set(meta.id, result);
+      let result;
+      if (meta.matrix_project) {
+        const entry = meta.matrix_asian_projects[meta.matrix_project]?.[player.id];
+        if (entry) {
+          const [label, tone] = ASIAN_AWARDS[entry.rank] || [entry.rank ? '第' + entry.rank + '名' : (entry.stage || '参赛'), ''];
+          result = {editionId: meta.id, year: Number(meta.year), label, tone, team: teamOf(meta),
+            medalRank: entry.rank, detail: [ASIAN_PROJECTS[meta.matrix_project], entry.team, label].filter(Boolean).join(' · ')};
+        }
+      } else result = editionResult(meta, allData?.[meta.id], player, today);
+      if (result) results.set(resultKey(meta), result);
     }
     const yearsFound = [...results.values()].map(r => r.year).filter(y => Number.isInteger(y) && y > 0);
     if (!yearsFound.length) return {years: [], rows: [], results: [...results.values()], country: resolvedCountry};
@@ -215,13 +241,13 @@
     const years = Array.from({length: end - start + 1}, (_, i) => start + i);
     const groups = new Map();
     for (const e of eligible) {
-      const key = JSON.stringify([e.tournament_id, teamOf(e, allData?.[e.id])]);
+      const key = JSON.stringify([e.tournament_id, e.matrix_project || null, teamOf(e, allData?.[e.id])]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(e);
     }
-    const rows = [...groups.values()].filter(eds => eds.some(e => results.has(e.id))).map(editions => {
+    const rows = [...groups.values()].filter(eds => eds.some(e => results.has(resultKey(e)))).map(editions => {
       const first = editions[0];
-      const id = first.tournament_id;
+      const id = first.matrix_project ? first.tournament_id + ':' + first.matrix_project : first.tournament_id;
       const team = teamOf(first, allData?.[first.id]);
       const cat = categoryOf(first, allData?.[first.id]);
       const tier = cat === 'world' ? Math.max(...editions.map(e => getWorldTier(e, allData ? allData[e.id] : null)))
@@ -229,9 +255,9 @@
       const minYear = Math.min(...editions.map(e => Number(e.year) || 9999));
       const name = editions[0].tournament_short || editions[0].tournament_name;
       const cells = years.map(year => ({year, editions: editions.filter(e => Number(e.year) === year).map(e => ({
-        meta: e, result: results.get(e.id) || null
+        meta: e, result: results.get(resultKey(e)) || null
       }))}));
-      return {id, name, category: cat, team, worldTier: tier, minYear, cells};
+      return {id, name, category: cat, team, medalEvent: !!first.matrix_project, worldTier: tier, minYear, cells};
     }).sort((a, b) => {
       if (a.team !== b.team) return Number(a.team) - Number(b.team);
       const ca = CATEGORY_ORDER[a.category] ?? 9;
@@ -245,9 +271,55 @@
     return {years, rows, results: [...results.values()], country: resolvedCountry};
   }
 
+  const cleanTeam = text => String(text || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+  const displayProject = text => {
+    const i = text.indexOf('|');
+    return i === -1 ? '' : text.slice(0, i).trim();
+  };
+
+  // Keep team identity scoped to the event and region; same city or source rank is not identity.
+  function groupCareerHonors(entries) {
+    const rows = [];
+    const groups = new Map();
+    const sorted = [...entries].sort((a, b) => (b.year || 0) - (a.year || 0) ||
+      (b.edition_number || 0) - (a.edition_number || 0));
+    for (const honor of sorted) {
+      const id = honor.tournament_id;
+      const kind = honor.honor_kind;
+      const team = cleanTeam(honor.team_name);
+      const isTeamHonor = kind === '团体冠军';
+      const isPairHonor = kind === '混双冠军';
+      const groupByTeam = id && team && (isTeamHonor || isPairHonor);
+      const podiumGroup = cleanTeam(honor.podium_group_label);
+      const groupByEvent = id && (podiumGroup || (id === 'fox_popularity_open' && kind === '人气赛'));
+      if (!honor.edition_id || (!groupByTeam && !groupByEvent)) {
+        rows.push({honor, editions: [honor]});
+        continue;
+      }
+      const alias = isTeamHonor && cleanTeam(honor.team_alias);
+      const project = isTeamHonor && (cleanTeam(honor.team_project) || displayProject(team));
+      const region = cleanTeam(honor.team_region).toLowerCase();
+      const nameKey = cleanTeam(alias || team).toLowerCase();
+      const key = JSON.stringify([id, kind, project, region, Boolean(alias), nameKey, podiumGroup]);
+      const displayName = alias ? (project ? `${project}｜${alias}` : alias) : honor.team_name;
+      let row = groups.get(key);
+      if (!row) {
+        row = {honor: displayName ? {...honor, team_name: displayName} : honor, editions: [], seenEditions: new Set()};
+        groups.set(key, row);
+        rows.push(row);
+      }
+      if (!row.seenEditions.has(honor.edition_id)) {
+        row.seenEditions.add(honor.edition_id);
+        row.editions.push(honor);
+      }
+    }
+    return rows.map(({honor, editions}) => ({honor, editions}));
+  }
+
   const api = {
     build,
     canShowWomen,
+    groupCareerHonors,
     editionResult,
     tournamentCountry,
     resolveDomestic,

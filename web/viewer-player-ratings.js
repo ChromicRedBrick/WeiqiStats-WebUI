@@ -216,7 +216,7 @@
     shell.innerHTML = `
       <div class="player-ratings-head">
         <div class="player-ratings-head-main">
-          <h2 id="playerRatingsTitle">等级分档案</h2>
+          ${options.disclosure ? '' : '<h2 id="playerRatingsTitle">等级分档案</h2>'}
           <div data-ratings-tabs></div>
         </div>
         <div class="player-ratings-head-actions">
@@ -326,7 +326,6 @@
       state.started = true;
       const urlState = readUrlState();
       applyUrlState(urlState);
-      ensureChartScript().catch(() => null);
       fetchArchive();
     }
 
@@ -1100,7 +1099,9 @@
     }
 
     function handlePointClick(info) {
-      if (!info || !state.payload) return;
+      // Touch already shows the tooltip. Do not immediately scroll it away
+      // by opening the unrelated table in response to the synthetic click.
+      if (!info || !state.payload || info.pointerType === 'touch') return;
       const details = body.querySelector('[data-ratings-details]');
       if (!details) return;
       if (!details.open) {
@@ -1118,6 +1119,7 @@
     }
 
     async function renderCharts(payload) {
+      if (disclosure && !disclosure.open) return;
       destroyCharts();
       const host = body.querySelector('[data-chart]');
       if (!host) return;
@@ -1131,7 +1133,7 @@
           return;
         }
       }
-      if (state.destroyed || state.payload !== payload) return;
+      if (state.destroyed || state.payload !== payload || (disclosure && !disclosure.open)) return;
       const currentHost = body.querySelector('[data-chart]');
       if (!currentHost || currentHost !== host) return;
 
@@ -1423,11 +1425,28 @@
       renderCharts(state.payload);
     }
 
+    const disclosure = options.disclosure;
+    function openArchive() {
+      if (disclosure) disclosure.open = true;
+      start();
+    }
+    function onRatingsHash() {
+      if (location.hash === '#ratings') openArchive();
+    }
+    function onRatingsToggle() {
+      if (!disclosure?.open) return;
+      start();
+      if (state.payload?.status === 'ok' && !state.charts.length) renderCharts(state.payload);
+    }
     function setupLazyLoad() {
+      disclosure?.addEventListener('toggle', onRatingsToggle);
+      window.addEventListener('hashchange', onRatingsHash);
+      state.navHandler = openArchive;
+      navLink?.addEventListener('click', openArchive);
       const urlState = readUrlState();
       const hasDeepLink = Boolean(urlState.system || isNum(urlState.from) || isNum(urlState.to));
       if (hasDeepLink || location.hash === '#ratings') {
-        start();
+        openArchive();
         return;
       }
       if (typeof IntersectionObserver !== 'undefined') {
@@ -1438,13 +1457,10 @@
             start();
           }
         }, {rootMargin: '300px 0px'});
-        state.io.observe(container);
+        state.io.observe(disclosure || container);
       } else {
         start();
       }
-      const navHandler = () => start();
-      state.navHandler = navHandler;
-      navLink?.addEventListener('click', navHandler);
     }
 
     function destroy() {
@@ -1461,6 +1477,8 @@
       window.removeEventListener('go:ui-style-changed', onAppearanceChange);
       window.removeEventListener('go:theme-changed', onAppearanceChange);
       if (navLink && state.navHandler) navLink.removeEventListener('click', state.navHandler);
+      disclosure?.removeEventListener('toggle', onRatingsToggle);
+      window.removeEventListener('hashchange', onRatingsHash);
       destroyCharts();
       container.innerHTML = '';
       if (container.dataset) delete container.dataset.playerRatingsMounted;

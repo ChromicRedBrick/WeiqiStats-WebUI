@@ -86,8 +86,16 @@
     const chronological = sortEditions(list, sort);
     const numbered = item => Number.isInteger(item?.edition_number) && item.edition_number > 0;
     const direction = sort === 'asc' ? 1 : -1;
-    const explicit = chronological.filter(numbered)
-      .sort((a, b) => direction * (a.edition_number - b.edition_number));
+    const explicit = chronological.filter(numbered);
+    // Repeated issue numbers under distinct titles describe separate numbering runs.
+    const titleByNumber = new Map();
+    for (const item of explicit) {
+      const title = String(item.sponsor_title || '').trim();
+      if (!title) continue;
+      if (titleByNumber.has(item.edition_number) && titleByNumber.get(item.edition_number) !== title) return chronological;
+      titleByNumber.set(item.edition_number, title);
+    }
+    explicit.sort((a, b) => direction * (a.edition_number - b.edition_number));
     let next = 0;
     return chronological.map(item => numbered(item) ? explicit[next++] : item);
   }
@@ -711,7 +719,7 @@
           <div class="catalog-recent-list">
             ${recent.map(item => `
               <button type="button" class="catalog-recent-row${item.id === currentEd ? ' active' : ''}" data-open-edition="${esc(item.id)}" data-tournament-id="${esc(item.tournament_id || '')}">
-                <span class="catalog-recent-title">${esc(item.tournament_short)} ${esc(M.editionLabel(item))}</span>
+                <span class="catalog-recent-title">${esc(M.editionListTitle(item))}</span>
                 <span class="catalog-recent-meta">${item.group_podium?.length
               ? [item.year ? esc(`${item.year}年`) : '', groupPodiumHtml(item, 'champion', getFlagSvg)].filter(Boolean).join(' · ') || '—'
               : esc([item.year ? `${item.year}年` : '', item.champion].filter(Boolean).join(' · ') || '—')}</span>

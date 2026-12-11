@@ -2210,7 +2210,9 @@
           return blocks + Array.from(matches.values()).map(m=>mainListMatchRow(m)).join('');
         };
         const wrap = document.createElement('div');
-        wrap.className = 'main-list-view' + (opts.substage ? ' is-substage' : '');
+        wrap.className = 'main-list-view'
+          + (opts.substage ? ' is-substage' : '')
+          + (opts.collection ? ' is-compilation' : '');
         const otherProject = data.edition?.id === 'bw_e_8b86d16e4b' && opts.multiEvent
           ? '<p class="main-list-round-meta"><a href="?ed=cn_mindgames_women_individual_rapid_04">职业女子个人快棋（独立赛果档）</a></p>'
           : data.edition?.id === 'bw_e_da08109bc7' && opts.multiEvent
@@ -2219,7 +2221,7 @@
           ? [...collectionGroups.entries()].map(([title, stages]) => {
             const count = title === '混双' && opts.multiEvent ? pairCount : stages.reduce((sum, item) => sum + item.round.matches.length, 0);
             const body = stages.map(({round,label}) => '<div data-round-order="' + esc(round.round_order ?? '') + '">'
-              + (label ? '<header class="main-list-round-head"><h5 data-object-table="rounds" data-object-id="'
+              + (label ? '<header class="main-list-round-head main-list-stage-head"><h5 data-object-table="rounds" data-object-id="'
                 + esc(round.id) + '" role="button" tabindex="0">' + esc(label) + '</h5></header>' : '')
               + '<div class="main-list-matches">' + (opts.multiEvent ? renderProjectTies(round) : round.matches.map(m => mainListMatchRow(m)).join('')) + '</div></div>').join('');
             return '<section class="main-list-round"><header class="main-list-round-head"><h4>' + esc(title)

@@ -4236,7 +4236,7 @@ body[data-view-mode="modern"] .nongshim-team-card {
   border: 1px solid color-mix(in srgb, var(--nongshim-champ-border) 55%, transparent);
 }
 .nongshim-streak-badge {
-  padding: 0;
+  padding: 0 0.25rem;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -4840,6 +4840,13 @@ body[data-view-mode="wiki"] .nongshim-pip-idx {
   font-weight: 700;
   font-size: var(--text-base);
   white-space: nowrap;
+}
+.nongshim-lane-team {
+  white-space: nowrap;
+}
+.nongshim-lane-name > *,
+.nongshim-lane-bar > .nongshim-champ-badge {
+  flex: none;
 }
 .nongshim-lane-accent {
   width: 3px;
@@ -8335,6 +8342,33 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
 .prelim-round-head h4:hover,
 .main-list-round-head h4:hover { color: var(--accent); }
 
+/* Compilations use a compact subheading, not a second full-height card header. */
+.main-list-view.is-compilation {
+  gap: var(--space-3);
+}
+
+.main-list-view.is-compilation .main-list-round-head :is(h4, h5) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.main-list-view.is-compilation .main-list-stage-head {
+  padding-block: var(--space-1-5);
+  background: var(--surface-card);
+}
+
+.main-list-view.is-compilation .main-list-stage-head h5 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--leading-normal);
+}
+
+.main-list-view.is-compilation .main-list-stage-head h5:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
 .prelim-round-meta,
 .main-list-round-meta {
   color: var(--text-muted);
@@ -10687,9 +10721,19 @@ body.export-hide-nongshim-detail .nongshim-detail-section {
 }
 
 .export-capture #canvas .nongshim-lanes {
-  width: max-content;
-  min-width: 0;
+  /* Preserve intrinsic game widths, but share any extra room with the
+     surrounding roster/detail layout instead of leaving a blank gutter. */
   --nongshim-col-min: max-content;
+}
+
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] .nongshim-detail :is(th, td) {
+  padding-inline: 0.5rem;
+}
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] :is(.nongshim-detail-num, .nongshim-detail-date) {
+  width: auto;
+}
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] :is(.nongshim-detail-winner, .nongshim-detail-loser) {
+  min-width: 0;
 }
 
 .export-capture #canvas .nongshim-bar-name {

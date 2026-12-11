@@ -542,6 +542,18 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
   scroll-margin-top: 1rem;
 }
 
+#playerRatingsDetails {
+  margin-top: 0;
+}
+
+#playerRatingsDetails h2 {
+  margin: 0;
+}
+
+.player-ratings-disclosure-content {
+  padding: .65rem .75rem;
+}
+
 .player-ratings-shell {
   min-width: 0;
 }

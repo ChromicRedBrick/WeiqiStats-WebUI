@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="standalone-document">
 <head>
+  <script>window.GO_STATS_DATA_MODE = "public";</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>人物档案 · 经纬·WeiqiStats</title>
@@ -21,12 +22,7 @@
       <span class="players-header-count" id="playersHeaderCount" role="status" aria-live="polite">加载中…</span>
       <a class="btn btn-sm" href="compare.html">多棋手对比</a>
     </div>
-    <!-- local-only -->
-    <div class="players-page-nav-actions">
-      <button type="button" class="btn btn-sm btn-gold" id="playersCreateBtn" hidden>新建人物</button>
-      <button type="button" class="btn btn-sm" id="playersEditToggle" aria-pressed="false" hidden>编辑模式</button>
-    </div>
-    <!-- /local-only -->
+
   </div>
 
   <main class="players-main" id="playersMain">
@@ -57,7 +53,7 @@
               <option value="name_asc">姓名 A–Z</option>
               <option value="birth_desc">出生年份（新→旧）</option>
               <option value="birth_asc">出生年份（旧→新）</option>
-              <!-- local-only --><option value="status" data-edit-only hidden>核查状态</option><!-- /local-only -->
+
             </select>
           </label>
           <label class="players-select-field">
@@ -87,15 +83,7 @@
           <select id="playersKiinSelect" class="players-filter-select" aria-label="按所属棋院筛选">
             <option value="">全部棋院</option>
           </select>
-          <!-- local-only -->
-          <select id="playersStatusSelect" class="players-filter-select" aria-label="按核查状态筛选" hidden>
-            <option value="">全部状态</option>
-            <option value="verified">已核实</option>
-            <option value="pending">待核</option>
-            <option value="unverified">未核实</option>
-            <option value="incomplete">缺棋院或生日</option>
-          </select>
-          <!-- /local-only -->
+
           <button type="button" class="btn btn-sm players-reset-btn" id="playersResetBtn" hidden>重置筛选</button>
         </div>
       </div>
@@ -115,7 +103,7 @@
             <th scope="col" class="players-col-kiin">所属棋院</th>
             <th scope="col" class="players-col-rank" data-current-rank="profiles">当前段位</th>
             <th scope="col" class="players-col-birth">出生日期</th>
-            <!-- local-only --><th scope="col" class="players-col-status" id="playersStatusColHead" hidden>状态</th><!-- /local-only -->
+
             <th scope="col" class="players-col-action"><span class="sr-only">操作</span></th>
           </tr>
         </thead>
@@ -131,7 +119,7 @@
     <nav class="players-pagination" id="playersPagination" aria-label="分页导航" hidden></nav>
   </main>
 
-  <!-- public-only -->
+
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">
       <span>经纬围棋·WeiqiStats</span>
@@ -140,27 +128,9 @@
       <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
     </div>
   </footer>
-  <!-- /public-only -->
 
-  <!-- local-only -->
-  <dialog id="playersFormDialog" class="player-create-dialog" aria-labelledby="playersFormTitle">
-    <form id="playersForm">
-      <div class="modal-header">
-        <h3 id="playersFormTitle">人物档案</h3>
-        <button class="close-btn" id="playersFormClose" type="button" aria-label="关闭表单">×</button>
-      </div>
-      <div class="editor-content">
-        <div id="playersFormFields" class="editor-fields"></div>
-        <div id="playersFormSimilar"></div>
-        <p id="playersFormStatus" role="status" aria-live="polite"></p>
-      </div>
-      <div class="editor-footer">
-        <button class="btn" id="playersFormCancel" type="button">取消</button>
-        <button class="btn btn-gold" id="playersFormSubmit" type="submit">保存</button>
-      </div>
-    </form>
-  </dialog>
-  <!-- /local-only -->
+
+
 
   <noscript><p class="players-noscript">本页需要启用 JavaScript 才能加载人物档案。</p></noscript>
 
@@ -171,10 +141,7 @@
   <script defer src="viewer-theme.js"></script>
   <script defer src="viewer-ui.js"></script>
   <script defer src="viewer-shell.js"></script>
-  <!-- local-only -->
-  <script defer src="viewer-player-form.js"></script>
-  <script defer src="viewer-players-editor.js"></script>
-  <!-- /local-only -->
+
   <script defer src="viewer-players.js"></script>
 </body>
 </html>

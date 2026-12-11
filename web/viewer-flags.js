@@ -82,9 +82,22 @@
     const end = m[3] ? start : m[2] ? new Date(Date.UTC(y, month, 0)) : new Date(Date.UTC(y, 11, 31));
     return [start.getTime(), end.getTime()];
   }
+  function periodCoverage(period, when) {
+    if (!when || (!period.start_date && !period.end_before)) return null;
+    const start = period.start_date ? dateBounds(period.start_date) : null;
+    const end = period.end_before ? dateBounds(period.end_before) : null;
+    if ((period.start_date && !start) || (period.end_before && !end)) return null;
+    if ((start && when[1] < start[0]) || (end && when[0] >= end[1])) return null;
+    return (!start || when[0] >= start[1]) && (!end || when[1] < end[0]) ? 'certain' : 'possible';
+  }
+  function datedAssociations(periods, when) {
+    if (!when) return [];
+    return (periods || []).filter(period => periodCoverage(period, when) === 'certain')
+      .map(period => period.kiin).filter(Boolean);
+  }
   // One display policy for match lists, charts, replay and exports. Unlike
   // statistics, known event representation is allowed to override the academy.
-  function playerCountry(player, match) {
+  function playerCountry(player, match, when) {
     if (!player) return '';
     if (!match) return associationCountry(player.default_kiin);
     if (Array.isArray(match.subgames) && match.subgames.length) {
@@ -99,16 +112,14 @@
 
     const periods = Array.isArray(player.affiliations) ? player.affiliations : [];
     const dated = periods.filter(period => period.start_date || period.end_before);
-    const when = dateBounds(match.date);
+    const gameBounds = when === undefined ? dateBounds(match.date) : when;
     const possible = new Set(), certain = new Set();
-    if (when) for (const period of dated) {
-      const start = period.start_date ? dateBounds(period.start_date) : null;
-      const end = period.end_before ? dateBounds(period.end_before) : null;
-      if ((period.start_date && !start) || (period.end_before && !end)) continue;
-      if ((start && when[1] < start[0]) || (end && when[0] >= end[1])) continue;
+    if (gameBounds) for (const period of dated) {
+      const coverage = periodCoverage(period, gameBounds);
+      if (!coverage) continue;
       const code = associationCountry(period.kiin);
       possible.add(code);
-      if ((!start || when[0] >= start[1]) && (!end || when[1] < end[0])) certain.add(code);
+      if (coverage === 'certain') certain.add(code);
     }
     if (possible.size === 1 && certain.size === 1) return [...certain][0];
     // Never extend today's academy into a known historical gap or an
@@ -214,7 +225,8 @@
       setOpponentRegionSettings(event.key, event.newValue, false);
     }
   });
-  const api = {countries, aliases, normalize, info, html, associationCountry, playerCountry, representation, setBasis,
+  const api = {countries, aliases, normalize, info, html, associationCountry, dateBounds, datedAssociations,
+    playerCountry, representation, setBasis,
     getBasis: () => basis, loadHistories,
     getOpponentRegionBasis: () => opponentBasis,
     setOpponentRegionBasis: value => setOpponentRegionSettings(opponentBasisKey, value),

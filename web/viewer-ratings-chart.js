@@ -2912,8 +2912,10 @@ class RatingChartRenderer {
       overlay.addEventListener('dblclick', () => this.options.onResetZoom?.());
     }
 
+    let touchPinned = false;
     overlay.addEventListener('pointermove', event => {
       if (brush || event.pointerType === 'touch') return;
+      touchPinned = false;
       const coords = getSvgCoordinates(svg, event);
       const nearest = nearestFromX(coords.x);
       if (nearest) showPoint(nearest, event.clientY);
@@ -2923,6 +2925,7 @@ class RatingChartRenderer {
     const handleTouch = event => {
       const touch = event.touches?.[0] || event.changedTouches?.[0];
       if (!touch) return;
+      touchPinned = true;
       const coords = getSvgCoordinates(svg, touch);
       const nearest = nearestFromX(coords.x);
       if (nearest) showPoint(nearest, touch.clientY);
@@ -2940,7 +2943,10 @@ class RatingChartRenderer {
       if (nearest) {
         showPoint(nearest, event.clientY);
         if (typeof this.options.onPointClick === 'function') {
-          this.options.onPointClick({month_key: nearest.month_key, date: nearest.date || null});
+          this.options.onPointClick({
+            month_key: nearest.month_key, date: nearest.date || null,
+            pointerType: event.sourceCapabilities?.firesTouchEvents ? 'touch' : event.pointerType,
+          });
         }
       }
     });
@@ -2960,9 +2966,10 @@ class RatingChartRenderer {
       hide: hidePoint,
     };
 
-    overlay.addEventListener('mouseleave', hidePoint);
+    // Touch taps can produce a compatibility mouseleave as the page settles.
+    overlay.addEventListener('mouseleave', () => { if (!touchPinned) hidePoint(); });
     overlay.addEventListener('blur', () => {
-      hidePoint();
+      if (!touchPinned) hidePoint();
       overlay.style.outline = 'none';
     });
     overlay.addEventListener('keydown', event => {

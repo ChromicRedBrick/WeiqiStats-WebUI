@@ -820,9 +820,14 @@
     if ((edition?.tournament_id || meta.tournament_id) !== 'alphago_archive') return '';
     return String(edition?.sponsor_title || meta.sponsor_title || '').trim();
   }
+  // 共享目录但各有正式届号的历史赛事，显示当届全称而非合辑名。
+  function numberedArchiveEditionTitle(edition, meta = {}) {
+    if ((edition?.tournament_id || meta.tournament_id) !== 'jinro') return '';
+    return String(edition?.sponsor_title || meta.sponsor_title || '').trim();
+  }
   // 可显示已保存的当届全称，但不能用一个赞助商简称覆盖赛事名。
   function editionTournamentTitle(edition, meta = {}) {
-    const childTitle = archiveEditionTitle(edition, meta);
+    const childTitle = archiveEditionTitle(edition, meta) || numberedArchiveEditionTitle(edition, meta);
     if (childTitle) return childTitle;
     const name = String(meta.tournament_name || '');
     const full = String(edition?.sponsor_title || meta.sponsor_title || '').trim();
@@ -845,7 +850,8 @@
       ? `第${edition.edition_number}届` : edition.year ? `${edition.year}年` : '—';
   }
   function editionListTitle(edition = {}) {
-    return archiveEditionTitle(edition) || `${edition.tournament_short || edition.tournament_name || ''} ${editionLabel(edition)}`.trim();
+    const historical = numberedArchiveEditionTitle(edition);
+    return archiveEditionTitle(edition) || `${historical || edition.tournament_short || edition.tournament_name || ''} ${editionLabel(edition)}`.trim();
   }
   // 已确认的冠军（个人、团体或分组汇总）优先于预计结束日。
   function editionHasChampion(item) {

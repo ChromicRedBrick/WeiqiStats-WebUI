@@ -14,9 +14,15 @@
     'nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'huanglongshi',
     'cn_jp_super', 'bw_t_e4481646f0', 'bw_t_951332c48b', 'bw_t_216db9a7f0'
   ]);
-  const isNongshim = data => RELAY_TOURNAMENTS.has(data?.tournament?.id)
-    && !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011);
-  const hasNongshimTies = data => isNongshim(data) && (data?.team_competition?.ties?.length || 0) > 0;
+  const SINGLE_BOARD_RELAY = /^(?:两阶段|三队团体|八人团体|单局)?擂台赛(?:（[^）]+）)?$/u;
+  const isNongshim = data => SINGLE_BOARD_RELAY.test(String(data?.edition?.finals_type || '').trim())
+    || (RELAY_TOURNAMENTS.has(data?.tournament?.id)
+        && !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011));
+  const hasNongshimTies = data => {
+    const ties = data?.team_competition?.ties;
+    return isNongshim(data) && Boolean(ties?.length)
+      && ties.every(tie => (tie.boards?.length || 0) <= 1);
+  };
   const isScheduledRound = r => !r.matches?.length && /^待赛(?:[｜|]|$)/.test(r.schedule_note || '');
   const isDateArchive = r => /赛段未载|来源未记?载赛段|赛果记录/.test(r.round_name || '')
     || /^(?:循环赛｜)?(?:常规赛|季后赛)$/.test(r.round_name || '');
@@ -724,10 +730,10 @@
         ? `<span class="nongshim-out-badge">第${t.eliminatedAtGame}局出局</span>` : '';
       return `<div class="nongshim-team-card is-lanes${t.team.finish_rank === 1 ? ' is-champion' : ''}${t.allEliminated ? ' is-team-out' : ''}" style="--tc:${t.colorCss}">
         <div class="nongshim-team-head">
-          <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong><span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
+          <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}<span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
           ${leftHtml}
         </div>
-        <ol class="nongshim-roster-pips${t.order.length <= 5 ? ' is-single-row' : ''}">${pipsHtml || '<li class="nongshim-roster-empty">—</li>'}</ol>
+        <ol class="nongshim-roster-pips${t.order.length <= (model.teams.length === 2 ? 6 : 5) ? ' is-single-row' : ''}">${pipsHtml || '<li class="nongshim-roster-empty">—</li>'}</ol>
       </div>`;
     }).join('');
     const subText = anyConfirmedOrder ? '按首次出场编号' : '';
@@ -739,7 +745,7 @@
 
   function renderLanes({model, flag, selectedGame}) {
     const teamById = new Map(model.teams.map(t => [t.team.id, t]));
-    const colTokens = ['minmax(6.25rem, 7.25rem)'];
+    const colTokens = ['minmax(6.25rem, max-content)'];
     for (let sIdx = 0; sIdx < model.stages.length; sIdx++) {
       if (sIdx > 0) colTokens.push('1.25rem');
       for (let i = 0; i < model.stages[sIdx].games.length; i++) {
@@ -967,7 +973,7 @@
         }).join('');
         return `<div class="nongshim-team-card${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="--tc:${t.colorCss}">
           <div class="nongshim-team-head">
-            <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
+            <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
             <span class="nongshim-team-score">${esc(scoreText)}</span>
           </div>
           <ol class="nongshim-roster-list">${playersList || '<li class="nongshim-roster-empty">—</li>'}</ol>
@@ -1152,6 +1158,12 @@
     const native = String(team?.name_native || '').trim();
     return withNative && native && native !== zh ? `${zh}（${native}）` : zh;
   }
+  function teamEditButton(team) {
+    return team?.id && window.GoViewerEditor?.button
+      ? window.GoViewerEditor.button('competition_teams', team.id, '编辑队伍')
+      : '';
+  }
+
   function teamLabelHtml(team, withNative = false) {
     const zh = String(team?.name_zh || '').trim();
     if (!zh) return '—';
@@ -1204,7 +1216,7 @@
       }).join('');
       return `<article class="team-card${rank === 1 ? ' is-champion' : ''}" data-team-id="${esc(team.id)}">
         <header class="team-card-header">
-          <div class="team-card-name">${team.region ? `<span class="team-card-flag">${flag(team.region)}</span>` : ''}<h3>${teamLabelHtml(team, true)}</h3></div>
+          <div class="team-card-name">${team.region ? `<span class="team-card-flag">${flag(team.region)}</span>` : ''}<h3>${teamLabelHtml(team, true)}</h3>${teamEditButton(team)}</div>
           ${hasRank ? `<div class="team-card-honor"><span>最终名次</span><strong>${esc(honor)}</strong></div>` : ''}
         </header>
         <div class="team-card-record">${stats.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
@@ -1294,13 +1306,13 @@
         }).length;
         const draws = data.tournament.id === 'cwql' && state.standingPhase === 'regular'
           && Number(data.edition.year) <= 2025 ? Math.max(0, r.after_round - r.tie_wins - r.tie_losses) : drawsFromTies;
-        return `<tr>${rankCell(r.rank)}<td class="team-name-cell">${teamNameHtml(r.team_id, true)}</td><td><strong>${r.match_points}</strong></td><td>${r.board_wins}</td><td>${r.tie_wins} / ${draws} / ${r.tie_losses}</td></tr>`;
+        return `<tr>${rankCell(r.rank)}<td class="team-name-cell">${teamNameHtml(r.team_id, true)}${teamEditButton(byTeam.get(r.team_id))}</td><td><strong>${r.match_points}</strong></td><td>${r.board_wins}</td><td>${r.tie_wins} / ${draws} / ${r.tie_losses}</td></tr>`;
       }).join('') : s.teams.slice().sort((a,b) => (a.finish_rank ?? Infinity) - (b.finish_rank ?? Infinity)).map(t => {
         const ties = s.ties.filter(x => [x.team_1_id, x.team_2_id].includes(t.id));
         const decidedTies = ties.filter(x => x.winner_team_id || s.isDraw(x));
         const wins = decidedTies.filter(x => x.winner_team_id === t.id).length, draws = decidedTies.filter(s.isDraw).length;
         const losses = decidedTies.filter(x => x.winner_team_id && x.winner_team_id !== t.id).length;
-        return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamLabelHtml(t, true)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td></tr>`;
+        return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamLabelHtml(t, true)}${teamEditButton(t)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td></tr>`;
       }).join('');
       block.insertAdjacentHTML('beforeend', `<section class="team-standing"><h3>${latest.length ? `${esc(standingLabel(state.standingPhase).replace(/^积分榜$/, ''))}积分榜 · 第${standingRound}轮` : '已收录队伍名次'}</h3>
         ${phases.length > 1 || standingRounds.length > 1 ? `<div class="team-controls">

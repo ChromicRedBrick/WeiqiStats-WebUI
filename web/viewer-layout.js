@@ -452,6 +452,39 @@
   }
 
   // 轮空槽位只占用实际对局的位置；尾部 1 对 1 接力沿前驱轴线延长，不新增分叉。
+  function appendRelayStages(stages, placements, extent, posKey, fallbackCenter) {
+    for (let i = placements.length; i < stages.length; i++) {
+      const prev = placements[i - 1];
+      const oneToOne = stages[i].length === prev.length;
+      placements.push(stages[i].map((node, j) => {
+        // 单线接力沿用前驱轴线，双路晋级位于两路中间。
+        const left = prev[2 * j], right = prev[2 * j + 1];
+        const center = oneToOne ? prev[j].center
+          : right ? (left.center + right.center) / 2
+          : left ? left.center : fallbackCenter(j);
+        return {...node, [posKey]: center - extent(node) / 2, center};
+      }));
+    }
+  }
+
+  function finishRelayLayout(placements, extent, posKey, sizeKey) {
+    let minPos = 0;
+    for (const stage of placements) {
+      for (const node of stage) minPos = Math.min(minPos, node[posKey]);
+    }
+    let total = 0;
+    for (const stage of placements) {
+      for (const node of stage) {
+        if (minPos < 0) {
+          node[posKey] -= minPos;
+          node.center -= minPos;
+        }
+        total = Math.max(total, node[posKey] + extent(node));
+      }
+    }
+    return {stages: placements, [sizeKey]: Math.ceil(total)};
+  }
+
   function arrangeBinaryWithByes(stages, r0Slots, gap = 28, axis = 'vertical') {
     const sizeKey = axis === 'horizontal' ? 'width' : 'height';
     const posKey = axis === 'horizontal' ? 'left' : 'top';
@@ -474,25 +507,8 @@
       return {...node, [posKey]: center - e / 2, center};
     }));
 
-    for (let i = 2; i < stages.length; i++) {
-      const prev = placements[i - 1];
-      placements.push(stages[i].map((node, j) => {
-        const e = extent(node);
-        // 1 对 1 接力沿用前驱轴线；2 进 1 位于两路中间。
-        const center = stages[i].length === prev.length ? prev[j].center
-          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
-          : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
-    }
-
-    const all = placements.flat();
-    const minPos = Math.min(0, ...all.map(p => p[posKey]));
-    if (minPos < 0) {
-      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
-    }
-    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
-    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+    appendRelayStages(stages, placements, extent, posKey, j => (2 * j + 0.5) * pitch + slotExtent / 2);
+    return finishRelayLayout(placements, extent, posKey, sizeKey);
   }
 
   function arrangeMultiStageBye(stages, stageSlots, mergeIdx, gap = 28, axis = 'vertical') {
@@ -522,24 +538,8 @@
       return {...node, [posKey]: center - e / 2, center};
     }));
 
-    for (let i = mergeIdx + 1; i < stages.length; i++) {
-      const prev = placements[i - 1];
-      placements.push(stages[i].map((node, j) => {
-        const e = extent(node);
-        const center = stages[i].length === prev.length ? prev[j].center
-          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
-          : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
-    }
-
-    const all = placements.flat();
-    const minPos = Math.min(0, ...all.map(p => p[posKey]));
-    if (minPos < 0) {
-      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
-    }
-    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
-    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+    appendRelayStages(stages, placements, extent, posKey, j => (2 * j + 0.5) * pitch + slotExtent / 2);
+    return finishRelayLayout(placements, extent, posKey, sizeKey);
   }
 
   function arrangeCrossRelay(stages, _crossRelayIndex, gap = 28, axis = 'vertical') {
@@ -557,24 +557,8 @@
       return {...node, [posKey]: pos, center: pos + e / 2};
     }));
 
-    for (let i = 1; i < stages.length; i++) {
-      const prev = placements[i - 1];
-      placements.push(stages[i].map((node, j) => {
-        const e = extent(node);
-        const center = stages[i].length === prev.length ? prev[j].center
-          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
-          : prev[2 * j] ? prev[2 * j].center : j * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
-    }
-
-    const all = placements.flat();
-    const minPos = Math.min(0, ...all.map(p => p[posKey]));
-    if (minPos < 0) {
-      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
-    }
-    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
-    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+    appendRelayStages(stages, placements, extent, posKey, j => j * pitch + slotExtent / 2);
+    return finishRelayLayout(placements, extent, posKey, sizeKey);
   }
 
   // 首轮每场只送一名棋手进入第二轮、且第二轮有些对局双方都轮空时（20 人本赛），
@@ -601,107 +585,18 @@
       return {...node, [posKey]: pos, center: pos + e / 2};
     }));
 
-    for (let i = 2; i < stages.length; i++) {
-      const prev = placements[i - 1];
-      placements.push(stages[i].map((node, j) => {
-        const e = extent(node);
-        // 1 对 1 接力沿用前驱轴线；2 进 1 位于两路中间。
-        const center = stages[i].length === prev.length ? prev[j].center
-          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
-          : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
-    }
-
-    const all = placements.flat();
-    const minPos = Math.min(0, ...all.map(p => p[posKey]));
-    if (minPos < 0) {
-      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
-    }
-    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
-    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+    appendRelayStages(stages, placements, extent, posKey, j => (2 * j + 0.5) * pitch + slotExtent / 2);
+    return finishRelayLayout(placements, extent, posKey, sizeKey);
   }
 
-  function arrangeMultiStageBye(stages, stageSlots, mergeIdx, gap = 28, axis = 'vertical') {
-    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
-    const posKey = axis === 'horizontal' ? 'left' : 'top';
-    const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
-    const baseSizes = (stages[0] || []).map(extent);
-    const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
-    const pitch = slotExtent + gap;
-    const placements = [];
-
-    for (let i = 0; i < mergeIdx; i++) {
-      const span = 1 << i;
-      const slotMap = stageSlots[i] || new Map();
-      placements.push((stages[i] || []).map(node => {
-        const s = slotMap.get(node.id) ?? 0;
-        const e = extent(node);
-        const center = (s * span + (span - 1) / 2) * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
+  function indexEdges(edges, key) {
+    const index = new Map();
+    for (const edge of edges) {
+      const id = edge[key];
+      if (!index.has(id)) index.set(id, []);
+      index.get(id).push(edge);
     }
-
-    const mergeSpan = 1 << mergeIdx;
-    placements.push((stages[mergeIdx] || []).map((node, j) => {
-      const e = extent(node);
-      const center = (j * mergeSpan + (mergeSpan - 1) / 2) * pitch + slotExtent / 2;
-      return {...node, [posKey]: center - e / 2, center};
-    }));
-
-    for (let i = mergeIdx + 1; i < stages.length; i++) {
-      const prev = placements[i - 1];
-      placements.push(stages[i].map((node, j) => {
-        const e = extent(node);
-        const center = stages[i].length === prev.length ? prev[j].center
-          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
-          : prev[2 * j] ? prev[2 * j].center : (2 * j + 0.5) * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
-    }
-
-    const all = placements.flat();
-    const minPos = Math.min(0, ...all.map(p => p[posKey]));
-    if (minPos < 0) {
-      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
-    }
-    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
-    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
-  }
-
-  function arrangeCrossRelay(stages, _crossRelayIndex, gap = 28, axis = 'vertical') {
-    const sizeKey = axis === 'horizontal' ? 'width' : 'height';
-    const posKey = axis === 'horizontal' ? 'left' : 'top';
-    const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
-    const baseSizes = (stages[0] || []).map(extent);
-    const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
-    const pitch = slotExtent + gap;
-    const placements = [];
-
-    placements.push((stages[0] || []).map((node, j) => {
-      const e = extent(node);
-      const pos = j * pitch + (slotExtent - e) / 2;
-      return {...node, [posKey]: pos, center: pos + e / 2};
-    }));
-
-    for (let i = 1; i < stages.length; i++) {
-      const prev = placements[i - 1];
-      placements.push(stages[i].map((node, j) => {
-        const e = extent(node);
-        const center = stages[i].length === prev.length ? prev[j].center
-          : prev[2 * j + 1] ? (prev[2 * j].center + prev[2 * j + 1].center) / 2
-          : prev[2 * j] ? prev[2 * j].center : j * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
-      }));
-    }
-
-    const all = placements.flat();
-    const minPos = Math.min(0, ...all.map(p => p[posKey]));
-    if (minPos < 0) {
-      for (const p of all) { p[posKey] -= minPos; p.center -= minPos; }
-    }
-    const total = Math.ceil(Math.max(0, ...all.map(p => p[posKey] + extent(p))));
-    return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+    return index;
   }
 
   // `bandOf` keeps independent groups of one stage inside separate bands; the
@@ -711,15 +606,24 @@
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const band = node => (bandOf ? bandOf.get(node.id) ?? Number.MAX_SAFE_INTEGER : 0);
     const placements = [], known = new Map();
+    const incoming = indexEdges(edges, 'targetId');
     stages.forEach((nodes, stageIndex) => {
       let fallback = 0;
       const planned = nodes.map((node, order) => {
         const extent = node[sizeKey] ?? node.height ?? node.width ?? 0;
-        const feeders = edges.filter(e => e.targetId === node.id).map(e => known.get(e.sourceId)).filter(Boolean);
-        const center = stageIndex && feeders.length ? feeders.reduce((sum, p) => sum + p.center, 0) / feeders.length : fallback + extent / 2;
+        let feederTotal = 0, feederCount = 0;
+        for (const edge of incoming.get(node.id) || []) {
+          const source = known.get(edge.sourceId);
+          if (source) {
+            feederTotal += source.center;
+            feederCount++;
+          }
+        }
+        const center = stageIndex && feederCount ? feederTotal / feederCount : fallback + extent / 2;
         fallback += extent + gap;
         return {...node, _extent: extent, order, ideal: center};
-      }).sort((a, b) => preserveOrder ? a.order - b.order : band(a) - band(b) || a.ideal - b.ideal || a.order - b.order);
+      });
+      if (!preserveOrder) planned.sort((a, b) => band(a) - band(b) || a.ideal - b.ideal || a.order - b.order);
       let end = -Infinity;
       const placed = planned.map(node => {
         const pos = preserveOrder
@@ -811,34 +715,46 @@
     const laneGap = Math.max(gap * 2.4, axis === 'horizontal' ? 56 : 60);
     const loserStart = laneSize + laneGap;
     const known = new Map(), placements = [];
+    const incoming = indexEdges(edges, 'targetId'), outgoing = indexEdges(edges, 'sourceId');
     stages.forEach((nodes, i) => {
       const stagePlaced = [];
       for (const lane of ['winner', 'loser', 'final']) {
-      const ordered = nodes.filter(n => laneOf(n, i) === lane);
-      if (lane === 'winner' && !ordered.some(n => edges.some(e => e.targetId === n.id && known.has(e.sourceId)))) {
-        const next = stages.slice(i + 1).map((stage, j) => stage.filter(n => laneOf(n, i + j + 1) === 'winner')).find(stage => stage.length) || [];
-        ordered.sort((a, b) => {
-          const rank = n => { const edge = edges.find(e => e.sourceId === n.id && e.kind === 'winner' && next.some(t => t.id === e.targetId));
-            const index = next.findIndex(t => t.id === edge?.targetId); return index < 0 ? next.length : index; };
-          return rank(a) - rank(b);
+        const ordered = nodes.filter(n => laneOf(n, i) === lane);
+        if (lane === 'winner' && ordered.length > 1 &&
+            !ordered.some(n => incoming.get(n.id)?.some(e => known.has(e.sourceId)))) {
+          const next = winnerStages.slice(i + 1).find(stage => stage.length) || [];
+          const nextOrder = new Map();
+          next.forEach((node, index) => {
+            if (!nextOrder.has(node.id)) nextOrder.set(node.id, index);
+          });
+          const rank = node => {
+            const edge = outgoing.get(node.id)?.find(e => e.kind === 'winner' && nextOrder.has(e.targetId));
+            return edge ? nextOrder.get(edge.targetId) : next.length;
+          };
+          ordered.sort((a, b) => rank(a) - rank(b));
+        }
+        const base = lane === 'loser' ? loserStart : 0;
+        const planned = ordered.map((node, order) => {
+          const feeders = [];
+          for (const edge of incoming.get(node.id) || []) {
+            const source = known.get(edge.sourceId);
+            if (source && (lane === 'final' || (lane === 'winner' ? edge.kind !== 'loser' : source.lane === 'loser'))) {
+              feeders.push(source);
+            }
+          }
+          const ideal = feeders.length ? feeders.reduce((s, p) => s + p.center, 0) / feeders.length
+            : base + order * (extent(node) + gap) + extent(node) / 2;
+          return {...node, lane, order, ideal};
+        }).sort((a, b) => a.ideal - b.ideal || a.order - b.order);
+        let end = base - gap;
+        const placed = planned.map(node => {
+          const pos = Math.max(base, node.ideal - extent(node) / 2, end + gap);
+          end = pos + extent(node);
+          const result = {...node, [posKey]: pos, center: pos + extent(node) / 2};
+          known.set(node.id, result);
+          return result;
         });
-      }
-      const base = lane === 'loser' ? loserStart : 0;
-      const planned = ordered.map((node, order) => {
-        const feeders = edges.filter(e => e.targetId === node.id && known.has(e.sourceId))
-          .filter(e => lane === 'final' || (lane === 'winner' ? e.kind !== 'loser' : known.get(e.sourceId).lane === 'loser'))
-          .map(e => known.get(e.sourceId));
-        const ideal = feeders.length ? feeders.reduce((s, p) => s + p.center, 0) / feeders.length : base + order * (extent(node) + gap) + extent(node) / 2;
-        return {...node, lane, order, ideal};
-      }).sort((a, b) => a.ideal - b.ideal || a.order - b.order);
-      let end = base - gap;
-      const placed = planned.map(node => {
-        const pos = Math.max(base, node.ideal - extent(node) / 2, end + gap);
-        end = pos + extent(node);
-        const result = {...node, [posKey]: pos, center: pos + extent(node) / 2};
-        known.set(node.id, result); return result;
-      });
-      stagePlaced.push(...placed);
+        stagePlaced.push(...placed);
       }
       placements.push(stagePlaced);
     });

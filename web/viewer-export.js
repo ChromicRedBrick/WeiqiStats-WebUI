@@ -85,34 +85,6 @@
     }
   }
   window.GoViewerExportStyle = {copyElementStyle};
-  function associationCountry(value) {
-    const name = String(value || '').trim();
-    if (/海峰棋院|台湾棋院|台灣棋院|臺灣棋院|中国围棋会|中國圍棋會|中華職業圍棋協會/.test(name)) return 'TPE';
-    if (/日本棋院|关西棋院|関西棋院/.test(name)) return 'JPN';
-    if (/韩国棋院|韓國棋院/.test(name)) return 'KOR';
-    if (/中国围棋协会|中國圍棋協會|中国棋院|中國棋院/.test(name)) return 'CHN';
-    return '';
-  }
-  function dateBounds(value) {
-    const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(value || '').trim());
-    if (!match) return null;
-    const year = Number(match[1]), month = Number(match[2] || 1), day = Number(match[3] || 1);
-    const start = new Date(Date.UTC(year, month - 1, day));
-    if (start.getUTCFullYear() !== year || start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) return null;
-    const end = match[3] ? new Date(start) : match[2] ? new Date(Date.UTC(year, month, 0)) : new Date(Date.UTC(year, 11, 31));
-    return [start.getTime(), end.getTime()];
-  }
-  function datedAssociations(periods, date) {
-    const when = dateBounds(date);
-    if (!when) return [];
-    return (periods || []).filter(period => {
-      if (!period.start_date && !period.end_before) return false;
-      const start = period.start_date ? dateBounds(period.start_date) : null;
-      const end = period.end_before ? dateBounds(period.end_before) : null;
-      if ((period.start_date && !start) || (period.end_before && !end)) return false;
-      return (!start || when[0] >= start[1]) && (!end || when[1] < end[0]);
-    }).map(period => period.kiin).filter(Boolean);
-  }
   async function affiliationNotes(data, canvas) {
     const flags = window.GoViewerFlags;
     if (!flags || !data?.rounds) return [];
@@ -123,22 +95,18 @@
     const playerIds = new Set([...canvas.querySelectorAll('[data-player-id]')].filter(visible).map(el => el.dataset.playerId).filter(Boolean));
     const matchIds = new Set([...canvas.querySelectorAll('[data-match-id], [data-final-game-id]')].filter(visible)
       .map(el => el.dataset.matchId || el.dataset.finalGameId).filter(Boolean));
-    const games = data.rounds.flatMap(round => round.matches || []).filter(game => matchIds.has(game.id));
+    const games = data.rounds.flatMap(round => round.matches || []).filter(game => matchIds.has(game.id))
+      .map(game => ({game, when: flags.dateBounds(game.date)}));
     const players = new Map();
     const histories = new Map();
-    for (const game of games) {
+    const datedIds = new Set();
+    for (const {game, when} of games) {
       for (const player of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
         if (player?.id && playerIds.has(player.id)) {
           players.set(player.id, player);
           if (Array.isArray(player.affiliations)) histories.set(player.id, player.affiliations);
+          if (when) datedIds.add(player.id);
         }
-      }
-    }
-    const datedIds = new Set();
-    for (const game of games) {
-      if (!dateBounds(game.date)) continue;
-      for (const participant of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
-        if (participant?.id) datedIds.add(participant.id);
       }
     }
     const needsHistory = [...players.values()].filter(player =>
@@ -156,7 +124,7 @@
     }
     await Promise.all(Array.from({length: Math.min(8, needsHistory.length)}, loadHistory));
     const notes = new Map();
-    for (const game of games) {
+    for (const {game, when} of games) {
       for (const participant of [game.black_player, game.white_player, game.participant_1, game.participant_2]) {
         if (!participant?.id || !playerIds.has(participant.id)) continue;
         const player = participant;
@@ -171,7 +139,8 @@
         if (!country || nation.name === '—' || nation.name === country) continue;
         const explicit = game.black_player?.id === player.id ? game.black_association
           : game.white_player?.id === player.id ? game.white_association : '';
-        const dated = datedAssociations(player.affiliations || histories.get(player.id), game.date);
+        const affiliations = player.affiliations || histories.get(player.id);
+        const dated = flags.datedAssociations(affiliations, when);
         // 旧导入在调整黑白棋手时可能遗漏棋院字段，单独的对局棋院不能证明归属。
         // 有可确认的同期沿革时优先采用；否则仅使用与棋手档案相互印证的对局棋院。
         const current = String(player.default_kiin || '').trim();
@@ -180,10 +149,10 @@
           ? dated.length ? dated : recorded ? [recorded] : []
           : dated.length ? dated : (recorded && recorded === current ? [recorded] : []);
         const shownCountry = associationMode
-          ? flags.playerCountry({...player, affiliations: player.affiliations || histories.get(player.id)}, game)
+          ? flags.playerCountry({...player, affiliations}, game, when)
           : '';
         for (const association of associations) {
-          const kiinCountry = associationCountry(association);
+          const kiinCountry = flags.associationCountry(association);
           if (!kiinCountry || kiinCountry === country) continue;
           if (associationMode && kiinCountry !== shownCountry) continue;
           const name = player.name_zh || '';
@@ -203,6 +172,7 @@
   const headerStyle = document.getElementById('exportHeaderStyle');
   const omitNote = document.getElementById('exportOmitNote');
   const omitNoteHint = document.getElementById('exportOmitNoteHint');
+  const showAffiliationNotes = document.getElementById('exportShowAffiliationNotes');
   // Public exports never opt into internal numbering, even with older saved settings.
   const publicMode = Boolean(window.GoStatsDataClient?.isPublic);
   const showRoundNumber = publicMode ? null : document.getElementById('exportShowRoundNumber');
@@ -432,6 +402,8 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-view-title, .nongshim-meta, .nongshim-sec-head > h3, .nongshim-sec-sub, .nongshim-stage-head > *, .nongshim-legend > span, .nongshim-legend-badge, .nongshim-kpi, .nongshim-kpi-player, .nongshim-kpi-tie, .nongshim-team-left, .nongshim-team-score, .nongshim-team-record, .nongshim-roster-pip, .nongshim-roster-rec, .nongshim-rank-badge, .nongshim-champ-badge, .nongshim-out-badge, .nongshim-streak-badge, .nongshim-detail-badge, .nongshim-kifu-btn, .nongshim-lane-tail, .nongshim-lane-void')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
+    } else if (source.matches('.nongshim-lane-team')) {
+      Object.assign(copy.style, {width: 'max-content', minWidth: '0', maxWidth: 'none', flexShrink: '0', whiteSpace: 'nowrap'});
     } else if (source.matches('.nongshim-lane-stage, .nongshim-lane-game, .nongshim-lane-out')) {
       Object.assign(copy.style, {height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.nongshim-lane-bar')) {
@@ -440,7 +412,8 @@
       copy.style.width = 'auto';
     }
     if (source.matches('.nongshim-detail-card, .nongshim-detail')) {
-      Object.assign(copy.style, {width: '100%', maxWidth: 'none', height: 'auto', minHeight: '0'});
+      const width = source.style.width === 'fit-content' ? 'fit-content' : '100%';
+      Object.assign(copy.style, {width, maxWidth: '100%', height: 'auto', minHeight: '0'});
     } else if (source.matches('.nongshim-export-detail-grid')) {
       Object.assign(copy.style, {width: '100%', height: 'auto', minHeight: '0'});
       copy.style.gridTemplateColumns = source.style.gridTemplateColumns;
@@ -692,48 +665,64 @@
     if (!card || !table || hideDetail) return null;
 
     const previousStyle = card.getAttribute('style');
-    // Measure the five exported columns without the live card's viewport cap.
-    Object.assign(card.style, {width: 'max-content', minWidth: '0', maxWidth: 'none'});
-    const intrinsic = Math.ceil(card.getBoundingClientRect().width);
-    const lanesCard = bracket.querySelector('.nongshim-lanes-card');
-    const available = Math.floor(lanesCard?.getBoundingClientRect().width || 0);
-    const rows = [...table.tBodies[0].rows];
-    const games = rows.filter(row => row.classList.contains('nongshim-detail-row'));
-    const gap = 16;
     const restoreStyle = () => {
       if (previousStyle === null) card.removeAttribute('style');
       else card.setAttribute('style', previousStyle);
     };
-    if (intrinsic <= 0 || games.length < 10 || available < (intrinsic + 24) * 2 + gap) {
-      Object.assign(card.style, {width: '100%', minWidth: '0', maxWidth: 'none'});
+    const asSingleColumn = () => {
+      Object.assign(card.style, {width: 'fit-content', minWidth: '0', maxWidth: '100%'});
       return {restore: restoreStyle};
-    }
+    };
+    const rows = [...table.tBodies[0].rows];
+    const games = rows.filter(row => row.classList.contains('nongshim-detail-row'));
+    if (games.length < 10) return asSingleColumn();
+
     const split = Math.ceil(games.length / 2);
     let boundary = rows.indexOf(games[split]);
-    // Carry the stage header with its opening game, not with the previous column.
+    // Carry the stage header with its opening game.
     if (rows[boundary - 1]?.classList.contains('nongshim-detail-stage')) boundary -= 1;
-    const makeColumn = (columnRows, continuation) => {
+    const continuation = rows[boundary]?.classList.contains('nongshim-detail-stage') ? null
+      : rows.slice(0, boundary).reverse().find(row => row.classList.contains('nongshim-detail-stage'));
+    const makeColumn = (columnRows, previousStage) => {
       const clone = card.cloneNode(false);
       const t = table.cloneNode(false);
       t.append(table.tHead.cloneNode(true));
       const body = t.createTBody();
-      if (continuation) {
-        const label = continuation.cloneNode(true);
-        const strong = label.querySelector('strong');
-        if (strong) strong.append('（续）');
+      if (previousStage) {
+        const label = previousStage.cloneNode(true);
+        label.querySelector('strong')?.append('（续）');
         body.append(label);
       }
       columnRows.forEach(row => body.append(row.cloneNode(true)));
       clone.append(t);
-      Object.assign(clone.style, {width: '100%', minWidth: '0', maxWidth: 'none'});
       return clone;
     };
-    const continuation = rows[boundary]?.classList.contains('nongshim-detail-stage') ? null
-      : rows.slice(0, boundary).reverse().find(row => row.classList.contains('nongshim-detail-stage'));
+    const columns = [makeColumn(rows.slice(0, boundary), null), makeColumn(rows.slice(boundary), continuation)];
+    const measure = document.createElement('div');
+    Object.assign(measure.style, {position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: 'max-content', display: 'flex'});
+    for (const column of columns) {
+      Object.assign(column.style, {width: 'max-content', minWidth: '0', maxWidth: 'none', flex: 'none'});
+      measure.append(column);
+    }
+    bracket.append(measure);
+    let natural;
+    try {
+      natural = columns.map(column => Math.ceil(column.getBoundingClientRect().width));
+    } finally {
+      measure.remove();
+    }
+    const laneCard = bracket.querySelector('.nongshim-lanes-card');
+    const available = Math.floor(laneCard?.getBoundingClientRect().width || 0);
+    const gap = 16;
+    if (natural.some(n => n <= 0) || natural[0] + natural[1] + gap > available) return asSingleColumn();
+
+    for (const column of columns) {
+      Object.assign(column.style, {width: '100%', minWidth: '0', maxWidth: 'none'});
+    }
     const grid = document.createElement('div');
     grid.className = 'nongshim-export-detail-grid';
-    Object.assign(grid.style, {display: 'grid', width: '100%', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: gap + 'px', alignItems: 'start'});
-    grid.append(makeColumn(rows.slice(0, boundary), null), makeColumn(rows.slice(boundary), continuation));
+    Object.assign(grid.style, {display: 'grid', width: '100%', gridTemplateColumns: natural.map(n => 'minmax(' + n + 'px, 1fr)').join(' '), gap: gap + 'px', alignItems: 'start'});
+    grid.append(...columns);
     card.replaceWith(grid);
     return {restore() { grid.replaceWith(card); restoreStyle(); }};
   }
@@ -783,7 +772,7 @@
       nongshimLanesExport = applyNongshimLanesExport(canvas, hideNongshimDetail);
       await frame(); window.prepareBracketExport();
       await window.GoViewerFlags?.loadHistories?.();
-      const notes = await affiliationNotes(context.data, canvas);
+      const notes = showAffiliationNotes?.checked !== false ? await affiliationNotes(context.data, canvas) : [];
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
@@ -971,6 +960,7 @@
   async function exportImage(type) {
     if (document.body.dataset.spoiler === 'hidden' || busy) return; busy = true; pngButton.disabled = svgButton.disabled = headerStyle.disabled = true;
     if (omitNote) omitNote.disabled = true;
+    if (showAffiliationNotes) showAffiliationNotes.disabled = true;
     if (showRoundNumber) showRoundNumber.disabled = true;
     if (showMatchNumber) showMatchNumber.disabled = true;
     if (showSeriesDates) showSeriesDates.disabled = true;
@@ -995,6 +985,7 @@
     } catch (error) { status.textContent = window.GoStatsDataClient?.isPublic ? '导出失败，请稍后重试。' : error.message; }
     finally {
       busy = false; pngButton.disabled = svgButton.disabled = headerStyle.disabled = false;
+      if (showAffiliationNotes) showAffiliationNotes.disabled = false;
       if (showRoundNumber) showRoundNumber.disabled = false;
       if (showMatchNumber) showMatchNumber.disabled = false;
       if (showSeriesDates) showSeriesDates.disabled = false;

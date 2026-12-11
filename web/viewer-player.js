@@ -156,7 +156,12 @@
       </div>
     </section>
     <span id="ratings" class="player-ratings-anchor" aria-hidden="true"></span>
-    <section class="player-career-section player-ratings-section" id="playerRatingsSection" aria-labelledby="playerRatingsTitle"></section>
+    <section class="player-career-section player-ratings-section" id="playerRatingsSection" aria-labelledby="playerRatingsTitle">
+      <details id="playerRatingsDetails" class="career-matrix-details">
+        <summary class="career-matrix-summary"><h2 class="career-matrix-summary-title" id="playerRatingsTitle">等级分档案</h2></summary>
+        <div id="playerRatingsContent" class="player-ratings-disclosure-content"></div>
+      </details>
+    </section>
     <section id="career" class="player-career-section player-career-auto" aria-labelledby="careerTitle">
       <div id="playerCareerTitles"></div>
       <div id="playerCareerAnalytics" class="player-career-analytics" hidden></div>
@@ -1507,16 +1512,23 @@
     const allTitles = Array.isArray(summary.all_titles)
       ? summary.all_titles
       : titles.map(t => ({...t, category: 'world', region: 'INTL', is_world_major: true}));
-    const sideHonors = [
+    const honorRows = window.GoViewerCareer.groupCareerHonors([
       ...(summary.selection_titles || []).map(t => ({...t, honor_kind: '选拔第一'})),
       ...(summary.other_honors || []),
-    ].sort((a, b) => (b.year || 0) - (a.year || 0));
-    const otherHonorsHtml = sideHonors.length ? `<section class="player-page-titles">
+    ]);
+    const honorEditionLabel = it => {
+      const year = it.year_label || it.year;
+      return it.edition_number && (it.tournament_id === 'fox_popularity_open' || it.tournament_id === 'nongshim')
+        ? `${year}·第${it.edition_number}届` : year;
+    };
+    const otherHonorsHtml = honorRows.length ? `<section class="player-page-titles">
       <div class="titles-ledger-head"><h2>其他优胜</h2><small class="titles-ledger-sub">不计入个人冠军总数</small></div>
       <div class="titles-ledger-scroll"><table class="titles-ledger-table data-table"><tbody>
-      ${sideHonors.map(t => `<tr><td class="titles-ledger-name">${E(t.tournament_short)}</td>
+      ${honorRows.map(({honor: t, editions}) => `<tr><td class="titles-ledger-name">${E(t.tournament_short)}${t.team_name ? `（${E(t.team_name)}）` : ''}</td>
         <td class="titles-ledger-tag"><span class="titles-region-badge">${E(t.honor_kind)}</span></td>
-        <td class="titles-ledger-years"><a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(t.edition_id)}">${E(t.year_label || t.year)}</a></td></tr>`).join('')}
+        <td class="titles-ledger-years">${editions.map(it =>
+          `<a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(it.edition_id)}"${it.team_name ? ` title="${E(it.team_name)}" aria-label="${E(honorEditionLabel(it))}，${E(it.team_name)}"` : ''}>${E(honorEditionLabel(it))}</a>`
+        ).join('')}</td></tr>`).join('')}
       </tbody></table></div></section>` : '';
     const titlesEl = document.getElementById('playerCareerTitles');
     if (titlesEl) {
@@ -1540,7 +1552,8 @@
           const filtered = activeScope === 'all' ? allTitles : allTitles.filter(t => bucketOf(t) === activeScope);
           const grouped = new Map();
           for (const t of filtered) {
-            const key = `${t.tournament_id || t.tournament_short || 'other'}:${t.podium_group || ''}`;
+            const key = JSON.stringify([t.tournament_id || t.tournament_short || 'other',
+              t.podium_group || '', t.podium_group_label || '']);
             if (!grouped.has(key)) {
               grouped.set(key, {
                 name: t.tournament_short || t.tournament_name || '其他',
@@ -1625,13 +1638,14 @@
   // ---------------------------------------------------------------------------
   // 等级分模块挂载（与档案并行，独立只读）
   // ---------------------------------------------------------------------------
-  const ratingsSection = document.getElementById('playerRatingsSection');
+  const ratingsSection = document.getElementById('playerRatingsContent');
   let ratingsInstance = null;
   if (ratingsSection && window.GoViewerPlayerRatings) {
     ratingsInstance = window.GoViewerPlayerRatings.mount(ratingsSection, {
       playerId: query,
       playerName: '',
-      onArchiveChange: syncHeroRatings
+      onArchiveChange: syncHeroRatings,
+      disclosure: document.getElementById('playerRatingsDetails')
     });
   } else if (ratingsSection) {
     ratingsSection.innerHTML = '<p class="player-ratings-notice">等级分模块加载失败。</p>';
@@ -2028,7 +2042,7 @@
     const matches = [];
     let page = 1;
     for (;;) {
-      const result = await dataClient.search({player: playerId, page, page_size: 100, sort: 'date_asc'});
+      const result = await dataClient.search({player: playerId, page, page_size: 100, sort: 'date_asc', matrix_entries: '1'});
       matches.push(...(result.items || []));
       if (!result.page || !result.page.has_more) break;
       page += 1;
@@ -2161,6 +2175,15 @@
     const orderIndices = matrix.years.map((_, i) => i);
     if (yearOrder === 'desc') orderIndices.reverse();
     const rowSummary = row => {
+      if (row.medalEvent) {
+        const medals = row.cells.flatMap(cell => cell.editions.map(ed => ed.result?.medalRank));
+        const parts = [[1, 'gold', '金'], [2, 'silver', '银'], [3, 'top4', '铜']]
+          .map(([rank, style, label]) => {
+            const count = medals.filter(value => value === rank).length;
+            return count ? '<span class="career-sum-' + style + '">' + label + count + '</span>' : '';
+          }).filter(Boolean);
+        return parts.length ? parts.join(' ') : '<span class="career-no-edition">—</span>';
+      }
       let c1 = 0, c2 = 0, c4 = 0;
       for (const c of row.cells) {
         for (const ed of c.editions) {
