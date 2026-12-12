@@ -208,6 +208,7 @@
 
   --ui-font-scale: 1;
   --bracket-scale: max(1, var(--ui-font-scale, 1));
+  --draw-text-compact: calc(0.625rem * var(--ui-font-scale));
   --text-2xs: calc(0.75rem * var(--ui-font-scale));   /* 12px：辅助标签（全站最小字号） */
   --text-xs: calc(0.75rem * var(--ui-font-scale));    /* 12px：状态、元数据 */
   --text-sm: calc(0.8125rem * var(--ui-font-scale));  /* 13px：控件、次要正文 */
@@ -249,6 +250,11 @@
   --radius-lg: 4px;
   --radius-xl: 8px;
   --radius-pill: 999px;
+  --radius-label: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --radius-feature: 14px;
 
   --z-base: 0;
   --z-raised: 2;
@@ -298,15 +304,15 @@
 
 body {
   /* 面层与边框（默认「宣纸」温润档案纸面，支持 data-tone="paper|neutral|celadon|parchment" 切换） */
-  --bg-primary: #f8f6f2;
-  --bg-secondary: #fdfcfa;
-  --bg-tertiary: #efece4;
+  --bg-primary: #f5f2eb;
+  --bg-secondary: #fcfbf8;
+  --bg-tertiary: #ede9df;
   --border-color: #d6d0c4;
   --border-light: #bdb6a7;
   --control-border: #7f786c;
   --input-border: #c8c1b4;
   --control-strip-bg: var(--bg-secondary);
-  --canvas-bg: #f4f1ea;
+  --canvas-bg: #ede9df;
   --surface-page: var(--bg-primary);
   --surface-card: var(--bg-secondary);
   --surface-sunken: var(--bg-tertiary);
@@ -315,14 +321,14 @@ body {
   --card-bg: var(--bg-secondary);
   --surface-overlay: rgba(24, 22, 18, 0.38);
   --surface-glass: var(--bg-secondary);
-  --border-subtle: #e7e2d8;
+  --border-subtle: #e8e3d8;
   --border-default: var(--border-color);
   --border-strong: var(--border-light);
 
   /* 文字 */
   --text-main: #1d1b18;
   --text-strong: #1d1b18;
-  --text-secondary: #2f2c27;
+  --text-secondary: #544f46;
   --text-body: var(--text-secondary);
   --text-muted: #544f46;
   --text-subtle: var(--text-muted);
@@ -519,9 +525,9 @@ body {
   /* 统一档案语义令牌（默认高密度方正，仅随密度档位调整间距与字阶） */
   --ui-card-pad: 0.55rem 0.75rem;
   --ui-card-gap: 0.55rem;
-  --ui-card-radius: 3px;
-  --ui-control-radius: 3px;
-  --ui-chip-radius: 3px;
+  --ui-card-radius: var(--radius-card);
+  --ui-control-radius: var(--radius-control);
+  --ui-chip-radius: var(--radius-label);
   --ui-card-shadow: var(--elev-1);
   --ui-popover-shadow: var(--elev-2);
   --ui-table-cell-pad: 0.28rem 0.55rem;

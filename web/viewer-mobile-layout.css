@@ -1,10 +1,10 @@
 /* Mobile-only layout and progressive disclosure; desktop controls remain visible. */
-.mobile-disclosure { display: none !important; }
+button[data-mobile-disclosure] { display: none; }
 
 @media screen and (max-width: 760px) {
   body:not(.export-capture) [data-mobile-collapsed]:not(.compare-export-frame *) { display: none !important; }
-  body .mobile-disclosure {
-    display: inline-flex !important;
+  button[data-mobile-disclosure] {
+    display: inline-flex;
     min-height: 40px;
     padding-inline: var(--space-2-5);
     justify-content: flex-start;
@@ -75,14 +75,14 @@
     gap: var(--space-1) var(--space-2);
     padding: var(--space-2) var(--space-3);
   }
-  .opponents-table tbody tr > :is(th,td) {
+  .opponents-table-wrap .opponents-table tbody tr > :is(th,td) {
     position: static;
     display: block;
     width: auto;
     min-width: 0;
     padding: 0;
-    white-space: normal !important;
-    text-align: start !important;
+    white-space: normal;
+    text-align: start;
     overflow-wrap: anywhere;
   }
   .opponents-table tbody th { grid-area: 1 / 1 / 2 / 4; background: transparent; }
@@ -176,44 +176,10 @@
 
 /* Preserve the desktop flex structure; on phones keep the two navigation levels distinct. */
 .player-section-links { display: contents; }
-.player-global-menu { display: none !important; }
 .player-nav-count { font: inherit; }
 
 @media screen and (max-width: 760px) {
-  .player-profile-page .app-header--standalone {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    min-height: 48px;
-    padding: 2px var(--space-3);
-    gap: 0 var(--space-2);
-  }
-  .player-profile-page .app-header--standalone .player-global-menu {
-    display: inline-flex !important;
-    min-height: 44px;
-    min-width: 52px;
-  }
-  .player-profile-page .app-header--standalone :is(.global-nav, .header-actions) {
-    grid-column: 1 / -1;
-    margin: 0;
-    padding-block: var(--space-1);
-  }
-  .player-profile-page .app-header--standalone .global-nav {
-    order: 0;
-    justify-content: flex-start;
-  }
-  .player-profile-page .app-header--standalone .header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: var(--space-1);
-  }
-  .player-profile-page .app-header--standalone:has(#playerGlobalMenu[aria-expanded="false"]) :is(.global-nav, .header-actions) {
-    display: none;
-  }
-  .player-profile-page .app-header--standalone .header-brand-link { max-width: 100%; }
-  .player-profile-page .app-header--standalone .header-brand-link .brand-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+
   .player-profile-page .subpage-bar.player-page-nav {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(7.25rem, .95fr);
@@ -241,7 +207,7 @@
     width: 100%;
     min-height: 40px;
     padding-inline: var(--space-2);
-    font-size: 16px;
+    font-size: max(1rem, var(--text-base));
     border-radius: var(--radius-sm);
   }
   .player-page-nav .player-nav-quick-results {
@@ -277,4 +243,23 @@
   }
   .player-page-nav .player-nav-count { display: none; }
   .player-profile-page :is(.player-ratings-anchor, #career, #playerOverviewSection) { scroll-margin-top: 5.75rem; }
+}
+
+/* Keep each page's controls in view while wide records scroll inside their region. */
+:where(.annual-page, .players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page)
+  :is(main, .subpage-bar, .data-table) { min-inline-size: 0; }
+:where(.annual-page, .players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page)
+  :is(.subpage-bar-label, h1, h2) { overflow-wrap: anywhere; }
+:where(.annual-page, .players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page)
+  :is(.data-table, .ratings-tabs, .annual-controls, .opponents-controls) { font-variant-numeric: tabular-nums; }
+.ratings-page .ratings-page-nav-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+@media screen and (max-width: 760px) {
+  :where(.players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page) .mobile-disclosure {
+    min-block-size: 44px;
+  }
 }

@@ -32,6 +32,7 @@
       let storedOrientation = 'horizontal';
       let championPathEnabled = true;
       let hoverTrackEnabled = false;
+      let ignoreHoverUntilNextFrame = false;
       let showLoserLines = true;
       let currentSeriesMarkStyle = 'check';
       let showFinalsBadges = true;
@@ -87,6 +88,8 @@
       let currentTheme = themeManager ? themeManager.resolve(themePreference) : '';
       let restoringRoute = false;
       let routeSequence = 0;
+      let retryEdition = null;
+      const collapsedGroupEditions = new Set();
       let applyingDeepLink = false;
       let popStateBound = false;
       // 当前打开的对局详情（用于保存后原地更新，而不是关闭弹窗重建页面）。
@@ -263,6 +266,8 @@
           document.getElementById('boardRoundSummary').textContent = '';
           await catalog.initView({mode: 'home'});
           setupEventListeners();
+          bindRouterPopState();
+          if (routeView === 'table') window.GoViewerTable?.show({fromRoute: true, route: initialRoute, search: location.search});
           for (const id of ['btnEditionRoster', 'btnExportBracket', 'btnPrevEd', 'btnNextEd']) {
             const control = document.getElementById(id);
             if (control) control.disabled = true;
@@ -276,6 +281,8 @@
           const matches = Object.values(allData).flatMap(d => d.rounds.flatMap(r => r.matches));
           document.getElementById('dataSummary').textContent = `${new Set(indexList.map(e => e.tournament_id)).size} 项赛事 · ${indexList.length} 届 · ${matches.filter(M.hasResult).length.toLocaleString('zh-CN')} 局已录赛果`;
         }
+        document.getElementById('dataSummaryShort').textContent =
+          document.getElementById('dataSummary').textContent.split(' · ').slice(1).join(' · ');
         currentEditionId = targetId;
         // Apply view mode & orientation
         syncViewModeButtons(allData[currentEditionId]);
@@ -381,10 +388,11 @@
         const opts = options || {};
         const state = {
           ed: currentEditionId,
-          mode: currentViewMode,
-          orient: currentViewMode === 'draw' ? 'horizontal' : currentOrientation,
-          scope: currentScope,
-          view: routeView,
+          mode: currentEditionId ? currentViewMode : null,
+          orient: currentEditionId && (currentViewMode === 'draw' ? 'horizontal' : currentOrientation),
+          scope: currentEditionId ? currentScope : null,
+          view: routeView === 'table' || currentEditionId ? routeView : null,
+          tableScope: routeView === 'table' ? window.GoViewerTable?.queryScope() : null,
         };
         if (opts.match !== undefined) state.match = opts.match;
         if (opts.tab !== undefined) state.tab = opts.tab;
@@ -406,7 +414,18 @@
       }
 
       function clearEditionView() {
+        clearHighlight();
         currentEditionId = '';
+        currentTournamentId = '';
+        currentTournamentEditions = [];
+        currentScope = 'main';
+        activePrelimGroupKey = '';
+        prelimViewMode = 'tree';
+        retryEdition = null;
+        const notice = document.getElementById('viewerNotice');
+        delete notice.dataset.editionLoad;
+        notice.replaceChildren();
+        document.getElementById('boardRoundSummary').textContent = '';
         document.body.dataset.editionState = 'directory';
         const opening = document.getElementById('spoilerOpening');
         if (opening) {
@@ -421,27 +440,94 @@
         svg.replaceChildren();
       }
 
+      function closeWorkspaceMenus(trigger) {
+        const focus = document.activeElement;
+        if (focus?.closest('.board-strip, #editionBanner, #viewport, #tableView')) trigger?.focus();
+        document.getElementById('workspaceMoreToggle').setAttribute('aria-expanded', 'false');
+        document.getElementById('displaySettingsMenu').open = false;
+        document.body.classList.remove('mobile-edition-info-open');
+        document.getElementById('toggleEditionInfo').setAttribute('aria-expanded', 'false');
+      }
+      async function returnToDirectory({fromRoute = false} = {}) {
+        if (!fromRoute && await window.GoViewerEditor?.leave?.() === false) return;
+        if (!fromRoute) {
+          ++routeSequence;
+          ++editionRequestToken;
+          restoringRoute = false;
+          window.GoViewerTable?.rememberPosition();
+        }
+        const token = editionRequestToken;
+        const home = document.getElementById('crumbHome');
+        const localMenu = document.getElementById('workspaceLocalMenu');
+        if (localMenu) localMenu.open = false;
+        closeWorkspaceMenus(home);
+        if (window.GoViewerTable?.isActive()) window.GoViewerTable.hide({silentRoute: true, reset: true});
+        dialogOpenedMatchUrl = false;
+        document.getElementById('matchDialog').close();
+        document.getElementById('rosterDialog').close();
+        document.getElementById('exportDialog')?.close();
+        closeHofModal({restoreFocus: false});
+        closePlayerDrawer({restoreFocus: false, silentRoute: true});
+        setMobileCatalog(false);
+        clearEditionView();
+        if (!mobileCatalogMedia.matches && window.GoViewerSidebar?.isCollapsed?.()) {
+          window.GoViewerSidebar.setCollapsed(false);
+        }
+        const opened = catalog?.openHome?.();
+        if (!fromRoute) syncUrl({push: true, match: null, tab: null, player: null});
+        await opened;
+        if (token !== editionRequestToken || fromRoute) return;
+        document.getElementById('editionList').scrollTop = 0;
+        document.getElementById(mobileCatalogMedia.matches ? 'openEditionCatalog' : 'sidebarTitle').focus();
+      }
+
+      function toggleGroupStage(editionId, collapsed) {
+        if (collapsed) collapsedGroupEditions.add(editionId);
+        else collapsedGroupEditions.delete(editionId);
+        requestDraw();
+      }
+
       // Load a Specific Tournament Edition
       function loadEdition(edId, options) {
         const opts = options || {};
+        if (!opts.fromRoute && restoringRoute) {
+          ++routeSequence;
+          restoringRoute = false;
+        }
         const token = ++editionRequestToken;
+        if (opts.push) window.GoViewerTable?.rememberPosition();
+        retryEdition = null;
+        const notice = document.getElementById('viewerNotice');
+        delete notice.dataset.editionLoad;
+        notice.replaceChildren();
+        const failed = message => {
+          notice.dataset.editionLoad = 'error';
+          retryEdition = () => loadEdition(edId, opts);
+          const retry = document.createElement('button');
+          retry.className = 'btn btn-sm';
+          retry.type = 'button';
+          retry.textContent = '重试';
+          retry.onclick = () => retryEdition?.();
+          notice.replaceChildren(message, ' ', retry);
+          return false;
+        };
         if (!allData[edId]) {
-          if (!lazyMode || !dataClient) return Promise.resolve(false);
+          if (!lazyMode || !dataClient) return Promise.resolve(failed('未找到该届次资料。'));
+          notice.dataset.editionLoad = 'loading';
           deepLinkNotice('正在读取届次资料…');
           return dataClient.ensureEdition(edId).then(data => {
             if (token !== editionRequestToken) return false;   // 旧响应不得覆盖新选择
-            if (!data) { deepLinkNotice('未找到该届次资料。'); return false; }
+            if (!data) return failed('未找到该届次资料。');
             allData[edId] = data;
             ensureIndexItem(data);
             refreshPlayerDirectory();
-            const notice = document.getElementById('viewerNotice');
-            if (notice) notice.textContent = '';
+            delete notice.dataset.editionLoad;
+            notice.replaceChildren();
             renderEdition(edId, opts);
             return true;
-          }).catch(error => {
+          }).catch(() => {
             if (token !== editionRequestToken) return false;
-            deepLinkNotice(publicMode ? '读取届次资料失败，请稍后重试。' : ('读取届次资料失败：' + (error && error.message ? error.message : '未知错误')));
-            return false;
+            return failed('读取届次资料失败。');
           });
         }
         ensureIndexItem(allData[edId]);
@@ -525,11 +611,15 @@
         if (btnModern && btnWiki) {
           btnModern.hidden = isDrawOnly;
           btnWiki.hidden = isDrawOnly;
-          btnModern.classList.toggle("active", currentViewMode === "modern");
-          btnWiki.classList.toggle("active", currentViewMode === "wiki");
+          for (const button of [btnModern, btnWiki]) {
+            const selected = button.dataset.mode === currentViewMode;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+          }
         }
         if (btnDraw) {
-          btnDraw.classList.toggle("active", currentViewMode === "draw");
+          btnDraw.classList.toggle('active', currentViewMode === 'draw');
+          btnDraw.setAttribute('aria-pressed', String(currentViewMode === 'draw'));
         }
         const btnExport = document.getElementById('btnExportBracket');
         if (btnExport) btnExport.hidden = isMainListOnly || isSideEventScope || isUnclassifiedScope;
@@ -574,8 +664,7 @@
         document.body.dataset.championPath = championPathEnabled ? 'on' : 'off';
         const btn = document.getElementById('btnChampionPath');
         if (btn) {
-          btn.classList.toggle('is-active', championPathEnabled);
-          btn.setAttribute('aria-pressed', String(championPathEnabled));
+          btn.checked = championPathEnabled;
         }
         if (persist) {
           try { localStorage.setItem(CHAMPION_PATH_KEY, championPathEnabled ? 'on' : 'off'); } catch (_) {}
@@ -586,8 +675,7 @@
         hoverTrackEnabled = Boolean(enabled);
         const btn = document.getElementById('btnHoverTrack');
         if (btn) {
-          btn.classList.toggle('is-active', hoverTrackEnabled);
-          btn.setAttribute('aria-pressed', String(hoverTrackEnabled));
+          btn.checked = hoverTrackEnabled;
         }
         if (!hoverTrackEnabled && activeHighlightPlayer) clearHighlight();
         if (persist) {
@@ -654,8 +742,11 @@
           const nextView = event.detail?.view === 'table' ? 'table' : 'chart';
           const changed = nextView !== routeView;
           if (!event.detail?.silentRoute) mobileDefaultPending = false;
+          if (changed) {
+            closeWorkspaceMenus(document.getElementById(nextView === 'table' ? 'btnViewTable' : 'btnViewChart'));
+          }
           routeView = nextView;
-          if (!restoringRoute && !applyingDeepLink && !event.detail?.fromRoute && !event.detail?.silentRoute && changed) {
+          if (!restoringRoute && !applyingDeepLink && !event.detail?.fromRoute && !event.detail?.silentRoute && (changed || event.detail?.push)) {
             syncUrl({push: true});
           }
         });
@@ -677,13 +768,11 @@
             currentOrientation = nextOrient;
             currentScope = route.scope || 'main';
             const targetEd = route.ed;
-            if (!targetEd && currentEditionId) {
-              clearEditionView();
-              await catalog?.openHome?.();
-            }
+            if (!targetEd) await returnToDirectory({fromRoute: true});
             if (targetEd && targetEd !== currentEditionId) {
               currentViewMode = nextMode;
-              await loadEdition(targetEd, {push: false, fromRoute: true});
+              const loaded = await loadEdition(targetEd, {push: false, fromRoute: true});
+              if (!loaded || sequence !== routeSequence) return;
             } else {
               if (nextMode !== currentViewMode) applyViewMode(nextMode, {persist: false, push: false, fromRoute: true});
               else if (allData[currentEditionId]) renderEdition(currentEditionId, {push: false, fromRoute: true});
@@ -893,16 +982,17 @@
         const titleEl = document.getElementById("bannerTitle");
         const chipsEl = document.getElementById("bannerChips");
         const podiumEl = document.getElementById("bannerPodium");
-        document.getElementById('currentTournamentLabel').textContent = data.tournament.short_name;
+        const tournamentName = data.tournament.name_zh || data.tournament.short_name;
+        document.getElementById('currentTournamentLabel').textContent = tournamentName;
         const editionCrumb = document.getElementById('currentEditionLabel');
         if (editionCrumb) editionCrumb.textContent = `${M.editionLabel({...data.edition, tournament_id: data.tournament.id})}`;
         const tournamentLabel = document.getElementById('currentTournamentLabel');
+        tournamentLabel.title = tournamentName;
         if (!publicMode) {
           tournamentLabel.dataset.objectTable = 'tournaments';
           tournamentLabel.dataset.objectId = data.tournament.id;
           tournamentLabel.tabIndex = 0;
-          tournamentLabel.setAttribute('role', 'button');
-          tournamentLabel.setAttribute('aria-label', '编辑赛事资料');
+          tournamentLabel.removeAttribute('aria-label');
         } else {
           delete tournamentLabel.dataset.objectTable;
           delete tournamentLabel.dataset.objectId;
@@ -930,7 +1020,7 @@
         const isMainListOnly = currentScope === 'main' && mainBracketState(data).mode === 'list';
         const isSideEventScope = currentScope === 'side_event';
         const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : ''];
-        document.querySelector('.board-legend').style.display=(M.isTeamCompetition(data, meta) || isMainListOnly || isSideEventScope) ? 'none' : '';
+        document.querySelector('.board-legend').hidden = M.isTeamCompetition(data, meta) || isMainListOnly || isSideEventScope;
         if (scheduledGames) messages.push(`${scheduledGames} 局待赛。`);
         if (!publicMode && pendingGames) messages.push(`${pendingGames} 局赛果未录。`);
         if (!publicMode && conflicts) messages.push(`${conflicts} 条对局日期冲突，待核。`);
@@ -1216,7 +1306,7 @@
       // 仍放不下就让名字换行撑高格子，不用省略号截断。
       const NAME_FIT_MIN = 9;
       function fitPlayerNames(root = canvas) {
-        root.querySelectorAll('.wiki-r1-player, .wiki-name-td, .player-name').forEach(cell => {
+        root.querySelectorAll('.wiki-r1-player, .wiki-name-td, .player-name, .gsl-player-name, .gsl-qual-name').forEach(cell => {
           cell.style.fontSize = '';
           cell.style.whiteSpace = '';
           cell.style.overflowWrap = '';
@@ -1515,7 +1605,8 @@
                   showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
                   showPlayer: id => window.showPlayer(id),
                   highlightPlayer,
-                  onToggleCollapse: () => requestDraw(),
+                  collapsed: collapsedGroupEditions.has(data.edition.id),
+                  onToggleCollapse: collapsed => toggleGroupStage(data.edition.id, collapsed),
                 });
                 const listEl = canvas.querySelector('.main-list-view');
                 const groupEl = canvas.querySelector('.group-double-section');
@@ -1564,7 +1655,8 @@
                     showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
                     showPlayer: id => window.showPlayer(id),
                     highlightPlayer,
-                    onToggleCollapse: () => requestDraw(),
+                    collapsed: collapsedGroupEditions.has(data.edition.id),
+                    onToggleCollapse: collapsed => toggleGroupStage(data.edition.id, collapsed),
                   });
                   if (bridge && knockout) canvas.insertBefore(bridge, knockout);
                 } else if (leagues.groups.length) {
@@ -2428,6 +2520,7 @@
           }
         }
         const summary = wiki ? createWikiMatchTable(m, 0, extra) : createMatchCard(m, false, false, false, null, extra);
+        summary.style.removeProperty('top');
         node.append(summary);
         seriesControls(node, m, wiki, horizontal);
         return node;
@@ -2689,58 +2782,30 @@
             const group = document.createElement('div');
             group.className = 'finals-container';
             group.id = 'match-' + finalGames[0].id;
-            const finalTitle = M.isSingleGameFinal(data) ? '决赛' : `决赛 · ${esc(data.edition.finals_type || '番棋')}`;
-            const scoreValue = data.edition.finals_score || summary.series_score || '';
-            const longScore = scoreValue.length > 6;
+            const finalTitle = M.isSingleGameFinal(data) ? '决赛' : `决赛 · ${data.edition.finals_type || '番棋'}`;
             const champ = data.champion?.id ? data.champion : null;
             const runner = data.runner_up?.id ? data.runner_up : null;
             const finalsAwards = champ ? {champ, runner} : null;
-            const details = document.createElement('button');
-            details.type = 'button'; details.className = 'series-details'; details.textContent = '详情';
-            details.onclick = () => showMatchDetails({...finalGames[0], subgames: finalGames, isFinalSeries: true});
-            const head = document.createElement('div');
-            head.className = 'finals-head';
-            head.innerHTML = `<div class="finals-badge-title">${finalTitle}</div><strong class="finals-score${longScore ? ' is-long' : ''}">${esc(scoreValue || '—')}</strong>`;
-            group.appendChild(head);
-            const finalOrigin = index === 0 ? opts?.originMap : null;
-            if (finalGames.length === 1) {
-              const card = createMatchCard(finalGames[0], true, false, true, null, {originMap: finalOrigin, finalsAwards});
-              card.id = 'match-game-' + finalGames[0].id;
-              group.appendChild(card);
-            } else {
-              const finalists = M.participants(summary);
-              const fWinner = summary.winner || {};
-              const hasFinalWinner = Boolean(fWinner.id);
-              const numeric = /^(\d+)-(\d+)$/.exec(summary.series_score || '');
-              const wScore = summary.winner_score ?? (numeric ? numeric[1] : '');
-              const lScore = summary.loser_score ?? (numeric ? numeric[2] : '');
-              const matchup = document.createElement('div');
-              matchup.className = 'finals-matchup';
-              matchup.innerHTML = finalists.map((p, slot) => {
-                const won = hasFinalWinner && M.samePlayer(fWinner, p);
-                const lost = hasFinalWinner && !won;
-                const sc = summary.player_scores ? summary.player_scores[slot]
-                  : (won ? wScore : (hasFinalWinner ? lScore : ''));
-                const award = finalsAwardFor(p, finalsAwards);
-                const roleClass = award ? (award.role === 'champion' ? ' is-finals-champion' : ' is-finals-runner') : '';
-                return `<div class="player-row finals-matchup-row${won ? ' winner' : lost ? ' loser' : ''}${roleClass}" data-player-name="${esc(p.name_zh || '待定')}" data-player-id="${esc(p.id || '')}" role="button" tabindex="0">
-                  <div class="player-info">${p.id ? getFlagSvg(p, summary) : ''}<span class="player-name">${eventPlayerName(p, '待定', summary)}</span>${originBadgeHtml(p, finalOrigin)}</div>
-                  ${award ? award.html : ''}<span class="player-outcome">${esc(sc ?? '')}</span></div>`;
-              }).join('');
-              group.appendChild(matchup);
-              group.appendChild(createSeriesGameList(finalGames, {
-                variant: 'card',
-                horizontal: detachedGames,
-              }));
-            }
-            group.appendChild(details);
-            if (detachedGames) detachLeagueFinalGames(group);
-            group.querySelectorAll('.finals-matchup-row').forEach(el => {
-              const name = el.dataset.playerName, id = el.dataset.playerId;
-              el.onmouseenter = () => id && highlightPlayer(name);
-              el.onclick = event => { event.stopPropagation(); if (id) window.showPlayer(id); };
-              el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); el.click(); } };
+            const series = finalGames.length > 1;
+            const card = createMatchCard(series ? summary : finalGames[0], !series, false, !series, null, {
+              originMap: index === 0 ? opts?.originMap : null,
+              finalsAwards,
+              finalTitle,
+              finalsScore: series ? (data.edition.finals_score || summary.series_score || '—') : '',
             });
+            card.id = 'match-game-' + finalGames[0].id;
+            group.appendChild(card);
+            if (series) {
+              group.appendChild(createSeriesGameList(finalGames, {variant: 'card', horizontal: detachedGames}));
+              const footer = document.createElement('div');
+              footer.className = 'match-bottom-bar finals-actions';
+              const details = document.createElement('button');
+              details.type = 'button'; details.className = 'series-details'; details.textContent = '详情';
+              details.onclick = () => showMatchDetails({...finalGames[0], subgames: finalGames, isFinalSeries: true});
+              footer.appendChild(details);
+              group.appendChild(footer);
+            }
+            if (detachedGames) detachLeagueFinalGames(group);
             stage.appendChild(group);
             nodes.push({id:finalGames[0].id, height:group.offsetHeight, width:group.offsetWidth, element:group});
             if (thirdPlaceRound?.matches.length) {
@@ -2862,24 +2927,24 @@
           const srcBadge = !score ? dropSrcBadgeHtml(m.id, p, won, isSeries, extra.dropRefs) : '';
           const award = finalsAwardFor(p, extra.finalsAwards);
           const roleClass = award ? (award.role === 'champion' ? ' is-finals-champion' : ' is-finals-runner') : '';
-          return `<div class="player-row${won ? ' winner' : lost ? ' loser' : ''}${roleClass}" data-player-name="${esc(p.name_zh || '轮空 / 待定')}" data-player-id="${esc(p.id || '')}" role="button" tabindex="0">
+          return `<div class="player-row${extra.finalsScore ? ' finals-matchup-row' : ''}${won ? ' winner' : lost ? ' loser' : ''}${roleClass}" data-player-name="${esc(p.name_zh || '轮空 / 待定')}" data-player-id="${esc(p.id || '')}" role="button" tabindex="0">
             <div class="player-info">
               ${p.id ? getFlagSvg(p, m) : ''}<span class="player-name">${eventPlayerName(p, '轮空 / 待定', m)}</span>${originBadge}${dstBadge}</div>
             ${award ? award.html : ''}<span class="player-outcome">${srcBadge || esc(score ?? '')}</span>${stoneBox(m,p)}</div>`;
         };
         // 决赛逐局卡片按顺序显示“第N局”；导入用的 SRC- 来源编号只用于溯源，不当标题。
-        const matchCode = isThirdPlace ? '季军战'
+        const matchCode = extra.finalTitle || (isThirdPlace ? '季军战'
           : gameNumber === null ? (m.draw_group || m.bracket_code || '对局' + (m.match_number || ''))
-          : M.seriesGameLabel(m, gameNumber);
+          : M.seriesGameLabel(m, gameNumber));
         const statusPill = !isSeries && !hasWinner && (status === 'no_result' || status === 'scheduled')
           ? `<span class="match-status-pill">${esc(M.statusLabel(m))}</span>` : '';
         const quickEdit = !isSeries ? quickEditButton(m) : '';
         const detailsBtn = !isSeries
           ? '<button class="match-details-btn" type="button" aria-label="查看对局详情">详情</button>' : '';
         card.innerHTML = `<div class="match-top-bar"><span class="match-code">${esc(matchCode)}</span>${statusPill}
-          <span class="match-date" title="${esc(fullDate)}">${esc(dateText)}${!publicMode && M.dateConflictInEdition(m, allData[currentEditionId]) ? ' · 待核' : ''}</span>${detailsBtn}</div>
+          ${extra.finalsScore ? `<strong class="finals-score${extra.finalsScore.length > 6 ? ' is-long' : ''}">${esc(extra.finalsScore)}</strong>` : `<span class="match-date" title="${esc(fullDate)}">${esc(dateText)}${!publicMode && M.dateConflictInEdition(m, allData[currentEditionId]) ? ' · 待核' : ''}</span>`}${detailsBtn}</div>
           ${players.map(row).join('')}
-          ${isSeries ? `<div class="match-bottom-bar series-footer">${seriesMarks(m)}<span class="series-actions"></span></div>`
+          ${isSeries && !extra.finalsScore ? `<div class="match-bottom-bar series-footer">${seriesMarks(m)}<span class="series-actions"></span></div>`
             : quickEdit ? `<div class="match-bottom-bar match-edit-bar edit-only">${quickEdit}</div>` : ''}`;
         card.querySelectorAll('.player-row').forEach(el => {
           const name = el.dataset.playerName, id = el.dataset.playerId;
@@ -3665,7 +3730,7 @@
           const wrap = document.createElement('div');
           wrap.className = 'series-node wiki-finals-node';
           wrap.style.top = top + 'px';
-          table.style.top = '0px';
+          table.style.removeProperty('top');
           wrap.append(table);
           const champEl = document.createElement('div');
           champEl.className = 'finals-champion wiki-finals-champion';
@@ -3682,6 +3747,7 @@
           wrap.className = 'series-node';
           wrap.style.top = top + 'px';
           const table = createWikiMatchTable(summary, 0, extra);
+          table.style.removeProperty('top');
           wrap.append(table);
           return wrap;
         })();
@@ -4359,7 +4425,7 @@
       // Highlight Player's Path
       function highlightPlayer(playerName) {
         if (window.GoViewerSpoiler?.isHidden?.()) return;
-        if (!hoverTrackEnabled) return;
+        if (!hoverTrackEnabled || ignoreHoverUntilNextFrame) return;
         if (!playerName || playerName === "轮空 / 待定" || playerName.includes("轮空")) return;
         activeHighlightPlayer = playerName;
         const clearBtn = document.getElementById('btnHighlightClear');
@@ -4525,11 +4591,11 @@
 window.GoViewerDrawer.init({
   sources: () => ({indexList, allData, playerList, playerAliases}),
 });
-function closePlayerDrawer({restoreFocus = true} = {}) {
+function closePlayerDrawer({restoreFocus = true, silentRoute = false} = {}) {
   const drawer = document.getElementById('playerDrawer');
   if (!drawer || !drawer.classList.contains('open')) return;
   drawer.classList.remove('open');
-  if (!restoringRoute) {
+  if (!restoringRoute && !silentRoute) {
     syncUrl({push: false, player: null});
   }
   if (restoreFocus && lastDrawerTrigger && lastDrawerTrigger.isConnected) {
@@ -4761,7 +4827,7 @@ window.showPlayer = function(playerNameOrId) {
       }
 
       // Search & Autocomplete
-      const mobileCatalogMedia = matchMedia('(max-width: 768px)');
+      const mobileCatalogMedia = matchMedia('(max-width: 760px)');
       function setMobileCatalog(open) {
         const trigger = document.getElementById('openEditionCatalog');
         const sidebar = document.getElementById('editionCatalog');
@@ -4784,21 +4850,51 @@ window.showPlayer = function(playerNameOrId) {
         }
       }
       function setupEventListeners() {
-        canvas.addEventListener('go:expand-all', event => {
-          const series = event.detail.map(control => control.closest('[data-series-id]')).filter(Boolean);
-          if (!series.length) {
-            event.detail.forEach(control => control.click());
-            return;
+        const toggleAllSeries = event => {
+          const expand = event.type === 'go:expand-all';
+          const keys = [];
+          for (const control of event.detail) {
+            const series = control.closest('[data-series-id]');
+            if (series) keys.push(seriesKey(series.dataset.seriesId));
+            else control.click();
           }
-          for (const node of series) expandedSeries.add(seriesKey(node.dataset.seriesId));
+          if (!keys.length) return;
+          for (const key of keys) {
+            if (expand) expandedSeries.add(key);
+            else expandedSeries.delete(key);
+          }
           renderCurrentBracket(allData[currentEditionId]);
           requestDraw();
-        });
+        };
+        canvas.addEventListener('go:expand-all', toggleAllSeries);
+        canvas.addEventListener('go:collapse-all', toggleAllSeries);
         document.getElementById('openEditionCatalog').onclick = () => setMobileCatalog(true);
         document.getElementById('closeEditionCatalog').onclick = () => setMobileCatalog(false);
         document.getElementById('catalogBackdrop').onclick = () => setMobileCatalog(false);
         mobileCatalogMedia.addEventListener('change', () => setMobileCatalog(false));
         const more = document.getElementById('workspaceMoreToggle');
+        const localMenu = document.getElementById('workspaceLocalMenu');
+        const settings = document.getElementById('displaySettingsMenu');
+        document.addEventListener('click', event => {
+          if (settings.open && !settings.contains(event.target)) settings.open = false;
+          if (localMenu?.open && !localMenu.contains(event.target)) localMenu.open = false;
+          if (more.getAttribute('aria-expanded') === 'true' && !event.target.closest('#workspaceMore, #workspaceMoreToggle')) {
+            more.setAttribute('aria-expanded', 'false');
+          }
+        });
+        document.addEventListener('keydown', event => {
+          if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+          if (settings.open) {
+            settings.open = false;
+            settings.querySelector('summary').focus();
+          } else if (more.getAttribute('aria-expanded') === 'true') {
+            more.setAttribute('aria-expanded', 'false');
+            more.focus();
+          } else if (localMenu?.open) {
+            localMenu.open = false;
+            localMenu.querySelector('summary').focus();
+          }
+        });
         const editionInfo = document.getElementById('toggleEditionInfo');
         more.onclick = () => more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
         editionInfo.onclick = () => {
@@ -4806,20 +4902,20 @@ window.showPlayer = function(playerNameOrId) {
           editionInfo.setAttribute('aria-expanded', String(open));
         };
         document.getElementById('workspaceMore').addEventListener('click', event => {
-          if (event.target.closest('[data-mode], [data-orient], #btnChampionPath, #btnHoverTrack, #btnExportBracket, #btnPrevEd, #btnNextEd, #toggleEditionInfo')) {
+          if (event.target.closest('[data-mode], #btnExportBracket, #btnPrevEd, #btnNextEd, #toggleEditionInfo')) {
             more.setAttribute('aria-expanded', 'false');
-            if (mobileCatalogMedia.matches && document.activeElement !== more) more.focus();
+            if (more.getClientRects().length && document.activeElement !== more) more.focus();
           }
         });
         const btnChampionPath = document.getElementById('btnChampionPath');
         if (btnChampionPath) {
           applyChampionPath(championPathEnabled, {persist: false});
-          btnChampionPath.onclick = () => applyChampionPath(!championPathEnabled, {persist: true});
+          btnChampionPath.onchange = () => applyChampionPath(btnChampionPath.checked, {persist: true});
         }
         const btnHoverTrack = document.getElementById('btnHoverTrack');
         if (btnHoverTrack) {
           applyHoverTrack(hoverTrackEnabled, {persist: false});
-          btnHoverTrack.onclick = () => applyHoverTrack(!hoverTrackEnabled, {persist: true});
+          btnHoverTrack.onchange = () => applyHoverTrack(btnHoverTrack.checked, {persist: true});
         }
         const btnToggleLoserLines = document.getElementById('btnToggleLoserLines');
         if (btnToggleLoserLines) {
@@ -4913,40 +5009,17 @@ window.showPlayer = function(playerNameOrId) {
           applyTheme(themePreference, false);
         }
 
-        // 全局导航下拉：移动端可见入口，不依赖悬停。
-        const navToggle = document.getElementById('btnNavToggle');
-        const globalNav = document.getElementById('globalNav');
-        if (navToggle && globalNav) {
-          navToggle.onclick = () => {
-            const open = document.body.classList.toggle('nav-open');
-            navToggle.setAttribute('aria-expanded', String(open));
-          };
-          globalNav.addEventListener('click', event => {
-            if (event.target.closest('.nav-link') && window.matchMedia('(max-width: 900px)').matches) {
-              document.body.classList.remove('nav-open');
-              navToggle.setAttribute('aria-expanded', 'false');
-            }
-          });
-        }
-        document.getElementById('btnNavTournaments')?.addEventListener('click', () => {
-          document.body.classList.remove('nav-open');
-          document.getElementById('btnNavToggle')?.setAttribute('aria-expanded', 'false');
-        });
-        document.getElementById('crumbHome')?.addEventListener('click', () => {
-          if (window.GoViewerSidebar?.isCollapsed?.() && !mobileCatalogMedia.matches) {
-            window.GoViewerSidebar.setCollapsed(false);
-          }
-          catalog?.openHome?.();
-          const list = document.getElementById('editionList');
-          if (list) list.scrollTop = 0;
-        });
+        document.getElementById('crumbHome').addEventListener('click', () => returnToDirectory());
         document.getElementById('currentTournamentLabel')?.addEventListener('click', () => {
           if (window.GoViewerEditor?.enabled?.()) return;
           if (window.GoViewerSidebar?.isCollapsed?.() && !mobileCatalogMedia.matches) {
             window.GoViewerSidebar.setCollapsed(false);
           }
           const tid = allData[currentEditionId]?.tournament?.id || currentTournamentId;
-          if (tid) catalog?.openTournament?.(tid, currentEditionId);
+          if (tid) {
+            catalog?.openTournament?.(tid, currentEditionId);
+            setMobileCatalog(true);
+          }
         });
 
         // Wheel Event Isolation: prevents coupled scrolling between list and viewport
@@ -5188,7 +5261,13 @@ window.showPlayer = function(playerNameOrId) {
 
         // Clear Highlight
         document.getElementById("btnHighlightClear").onclick = clearHighlight;
-        document.getElementById("btnHighlightStatusClear")?.addEventListener('click', clearHighlight);
+        document.getElementById('btnHighlightStatusClear')?.addEventListener('click', () => {
+          // Removing the overlay can expose a different row to the same pointer.
+          ignoreHoverUntilNextFrame = true;
+          clearHighlight();
+          document.getElementById('btnViewChart').focus({preventScroll: true});
+          requestAnimationFrame(() => { ignoreHoverUntilNextFrame = false; });
+        });
         window.addEventListener('go:numbering-decorated', event => {
           const root = event.detail?.root;
           if (!root || root === document || root === canvas) renderRoundNav();
@@ -5199,10 +5278,21 @@ window.showPlayer = function(playerNameOrId) {
         const compactBannerBtn = document.getElementById('toggleBannerCompactBtn');
         const bannerEl = document.querySelector('.banner');
         if (compactBannerBtn && bannerEl) {
+          const moveRoster = () => {
+            const compact = bannerEl.classList.contains('banner--compact') || mobileCatalogMedia.matches;
+            const target = document.getElementById(compact ? 'compactRosterSlot' : 'bannerActions');
+            const button = document.getElementById('btnEditionRoster');
+            if (button.parentElement === target) return;
+            const wasFocused = document.activeElement === button;
+            target.prepend(button);
+            if (wasFocused) button.focus();
+          };
+          mobileCatalogMedia.addEventListener('change', moveRoster);
           const applyCompactBanner = (compact, persist) => {
             bannerEl.classList.toggle('banner--compact', Boolean(compact));
             compactBannerBtn.setAttribute('aria-pressed', String(Boolean(compact)));
             compactBannerBtn.textContent = compact ? '展开横幅' : '收起横幅';
+            moveRoster();
             if (persist) {
               try { localStorage.setItem(BANNER_COMPACT_KEY, compact ? '1' : '0'); } catch (_) {}
             }
@@ -5213,6 +5303,7 @@ window.showPlayer = function(playerNameOrId) {
               applyCompactBanner(true, false);
             }
           } catch (_) {}
+          moveRoster();
           compactBannerBtn.onclick = () => {
             const compact = !bannerEl.classList.contains('banner--compact');
             applyCompactBanner(compact, true);
@@ -5221,13 +5312,21 @@ window.showPlayer = function(playerNameOrId) {
           };
         }
 
-        const displaySettingsMenu = document.getElementById('displaySettingsMenu');
-        const seriesMarkSelect = document.getElementById('settingSeriesMarkStyle');
+        const seriesMarkGroup = document.getElementById('settingSeriesMarkStyle');
         const finalsBadgesCheck = document.getElementById('settingShowFinalsBadges');
-        if (seriesMarkSelect) {
-          seriesMarkSelect.value = currentSeriesMarkStyle;
-          seriesMarkSelect.addEventListener('change', () => {
-            currentSeriesMarkStyle = seriesMarkSelect.value === 'text' ? 'text' : 'check';
+        if (seriesMarkGroup) {
+          const markButtons = [...seriesMarkGroup.querySelectorAll('[data-mark-style]')];
+          const syncSeriesMarkButtons = () => markButtons.forEach(button => {
+            const selected = button.dataset.markStyle === currentSeriesMarkStyle;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+          });
+          syncSeriesMarkButtons();
+          seriesMarkGroup.addEventListener('click', event => {
+            const option = event.target.closest('[data-mark-style]');
+            if (!option || option.dataset.markStyle === currentSeriesMarkStyle) return;
+            currentSeriesMarkStyle = option.dataset.markStyle === 'text' ? 'text' : 'check';
+            syncSeriesMarkButtons();
             document.body.dataset.seriesMarkStyle = currentSeriesMarkStyle;
             try { localStorage.setItem(SERIES_MARK_STYLE_KEY, currentSeriesMarkStyle); } catch (_) {}
             if (allData[currentEditionId]) {
@@ -5245,14 +5344,6 @@ window.showPlayer = function(playerNameOrId) {
             requestDraw();
           });
         }
-        if (displaySettingsMenu) {
-          document.addEventListener('click', event => {
-            if (displaySettingsMenu.open && !displaySettingsMenu.contains(event.target)) {
-              displaySettingsMenu.open = false;
-            }
-          });
-        }
-
         // Window resize & dynamic layout/numbering redraw connectors
         window.addEventListener('resize', requestDraw);
         window.addEventListener('go:numbering-decorated', requestDraw);

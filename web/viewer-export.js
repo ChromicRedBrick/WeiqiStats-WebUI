@@ -352,7 +352,7 @@
       window.GoNumbering?.applyTitle(source, copy, showNumber);
     }
     copyElementStyle(source, copy, true);
-    if (source.matches('.wiki-details-caption, .series-details, .series-actions, .match-card .match-details-btn, .draw-unit-actions, .team-controls, .team-nav, .team-results [data-team-action], .league-controls, .edit-only, .group-double-toggle')) copy.style.display = 'none';
+    if (source.matches('.wiki-details-caption, .series-details, .series-actions, .finals-actions, .match-card .match-details-btn, .draw-unit-actions, .team-controls, .team-nav, .team-results [data-team-action], .league-controls, .edit-only, .group-double-toggle')) copy.style.display = 'none';
     if (source.matches('.result-badge')) copy.textContent = source.textContent.replace(/ · 详情$/, '');
     // “出线”等文字徽标按内容自适应：导出环境字体度量不同，固定宽高会挤到文字换行溢出框外。
     else if (source.matches('.league-qualified')) Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none'});
@@ -385,7 +385,7 @@
       Object.assign(copy.style, {height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.nongshim-lane-bar')) {
       Object.assign(copy.style, {minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.wiki-pname, .player-name, .player-outcome, .match-date, .match-code, .finals-badge-title, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label, .gsl-player-name')) {
+    } else if (source.matches('.wiki-pname, .player-name, .player-outcome, .match-date, .match-code, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label, .gsl-player-name')) {
       copy.style.width = 'auto';
     }
     if (source.matches('.nongshim-detail-card, .nongshim-detail')) {

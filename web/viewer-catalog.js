@@ -23,7 +23,7 @@
     {id: 'TWN', label: '台湾棋战'},
   ];
   const statuses = [
-    {id: 'all', label: '全部状态'},
+    {id: 'all', label: '全部'},
     {id: 'active', label: '现行'},
     {id: 'closed', label: '停办'},
   ];
@@ -452,10 +452,10 @@
       const count = activeFilterCount();
       if (filterBadge) {
         filterBadge.textContent = String(count);
-        filterBadge.hidden = count === 0;
+        filterBadge.hidden = view !== 'all' || count === 0;
       }
       if (filterToggle) {
-        filterToggle.classList.toggle('has-filters', count > 0);
+        filterToggle.classList.toggle('has-filters', view === 'all' && count > 0);
       }
       if (countrySection) {
         countrySection.hidden = allFilters.category !== 'domestic';
@@ -524,7 +524,7 @@
         activeFiltersEl.innerHTML = chips.map(([key, label]) =>
           `<button type="button" class="catalog-filter-chip" data-clear-filter="${key}" aria-label="清除${esc(label)}筛选">${esc(label)}<span aria-hidden="true">×</span></button>`
         ).join('') + (chips.length > 1 ? '<button class="catalog-reset" type="button" data-clear-filter="all">清除全部</button>' : '');
-        activeFiltersEl.hidden = !chips.length;
+        activeFiltersEl.hidden = view !== 'all' || !chips.length;
       }
     }
 
@@ -1000,13 +1000,24 @@
     }
 
     async function openHome() {
+      ++searchToken;
+      ++tournamentToken;
+      ++allToken;
+      clearTimeout(yearTimer);
+      yearTimer = 0;
+      closeFilterPanel();
+      activeTournamentId = '';
+      activeTournamentMeta = null;
+      activeTournamentEditions = [];
       editingFeatured = false;
       view = 'home';
       prevView = 'home';
       if (searchInput && searchInput.value) searchInput.value = '';
+      searchLoading = false;
+      searchActiveIdx = -1;
       searchQuery = '';
       if (!featuredData) await loadFeatured().catch(() => null);
-      renderHome();
+      if (view === 'home') renderHome();
     }
 
     async function openTournament(tournamentId, activeEditionId, options = {}) {
@@ -1025,7 +1036,7 @@
       activeTournamentId = tournamentId;
       renderTournamentEditions();
       const items = await loadTournament(tournamentId, {render: true});
-      if (options.loadLatest && items.length) {
+      if (options.loadLatest && items.length && view === 'tournament' && activeTournamentId === tournamentId) {
         const yf = parseYearBound(allFilters.yearFrom);
         const yt = parseYearBound(allFilters.yearTo);
         const preferred = items.find(ed => {

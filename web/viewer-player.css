@@ -73,7 +73,7 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
 .recent-form-win-btn:disabled { opacity: .38; cursor: not-allowed; }
 .recent-form-summary { color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .recent-form-dots { display: inline-flex; flex-wrap: wrap; gap: .28rem; }
-.recent-form-dot { display: inline-flex; align-items: center; justify-content: center; width: 1.35rem; height: 1.35rem; border-radius: 3px; font-size: var(--text-2xs); font-weight: 700; text-decoration: none; transition: transform var(--dur-fast); }
+.recent-form-dot { display: inline-flex; align-items: center; justify-content: center; width: 1.35rem; height: 1.35rem; border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: 700; text-decoration: none; transition: transform var(--dur-fast); }
 .recent-form-dots.is-compact { gap: .22rem; }
 .recent-form-dots.is-compact .recent-form-dot { width: 1.22rem; height: 1.22rem; font-size: var(--text-2xs); }
 .recent-form-dot:hover { transform: scale(1.12); }

@@ -189,6 +189,8 @@
     return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag}<span>${E(p.name_zh || p.id)}${M.matchRankHtml(match, p, 'games')}</span></button>`;
   }
   function render() {
+    if (!active) return;
+    updateQueryScope();
     if (active && !restoringFilters) window.dispatchEvent(new Event('go:table-filters-changed'));
     const from = $('tableDateFrom')?.value.trim();
     const to = $('tableDateTo')?.value.trim();
@@ -198,6 +200,7 @@
     const message = $('tableSearchError');
     const retry = $('tableSearchRetry');
     if (invalid || reversed) {
+      $('tableView').removeAttribute('aria-busy');
       serverToken++;  // Ignore an in-flight query for older, valid conditions.
       message.firstChild.textContent = invalid ? '日期无效，请输入有效的年、月或日。' : '起始日期不能晚于结束日期。';
       retry.hidden = true;
@@ -246,11 +249,15 @@
       page_size: PAGE_SIZE
     };
     $('tableSearchError').hidden = true;
+    $('tableView').setAttribute('aria-busy', 'true');
     let payload;
     try {
       payload = await dataClient.search(params);
     } catch (error) {
       if (token !== serverToken) return;
+      $('matchesTableBody').replaceChildren();
+      $('tableCount').textContent = '';
+      $('tableView').removeAttribute('aria-busy');
       $('tableSearchError').hidden = false;
       return;
     }
@@ -285,6 +292,7 @@
     renderLocal();
   }
   function renderLocal() {
+    $('tableView').removeAttribute('aria-busy');
     const list = filtered();
     const totalCount = serverTotal == null ? list.length : serverTotal;
     const pages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -429,11 +437,24 @@
     }
   }
 
+  function selectEdition(id) {
+    const select = $('tableEdition');
+    if (id && ![...select.options].some(option => option.value === id)) {
+      const data = allData[id];
+      const label = data ? M.editionListTitle(editionMetaFromData(id, data)) : '所选届次';
+      const option = new Option(label, id);
+      option.dataset.routeEdition = '1';
+      select.add(option);
+    }
+    select.value = id || '';
+  }
+
   function populateEditions() {
     syncById();
     const tournament = $('tableTournament').value;
     const select = $('tableEdition');
     const previous = select.value;
+    const preserve = select.selectedOptions[0]?.dataset.routeEdition;
     const list = [];
     const seenIds = new Set();
     const addItem = item => {
@@ -468,7 +489,7 @@
     const sorted = window.GoViewerCatalog?.sortEditions ? window.GoViewerCatalog.sortEditions(list, 'desc') : list;
     select.innerHTML = '<option value="">全部届次</option>' + sorted.map(item =>
       `<option value="${E(item.id)}">${E(M.editionListTitle(item))}${item.edition_number != null ? `（${item.year}）` : ''}</option>`).join('');
-    select.value = sorted.some(item => item.id === previous) ? previous : '';
+    selectEdition(preserve || sorted.some(item => item.id === previous) ? previous : '');
     populateRounds();
     populateRoundDims();
   }
@@ -527,10 +548,20 @@
     if (!active) return;
     const scroll = $('tableView').querySelector('.table-scroll');
     const container = $('tableView').closest('.app-container');
-    history.replaceState({...history.state, tableScroll: [scroll.scrollTop, scroll.scrollLeft, container.scrollTop]}, '');
+    const tableScroll = [scroll.scrollTop, scroll.scrollLeft, container.scrollTop];
+    if (tableScroll.every((value, index) => value === history.state?.tableScroll?.[index])) return;
+    try { history.replaceState({...history.state, tableScroll}, ''); } catch (_) {}
   }
   function isEditModeActive() {
     return Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
+  }
+  function queryScope() {
+    const current = window.GoViewerNavigate?.currentEdition?.();
+    const edition = $('tableEdition')?.value;
+    return tableScopeMode === 'global' || !current || edition !== current ? 'global' : 'edition';
+  }
+  function updateQueryScope() {
+    if (active) document.body.dataset.tableQuery = queryScope();
   }
   function applyTableScopeMode(mode) {
     if (mode === 'global' || mode === 'edition') tableScopeMode = mode;
@@ -557,34 +588,51 @@
       if (targetMeta?.tournament_id) ensureTournamentOption(targetMeta.tournament_id, targetMeta.tournament_short || targetMeta.tournament_name);
       $('tableTournament').value = targetMeta?.tournament_id || '';
       populateEditions();
-      $('tableEdition').value = urlEdition;
+      selectEdition(urlEdition);
       populateRounds();
       populateRoundDims();
     }
   }
   function show(options = {}) {
+    const wasActive = active;
+    const wasGlobal = tableScopeMode === 'global';
+    if (wasActive && options.globalQuery) rememberPosition();
     active = true;
+    const current = window.GoViewerNavigate?.currentEdition?.();
+    if (document.activeElement?.closest('.board-strip, #viewport, #editionBanner')) $('btnViewTable').focus();
+    $('matchesTableBody').replaceChildren();
     document.getElementById('viewport').hidden = true;
     $('tableView').hidden = false;
     document.body.dataset.contentView = 'table';
     for (const button of document.querySelectorAll('[data-content]')) {
-      button.classList.toggle('active', button.dataset.content === 'table');
+      const selected = button.dataset.content === 'table';
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
     }
-    restoringFilters = Boolean(options.fromRoute);
+    restoringFilters = Boolean(options.fromRoute || options.globalQuery);
     const filters = options.route?.table;
-    const wantGlobal = Boolean(options.globalQuery || (filters && !filters.filter_ed));
-    const effectiveScope = applyTableScopeMode(wantGlobal ? 'global' : 'edition');
+    const tournament = allData[current]?.tournament?.id;
+    const globalFilters = filters && (filters.filter_ed
+      ? filters.filter_ed !== current
+      : Object.entries(filters).some(([key, value]) => value && (key !== 'tournament' || value !== tournament)));
+    const wantGlobal = Boolean(options.globalQuery || !current ||
+      options.route?.tableScope === 'global' || globalFilters);
+    applyTableScopeMode(wantGlobal ? 'global' : 'edition');
     ensureCatalogOptions();
     if (filters) {
       ensureTournamentOption(filters.tournament);
       $('tableTournament').value = filters.tournament;
       populateEditions();
-      $('tableEdition').value = filters.filter_ed;
+      selectEdition(filters.filter_ed);
       if (!allData[filters.filter_ed] && filters.filter_ed && lazyMode) {
         const select = $('tableEdition');
         dataClient.ensureEdition(select.value).then(data => {
           if (!active || select.value !== filters.filter_ed || location.search !== options.search) return;
-          if (data) allData[filters.filter_ed] = data;
+          if (data) {
+            allData[filters.filter_ed] = data;
+            window.GoStatsBoot?.mergeIndex?.([editionMetaFromData(filters.filter_ed, data)]);
+            populateEditions();
+          }
           populateRounds(); populateRoundDims();
           $('tableRound').value = filters.round;
           $('tableRoundDim').value = filters.round_dim;
@@ -593,6 +641,7 @@
           restoringFilters = false;
         }).catch(() => {});
       }
+      if (!wantGlobal) syncToCurrentEdition(options.editionId);
       populateRounds(); populateRoundDims();
       for (const [key, id] of Object.entries(tableFields)) {
         if (key === 'tournament' || key === 'filter_ed' || !$(id)) continue;
@@ -607,17 +656,11 @@
       $('tableSgfOnly').checked = filters.sgf === '1';
       $('tableDateUnknown').checked = filters.unknown !== '0';
       editionSynced = true;
-    } else if (!editionSynced || effectiveScope === 'edition') {
-      syncToCurrentEdition(options.editionId);
+    } else {
+      if (wantGlobal || wasGlobal || options.fromRoute || !editionSynced) resetFilters(wantGlobal);
+      if (!wantGlobal) syncToCurrentEdition(options.editionId);
+      if (typeof options.query === 'string') $('tablePlayer').value = options.query;
       editionSynced = true;
-    }
-    if (typeof options.query === 'string') {
-      $('tableTournament').value = ''; populateEditions();
-      $('tableEdition').value = ''; populateRounds();
-      $('tableRound').value = '';
-      if ($('tableRoundDim')) $('tableRoundDim').value = '';
-      $('tableStatus').value = '';
-      $('tablePlayer').value = options.query;
     }
     restoreScroll = options.fromRoute ? history.state?.tableScroll : null;
     page = Math.min(9999, Math.max(0, (parseInt(filters?.page, 10) || 1) - 1));
@@ -625,17 +668,33 @@
     restoringFilters = false;
     populateRoundStrip();
     window.dispatchEvent(new CustomEvent('go:content-view-changed', {
-      detail: {view: 'table', fromRoute: Boolean(options && options.fromRoute), silentRoute: Boolean(options && options.silentRoute)},
+      detail: {view: 'table', push: Boolean(options.globalQuery), fromRoute: Boolean(options && options.fromRoute), silentRoute: Boolean(options && options.silentRoute)},
     }));
   }
-  function hide(options) {
+  function hide(options = {}) {
+    if (!options.fromRoute && !options.silentRoute) rememberPosition();
+    if ($('tableView').contains(document.activeElement)) $('btnViewChart').focus();
     active = false;
     ++serverToken;
+    delete document.body.dataset.tableQuery;
+    if (options.reset) {
+      editionSynced = false;
+      restoreScroll = null;
+      resetFilters(true);
+      $('matchesTableBody').replaceChildren();
+    }
+    const filterToggle = $('tableFilterToggle');
+    filterToggle.setAttribute('aria-expanded', 'false');
+    filterToggle.textContent = '筛选';
+    $('tableView').querySelector('.table-filters').classList.remove('filters-open');
     document.getElementById('viewport').hidden = false;
     $('tableView').hidden = true;
+    $('tableView').removeAttribute('aria-busy');
     document.body.dataset.contentView = 'chart';
     for (const button of document.querySelectorAll('[data-content]')) {
-      button.classList.toggle('active', button.dataset.content === 'chart');
+      const selected = button.dataset.content === 'chart';
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
     }
     window.dispatchEvent(new Event('resize'));
     window.dispatchEvent(new CustomEvent('go:content-view-changed', {
@@ -712,15 +771,47 @@
     lastSourceKey = '';
     if (active) render();
   }
+  function resetFilters(global) {
+    if (global) {
+      $('tableTournament').value = '';
+      populateEditions();
+      $('tableEdition').value = '';
+      populateRounds();
+      populateRoundDims();
+    } else {
+      syncToCurrentEdition();
+    }
+    for (const [key, id] of Object.entries(tableFields)) {
+      if (key !== 'tournament' && key !== 'filter_ed' && $(id)) $(id).value = key === 'sort' ? 'date_desc' : '';
+    }
+    $('tableDateUnknown').checked = true;
+    $('tableSgfOnly').checked = false;
+    populateRoundStrip();
+  }
   function bind() {
     if (!$('tableView')) return;
     populateTournaments(); populateEditions();
-    $('tableTournament').onchange = () => { populateEditions(); page = 0; render(); };
+    let scrollTimer = 0;
+    const table = $('tableView');
+    const saveScroll = () => {
+      if (!active) return;
+      clearTimeout(scrollTimer);
+      const address = location.href;
+      scrollTimer = setTimeout(() => { if (location.href === address) rememberPosition(); }, 120);
+    };
+    table.querySelector('.table-scroll').addEventListener('scroll', saveScroll, {passive: true});
+    table.closest('.app-container').addEventListener('scroll', saveScroll, {passive: true});
+    $('tableTournament').onchange = () => {
+      $('tableEdition').value = '';
+      populateEditions();
+      page = 0;
+      render();
+    };
     $('tableEdition').onchange = () => {
       const ed = $('tableEdition').value;
       if (ed && !allData[ed] && lazyMode && dataClient) {
         dataClient.ensureEdition(ed).then(() => {
-          if ($('tableEdition').value === ed) {
+          if (active && $('tableEdition').value === ed) {
             populateRounds(); populateRoundDims(); render();
           }
         }).catch(() => {});
@@ -734,19 +825,9 @@
     let timer = 0;
     $('tablePlayer').oninput = () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; render(); }, 180); };
     $('tableReset').onclick = () => {
-      if ($('tableView')?.dataset.tableScope !== 'edition') {
-        $('tableTournament').value = ''; populateEditions();
-        $('tableEdition').value = ''; populateRounds();
-      } else {
-        syncToCurrentEdition();
-      }
-      $('tableRound').value = ''; if ($('tableRoundDim')) $('tableRoundDim').value = ''; $('tablePlayer').value = '';
-      $('tableStatus').value = ''; $('tableSort').value = 'date_desc';
-      if ($('tableDateFrom')) $('tableDateFrom').value = '';
-      if ($('tableDateTo')) $('tableDateTo').value = '';
-      if ($('tableDateUnknown')) $('tableDateUnknown').checked = true;
-      if ($('tableSgfOnly')) $('tableSgfOnly').checked = false;
-      page = 0; render();
+      resetFilters($('tableView').dataset.tableScope === 'global');
+      page = 0;
+      render();
     };
     let dateTimer = 0;
     const dateChanged = () => { clearTimeout(dateTimer); dateTimer = setTimeout(() => { page = 0; render(); }, 180); };
@@ -758,7 +839,7 @@
       window.GoViewerBatchEditor?.open(getCurrentFilterScope());
     };
     $('tableSearchRetry').onclick = render;
-    $('btnViewTable').onclick = () => show();
+    $('btnViewTable').onclick = () => { if (!active) show(); };
     $('btnViewChart').onclick = () => hide();
     $('tableRounds').onclick = event => {
       const chip = event.target.closest('[data-table-round]');
@@ -822,6 +903,9 @@
       if (!active) return;
       const prevScope = $('tableView')?.dataset.tableScope;
       const prevSort = $('tableSort')?.value;
+      if (!isEditModeActive() && tableScopeMode === 'edition' && queryScope() === 'global') {
+        tableScopeMode = 'global';
+      }
       const nextScope = applyTableScopeMode();
       if (nextScope === 'edition' && prevScope === 'global') {
         syncToCurrentEdition();
@@ -840,10 +924,13 @@
       syncById();
       const meta = byId.get(editionId) || editionMetaFromData(editionId, allData[editionId]);
       if (!meta) return;
+      $('matchesTableBody').replaceChildren();
       if (meta.tournament_id) ensureTournamentOption(meta.tournament_id, meta.tournament_short || meta.tournament_name);
       $('tableTournament').value = meta.tournament_id || '';
       populateEditions();
-      $('tableEdition').value = editionId;
+      selectEdition(editionId);
+      $('tableRound').value = '';
+      $('tableRoundDim').value = '';
       populateRounds();
       populateRoundDims();
       page = 0; render();
@@ -871,7 +958,7 @@
       include_unknown_date: $('tableDateUnknown') ? $('tableDateUnknown').checked : true
     };
   }
-  window.GoViewerTable = {show, hide, focusMatch, openQuery, refresh, routeFilters, rememberPosition, isActive: () => active, getCurrentFilterScope};
+  window.GoViewerTable = {show, hide, focusMatch, openQuery, refresh, routeFilters, rememberPosition, queryScope, isActive: () => active, getCurrentFilterScope};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 })();

@@ -220,6 +220,7 @@
           <div data-ratings-tabs></div>
         </div>
         <div class="player-ratings-head-actions">
+          <button type="button" class="btn btn-sm" id="btnExpandAll" hidden>展开全部</button>
           <div class="player-ratings-head-options" data-ratings-options></div>
           <a class="btn btn-sm player-ratings-workspace-link" data-ratings-workspace-link
              href="ratings.html?tab=trend" hidden>等级分 <span aria-hidden="true">↗</span></a>
@@ -234,6 +235,7 @@
         </div>
       </div>`;
     container.appendChild(shell);
+    const releaseExpandAll = window.GoViewerExpandAll?.(shell.querySelector('#btnExpandAll'), shell);
 
     const body = shell.querySelector('[data-ratings-body]');
     body.id = `player-ratings-panel-${++uidCounter}`;
@@ -578,7 +580,9 @@
 
     function tabsHtml(payload) {
       const selected = payload.selected_system ? payload.selected_system.id : '';
-      const systems = payload.available_systems || [];
+      // Use all archived records, not the currently selected date range or active-only filter.
+      const systems = (payload.available_systems || []).filter(system =>
+        (system.id !== 'china' && system.id !== 'korea') || Number(system.record_count) > 0);
       if (!systems.length) return '';
       const playerZh = (payload.player && payload.player.name_zh) || options.playerName || '';
       return `
@@ -623,6 +627,7 @@
     function bindCoverageDisclosures(scope) {
       scope.querySelectorAll(popoverSelector).forEach(details => {
         details.addEventListener('go:expand-all', () => details.classList.add('is-expanded-inline'));
+        details.addEventListener('go:collapse-all', () => details.classList.remove('is-expanded-inline'));
         details.addEventListener('toggle', () => {
           if (!details.open) details.classList.remove('is-expanded-inline');
         });
@@ -1480,6 +1485,7 @@
       disclosure?.removeEventListener('toggle', onRatingsToggle);
       window.removeEventListener('hashchange', onRatingsHash);
       destroyCharts();
+      releaseExpandAll?.();
       container.innerHTML = '';
       if (container.dataset) delete container.dataset.playerRatingsMounted;
       if (instances.get(container) === instance) instances.delete(container);

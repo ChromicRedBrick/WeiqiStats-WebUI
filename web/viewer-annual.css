@@ -93,7 +93,6 @@ body.annual-page {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .4rem .9rem;
-  margin-bottom: .45rem;
 }
 
 .annual-year-title-group {
@@ -143,45 +142,6 @@ body.annual-page {
   background: var(--bg-primary);
   color: var(--text-main);
   font: inherit;
-}
-
-.annual-year-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .25rem;
-}
-
-.annual-year-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  padding: .16rem .5rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-
-.annual-year-chip:hover {
-  border-bottom-color: var(--border-light);
-  color: var(--text-main);
-}
-
-.annual-year-chip.is-active {
-  background: transparent;
-  border-bottom-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.annual-year-chip-count {
-  font-size: var(--text-sm);
-  opacity: .85;
 }
 
 /* --- 筛选区（轻底托单行高频 + 更多筛选折叠） ----------------------------- */
@@ -525,4 +485,10 @@ body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-ma
 
 body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-match-status="scheduled"]) :is(.annual-player-link.is-winner, .annual-player-link.is-loser):not(:hover):not(:focus-visible) {
   color: var(--table-body-text);
+}
+
+@media (max-width: 760px) {
+  .annual-year-picker select {
+    min-height: 44px;
+  }
 }

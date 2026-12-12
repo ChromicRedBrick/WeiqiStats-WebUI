@@ -3,7 +3,6 @@
   'use strict';
   const narrow = window.matchMedia('screen and (max-width: 760px)');
   const groups = [
-    ['home-links', '.home-page .app-header', '.global-nav', '站点导航'],
     ['players-filters', '.players-toolbar-card', '.players-toolbar-controls, .players-filter-selects', '筛选与排序'],
     ['opponent-filters', '.opponents-controls', 'label:has(#opponentsSort), .opponents-all', '排序与显示'],
     ['compare-scope', '.compare-controls', '.compare-filter-controls', '口径与日期'],

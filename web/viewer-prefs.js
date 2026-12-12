@@ -348,7 +348,10 @@
 
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  let current = loadStoredPrefs(window.localStorage);
+  function browserStorage() {
+    try { return window.localStorage; } catch (_) { return null; }
+  }
+  let current = loadStoredPrefs(browserStorage());
   current = applyUrlOverrides(current, window.location.search);
   let currentRoot = null;
   let listenersBound = false;
@@ -502,7 +505,7 @@
     current = next;
     applyDom(current);
     if (opts.persist !== false) {
-      saveStoredPrefs(window.localStorage, current);
+      saveStoredPrefs(browserStorage(), current);
     }
     syncControls(opts.controlsRoot);
     emitChanged(opts.source);
@@ -629,3 +632,158 @@
     init,
   });
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/* Shared header controls also run on the static homepage, before search is loaded. */
+if (typeof document !== 'undefined') (() => {
+  'use strict';
+  const SPOILER_KEY = 'go_viewer_spoiler_v1';
+  let spoilerMemoryHidden = (document.body && document.body.dataset && document.body.dataset.spoiler === 'hidden') || false;
+
+  function canUseStorage() {
+    try {
+      const k = '__go_spoiler_probe__';
+      localStorage.setItem(k, '1');
+      localStorage.removeItem(k);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function spoilerHref(href) {
+    if (!spoilerMemoryHidden || canUseStorage()) return href;
+    const url = new URL(href, location.href);
+    if (url.origin !== location.origin || !/^https?:$/.test(url.protocol)) return href;
+    url.searchParams.set('spoiler', '1');
+    return url.href;
+  }
+
+  function syncSpoilerLinks(hidden) {
+    if (canUseStorage()) return;
+    document.querySelectorAll('.app-header a[href], .home-main a[href]').forEach(link => {
+      try {
+        const url = new URL(link.getAttribute('href'), location.href);
+        if (hidden) url.searchParams.set('spoiler', '1');
+        else url.searchParams.delete('spoiler');
+        link.setAttribute('href', url.pathname.split('/').pop() + url.search + url.hash);
+      } catch (_) {}
+    });
+  }
+
+  function syncSpoilerButton(hidden) {
+    const btn = document.getElementById('btnSpoilerToggle');
+    if (!btn) return;
+    btn.classList.toggle('is-active', hidden);
+    btn.setAttribute('aria-pressed', String(hidden));
+    btn.title = hidden ? '防剧透已开启：点击关闭并显示全部赛果' : '隐藏胜负及可推知结果的内容，按区块揭示';
+  }
+
+  function setSpoilerHidden(hidden, persist = true) {
+    const next = Boolean(hidden);
+    spoilerMemoryHidden = next;
+    if (document.body) {
+      document.body.dataset.spoiler = next ? 'hidden' : 'visible';
+      if (!next) {
+        document.querySelectorAll('.spoiler-revealed').forEach(el => el.classList.remove('spoiler-revealed'));
+      }
+    }
+    // Apply runtime, unified preferences, and cross-tab state together.
+    const pref = next ? 'hidden' : 'visible';
+    if (persist || window.GoViewerPrefs?.get?.()?.spoiler !== pref) {
+      window.GoViewerPrefs?.update?.({spoiler: pref}, {keepPreset: true, persist, source: 'spoiler'});
+    }
+    if (persist) {
+      try { localStorage.setItem(SPOILER_KEY, next ? 'hidden' : 'visible'); } catch (_) {}
+      const url = new URL(location.href);
+      if (url.searchParams.has('spoiler') || url.searchParams.get('preset') === 'spoiler' || !canUseStorage()) {
+        url.searchParams.set('spoiler', next ? '1' : '0');
+        try { history.replaceState(history.state, '', url); } catch (_) {}
+      }
+    }
+    syncSpoilerButton(next);
+    syncSpoilerLinks(next);
+    try {
+      window.dispatchEvent(new CustomEvent('go:spoiler-changed', {detail: {hidden: next}}));
+    } catch (_) {}
+    return next;
+  }
+
+  window.GoViewerSpoiler = {
+    isHidden: () => spoilerMemoryHidden,
+    href: spoilerHref,
+    set: setSpoilerHidden,
+    setHidden: setSpoilerHidden,
+    toggle: () => setSpoilerHidden(!spoilerMemoryHidden, true),
+  };
+
+  function initHeader() {
+    const header = document.querySelector('.app-header--global');
+    const button = header?.querySelector('.header-menu-trigger');
+    if (!button || header.hasAttribute('data-header-ready')) return;
+    header.setAttribute('data-header-ready', '');
+    const settings = header.querySelector('.ui-settings-menu');
+    const nav = header.querySelector('.global-nav');
+    const actions = header.querySelector('.header-actions');
+    const search = header.querySelector('.global-search-trigger');
+    const narrow = matchMedia('(max-width: 900px)');
+    const mobile = matchMedia('(max-width: 760px)');
+    const layout = () => {
+      const focus = nav.contains(document.activeElement) ? document.activeElement : null;
+      if (mobile.matches) actions.before(nav);
+      else if (narrow.matches) actions.after(nav);
+      else search.before(nav);
+      focus?.focus();
+    };
+    narrow.addEventListener('change', layout);
+    mobile.addEventListener('change', layout);
+    layout();
+    const closed = () => button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => {
+      button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
+    });
+    document.addEventListener('click', event => {
+      if (!settings?.contains(event.target) && settings?.open) settings.open = false;
+      if (!header.contains(event.target) && !document.querySelector('dialog[open]')) closed();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      if (settings?.open) {
+        event.preventDefault();
+        settings.open = false;
+        settings.querySelector('summary').focus();
+      } else if (button.getAttribute('aria-expanded') === 'true') {
+        closed();
+        if (button.getClientRects().length) button.focus();
+      }
+    }, true);
+    let initial = spoilerMemoryHidden;
+    try {
+      const q = new URLSearchParams(location.search).get('spoiler');
+      if (q === '1' || q === 'hidden') initial = true;
+      else if (q === '0' || q === 'visible') initial = false;
+      else if (localStorage.getItem(SPOILER_KEY) === 'hidden') initial = true;
+    } catch (_) {}
+    const optedIn = ['1', 'hidden'].includes(new URLSearchParams(location.search).get('spoiler'));
+    setSpoilerHidden(initial, optedIn);
+    const carrySpoiler = event => {
+      if (!(event.target instanceof Element) || !spoilerMemoryHidden || canUseStorage()) return;
+      const link = event.target.closest('a[href]');
+      const href = link?.getAttribute('href');
+      if (href && !href.startsWith('#') && !link.hasAttribute('download')) link.href = spoilerHref(href);
+    };
+    document.addEventListener('click', carrySpoiler, true);
+    document.addEventListener('auxclick', carrySpoiler, true);
+    const btn = document.getElementById('btnSpoilerToggle');
+    if (btn) btn.addEventListener('click', () => window.GoViewerSpoiler.toggle());
+
+    window.addEventListener('storage', event => {
+      if (event.key === SPOILER_KEY) {
+        setSpoilerHidden(event.newValue === 'hidden', false);
+      }
+    });
+  }
+
+  window.GoViewerHeader = {init: initHeader};
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initHeader);
+  else initHeader();
+})();

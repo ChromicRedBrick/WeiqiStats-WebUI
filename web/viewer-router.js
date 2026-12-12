@@ -21,6 +21,7 @@
       orient: VALID_ORIENTS.includes(orient) ? orient : '',
       scope: VALID_SCOPES.includes(scope) ? scope : 'main',
       view: VALID_VIEWS.includes(view) ? view : 'chart',
+      tableScope: view === 'table' && params.get('table_scope') === 'global' ? 'global' : '',
       table: view === 'table' && (params.has('filters') || TABLE_PARAMS.some(key => params.has(key)))
         ? Object.fromEntries(TABLE_PARAMS.map(key => [key, params.get(key) || ''])) : null,
       match: params.get('match') || '',
@@ -53,8 +54,16 @@
       }
     }
     if (next.view !== undefined) {
-      if (next.view === 'table') url.searchParams.set('view', 'table');
+      if (VALID_VIEWS.includes(next.view)) url.searchParams.set('view', next.view);
       else url.searchParams.delete('view');
+    }
+    if (next.tableScope !== undefined) {
+      if (next.view === 'table' && next.tableScope === 'global' && next.ed &&
+          (!next.table?.filter_ed || next.table.filter_ed === next.ed)) {
+        url.searchParams.set('table_scope', 'global');
+      } else {
+        url.searchParams.delete('table_scope');
+      }
     }
     if (next.match !== undefined) {
       if (next.match) url.searchParams.set('match', next.match);
@@ -86,7 +95,7 @@
       return false;
     }
     try {
-      if (opts.push) history.pushState({tableScroll: history.state?.tableScroll}, '', url);
+      if (opts.push) history.pushState(null, '', url);
       else history.replaceState(history.state, '', url);
       return true;
     } catch (_) {

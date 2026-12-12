@@ -185,7 +185,7 @@
     });
   }
 
-  function render({stage, canvas, flag, showMatch, showPlayer, highlightPlayer, onToggleCollapse}) {
+  function render({stage, canvas, flag, showMatch, showPlayer, highlightPlayer, collapsed = false, onToggleCollapse}) {
     if (!stage || !canvas) return null;
     const flagHtml = (value, match) => (typeof flag === 'function' ? flag(value, match) : '');
     const matchById = new Map();
@@ -214,12 +214,17 @@
     `;
 
     const toggleBtn = section.querySelector('.group-double-toggle');
-    toggleBtn?.addEventListener('click', () => {
-      const collapsed = section.classList.toggle('is-collapsed');
-      toggleBtn.textContent = collapsed ? '展开小组赛' : '收起小组赛';
-      toggleBtn.setAttribute('aria-expanded', String(!collapsed));
-      onToggleCollapse?.(collapsed);
-      if (!collapsed) drawConnectors(canvas, stage);
+    const applyCollapsed = hidden => {
+      section.classList.toggle('is-collapsed', hidden);
+      toggleBtn.textContent = hidden ? '展开小组赛' : '收起小组赛';
+      toggleBtn.setAttribute('aria-expanded', String(!hidden));
+    };
+    applyCollapsed(collapsed);
+    toggleBtn.addEventListener('click', () => {
+      const next = !section.classList.contains('is-collapsed');
+      applyCollapsed(next);
+      onToggleCollapse?.(next);
+      if (!next) drawConnectors(canvas, stage);
     });
 
     bindCardEvents(section, matchById, {showMatch, showPlayer, highlightPlayer});

@@ -470,7 +470,7 @@
               flags.info(player.nationality).name || ''].filter(Boolean).join(' · '),
             iconHtml: player.nationality ? flags.html({nationality: player.nationality}) : svg('person'),
             run: () => {
-              if (standalone || spoilerHidden()) location.href = spoilerHref('player.html?id=' + encodeURIComponent(player.id));
+              if (standalone || spoilerHidden()) location.href = window.GoViewerSpoiler.href('player.html?id=' + encodeURIComponent(player.id));
               else window.showPlayer(player.id);
             }
           }));
@@ -501,7 +501,7 @@
             badge: edition.id === currentEdition() ? '当前' : '',
             icon: 'calendar',
             run: () => {
-              if (standalone) location.href = spoilerHref('tournaments.html?ed=' + encodeURIComponent(edition.id));
+              if (standalone) location.href = window.GoViewerSpoiler.href('tournaments.html?ed=' + encodeURIComponent(edition.id));
               else if (window.GoViewerEditor?.enabled()) window.GoViewerEditor.open('editions', edition.id);
               else window.GoViewerNavigate?.loadEdition?.(edition.id);
             }
@@ -809,7 +809,10 @@
   // 在各子页脚本初始化前挂载统一顶栏与「界面设置」下拉。
   function mountStandaloneHeader() {
     const {standalonePage: active} = document.body.dataset;
+    const hasBoard = ['annual', 'player', 'h2h', 'compare'].includes(active) &&
+      !document.body.classList.contains('player-opponents-page');
     const navItems = [
+      {key: 'home', label: '首页', href: 'index.html'},
       {key: 'tournaments', label: '赛事资料', href: 'tournaments.html'},
       {key: 'annual', label: '年度对局', href: 'annual.html'},
       {key: 'players', label: '人物档案', href: 'players.html'},
@@ -922,6 +925,7 @@
                   <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
                 </div>
               </div>
+              ${hasBoard ? `
               <div class="ui-settings-row">
                 <span class="ui-settings-label">棋盘</span>
                 <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋盘">
@@ -929,58 +933,37 @@
                   <button class="view-toggle-btn" data-board-option="plain" type="button" aria-pressed="false">素色</button>
                   <button class="view-toggle-btn" data-board-option="contrast" type="button" aria-pressed="false">高对比</button>
                 </div>
-              </div>
-              <div class="ui-settings-row">
-                <label class="ui-settings-check"><input type="checkbox" data-export-light-toggle> <span>导出始终浅色</span></label>
-              </div>
+              </div>` : ''}
             </div>
           </details>
         </div>
       </details>`;
     const header = document.createElement('header');
-    header.className = 'app-header app-header--standalone';
+    header.className = 'app-header app-header--standalone app-header--global';
     const compactProfile = active === 'player';
-    const searchButton = `<button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">${shortcutLabel}</kbd></button>`;
+    const linksId = compactProfile ? 'playerGlobalLinks' : 'globalNav';
+    const actionsId = compactProfile ? 'playerGlobalActions' : 'globalActions';
     header.innerHTML = `
-      <a class="header-brand header-brand-link" href="index.html">
-        <div class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></div>
-        <div class="title-group"><span class="brand-title">经纬·WeiqiStats</span></div>
+      <a class="header-brand header-brand-link" href="index.html" aria-label="返回首页">
+        <span class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></span>
+        <span class="brand-title">经纬·WeiqiStats</span>
       </a>
-      ${compactProfile ? searchButton : ''}
-      ${compactProfile ? '<button id="playerGlobalMenu" class="btn btn-sm player-global-menu" type="button" aria-expanded="false" aria-controls="playerGlobalLinks playerGlobalActions">菜单</button>' : ''}
-      <nav class="global-nav"${compactProfile ? ' id="playerGlobalLinks"' : ''} aria-label="全局导航">${navHtml}</nav>
-      <div class="header-actions"${compactProfile ? ' id="playerGlobalActions"' : ''}>
-        ${!compactProfile ? searchButton : ''}
+      <nav class="global-nav" id="${linksId}" aria-label="全局导航">${navHtml}</nav>
+      <button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">${shortcutLabel}</kbd></button>
+      <button id="${compactProfile ? 'playerGlobalMenu' : 'btnNavToggle'}" class="btn header-menu-trigger" type="button" aria-expanded="false" aria-controls="${linksId} ${actionsId}">菜单</button>
+      <div class="header-actions" id="${actionsId}">
         <button type="button" class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" aria-pressed="false" title="隐藏胜负及可推知结果的内容，按区块揭示">防剧透</button>
-        <button type="button" class="btn btn-sm" id="btnExpandAll" data-expand-all hidden>展开全部</button>
         ${settingsMenuHtml}
       </div>`;
     document.body.insertBefore(header, document.body.firstChild);
-    const menu = header.querySelector('#playerGlobalMenu');
-    if (menu) {
-      const close = () => menu.setAttribute('aria-expanded', 'false');
-      menu.addEventListener('click', () => {
-        const opened = menu.getAttribute('aria-expanded') === 'true';
-        menu.setAttribute('aria-expanded', String(!opened));
-      });
-      document.addEventListener('click', event => {
-        if (!header.contains(event.target) && menu.getAttribute('aria-expanded') === 'true'
-            && !document.querySelector('#commandDialog[open]')) close();
-      });
-      document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || menu.getAttribute('aria-expanded') !== 'true'
-            || header.querySelector('#uiSettingsMenu[open]') || document.querySelector('dialog[open]')) return;
-        close();
-        if (menu.getClientRects().length) menu.focus();
-      });
-    }
+    window.GoViewerHeader?.init();
   }
 
   function initUiSettingsMenu() {
     const menu = document.getElementById('uiSettingsMenu');
     const panel = menu?.querySelector('.ui-settings-panel');
-    if (panel && window.GoViewerFlags && !panel.querySelector('[data-flag-basis]')) {
-      panel.insertAdjacentHTML('afterbegin', `
+    if (panel && !document.body.classList.contains('home-page') && window.GoViewerFlags && !panel.querySelector('[data-flag-basis]')) {
+      panel.querySelector('.ui-settings-row').insertAdjacentHTML('afterend', `
         <div class="ui-settings-row">
           <span class="ui-settings-label">棋手旗帜</span>
           <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋手旗帜">
@@ -1001,7 +984,7 @@
       window.addEventListener('go:flag-basis-changed', sync);
       sync();
     }
-    if (panel && window.GoViewerFlags && !panel.querySelector('[data-opp-region-basis]')) {
+    if (panel?.querySelector('[data-flag-basis]') && !panel.querySelector('[data-opp-region-basis]')) {
       panel.querySelector('[data-flag-basis]')?.closest('.ui-settings-row').insertAdjacentHTML('afterend', `
         <div class="ui-settings-row">
           <span class="ui-settings-label">对手地区统计</span>
@@ -1024,8 +1007,8 @@
       window.addEventListener('go:opponent-region-basis-changed', sync);
       sync();
     }
-    if (panel && !panel.querySelector('[data-current-rank-pref]')) {
-      panel.querySelector('[data-export-light-toggle]').closest('.ui-settings-row').insertAdjacentHTML('beforebegin', `
+    if (panel && !document.body.classList.contains('home-page') && !panel.querySelector('[data-current-rank-pref]')) {
+      panel.querySelector('.ui-settings-advanced-body')?.insertAdjacentHTML('afterbegin', `
         <div class="ui-rank-settings">
           <label class="ui-settings-check" title="对局优先显示赛时段位，未载时回退当前段位"><input type="checkbox" data-current-rank-pref="enabled">显示段位</label>
           <fieldset class="ui-rank-scopes" data-current-rank-scopes aria-label="显示场合">
@@ -1061,33 +1044,24 @@
       bar.append(title, dismiss);
       panel.prepend(bar);
     }
-    document.addEventListener('click', event => {
-      if (menu.open && !menu.contains(event.target)) {
-        menu.open = false;
-      }
-    });
-    document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !menu.open) return;
-      menu.open = false;
-      if (summary) summary.focus();
-    });
   }
 
   if (document.body?.dataset.standalonePage) {
     mountStandaloneHeader();
   }
 
-  function initExpandAll(button) {
-    const content = button.closest('dialog') || document.querySelector('main');
+  function initExpandAll(button, content = document.getElementById(button.getAttribute('aria-controls'))) {
+    content ||= button.closest('dialog') || document.querySelector('main');
     if (!content) return;
     if (content.id) button.setAttribute('aria-controls', content.id);
     const isVisible = entry => {
       const control = entry.matches('details') ? entry.querySelector('summary') : entry;
       return control?.getClientRects().length && getComputedStyle(control).visibility === 'visible'
+        && !control.matches(':disabled, [aria-disabled="true"]') && !control.closest('[inert]')
         && !entry.parentElement.closest('details:not([open])');
     };
     const entries = () => [...content.querySelectorAll('[data-expand-entry]')].filter(isVisible);
-    const isClosed = entry => entry.matches('details:not([open]), [aria-expanded="false"]:not(:disabled)');
+    const isClosed = entry => entry.matches('details:not([open]), [aria-expanded="false"]');
     const openDetails = scope => {
       for (const details of scope.querySelectorAll('details[data-expand-entry]:not([open])')) {
         if (details.open || !isVisible(details)) continue;
@@ -1098,113 +1072,76 @@
     };
     const sync = () => {
       const visible = entries();
-      button.toggleAttribute('hidden', visible.length === 0);
-      button.disabled = !visible.some(isClosed);
+      if (!visible.length && document.activeElement === button) {
+        const heading = content.querySelector('h1, h2, h3') || document.getElementById('btnViewChart');
+        if (heading && !heading.matches('button')) heading.tabIndex = -1;
+        heading?.focus({preventScroll: true});
+      }
+      button.toggleAttribute('hidden', !visible.length);
+      const label = !visible.length || visible.some(isClosed) ? '展开全部' : '收起全部';
+      if (button.textContent !== label) button.textContent = label;
     };
     let frame = 0;
     const scheduleSync = () => {
-      if (frame) return;
+      if (frame || !button.isConnected) return;
       frame = requestAnimationFrame(() => {frame = 0; sync();});
     };
-    new MutationObserver(scheduleSync).observe(content, {
+    const observer = new MutationObserver(scheduleSync);
+    observer.observe(content, {
       subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded', 'open', 'hidden']
     });
+    content.closest('details')?.addEventListener('toggle', scheduleSync);
     window.addEventListener('resize', scheduleSync);
+    window.addEventListener('go:spoiler-changed', scheduleSync);
     button.addEventListener('click', () => {
+      const visible = entries();
+      const expand = visible.some(isClosed);
+      const eventName = expand ? 'go:expand-all' : 'go:collapse-all';
+      const scroller = content.closest('#viewport, .app-container') || document.scrollingElement;
+      const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+      const nearest = visible.find(entry => entry.getBoundingClientRect().bottom > top);
+      const anchor = nearest?.closest('[data-series-id], [data-tie-id], [data-match-id], details[id], section[id]') || nearest;
+      const anchorAttribute = ['data-series-id', 'data-tie-id', 'data-match-id', 'id']
+        .find(attribute => anchor?.hasAttribute(attribute));
+      const anchorSelector = anchorAttribute
+        ? '[' + anchorAttribute + '="' + CSS.escape(anchor.getAttribute(anchorAttribute)) + '"]' : '';
+      const anchorTop = anchor?.getBoundingClientRect().top;
+      if (!expand) {
+        for (const details of visible.filter(entry => entry.matches('details[open]')).reverse()) {
+          details.open = false;
+          details.dispatchEvent(new Event(eventName));
+        }
+      }
       const batches = new Map();
-      for (const entry of entries().filter(isClosed)) {
-        if (entry.matches('details')) continue;
+      for (const entry of visible.filter(entry => !entry.matches('details') && isClosed(entry) === expand)) {
         const batch = entry.closest('[data-expand-batch]');
         if (!batch) { entry.click(); continue; }
         if (!batches.has(batch)) batches.set(batch, []);
         batches.get(batch).push(entry);
       }
-      for (const [batch, controls] of batches) {
-        batch.dispatchEvent(new CustomEvent('go:expand-all', {detail: controls}));
+      for (const [batch, controls] of batches) batch.dispatchEvent(new CustomEvent(eventName, {detail: controls}));
+      if (expand) openDetails(content);
+      if (anchor) {
+        const candidates = [anchor, anchorSelector && content.querySelector(anchorSelector),
+          content.querySelector('h1, h2, h3')];
+        const current = candidates.find(node => node?.getClientRects?.().length);
+        if (current) scroller.scrollTop += current.getBoundingClientRect().top - anchorTop;
       }
-      openDetails(content);
       sync();
     });
     sync();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('go:spoiler-changed', scheduleSync);
+    };
   }
+  window.GoViewerExpandAll = initExpandAll;
 
   /* ---------------------------------------------------------
      全站防剧透模式：隐藏胜负结果，支持点击单局/卡片单独揭示，
      并在存储受限场景通过 URL ?spoiler=1 在站内导航间安全透传。
      --------------------------------------------------------- */
-  const SPOILER_KEY = 'go_viewer_spoiler_v1';
-  let spoilerMemoryHidden = (document.body && document.body.dataset && document.body.dataset.spoiler === 'hidden') || false;
-
-  function canUseStorage() {
-    try {
-      const k = '__go_spoiler_probe__';
-      localStorage.setItem(k, '1');
-      localStorage.removeItem(k);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function spoilerHref(href) {
-    if (!spoilerMemoryHidden || canUseStorage()) return href;
-    const url = new URL(href, location.href);
-    if (url.origin !== location.origin || !/^https?:$/.test(url.protocol)) return href;
-    url.searchParams.set('spoiler', '1');
-    return url.href;
-  }
-
-  function syncSpoilerLinks(hidden) {
-    if (canUseStorage()) return;
-    document.querySelectorAll('.app-header--standalone .global-nav a[href], .app-header--standalone .header-brand-link[href]').forEach(link => {
-      try {
-        const url = new URL(link.getAttribute('href'), location.href);
-        if (hidden) url.searchParams.set('spoiler', '1');
-        else url.searchParams.delete('spoiler');
-        link.setAttribute('href', url.pathname.split('/').pop() + url.search + url.hash);
-      } catch (_) {}
-    });
-  }
-
-  function syncSpoilerButton(hidden) {
-    const btn = document.getElementById('btnSpoilerToggle');
-    if (!btn) return;
-    btn.classList.toggle('is-active', hidden);
-    btn.setAttribute('aria-pressed', String(hidden));
-    btn.textContent = hidden ? '已防剧透' : '防剧透';
-    btn.title = hidden ? '防剧透已开启：点击关闭并显示全部赛果' : '隐藏胜负及可推知结果的内容，按区块揭示';
-  }
-
-  function setSpoilerHidden(hidden, persist = true) {
-    const next = Boolean(hidden);
-    spoilerMemoryHidden = next;
-    if (document.body) {
-      document.body.dataset.spoiler = next ? 'hidden' : 'visible';
-      if (!next) {
-        document.querySelectorAll('.spoiler-revealed').forEach(el => el.classList.remove('spoiler-revealed'));
-      }
-    }
-    // Apply runtime, unified preferences, and cross-tab state together.
-    const pref = next ? 'hidden' : 'visible';
-    if (window.GoViewerPrefs?.get?.()?.spoiler !== pref) {
-      window.GoViewerPrefs?.update?.({spoiler: pref}, {keepPreset: true, persist, source: 'spoiler'});
-    }
-    if (persist) {
-      try { localStorage.setItem(SPOILER_KEY, next ? 'hidden' : 'visible'); } catch (_) {}
-      const url = new URL(location.href);
-      if (url.searchParams.has('spoiler') || url.searchParams.get('preset') === 'spoiler' || !canUseStorage()) {
-        url.searchParams.set('spoiler', next ? '1' : '0');
-        try { history.replaceState(history.state, '', url); } catch (_) {}
-      }
-    }
-    syncSpoilerButton(next);
-    syncSpoilerLinks(next);
-    try {
-      window.dispatchEvent(new CustomEvent('go:spoiler-changed', {detail: {hidden: next}}));
-    } catch (_) {}
-    return next;
-  }
-
   // Local reveals are UI-only and reset when navigating to a different view.
   const spoilerSections = [
     ['#viewport', '对阵图', '后续轮次的名单、连线和擂台次序可能透露胜者。'],
@@ -1256,7 +1193,7 @@
         spoilerGates.delete(target);
       }
     }
-    if (!spoilerMemoryHidden) return;
+    if (!window.GoViewerSpoiler.isHidden()) return;
     for (const [selector, label, hint] of spoilerSections) {
       const target = document.querySelector(selector);
       if (!target || spoilerGates.has(target)) continue;
@@ -1289,41 +1226,17 @@
   function refreshSpoilerProtection() {
     resetSpoilerSections();
     installSpoilerSections();
-    if (!spoilerMemoryHidden) return;
+    if (!window.GoViewerSpoiler.isHidden()) return;
     for (const dialog of document.querySelectorAll(spoilerExportControls)) {
       if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close();
     }
   }
 
-  window.GoViewerSpoiler = {
-    isHidden: () => spoilerMemoryHidden,
-    resetSection: resetSpoilerSection,
-    set: setSpoilerHidden,
-    setHidden: setSpoilerHidden,
-    toggle: () => setSpoilerHidden(!spoilerMemoryHidden, true)
-  };
-
   function initSpoiler() {
-    let initial = spoilerMemoryHidden;
-    try {
-      const q = new URLSearchParams(location.search).get('spoiler');
-      if (q === '1' || q === 'hidden') initial = true;
-      else if (q === '0' || q === 'visible') initial = false;
-      else if (localStorage.getItem(SPOILER_KEY) === 'hidden') initial = true;
-    } catch (_) {}
-    const optedIn = ['1', 'hidden'].includes(new URLSearchParams(location.search).get('spoiler'));
-    setSpoilerHidden(initial, optedIn);
-    const carrySpoiler = event => {
-      if (!(event.target instanceof Element) || !spoilerMemoryHidden || canUseStorage()) return;
-      const link = event.target.closest('a[href]');
-      const href = link?.getAttribute('href');
-      if (href && !href.startsWith('#') && !link.hasAttribute('download')) link.href = spoilerHref(href);
-    };
-    document.addEventListener('click', carrySpoiler, true);
-    document.addEventListener('auxclick', carrySpoiler, true);
+    window.GoViewerSpoiler.resetSection = resetSpoilerSection;
     installSpoilerSections();
     const spoilerObserver = new MutationObserver(records => {
-      if (!spoilerMemoryHidden) return;
+      if (!window.GoViewerSpoiler.isHidden()) return;
       // Status/count text updates do not require rescanning the page.
       if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1))) installSpoilerSections();
     });
@@ -1332,20 +1245,11 @@
     window.addEventListener('go:spoiler-changed', refreshSpoilerProtection);
     // Defense in depth for shortcuts and already-open export dialogs.
     document.addEventListener('click', event => {
-      if (!spoilerMemoryHidden || !(event.target instanceof Element)) return;
+      if (!window.GoViewerSpoiler.isHidden() || !(event.target instanceof Element)) return;
       if (!event.target.closest(spoilerExportControls)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
-
-    const btn = document.getElementById('btnSpoilerToggle');
-    if (btn) btn.addEventListener('click', () => window.GoViewerSpoiler.toggle());
-
-    window.addEventListener('storage', event => {
-      if (event.key === SPOILER_KEY) {
-        setSpoilerHidden(event.newValue === 'hidden', false);
-      }
-    });
 
     function restoreTitles(rootEl = document) {
       rootEl.querySelectorAll('[data-spoiler-title]').forEach(el => {
@@ -1362,7 +1266,7 @@
 
     // 悬停/聚焦未揭示的防剧透区域时临时移出原生 title，防止浏览器原生提示框直接剧透赛果或名次。
     function stripMaskedTitles(event) {
-      if (!spoilerMemoryHidden || !(event.target instanceof Element)) return;
+      if (!window.GoViewerSpoiler.isHidden() || !(event.target instanceof Element)) return;
       const el = event.target.closest('[title]');
       if (!el) return;
       if (el.closest('.spoiler-revealed')) return;
@@ -1390,7 +1294,7 @@
     // - 各类历史对局列表：点击赛果区揭示该局胜负，且绝不拦截「棋谱」或「定位」链接；
     // - 棋谱弹窗、冠亚台、近 10 局、交锋汇总：点击对应遮罩块即可单独揭示。
     document.addEventListener('click', event => {
-      if (!spoilerMemoryHidden || !(event.target instanceof Element)) return;
+      if (!window.GoViewerSpoiler.isHidden() || !(event.target instanceof Element)) return;
       const source = event.target;
 
       // 放行棋谱链接与定位链接，保证防剧透下可直接打开棋谱复盘
@@ -1504,7 +1408,7 @@
 
   function init() {
     initUiSettingsMenu();
-    document.querySelectorAll('[data-expand-all]').forEach(initExpandAll);
+    document.querySelectorAll('[data-expand-all]').forEach(button => initExpandAll(button));
     initSidebar();
     initSpoiler();
     initCommands();

@@ -18,54 +18,152 @@
 </head>
 <body class="home-page">
   <script src="viewer-theme-boot.js"></script>
-  <header class="app-header app-header--standalone">
-    <a class="header-brand header-brand-link" href="index.html" aria-current="page">
+  <header class="app-header app-header--standalone app-header--global">
+    <a class="header-brand header-brand-link" href="index.html" aria-label="返回首页">
       <span class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></span>
       <span class="brand-title">经纬·WeiqiStats</span>
     </a>
-    <nav class="global-nav" aria-label="全局导航">
+    <nav class="global-nav" id="globalNav" aria-label="全局导航">
       <a class="nav-link is-active" href="index.html" aria-current="page">首页</a>
       <a class="nav-link" id="btnNavTournaments" href="tournaments.html">赛事资料</a>
       <a class="nav-link" id="btnNavAnnual" href="annual.html">年度对局</a>
       <a class="nav-link" id="btnPeople" href="players.html">人物档案</a>
       <a class="nav-link" id="btnRatings" href="ratings.html">等级分</a>
     </nav>
-    <div class="header-actions">
-      <button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">Ctrl K</kbd></button>
-      <div id="homeTheme" hidden>
-      <details class="ui-settings-menu">
-        <summary class="btn btn-sm ui-settings-trigger">外观</summary>
-        <div class="ui-settings-panel">
-          <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
-            <button class="view-toggle-btn" data-theme-option="light" type="button" aria-pressed="false">浅色</button>
-            <button class="view-toggle-btn" data-theme-option="dark" type="button" aria-pressed="false">深色</button>
-            <button class="view-toggle-btn" data-theme-option="auto" type="button" aria-pressed="false">跟随系统</button>
+    <button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">Ctrl K</kbd></button>
+    <button class="btn header-menu-trigger" id="btnNavToggle" type="button" aria-expanded="false" aria-controls="globalNav globalActions">菜单</button>
+    <div class="header-actions" id="globalActions">
+      <button class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" type="button" aria-pressed="false" title="隐藏胜负及可推知结果的内容，按区块揭示">防剧透</button>
+      <details class="ui-settings-menu" id="uiSettingsMenu">
+        <summary class="btn btn-sm ui-settings-trigger" id="btnUiSettings" aria-haspopup="true">界面设置</summary>
+        <div class="ui-settings-panel" role="group" aria-label="界面设置">
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">外观主题</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="外观主题">
+              <button class="view-toggle-btn" id="btnThemeLight" data-theme-option="light" type="button" aria-pressed="false" title="浅色外观">浅色</button>
+              <button class="view-toggle-btn" id="btnThemeDark" data-theme-option="dark" type="button" aria-pressed="false" title="深色外观">深色</button>
+              <button class="view-toggle-btn" id="btnThemeAuto" data-theme-option="auto" type="button" aria-pressed="false" title="跟随系统外观">跟随系统</button>
+            </div>
           </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">密度</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="密度">
+              <button class="view-toggle-btn" data-density-option="compact" type="button" aria-pressed="true">紧凑</button>
+              <button class="view-toggle-btn" data-density-option="standard" type="button" aria-pressed="false">标准</button>
+              <button class="view-toggle-btn" data-density-option="comfortable" type="button" aria-pressed="false">宽松</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <label class="ui-settings-label" for="rngFontScale">字号</label>
+            <div class="ui-settings-slider-wrap">
+              <input class="ui-settings-range" id="rngFontScale" data-font-scale-range type="range" min="90" max="125" step="5" value="100" aria-label="字号">
+              <span class="ui-settings-value" data-font-scale-value>100%</span>
+              <button class="btn btn-sm ui-settings-reset" data-font-scale-reset type="button" title="恢复默认字号" disabled>重置</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">纸面色调</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="纸面色调">
+              <button class="view-toggle-btn" data-tone-option="paper" type="button" aria-pressed="true" title="温润宣纸档案底色（默认）">宣纸</button>
+              <button class="view-toggle-btn" data-tone-option="snow" type="button" aria-pressed="false" title="接近纯白的洁净纸面">净白</button>
+              <button class="view-toggle-btn" data-tone-option="neutral" type="button" aria-pressed="false" title="清爽淡灰中性底色">素白</button>
+              <button class="view-toggle-btn" data-tone-option="celadon" type="button" aria-pressed="false" title="清淡竹青青瓷底色">青瓷</button>
+              <button class="view-toggle-btn" data-tone-option="parchment" type="button" aria-pressed="false" title="复古缃黄棋谱纸面">缃黄</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">界面字体</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面字体">
+              <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="true" title="全站默认使用思源黑体">思源黑体</button>
+              <button class="view-toggle-btn" data-ui-font-option="serif" type="button" aria-pressed="false" title="全站使用思源宋体">思源宋体</button>
+              <button class="view-toggle-btn" data-ui-font-option="kai" type="button" aria-pressed="false" title="全站使用霞鹜文楷">霞鹜文楷</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">主色</span>
+            <div class="ui-settings-accents" role="group" aria-label="主色">
+              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="黛蓝" aria-pressed="true" title="黛蓝"></button>
+              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="群青" aria-pressed="false" title="群青"></button>
+              <button class="ui-accent-dot" data-accent-option="sky" type="button" aria-label="天青" aria-pressed="false" title="天青"></button>
+              <button class="ui-accent-dot" data-accent-option="teal" type="button" aria-label="松石" aria-pressed="false" title="松石"></button>
+              <button class="ui-accent-dot" data-accent-option="violet" type="button" aria-label="紫棠" aria-pressed="false" title="紫棠"></button>
+              <button class="ui-accent-dot" data-accent-option="plum" type="button" aria-label="梅绛" aria-pressed="false" title="梅绛"></button>
+              <button class="ui-accent-dot" data-accent-option="amber" type="button" aria-label="榧木" aria-pressed="false" title="榧木"></button>
+              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="水墨" aria-pressed="false" title="水墨"></button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">对局配色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="对局配色">
+              <button class="view-toggle-btn" data-result-color-option="off" type="button" aria-pressed="true" title="对局列表与对阵图默认使用素色，仅以字重区分胜者">素色</button>
+              <button class="view-toggle-btn" data-result-color-option="on" type="button" aria-pressed="false" title="对局列表与对阵图以红胜绿负标示">红绿</button>
+            </div>
+          </div>
+          <div class="ui-settings-row">
+            <span class="ui-settings-label">表格底色</span>
+            <div class="view-toggle-group ui-settings-group" role="group" aria-label="表格底色">
+              <button class="view-toggle-btn" data-table-zebra-option="on" type="button" aria-pressed="true" title="启用奇偶双色交错底色，便于横向核对长行">交错</button>
+              <button class="view-toggle-btn" data-table-zebra-option="off" type="button" aria-pressed="false" title="使用统一纯白或纯黑底色">纯色</button>
+            </div>
+          </div>
+          <details class="ui-settings-advanced" id="uiSettingsAdvanced">
+            <summary class="ui-settings-advanced-summary">更多设置</summary>
+            <div class="ui-settings-advanced-body">
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">预设</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
+                  <button class="view-toggle-btn" data-preset-option="archive" type="button" aria-pressed="true" title="档案（浅色紧凑）">档案</button>
+                  <button class="view-toggle-btn" data-preset-option="reading" type="button" aria-pressed="false" title="阅读（随系统标准）">阅读</button>
+                  <button class="view-toggle-btn" data-preset-option="present" type="button" aria-pressed="false" title="演示（深色大字）">演示</button>
+                  <button class="view-toggle-btn" data-preset-option="spoiler" type="button" aria-pressed="false" title="观赛（隐藏赛果）">观赛</button>
+                  <button class="view-toggle-btn" data-preset-option="print" type="button" aria-pressed="false" title="打印（素色浅底）">打印</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">标题字体</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="标题字体">
+                  <button class="view-toggle-btn" data-title-font-option="inherit" type="button" aria-pressed="false" title="标题跟随正文字体">同正文</button>
+                  <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="true" title="标题使用思源宋体">宋体</button>
+                  <button class="view-toggle-btn" data-title-font-option="kai" type="button" aria-pressed="false" title="标题使用霞鹜文楷">文楷</button>
+                  <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用思源黑体">黑体</button>
+                </div>
+              </div>
+              <div class="ui-settings-row ui-settings-row--width">
+                <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
+                <div class="ui-settings-slider-wrap">
+                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
+                  <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
+                  <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
       </details>
-      </div>
     </div>
   </header>
   <main class="home-main" id="homeMain">
-    <h1>经纬围棋·WeiqiStats</h1>
-    <p class="home-intro">国际围棋赛事档案 — 查找赛事、职业对局、棋手档案和等级分。</p>
+    <div class="home-masthead">
+      <h1>经纬围棋·WeiqiStats</h1>
+      <p class="home-intro">查阅围棋赛事、历届对局、棋手档案和等级分</p>
+    </div>
     <nav class="home-entries" aria-label="资料入口">
       <a class="home-card home-card--primary" href="tournaments.html">
-        <strong>赛事资料</strong><span>浏览赛事与历届赛况，查看对局、晋级图和棋谱。</span>
+        <strong>赛事资料</strong><span>查历届赛况、晋级图和棋谱</span>
       </a>
       <a class="home-card" href="annual.html">
-        <strong>年度对局</strong><span>按年份查找职业对局与赛果。</span>
+        <strong>年度对局</strong><span>按年份查对局与赛果</span>
       </a>
       <a class="home-card" href="players.html">
-        <strong>人物档案</strong><span>查看棋手资料、头衔与生涯战绩。</span>
+        <strong>人物档案</strong><span>查棋手资料、头衔与生涯战绩</span>
       </a>
       <a class="home-card" href="ratings.html">
-        <strong>等级分</strong><span>查看等级分榜单和历史走势。</span>
+        <strong>等级分</strong><span>查历史榜单与分数走势</span>
       </a>
     </nav>
     <nav class="home-tools" aria-label="对比工具">
-      <a class="btn" href="head-to-head.html">对手交锋</a>
-      <a class="btn" href="compare.html">多棋手对比</a>
+      <a class="home-card home-card--tool" href="head-to-head.html"><strong>对手交锋</strong><span>查两位棋手的交手记录</span></a>
+      <a class="home-card home-card--tool" href="compare.html"><strong>多棋手对比</strong><span>比较多位棋手的战绩</span></a>
     </nav>
   </main>
 

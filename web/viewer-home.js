@@ -2,18 +2,17 @@
 (function () {
   'use strict';
   const trigger = document.getElementById('btnCommand');
-  const control = document.getElementById('homeTheme');
-  if (control && window.GoViewerTheme) {
-    const firstTheme = document.body.dataset.themePref;
-    window.GoViewerTheme.init({buttonsRoot: control, fallback: firstTheme});
-    window.GoViewerTheme.apply(firstTheme, {buttonsRoot: control, persist: false});
-    control.hidden = false;
-  }
+  const settings = document.getElementById('uiSettingsMenu');
+  window.GoViewerTheme?.init({buttonsRoot: settings});
+  window.GoViewerUiStyle?.init();
+  window.GoViewerUiWidth?.init({controlsRoot: settings});
+  window.GoViewerPrefs?.init({controlsRoot: settings});
   if (!trigger) return;
   const source = new URL(document.currentScript.src);
   const osKey = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K';
   trigger.querySelector('kbd').textContent = osKey;
   trigger.title = '全站搜索（' + osKey + '）';
+  trigger.setAttribute('aria-keyshortcuts', (osKey === '⌘K' ? 'Meta+K' : 'Control+K') + ' /');
   trigger.hidden = false;
   const asset = name => {
     const url = new URL(name, source);

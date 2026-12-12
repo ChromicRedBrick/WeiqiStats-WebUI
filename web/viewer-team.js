@@ -1418,12 +1418,13 @@
       if (loose.length) {
         const section = document.createElement('section'); section.className = 'team-unassigned';
         section.innerHTML = `<h3>${groups.length ? '其他对局' : '本轮对局'}</h3><p class="team-scope-note">${groups.length ? '未归入团体场次的对局。' : '按轮次展示各局赛果。'}</p>`;
-        if (groups.length && !state.loose) {
-          section.insertAdjacentHTML('beforeend', button('loose', `查看 ${loose.length} 局`));
+        if (groups.length) {
+          section.insertAdjacentHTML('beforeend', button('loose', state.loose ? '收起其他对局' : `查看 ${loose.length} 局`));
           const control = section.querySelector('[data-team-action="loose"]');
           control.setAttribute('data-expand-entry', '');
-          control.setAttribute('aria-expanded', 'false');
-        } else {
+          control.setAttribute('aria-expanded', String(state.loose));
+        }
+        if (!groups.length || state.loose) {
           const page = Math.min(state.gamePage, Math.max(0, Math.ceil(loose.length / PAGE_SIZE) - 1)); state.gamePage = page;
           const games = document.createElement('div'); games.className = 'team-games-grid';
           loose.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).forEach(g => appendGame(games, g, g.bracket_code || '对局'));
@@ -1433,14 +1434,19 @@
         block.append(section);
       }
       block.setAttribute('data-expand-batch', '');
-      block.addEventListener('go:expand-all', event => {
+      const toggleBatches = event => {
+        const expand = event.type === 'go:expand-all';
         for (const control of event.detail) {
           const tie = control.closest('[data-tie-id]');
-          if (tie) state.expanded.add(tie.dataset.tieId);
-          else if (control.dataset.teamAction === 'loose') state.loose = true;
+          if (tie) {
+            if (expand) state.expanded.add(tie.dataset.tieId);
+            else state.expanded.delete(tie.dataset.tieId);
+          } else if (control.dataset.teamAction === 'loose') state.loose = expand;
         }
         rerender();
-      });
+      };
+      block.addEventListener('go:expand-all', toggleBatches);
+      block.addEventListener('go:collapse-all', toggleBatches);
     } else block.insertAdjacentHTML('beforeend', '<p>暂无轮次资料。</p>');
     bindPager(block, 'player', state.playerPage, s.players.length);
 
@@ -1531,7 +1537,9 @@
     function appendGame(parent, game, label, showDate = true) {
       const wrapper = document.createElement('div'); wrapper.className = 'team-game';
       wrapper.innerHTML = `<div class="wiki-game-heading"><span>${esc(label)}</span>${showDate ? `<span>${esc(M.dateLabel(game.date))}</span>` : ''}</div>`;
-      wrapper.append(mode === 'wiki' ? wikiGame(game, 0, {singleGame: true}) : modernGame(game, false, false, true));
+      const card = mode === 'wiki' ? wikiGame(game, 0, {singleGame: true}) : modernGame(game, false, false, true);
+      card.style.removeProperty('top');
+      wrapper.append(card);
       if (M.matchStatus(game) !== 'decided') wrapper.insertAdjacentHTML('beforeend', `<p class="team-game-status">${esc(M.matchResult(game))}</p>`);
       parent.append(wrapper);
     }
@@ -1545,7 +1553,7 @@
       const action = el.dataset.teamAction;
       if (['bracket', 'overview', 'teams', 'round', 'schedule'].includes(action)) state.view = action;
       else if (action === 'prev' || action === 'next') {state.round = s.rounds[roundIndex + (action === 'next' ? 1 : -1)].id; state.gamePage = 0; state.loose = false;}
-      else if (action === 'loose') state.loose = true;
+      else if (action === 'loose') state.loose = !state.loose;
       rerender();
     });
   }

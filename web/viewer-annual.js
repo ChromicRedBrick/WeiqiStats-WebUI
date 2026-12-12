@@ -12,7 +12,6 @@
   const $ = id => document.getElementById(id);
   const DEFAULT_PAGE_SIZE = 50;
   const VALID_PAGE_SIZES = new Set([25, 50, 100]);
-  const QUICK_YEAR_LIMIT = 10;
   const VALID_STATUSES = new Set(['decided', 'no_result', 'scheduled', 'pending']);
   const VALID_SORTS = new Set(['date_desc', 'date_asc']);
   const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final', 'exhibition']);
@@ -221,8 +220,7 @@
   function renderYearControls() {
     const data = state.yearsData;
     const select = $('annualYearSelect');
-    const chips = $('annualYearChips');
-    if (!select || !chips) return;
+    if (!select) return;
     if (!data) {
       const key = state.year;
       const label = key === 'unknown' ? '年份未知' : key ? key + ' 年' : '正在加载年份…';
@@ -242,13 +240,6 @@
     select.innerHTML = options.join('') || '<option value="">暂无年份记录</option>';
     select.value = state.year;
     select.disabled = options.length === 0;
-
-    const quickItems = years.slice(0, QUICK_YEAR_LIMIT);
-    chips.innerHTML = quickItems.map(item => {
-      const key = String(item.year);
-      const active = key === state.year;
-      return `<button type="button" class="annual-year-chip${active ? ' is-active' : ''}" data-annual-year="${E(key)}" aria-pressed="${active ? 'true' : 'false'}">${E(key)}<span class="annual-year-chip-count">${formatNumber(visibleYearStats(item).match_count)}</span></button>`;
-    }).join('');
   }
 
   function renderYearHeading() {
@@ -314,11 +305,6 @@
     if ($('annualSort')) $('annualSort').value = state.sort;
     if ($('annualPageSize')) $('annualPageSize').value = String(state.pageSize);
     if ($('annualSgfOnly')) $('annualSgfOnly').checked = state.sgf;
-    document.querySelectorAll('#annualYearChips .annual-year-chip').forEach(btn => {
-      const active = btn.dataset.annualYear === state.year;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
     const isAll = !state.category && !state.tournament && state.stage === 'all' && !state.month
       && !state.dateFrom && !state.dateTo && !state.country && !state.q && !state.status
       && !state.showScheduled && !state.sgf && state.sort === 'date_desc';
@@ -595,16 +581,6 @@
   function bindEvents() {
     $('annualYearSelect')?.addEventListener('change', event => {
       state.year = event.target.value;
-      syncMonthBoundsForYear();
-      applyFilterChange({push: true, resetPage: true});
-    });
-
-    $('annualYearChips')?.addEventListener('click', event => {
-      const btn = event.target instanceof Element ? event.target.closest('[data-annual-year]') : null;
-      if (!btn) return;
-      const nextYear = btn.dataset.annualYear || '';
-      if (!nextYear || nextYear === state.year) return;
-      state.year = nextYear;
       syncMonthBoundsForYear();
       applyFilterChange({push: true, resetPage: true});
     });

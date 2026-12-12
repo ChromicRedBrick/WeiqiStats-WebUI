@@ -347,7 +347,7 @@
     const lastVal = Number(vals[vals.length - 1]).toFixed(1);
     el.innerHTML = `
       <div class="player-hero-sparkline-head">
-        <span>${E(sysName)}走势</span>
+        <span>等级分走势${sysName ? `（${E(sysName)}）` : ''}</span>
         <strong>${E(lastVal)}</strong>
       </div>
       <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">
