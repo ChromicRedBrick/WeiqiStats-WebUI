@@ -177,10 +177,6 @@
         </button>
         <button class="btn catalog-close" id="closeEditionCatalog" type="button">关闭</button>
       </div>
-      <details class="sidebar-library-summary">
-        <summary id="dataSummaryShort">资料总量</summary>
-        <p id="dataSummary">加载中…</p>
-      </details>
       <div class="catalog-bar" id="catalogControls">
         <input id="catalogSearchInput" class="catalog-search-input" type="search" aria-label="搜索赛事、年份或届次" placeholder="搜赛事、年份或届次" autocomplete="off">
         <button id="catalogFilterToggle" class="catalog-filter-btn" type="button" aria-expanded="false" aria-controls="catalogFilterPanel"><span>筛选</span><span id="catalogFilterBadge" class="catalog-filter-badge" hidden>0</span></button>
@@ -222,7 +218,7 @@
       </details>
       <div id="catalogSubheader" class="catalog-subheader" hidden></div>
       <div class="aside-list" id="editionList"></div>
-      <div class="sidebar-footer">经纬围棋·WeiqiStats · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a> · <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a> · <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form></div>
+      <div class="sidebar-footer">经纬围棋·WeiqiStats · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a> · <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a> · <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form> · <button type="button" class="site-footer-link" data-about-data aria-haspopup="dialog">关于数据</button></div>
       <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="调整赛事目录宽度" aria-controls="editionList" aria-valuemin="13" aria-valuemax="26" aria-valuenow="17.25" tabindex="0" title="拖动调整宽度；双击恢复默认"></div>
     </aside>
 
@@ -407,16 +403,17 @@
           <button class="btn" id="tableNext" type="button">下一页</button>
         </div>
       </section>
-
       <footer class="site-footer site-footer--workspace" aria-label="站点信息">
         <div class="site-footer-inner">
           <span>经纬围棋·WeiqiStats</span>
+          <button type="button" class="site-footer-link" data-about-data aria-haspopup="dialog">关于数据</button>
+
           <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
           <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
           <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
+
         </div>
       </footer>
-
     </main>
   </div>
 
@@ -569,5 +566,6 @@
   <script src="viewer-sgf.js"></script>
   <script src="viewer-export-loader.js"></script>
   <script src="viewer-shell.js"></script>
+  <script src="viewer-about-data.js" defer></script>
 </body>
 </html>

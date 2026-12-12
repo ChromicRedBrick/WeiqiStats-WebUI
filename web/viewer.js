@@ -214,7 +214,6 @@
             const notice = document.getElementById('viewerNotice');
             const summary = document.getElementById('dataSummary');
             if (notice) notice.textContent = publicMode ? '公开资料服务暂时不可用，请稍后重试。' : '读取数据失败，请确认查看器服务仍在运行后刷新。';
-            if (summary) summary.textContent = '资料加载失败';
             return;
           }
         }
@@ -259,7 +258,6 @@
 
         if (isEmptyLibrary) {
           // 全新空库是合法状态：给出可执行的下一步，而不是误报“数据文件缺失”。
-          document.getElementById('dataSummary').textContent = '暂无赛事资料';
           document.getElementById('sidebarCount').textContent = '0 项赛事';
           document.getElementById('bannerTitle').textContent = '暂无赛事资料';
           document.getElementById('viewerNotice').textContent = publicMode ? '暂无赛事资料。' : '当前数据工作区为空，请先导入数据。';
@@ -275,14 +273,6 @@
           return;
         }
 
-        if (bootStats) {
-          document.getElementById('dataSummary').textContent = `${bootStats.tournaments || 0} 项赛事 · ${bootStats.editions || 0} 届 · ${(bootStats.matches || 0).toLocaleString('zh-CN')} 局已录赛果`;
-        } else {
-          const matches = Object.values(allData).flatMap(d => d.rounds.flatMap(r => r.matches));
-          document.getElementById('dataSummary').textContent = `${new Set(indexList.map(e => e.tournament_id)).size} 项赛事 · ${indexList.length} 届 · ${matches.filter(M.hasResult).length.toLocaleString('zh-CN')} 局已录赛果`;
-        }
-        document.getElementById('dataSummaryShort').textContent =
-          document.getElementById('dataSummary').textContent.split(' · ').slice(1).join(' · ');
         currentEditionId = targetId;
         // Apply view mode & orientation
         syncViewModeButtons(allData[currentEditionId]);
@@ -4161,31 +4151,32 @@
         const canvasRect = canvas.getBoundingClientRect();
         const actualZoom = canvasRect.width / Math.max(1, canvas.offsetWidth) || zoomLevel || 1;
         const coord = (rect, key) => (rect[key] - (key === 'left' || key === 'right' ? canvasRect.left : canvasRect.top)) / actualZoom;
+        const startKey = vertical ? 'top' : 'left';
+        const endKey = vertical ? 'bottom' : 'right';
+        const laneMaxKey = vertical ? 'right' : 'bottom';
+        const laneMinKey = vertical ? 'left' : 'top';
+        const wMax = Math.max(...winners.map(el => coord(connectorAnchor(el), laneMaxKey)));
+        const lMin = Math.min(...losers.map(el => coord(connectorAnchor(el), laneMinKey)));
+        if (!(lMin > wMax + 12)) return;
+
+        const stageRects = stages.map(s => s.getBoundingClientRect());
+        const start = Math.min(...stageRects.map(rect => coord(rect, startKey)));
+        const stageEnd = Math.max(...stageRects.map(rect => coord(rect, endKey)));
+        // The grand final is shared by both lanes. Stop before the first final card
+        // (including a series container), rather than running through the last stage.
+        const finals = [...canvas.querySelectorAll('.wiki-finals-node, .finals-container, [data-double-lane="final"]')]
+          .filter(el => el.getClientRects().length);
+        const finalStart = Math.min(...finals.map(el => coord(el.getBoundingClientRect(), startKey)));
+        const end = Math.min(stageEnd, finalStart - 8);
+        if (end <= start) return;
+
         const divider = document.createElement('div');
+        divider.className = 'double-lane-divider ' + (vertical ? 'is-vertical' : 'is-horizontal');
         divider.setAttribute('aria-hidden', 'true');
-        if (vertical) {
-          const wMax = Math.max(...winners.map(el => coord(connectorAnchor(el), 'right')));
-          const lMin = Math.min(...losers.map(el => coord(connectorAnchor(el), 'left')));
-          if (!(lMin > wMax + 12)) return;
-          const x = (wMax + lMin) / 2;
-          const y0 = Math.min(...stages.map(s => coord(s.getBoundingClientRect(), 'top')));
-          const y1 = Math.max(...stages.map(s => coord(s.getBoundingClientRect(), 'bottom')));
-          divider.className = 'double-lane-divider is-vertical';
-          divider.style.left = `${x.toFixed(1)}px`;
-          divider.style.top = `${y0.toFixed(1)}px`;
-          divider.style.height = `${Math.max(120, y1 - y0).toFixed(1)}px`;
-        } else {
-          const wMax = Math.max(...winners.map(el => coord(connectorAnchor(el), 'bottom')));
-          const lMin = Math.min(...losers.map(el => coord(connectorAnchor(el), 'top')));
-          if (!(lMin > wMax + 12)) return;
-          const y = (wMax + lMin) / 2;
-          const x0 = Math.min(...stages.map(s => coord(s.getBoundingClientRect(), 'left')));
-          const x1 = Math.max(...stages.map(s => coord(s.getBoundingClientRect(), 'right')));
-          divider.className = 'double-lane-divider is-horizontal';
-          divider.style.left = `${x0.toFixed(1)}px`;
-          divider.style.top = `${y.toFixed(1)}px`;
-          divider.style.width = `${Math.max(120, x1 - x0).toFixed(1)}px`;
-        }
+        const middle = (wMax + lMin) / 2;
+        divider.style.left = (vertical ? middle : start).toFixed(1) + 'px';
+        divider.style.top = (vertical ? start : middle).toFixed(1) + 'px';
+        divider.style[vertical ? 'height' : 'width'] = (end - start).toFixed(1) + 'px';
         divider.innerHTML = '<span class="double-lane-label is-winner">胜者组</span><span class="double-lane-label is-loser">败者组</span>';
         canvas.appendChild(divider);
       }

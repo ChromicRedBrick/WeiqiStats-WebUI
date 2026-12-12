@@ -8972,6 +8972,25 @@ html.standalone-document body { height: auto; min-height: 100dvh; overflow: visi
   }
 }
 
+.about-data-dialog {
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: var(--space-5);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  color: var(--text-main);
+}
+
+.about-data-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.about-data-dialog h2 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
+.about-data-dialog p { margin: var(--space-2) 0; }
+.about-data-facts { margin: var(--space-3) 0; }
+.about-data-facts div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) 0; }
+.about-data-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.about-data-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+
 /* 棋手页、对手交锋页与对阵排布方向样式已拆分至 viewer-player.css / viewer-h2h.css / viewer-bracket-orient.css。 */
 
 /* ==========================================================================

@@ -147,6 +147,7 @@ body.annual-page {
 /* --- 筛选区（轻底托单行高频 + 更多筛选折叠） ----------------------------- */
 
 .annual-card.annual-filters {
+  container: annual-filters / inline-size;
   padding: .6rem .85rem;
   border: 1px solid var(--border-color);
   border-radius: var(--ui-card-radius);
@@ -154,8 +155,8 @@ body.annual-page {
 }
 
 .annual-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) auto auto minmax(9rem, 1.35fr) auto;
   align-items: center;
   gap: .45rem .65rem;
 }
@@ -203,13 +204,18 @@ body.annual-page {
   white-space: nowrap;
 }
 
-.annual-query-field {
-  flex: 1 1 13.5rem;
-  min-width: 11rem;
-  max-width: 22rem;
+.annual-query-field,
+.annual-inline-field,
+.annual-inline-field select {
+  min-width: 0;
+}
+
+.annual-tournament-field select {
+  flex: 1;
 }
 
 .annual-query-field input[type="search"] {
+  display: block;
   width: 100%;
   min-width: 0;
 }
@@ -234,10 +240,11 @@ body.annual-page {
 }
 
 .annual-filter-actions {
-  margin-left: auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: .4rem;
+  white-space: nowrap;
 }
 
 .annual-filter-actions .btn {
@@ -445,20 +452,25 @@ body.annual-page {
     padding: 1rem .85rem 3rem;
   }
 
-  .annual-query-field {
-    flex: 1 1 100%;
-    max-width: none;
-  }
-
-  .annual-filter-actions {
-    margin-left: 0;
-    width: 100%;
-    justify-content: flex-end;
-  }
-
   .annual-filter-body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+@container annual-filters (max-width: 56rem) {
+  .annual-filter-bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  }
+
+  .annual-query-field { grid-column: 1; }
+  .annual-quick-presets { grid-column: 2 / -1; }
+}
+
+@container annual-filters (max-width: 36rem) {
+  .annual-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .annual-query-field,
+  .annual-quick-presets,
+  .annual-filter-actions { grid-column: 1 / -1; }
+  .annual-inline-field select { flex: 1; }
 }
 } /* end @layer page */
 
