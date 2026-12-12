@@ -437,19 +437,35 @@
       const key = page + ':' + size + (matrix ? ':matrix' : '');
       if (state.catalogPages.has(key)) return state.catalogPages.get(key);
       const payload = await request('/catalog', {page, page_size: size, matrix: matrix ? 1 : undefined});
-      state.catalogPages.set(key, payload);
+      if (dataVersion(payload) === state.version) state.catalogPages.set(key, payload);
       return payload;
     },
     async catalogAllPages(size, onPage, matrix = false) {
       const first = await this.catalogPage(1, size, matrix);
-      if (onPage) onPage(first.items || [], first.page || {});
+      const seen = new Set();
+      function append(payload, page) {
+        if (matrix) {
+          if (!Array.isArray(payload.items) || payload.page?.index !== page ||
+              payload.data_version !== first.data_version || payload.page.total !== first.page.total) {
+            throw new Error('生涯目录分页不一致');
+          }
+          for (const item of payload.items) {
+            if (seen.has(item.id)) throw new Error('生涯目录重复');
+            seen.add(item.id);
+          }
+        }
+        if (onPage) onPage(payload.items || [], payload.page || {});
+      }
+      append(first, 1);
       const total = (first.page && first.page.pages) || 1;
       const concurrency = matrix ? 4 : 1;
       for (let page = 2; page <= total; page += concurrency) {
         const batch = await Promise.all(Array.from({length: Math.min(concurrency, total - page + 1)},
           (_, offset) => this.catalogPage(page + offset, size, matrix)));
-        for (const payload of batch) if (onPage) onPage(payload.items || [], payload.page || {});
+        batch.forEach((payload, offset) => append(payload, page + offset));
       }
+      if (matrix && seen.size !== first.page.total) throw new Error('生涯目录数量不一致');
+      return first;
     },
     ensureEdition(id) {
       if (!id) return Promise.resolve(null);
@@ -728,7 +744,7 @@
     mode: MODE,
     isPublic: PUBLIC,
     isLazy: true,
-    get version() { return state.version; },
+    get currentVersion() { return state.version; },
     cacheStats() {
       return {editions: state.editions.size, bytes: state.editionBytes,
               catalogPages: state.catalogPages.size};

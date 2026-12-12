@@ -63,28 +63,6 @@
     }
     return rules.join('');
   }
-  function copyElementStyle(source, copy, requireFlag = false) {
-    const style = getComputedStyle(source);
-    for (const key of style) {
-      // Avoid logical/physical property duplicates overriding the export's crop offsets.
-      if (/^(margin|padding|border|inset)-(block|inline)|^(min-|max-)?(block|inline)-size$/.test(key)) continue;
-      copy.style.setProperty(key, style.getPropertyValue(key));
-    }
-    copy.style.setProperty('font-synthesis', 'auto');
-    copy.style.transition = 'none'; copy.style.animation = 'none'; copy.style.caretColor = 'transparent';
-    for (const attr of [...copy.attributes]) if (/^on/i.test(attr.name) || attr.name === 'id' || attr.name.startsWith('data-')) copy.removeAttribute(attr.name);
-    if (style.position === 'sticky') copy.style.position = 'static';
-    if (source.tagName === 'IMG') {
-      const embedded = window.GO_EXPORT_FLAGS?.[source.getAttribute('src')];
-      if (embedded) {
-        copy.setAttribute('src', embedded);
-        copy.removeAttribute('srcset');
-      } else if (requireFlag) {
-        throw new Error('旗帜导出资料缺失，请刷新页面后重试。');
-      }
-    }
-  }
-  window.GoViewerExportStyle = {copyElementStyle};
   async function affiliationNotes(data, canvas) {
     const flags = window.GoViewerFlags;
     if (!flags || !data?.rounds) return [];
@@ -166,6 +144,7 @@
     return [...notes.values()];
   }
   if (!document.getElementById('exportDialog')) return;
+  const {copyElementStyle} = window.GoViewerExportStyle;
   const escape = window.GoViewerModel.escape;
   const dialog = document.getElementById('exportDialog'), status = document.getElementById('exportStatus');
   const pngButton = document.getElementById('btnExportPng'), svgButton = document.getElementById('btnExportSvg');
@@ -396,8 +375,6 @@
       Object.assign(copy.style, {width: 'auto', whiteSpace: 'nowrap'});
     } else if (source.matches('.nongshim-teams-strip')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
-    } else if (source.matches('.nongshim-lanes') && source.style.gridTemplateRows) {
-      copy.style.gridTemplateRows = source.style.gridTemplateRows;
     } else if (source.matches('.nongshim-bracket, .nongshim-summary, .nongshim-header, .nongshim-header > div, .nongshim-kpis, .nongshim-section, .nongshim-sec-head, .nongshim-sec-title, .nongshim-lanes-card, .nongshim-detail-card, .nongshim-stage, .nongshim-stage-head, .nongshim-legend, .nongshim-team-card, .nongshim-team-head, .nongshim-team-name, .nongshim-roster-pips')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-view-title, .nongshim-meta, .nongshim-sec-head > h3, .nongshim-sec-sub, .nongshim-stage-head > *, .nongshim-legend > span, .nongshim-legend-badge, .nongshim-kpi, .nongshim-kpi-player, .nongshim-kpi-tie, .nongshim-team-left, .nongshim-team-score, .nongshim-team-record, .nongshim-roster-pip, .nongshim-roster-rec, .nongshim-rank-badge, .nongshim-champ-badge, .nongshim-out-badge, .nongshim-streak-badge, .nongshim-detail-badge, .nongshim-kifu-btn, .nongshim-lane-tail, .nongshim-lane-void')) {
@@ -658,73 +635,119 @@
     return '对阵图';
   }
 
-  function applyNongshimLanesExport(canvas, hideDetail) {
-    const bracket = canvas.querySelector('.nongshim-bracket[data-nongshim-layout="lanes"]');
-    const card = bracket?.querySelector('.nongshim-detail-card');
+  function layoutRelayDetails(bracket, widthLimit) {
+    const card = bracket.querySelector('.nongshim-detail-card');
     const table = card?.querySelector('.nongshim-detail');
-    if (!card || !table || hideDetail) return null;
-
-    const previousStyle = card.getAttribute('style');
-    const restoreStyle = () => {
-      if (previousStyle === null) card.removeAttribute('style');
-      else card.setAttribute('style', previousStyle);
-    };
-    const asSingleColumn = () => {
-      Object.assign(card.style, {width: 'fit-content', minWidth: '0', maxWidth: '100%'});
-      return {restore: restoreStyle};
-    };
-    const rows = [...table.tBodies[0].rows];
-    const games = rows.filter(row => row.classList.contains('nongshim-detail-row'));
-    if (games.length < 10) return asSingleColumn();
-
-    const split = Math.ceil(games.length / 2);
-    let boundary = rows.indexOf(games[split]);
-    // Carry the stage header with its opening game.
-    if (rows[boundary - 1]?.classList.contains('nongshim-detail-stage')) boundary -= 1;
-    const continuation = rows[boundary]?.classList.contains('nongshim-detail-stage') ? null
-      : rows.slice(0, boundary).reverse().find(row => row.classList.contains('nongshim-detail-stage'));
-    const makeColumn = (columnRows, previousStage) => {
-      const clone = card.cloneNode(false);
-      const t = table.cloneNode(false);
-      t.append(table.tHead.cloneNode(true));
-      const body = t.createTBody();
-      if (previousStage) {
-        const label = previousStage.cloneNode(true);
-        label.querySelector('strong')?.append('（续）');
-        body.append(label);
-      }
-      columnRows.forEach(row => body.append(row.cloneNode(true)));
-      clone.append(t);
-      return clone;
-    };
-    const columns = [makeColumn(rows.slice(0, boundary), null), makeColumn(rows.slice(boundary), continuation)];
-    const measure = document.createElement('div');
-    Object.assign(measure.style, {position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: 'max-content', display: 'flex'});
-    for (const column of columns) {
-      Object.assign(column.style, {width: 'max-content', minWidth: '0', maxWidth: 'none', flex: 'none'});
-      measure.append(column);
-    }
-    bracket.append(measure);
-    let natural;
-    try {
-      natural = columns.map(column => Math.ceil(column.getBoundingClientRect().width));
-    } finally {
-      measure.remove();
-    }
-    const laneCard = bracket.querySelector('.nongshim-lanes-card');
-    const available = Math.floor(laneCard?.getBoundingClientRect().width || 0);
+    if (!table) return;
+    const games = [...table.querySelectorAll('.nongshim-detail-row')];
+    // Measure all fields together, including the longest names, badges and results.
+    Object.assign(card.style, {width: 'max-content', minWidth: '0', maxWidth: 'none'});
+    const minWidth = Math.ceil(card.getBoundingClientRect().width) + 8;
     const gap = 16;
-    if (natural.some(n => n <= 0) || natural[0] + natural[1] + gap > available) return asSingleColumn();
-
-    for (const column of columns) {
-      Object.assign(column.style, {width: '100%', minWidth: '0', maxWidth: 'none'});
+    const capacity = Math.floor((widthLimit + gap) / (minWidth + gap));
+    // Aim for at most ten games per column, keeping short lists together.
+    const desired = games.length < 10 ? 1 : Math.max(2, Math.ceil(games.length / 10));
+    const count = Math.min(desired, capacity);
+    if (count < 2) {
+      card.style.width = 'fit-content';
+      return;
     }
     const grid = document.createElement('div');
     grid.className = 'nongshim-export-detail-grid';
-    Object.assign(grid.style, {display: 'grid', width: '100%', gridTemplateColumns: natural.map(n => 'minmax(' + n + 'px, 1fr)').join(' '), gap: gap + 'px', alignItems: 'start'});
-    grid.append(...columns);
+    Object.assign(grid.style, {display: 'grid', gridTemplateColumns: `repeat(${count}, minmax(${minWidth}px, 1fr))`,
+      gap: gap + 'px', alignItems: 'start'});
+    let stage, body, index = 0;
+    for (const row of [...table.tBodies[0].rows]) {
+      if (row.classList.contains('nongshim-detail-stage')) {
+        stage = row;
+        continue;
+      }
+      if (index === Math.ceil(grid.childElementCount * games.length / count)) {
+        const column = card.cloneNode(false);
+        column.style.width = '100%';
+        const t = table.cloneNode(false);
+        t.append(table.tHead.cloneNode(true));
+        body = t.createTBody();
+        column.append(t);
+        grid.append(column);
+      }
+      if (stage && (!body.rows.length || row.previousElementSibling === stage)) {
+        const label = stage.cloneNode(true);
+        if (row.previousElementSibling !== stage) label.querySelector('strong')?.append('（续）');
+        body.append(label);
+      }
+      body.append(row.cloneNode(true));
+      index++;
+    }
     card.replaceWith(grid);
-    return {restore() { grid.replaceWith(card); restoreStyle(); }};
+  }
+
+  function layoutRelayRosters(bracket) {
+    const lists = [...bracket.querySelectorAll('.nongshim-roster-pips:not(.is-single-row)')];
+    const sizes = lists.map(list => {
+      const widest = Math.max(1, ...[...list.children].map(pip => pip.getBoundingClientRect().width));
+      const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+      const capacity = Math.max(1, Math.floor((list.clientWidth + gap) / (widest + gap)));
+      const n = list.childElementCount;
+      return Math.ceil(n / Math.ceil(n / capacity));
+    });
+    lists.forEach((list, i) => {
+      if (sizes[i] && sizes[i] < list.childElementCount) {
+        Object.assign(list.style, {display: 'grid', gridTemplateColumns: `repeat(${sizes[i]}, minmax(0, 1fr))`});
+      } else list.style.flexWrap = 'nowrap';
+    });
+  }
+
+  function applyNongshimLanesExport(canvas, hideDetail, data) {
+    const source = canvas.querySelector('.nongshim-bracket[data-nongshim-layout="lanes"]');
+    if (!source) return null;
+    const bracket = source.cloneNode(true);
+    const restore = () => bracket.replaceWith(source);
+    source.replaceWith(bracket);
+    try {
+      const lane = bracket.querySelector('.nongshim-lanes');
+      const unit = parseFloat(getComputedStyle(bracket).fontSize);
+      // Use the actual grid track widths at export scale, independent of the viewport.
+      const laneLimit = 132 * unit;
+      const detailLimit = 180 * unit;
+      const label = lane.querySelector('.nongshim-lane-name')?.getBoundingClientRect().width || 0;
+      const span = lane.getBoundingClientRect().width - label;
+      const count = Math.ceil(span / Math.max(unit, laneLimit - label));
+      if (count > 1) {
+        const team = window.GoViewerTeam;
+        const rows = team.laneRows(team.nongshimModel(data), count);
+        lane.closest('.nongshim-lanes-card').outerHTML = rows.map(model =>
+          team.renderLaneCard({model, flag: window.GoViewerFlags.html})).join('');
+      }
+      if (hideDetail) bracket.querySelector('.nongshim-detail-section')?.remove();
+      else layoutRelayDetails(bracket, detailLimit);
+      layoutRelayRosters(bracket);
+      return {restore};
+    } catch (error) {
+      restore();
+      throw error;
+    }
+  }
+
+  // Inline styles, removed controls and font fallback can change the clone's
+  // height. Measure it outside the viewer's CSS, as it appears in foreignObject.
+  function fitRelaySnapshot(wrapper, crop, padding) {
+    const host = document.createElement('div');
+    Object.assign(host.style, {all: 'initial', position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
+    host.attachShadow({mode: 'closed'}).append(wrapper);
+    document.body.append(host);
+    try {
+      const top = crop.getBoundingClientRect().top;
+      const content = crop.querySelectorAll('.nongshim-bracket, .nongshim-lanes, .nongshim-detail, .nongshim-team-card');
+      const bottom = Math.max(...Array.from(content, el => el.getBoundingClientRect().bottom));
+      crop.style.height = Math.ceil(bottom - top + padding) + 'px';
+      wrapper.style.height = 'auto';
+      const height = Math.ceil(wrapper.getBoundingClientRect().height);
+      wrapper.style.height = height + 'px';
+      return height;
+    } finally {
+      host.remove();
+    }
   }
 
   async function snapshot() {
@@ -769,7 +792,7 @@
       leagueExport = applyLeagueExport(canvas, context);
       groupDoubleExport = applyGroupDoubleExport(canvas);
       teamGridExport = applyTeamGridExport(canvas);
-      nongshimLanesExport = applyNongshimLanesExport(canvas, hideNongshimDetail);
+      nongshimLanesExport = applyNongshimLanesExport(canvas, hideNongshimDetail, context.data);
       await frame(); window.prepareBracketExport();
       await window.GoViewerFlags?.loadHistories?.();
       const notes = showAffiliationNotes?.checked !== false ? await affiliationNotes(context.data, canvas) : [];
@@ -890,12 +913,13 @@
       Object.assign(footer.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
       document.body.appendChild(footer); const footerHeight = Math.ceil(footer.getBoundingClientRect().height); footer.remove();
       Object.assign(footer.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
-      const totalHeight = headerHeight + height + footerHeight;
+      let totalHeight = headerHeight + height + footerHeight;
       const wrapper = document.createElement('div'); wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
       Object.assign(wrapper.style, {width: width + 'px', height: totalHeight + 'px', background, color: text, fontFamily: font, margin: '0', padding: '0', overflow: 'hidden'});
       const crop = document.createElement('div');
       Object.assign(crop.style, {width: width + 'px', height: height + 'px', position: 'relative', overflow: 'hidden'});
       crop.append(copy); wrapper.append(header, crop, footer);
+      if (nongshimLanesExport) totalHeight = fitRelaySnapshot(wrapper, crop, padding);
       const serialized = new XMLSerializer().serializeToString(wrapper);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalHeight}" viewBox="0 0 ${width} ${totalHeight}">
         <title>${escape(context.title)}</title><rect width="100%" height="100%" fill="${background}"/>
@@ -997,7 +1021,7 @@
       updateHeaderStyle();
     }
   }
-  document.getElementById('btnExportBracket').onclick = () => {
+  window.GoViewerOpenExport = () => {
     const exportBtn = document.getElementById('btnExportBracket');
     const canvas = document.getElementById('canvas');
     if (exportBtn?.hidden || (canvas?.dataset.mainList === 'true' && !canvas.querySelector('.round-col, .draw-board'))) return;

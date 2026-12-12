@@ -12,6 +12,7 @@
     'viewer-sgf.js',
   ];
   let sgfLoadPromise = null;
+  let openSequence = 0;
 
   function ensureStylesheet(href) {
     const url = window.GoViewerUI.assetUrl(href);
@@ -19,6 +20,7 @@
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = url;
+    link.onerror = () => link.remove();
     document.head.appendChild(link);
   }
 
@@ -77,7 +79,7 @@
         </div>
         <div class="match-tabs" id="matchTabs" role="tablist" hidden>
           <button class="match-tab" id="matchTabInfo" type="button" role="tab" aria-selected="false" aria-controls="matchDialogBody" hidden>对局资料</button>
-          <button class="match-tab active" id="matchTabSgf" type="button" role="tab" aria-selected="true" aria-controls="sgfPanel" hidden>棋谱</button>
+          <button class="match-tab active" id="matchTabSgf" type="button" role="tab" aria-selected="true" aria-controls="sgfPanel">棋谱</button>
         </div>
         <div id="matchDialogBody" class="modal-body" role="tabpanel" aria-labelledby="matchTabInfo" hidden></div>
         <div id="sgfPanel" class="sgf-panel" role="tabpanel" aria-labelledby="matchTabSgf"></div>
@@ -123,6 +125,7 @@
   function openInPlace(matchId, href, title) {
     const dialog = ensureDialog();
     if (!dialog) return false;
+    const sequence = ++openSequence;
     const titleEl = document.getElementById('matchDialogTitle');
     if (titleEl) titleEl.textContent = title || '棋谱浏览';
     const archiveLink = document.getElementById('sgfOpenInArchive');
@@ -140,10 +143,10 @@
     if (panel) panel.innerHTML = '<p class="sgf-loading" role="status">正在加载棋谱组件…</p>';
     if (!dialog.open) dialog.showModal();
     ensureSgfAssets().then(loaded => {
-      if (!dialog.open) return;
+      if (!dialog.open || sequence !== openSequence) return;
       loaded.openMatch(matchId);
     }).catch(() => {
-      if (!dialog.open || !panel) return;
+      if (!dialog.open || sequence !== openSequence || !panel) return;
       const safeHref = href ? String(href).replace(/"/g, '&quot;') : 'tournaments.html';
       panel.innerHTML = `<p class="sgf-message error" role="alert">棋谱组件加载失败。<a class="btn btn-small" href="${safeHref}">在赛事页打开</a></p>`;
     });

@@ -2038,24 +2038,52 @@
   let careerReady = false;
   let indexById = new Map();
 
-  async function publicCareerMatches(playerId) {
+  async function publicCareerMatches(playerId, signal) {
+    const load = page => dataClient.search({player: playerId, page, page_size: 100, sort: 'date_asc',
+      matrix_entries: '1', matrix_compact: '1'}, {signal});
+    const first = await load(1);
     const matches = [];
-    let page = 1;
-    for (;;) {
-      const result = await dataClient.search({player: playerId, page, page_size: 100, sort: 'date_asc', matrix_entries: '1'});
-      matches.push(...(result.items || []));
-      if (!result.page || !result.page.has_more) break;
-      page += 1;
+    const count = first.page?.pages;
+    if (!Number.isInteger(count)) throw new Error('生涯对局分页无效');
+    function append(result, page) {
+      if (!Array.isArray(result.items) || result.page?.index !== page || result.page.pages !== count
+          || result.page.total !== first.page.total || result.data_version !== first.data_version) {
+        throw new Error('生涯对局分页不一致');
+      }
+      matches.push(...result.items);
     }
-    return matches;
+    append(first, 1);
+    for (let page = 2; page <= count; page += 3) {
+      const batch = await Promise.all(Array.from({length: Math.min(3, count - page + 1)},
+        (_, offset) => load(page + offset)));
+      batch.forEach((result, offset) => append(result, page + offset));
+    }
+    if (matches.length !== first.page.total || new Set(matches.map(item => item.id)).size !== matches.length) {
+      throw new Error('生涯对局数量不一致');
+    }
+    return {matches, version: first.data_version};
   }
 
   async function hydratePublicCareer(player) {
     const directory = [];
-    const [, matches] = await Promise.all([
-      dataClient.catalogAllPages(100, items => directory.push(...items), true),
-      publicCareerMatches(player.id),
-    ]);
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    window.addEventListener('pagehide', cancel);
+    let matches;
+    try {
+      const [catalog, games] = await Promise.all([
+        dataClient.catalogAllPages(100, items => directory.push(...items), true),
+        publicCareerMatches(player.id, controller.signal),
+      ]);
+      if (controller.signal.aborted || catalog.data_version !== games.version ||
+          (games.version && dataClient.currentVersion !== games.version)) {
+        throw new Error('资料版本已更新');
+      }
+      matches = games.matches;
+    } finally {
+      window.removeEventListener('pagehide', cancel);
+      cancel();
+    }
     index.splice(0, index.length, ...directory);
     indexById = new Map(index.map(item => [item.id, item]));
     const byEdition = new Map();

@@ -10618,7 +10618,34 @@ body.export-capture[data-view-mode] .round-col.team-results.nongshim-results {
 
 /* The export's stage grid must size its frame, not overflow a viewport-sized frame. */
 body.export-capture[data-view-mode] .round-col.team-results.nongshim-results[data-nongshim-layout="lanes"] {
+  width: min-content;
   max-width: none;
+}
+.export-capture #canvas .nongshim-lanes-card + .nongshim-lanes-card {
+  margin-top: var(--space-3);
+}
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] .nongshim-summary,
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] .nongshim-header > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] .nongshim-summary {
+  justify-content: space-between;
+}
+.export-capture #canvas .nongshim-bracket[data-nongshim-layout="lanes"] :is(.nongshim-header, .nongshim-meta) {
+  margin: 0;
+}
+.export-capture #canvas .nongshim-lane-stage {
+  white-space: normal;
+  text-wrap: balance;
+}
+.export-capture #canvas .nongshim-lane-stage strong {
+  white-space: nowrap;
+}
+.export-capture #canvas .nongshim-lane-bar > .nongshim-bar-name {
+  flex-shrink: 0;
 }
 .export-capture #canvas .nongshim-lanes-card {
   width: max-content;

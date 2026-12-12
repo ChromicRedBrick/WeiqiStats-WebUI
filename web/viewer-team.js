@@ -269,7 +269,7 @@
       const region = String(entry.team?.region || '').trim().toUpperCase();
       let token = '--team-fallback';
       let alt = false;
-      if (primaryTokens[region]) {
+      if (primaryTokens[region] && (regionCounts.get(region) || 0) < 2) {
         const count = regionCounts.get(region) || 0;
         regionCounts.set(region, count + 1);
         alt = count > 0;
@@ -743,7 +743,50 @@
     </section>`;
   }
 
-  function renderLanes({model, flag, selectedGame}) {
+  // Keep the original game numbers and streak totals. Only the grid coordinates
+  // and visible date ranges are local to a printed row.
+  function laneRows(model, count) {
+    const {games} = model;
+    if (count <= 1 || games.length < 2) return [model];
+    const starts = new Set(model.stages.map(stage => stage.games[0]));
+    const rows = [];
+    let from = 0;
+    for (let left = Math.min(count, games.length); left > 0; left--) {
+      const ideal = from + (games.length - from) / left;
+      let end = Math.ceil(ideal);
+      if (left > 1) {
+        // Prefer nearby stage breaks, then a change of winner, over splitting a streak.
+        const score = i => Math.abs(i - ideal) + (starts.has(games[i]) ? -1.5 : 0)
+          + (games[i].streakId && games[i].streakId === games[i - 1].streakId ? 2 : 0);
+        for (let i = Math.max(from + 1, Math.floor(ideal) - 2); i <= Math.min(games.length - left + 1, Math.ceil(ideal) + 2); i++) {
+          if (score(i) < score(end)) end = i;
+        }
+      }
+      const offset = games[from].gridCol - 2;
+      const local = new Map(games.slice(from, end).map(g => [g, {...g, gridCol: g.gridCol - offset}]));
+      const visible = group => group.games.filter(g => local.has(g)).map(g => local.get(g));
+      const stages = model.stages.flatMap(stage => {
+        const part = visible(stage);
+        if (!part.length) return [];
+        const continued = !local.has(stage.games[0]);
+        return [{...stage, games: part, title: stage.title + (continued ? '（续）' : ''),
+          shortRange: shortStageRange(part), gapCol: part[0].gridCol === 2 ? null : stage.gapCol - offset}];
+      });
+      const streaks = model.streaks.flatMap(s => {
+        const part = visible(s);
+        if (!part.length) return [];
+        const finished = local.has(s.games.at(-1));
+        return [{...s, games: part, continues: !finished, isLive: finished && s.isLive,
+          isChampionStreak: finished && s.isChampionStreak}];
+      });
+      rows.push({...model, games: [...local.values()], stages, streaks,
+        tailCol: left === 1 && model.tailCol ? model.tailCol - offset : null});
+      from = end;
+    }
+    return rows;
+  }
+
+  function renderLaneCard({model, flag, selectedGame}) {
     const teamById = new Map(model.teams.map(t => [t.team.id, t]));
     const colTokens = ['minmax(6.25rem, max-content)'];
     for (let sIdx = 0; sIdx < model.stages.length; sIdx++) {
@@ -834,7 +877,7 @@
       const tip = `${s.player?.name_zh || '—'}（${s.team?.name_zh || ''}）${s.length >= 2 ? `${s.length}连胜` : '1胜'}`;
       segments.forEach((seg, segIdx) => {
         const isLastSeg = segIdx === segments.length - 1;
-        const badge = isLastSeg && s.length >= 2 ? `<span class="nongshim-streak-badge">${s.length}连胜</span>` : '';
+        const badge = isLastSeg && s.length >= 2 ? `<span class="nongshim-streak-badge">${s.continues ? '续 ↓' : s.length + '连胜'}</span>` : '';
         const champ = isLastSeg && s.isChampionStreak ? '<span class="nongshim-champ-badge">夺冠</span>' : '';
         const isAltLane = (teamEntry.lane - 1) % 2 === 1;
         const fadeSpan = isLastSeg && s.isLive ? '<span class="nongshim-bar-fade" aria-hidden="true"></span>' : '';
@@ -845,6 +888,14 @@
       }
     }
 
+    return `<div class="nongshim-lanes-card">
+        <div class="team-table-scroll nongshim-lanes-scroll" role="region" aria-label="擂台进程图" tabindex="0">
+          <div class="nongshim-lanes${model.games.length > 10 ? ' is-compact' : ''}" style="grid-template-columns:${colTokens.join(' ')};grid-template-rows:auto auto repeat(${Math.max(1, model.teams.length)}, 3.85rem)">${parts.join('')}</div>
+        </div>
+      </div>`;
+  }
+
+  function renderLanes(options) {
     return `<section class="nongshim-section" aria-labelledby="nongshimLanesTitle">
       <div class="nongshim-sec-head nongshim-lanes-head">
         <div class="nongshim-sec-title"><h3 id="nongshimLanesTitle">擂台进程</h3><span class="nongshim-sec-sub is-interactive">点击局次或节点可定位明细</span></div>
@@ -854,11 +905,7 @@
           <span>✕ 被淘汰</span>
         </div>
       </div>
-      <div class="nongshim-lanes-card">
-        <div class="team-table-scroll nongshim-lanes-scroll" role="region" aria-label="擂台进程图" tabindex="0">
-          <div class="nongshim-lanes${model.games.length > 10 ? ' is-compact' : ''}" style="grid-template-columns:${colTokens.join(' ')};grid-template-rows:auto auto repeat(${Math.max(1, model.teams.length)}, 3.85rem)">${parts.join('')}</div>
-        </div>
-      </div>
+      ${renderLaneCard(options)}
     </section>`;
   }
 
@@ -1502,7 +1549,7 @@
       rerender();
     });
   }
-  const api = {season, nongshimModel, hasNongshimTies, formatNongshimResult, render, revealMatch};
+  const api = {season, nongshimModel, hasNongshimTies, formatNongshimResult, laneRows, renderLaneCard, render, revealMatch};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerTeam = api;
 })(typeof window === 'undefined' ? globalThis : window);
