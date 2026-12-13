@@ -2081,7 +2081,7 @@
     let matches;
     try {
       const [catalog, games] = await Promise.all([
-        dataClient.catalogAllPages(100, items => directory.push(...items), true),
+        dataClient.catalogAllPages(100, items => directory.push(...items), true, {signal: controller.signal}),
         publicCareerMatches(player.id, controller.signal),
       ]);
       if (controller.signal.aborted || catalog.data_version !== games.version ||

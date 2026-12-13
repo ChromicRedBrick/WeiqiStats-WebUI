@@ -114,6 +114,22 @@
     return text ? '?' + text : '';
   }
 
+  // Matrix directory and game pages share one queue while the API is busy.
+  // A deferred page retries once with the normal response contract.
+  let matrixBusyUntil = 0;
+  let matrixTail = Promise.resolve();
+
+  function queuedMatrixPage(url, init) {
+    const task = matrixTail.then(async () => {
+      init.signal?.throwIfAborted?.();
+      await new Promise(resolve => setTimeout(resolve, 80 + Math.random() * 80));
+      init.signal?.throwIfAborted?.();
+      return fetch(url, init);
+    });
+    matrixTail = task.then(() => {}, () => {});
+    return task;
+  }
+
   async function request(path, params, options) {
     const url = API + path + query(params);
     const init = {
@@ -123,7 +139,22 @@
     if (options?.signal || options?.controller) init.signal = options.signal || options.controller.signal;
     let response;
     try {
-      response = await fetch(url, init);
+      const matrix = (path === '/catalog' && params?.matrix === 1) ||
+        (path === '/matches' && params?.matrix_compact === '1' && params?.matrix_entries === '1');
+      if (!matrix) {
+        response = await fetch(url, init);
+      } else {
+        init.priority = 'low';
+        if (Date.now() < matrixBusyUntil) {
+          response = await queuedMatrixPage(url, init);
+        } else {
+          response = await fetch(url, {...init, headers: {...init.headers, 'X-Matrix-Priority': 'background'}});
+          if (response.status === 202) {
+            matrixBusyUntil = Date.now() + 5000;
+            response = await queuedMatrixPage(url, init);
+          }
+        }
+      }
     } catch (error) {
       if (error && error.name === 'AbortError') throw error;
       throw new Error('无法连接公开资料服务，请稍后重试。');
@@ -433,15 +464,15 @@
   }
 
   const remote = {
-    async catalogPage(page, size, matrix = false) {
+    async catalogPage(page, size, matrix = false, options) {
       const key = page + ':' + size + (matrix ? ':matrix' : '');
       if (state.catalogPages.has(key)) return state.catalogPages.get(key);
-      const payload = await request('/catalog', {page, page_size: size, matrix: matrix ? 1 : undefined});
+      const payload = await request('/catalog', {page, page_size: size, matrix: matrix ? 1 : undefined}, options);
       if (dataVersion(payload) === state.version) state.catalogPages.set(key, payload);
       return payload;
     },
-    async catalogAllPages(size, onPage, matrix = false) {
-      const first = await this.catalogPage(1, size, matrix);
+    async catalogAllPages(size, onPage, matrix = false, options) {
+      const first = await this.catalogPage(1, size, matrix, options);
       const seen = new Set();
       function append(payload, page) {
         if (matrix) {
@@ -461,7 +492,7 @@
       const concurrency = matrix ? 4 : 1;
       for (let page = 2; page <= total; page += concurrency) {
         const batch = await Promise.all(Array.from({length: Math.min(concurrency, total - page + 1)},
-          (_, offset) => this.catalogPage(page + offset, size, matrix)));
+          (_, offset) => this.catalogPage(page + offset, size, matrix, options)));
         batch.forEach((payload, offset) => append(payload, page + offset));
       }
       if (matrix && seen.size !== first.page.total) throw new Error('生涯目录数量不一致');
@@ -758,8 +789,8 @@
     edition: id => backend.edition ? backend.edition(id) : backend.ensureEdition(id),
     ensureEdition: id => backend.ensureEdition ? backend.ensureEdition(id) : backend.edition(id),
     catalogPage: (page, size) => backend.catalogPage(page, size),
-    catalogAllPages: (size, onPage, matrix = false) => backend.catalogAllPages
-      ? backend.catalogAllPages(size, onPage, matrix) : Promise.resolve(),
+    catalogAllPages: (size, onPage, matrix = false, options) => backend.catalogAllPages
+      ? backend.catalogAllPages(size, onPage, matrix, options) : Promise.resolve(),
     catalogFeatured: opts => backend.catalogFeatured(opts),
     catalogTournaments: (params, options) => backend.catalogTournaments(params, options),
     tournamentEditions: (tid, params, options) => backend.tournamentEditions(tid, params, options),

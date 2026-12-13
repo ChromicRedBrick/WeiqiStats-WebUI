@@ -1049,6 +1049,20 @@
       labelledSeriesOrdinal(game?.sourceGameLabel) || labelledSeriesOrdinal(code) ||
       Number(titleLeg?.[1]) || Number(explicitCode?.[1]) || 0;
   }
+  // 目录只用明确的局次或台次，不用签表位置、流水号或分页顺序补号。
+  function matchListGameLabel(game, roundName, edition, boardNumber = game.board_number) {
+    // 单台擂台赛的每局都可能记为第 1 台。
+    const ordinal = labelledSeriesOrdinal(game.display_round) || seriesGameOrdinal(game, roundName);
+    if (Number.isSafeInteger(ordinal) && ordinal > 0) return `第${ordinal}局`;
+    const board = Number(boardNumber);
+    if (Number.isSafeInteger(board) && board > 0 && !/擂台/.test(edition?.finals_type)) {
+      return `第${board}${edition?.id === 'bw_e_6713437973' ? '局' : '台'}`;
+    }
+    const final = /^FINAL-0*([1-9]\d*)$/i.exec(game.bracket_code || '');
+    const limit = {三番棋: 3, 五番棋: 5, 七番棋: 7}[edition?.finals_type];
+    if (final && Number(final[1]) <= limit) return `第${final[1]}局`;
+    return '—';
+  }
   function seriesDateKey(value) {
     const exact = dateKey(value);
     if (exact) return exact;
@@ -3352,7 +3366,7 @@
     });
   }
 
-  const api = {editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+  const api = {matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
     isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,

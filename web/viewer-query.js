@@ -104,6 +104,10 @@
       const meta = byId.get(editionId);
       if (!meta || !data || (meta.category || data.tournament?.category) === 'archive_only') continue;
       const stageOrders = M.sameDayStageOrders(data.rounds);
+      const boards = new Map();
+      for (const tie of data.team_competition?.ties || []) {
+        for (const board of tie.boards || []) boards.set(board.id, board.board_number);
+      }
       for (const round of data.rounds || []) {
         for (const match of round.matches || []) {
           rows.push({
@@ -112,7 +116,7 @@
             roundId: round.id, roundName: round.round_name, roundOrder: round.round_order,
             match, players: M.participants(match), status: M.matchStatus(match),
             date: dateSpan(match.date)?.[0] || '', sortDate: match.date || '',
-            result: M.matchResult(match), code: match.bracket_code || ('第' + match.match_number + '局')
+            result: M.matchResult(match), boardNumber: boards.get(match.id)
           });
         }
       }
@@ -278,15 +282,14 @@
       const match = item;
       return {
         editionId: item.edition_id, meta,
-        edition: {id: item.edition_id, year: item.year, edition_number: item.edition_number},
+        edition: {id: item.edition_id, year: item.year, edition_number: item.edition_number, finals_type: meta.finals_type},
         tournament: {id: item.tournament_id, short_name: item.tournament_short,
                      name_zh: item.tournament_name, category: item.category},
         roundId: item.round_id, roundName: item.round_name || '',
         roundOrder: item.round_order || 0, match,
         players: M.participants(match), status: M.matchStatus(match),
         date: dateSpan(match.date)?.[0] || '', sortDate: match.date || '',
-        result: M.matchResult(match),
-        code: match.bracket_code || ('第' + match.match_number + '局')
+        result: M.matchResult(match)
       };
     });
     renderLocal();
@@ -313,7 +316,7 @@
       return `<tr role="row" data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
         <td role="cell">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
         <td role="cell">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
-        <td role="cell">${E(row.code)}</td>
+        <td role="cell">${E(M.matchListGameLabel(m, row.roundName, row.edition, row.boardNumber))}</td>
         <td role="cell">${playerCell(p1, m, p1Win, p1Lose)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
         <td role="cell">${playerCell(p2, m, p2Win, p2Lose)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
         <td role="cell">${E(row.result)}</td>

@@ -103,6 +103,24 @@
     return match ? Number(match[1]) : null;
   }
 
+  function readEntryDate(player) {
+    const date = String(player.entry_date || '');
+    if (/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date)) return date;
+    const year = String(player.entry_year || '');
+    return /^\d{4}$/.test(year) ? year : '';
+  }
+
+  function compareEntryDates(a, b, direction) {
+    // Do not treat a missing month or day as the first of the period.
+    for (const [start, end] of [[0, 4], [5, 7], [8, 10]]) {
+      const left = a.slice(start, end);
+      const right = b.slice(start, end);
+      if (!left || !right) return Number(!left) - Number(!right);
+      if (left !== right) return (Number(left) - Number(right)) * direction;
+    }
+    return 0;
+  }
+
   function parseNameAliasesField(raw) {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw.map(v => String(v || '').trim()).filter(Boolean);
@@ -200,7 +218,7 @@
         rank,
         birthDate,
         birthYear,
-        entryYear: parseBirthYear(p.entry_year),
+        entryDate: readEntryDate(p),
         statusKey,
         completeness,
         matchCount: Number(p.match_count) || 0,
@@ -347,8 +365,7 @@
 
   function compareEntries(a, b, sortKey, hasQuery) {
     if (sortKey === 'entry_asc' || sortKey === 'entry_desc') {
-      return Number(a.entryYear === null) - Number(b.entryYear === null)
-        || (a.entryYear - b.entryYear) * (sortKey === 'entry_desc' ? -1 : 1)
+      return compareEntryDates(a.entryDate, b.entryDate, sortKey === 'entry_desc' ? -1 : 1)
         || byName.compare(a.nameZh, b.nameZh) || a.id.localeCompare(b.id);
     }
     if (hasQuery && a._score !== b._score) return b._score - a._score;
@@ -483,7 +500,7 @@
             <a class="players-name-link" href="${E(href)}">${highlightText(item.nameZh || item.id, q)}</a>
             ${subName ? `<span class="players-name-sub">${highlightText(subName, q)}</span>` : ''}
           </div>
-          ${state.filters.sort.startsWith('entry_') ? `<span class="players-name-sub">入段 ${item.entryYear ?? '—'}</span>` : ''}
+          ${state.filters.sort.startsWith('entry_') ? `<span class="players-name-sub">入段 ${item.entryDate || '—'}</span>` : ''}
           ${item._matchedAlias ? `<span class="players-alias-hit">匹配的其他姓名写法：${highlightText(item._matchedAlias, q)}</span>` : ''}
         </td>
         <td data-label="所属棋院" class="${item.kiin ? '' : 'players-cell-muted'}">${item.kiin ? E(item.kiin) : '—'}</td>
