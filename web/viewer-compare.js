@@ -122,7 +122,7 @@
       <span class="compare-chip">
         ${flagHtml(p)}
         <span>${E(p.name_zh || p.id)}</span>
-        <button type="button" class="compare-chip-rm" data-rm="${E(p.id)}" aria-label="移除 ${E(p.name_zh || p.id)}">×</button>
+        <button type="button" class="compare-chip-rm" data-rm="${E(p.id)}" aria-label="移除 ${E(p.name_zh || p.id)}">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
       </span>
     `).join('');
     wrap.querySelectorAll('.compare-chip-rm').forEach(btn => {

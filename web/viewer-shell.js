@@ -23,27 +23,8 @@
   const text = value => E(value ?? '');
 
   function svg(name) {
-    const paths = {
-      person: '<circle cx="12" cy="8" r="3.2" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 20c.6-3.4 3.2-5.2 6.5-5.2s5.9 1.8 6.5 5.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      review: '<rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="m8 12 2.4 2.4L16 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
-      history: '<path d="M4 11a8 8 0 1 1 2.6 5.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4 5v6h6M12 8v5l3 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-      trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6H5v2a4 4 0 0 0 4 4M16 6h3v2a4 4 0 0 1-4 4M12 13v4M9 20h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      users: '<circle cx="9" cy="8" r="2.8" stroke="currentColor" stroke-width="1.6"/><path d="M3.8 19c.5-2.9 2.7-4.5 5.2-4.5s4.7 1.6 5.2 4.5M16 6.2a2.6 2.6 0 0 1 0 5M17 14.6c2 .3 3.4 1.7 3.8 4.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      table: '<rect x="4" y="5" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M4 10h16M10 10v9" stroke="currentColor" stroke-width="1.6"/>',
-      bracket: '<path d="M4 6h5v4H4zM4 14h5v4H4zM15 10h5v4h-5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 8h3v6h3M9 16h3v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      sun: '<circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      moon: '<path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
-      monitor: '<rect x="3.5" y="4.5" width="17" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9 20h6M12 16.5V20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      download: '<path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-      play: '<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.6"/><path d="m10 8.8 5 3.2-5 3.2V8.8Z" fill="currentColor"/>',
-      calendar: '<rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M4 10h16M8 3.5V7M16 3.5V7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-      edit: '<path d="m5 19 3.5-.7L19 7.8 16.2 5 5.7 15.5 5 19Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m14.5 6.7 2.8 2.8" stroke="currentColor" stroke-width="1.6"/>',
-      eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.6"/>',
-      sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 4.5v15" stroke="currentColor" stroke-width="1.6"/>',
-      palette: '<circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.6"/><circle cx="9.2" cy="9.5" r="1.1" fill="currentColor"/><circle cx="14.2" cy="9" r="1.1" fill="currentColor"/><circle cx="8.6" cy="13.5" r="1.1" fill="currentColor"/><circle cx="14.5" cy="14.2" r="1.5" fill="currentColor"/>',
-      arrow: '<path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'
-    };
-    return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[name] || paths.arrow}</svg>`;
+    const names = {"person": "user", "review": "square-check", "history": "history", "trophy": "trophy", "users": "users", "table": "table-2", "bracket": "brackets", "sun": "sun", "moon": "moon", "monitor": "monitor", "download": "download", "play": "circle-play", "calendar": "calendar-days", "edit": "pencil", "eye": "eye", "sidebar": "panel-left", "palette": "palette", "arrow": "arrow-right"};
+    return window.GoViewerIcons.svg(names[name] || names.arrow);
   }
 
   /* ---------------------------------------------------------
@@ -298,10 +279,10 @@
       <div class="command-head-text">
         <span class="command-title" id="commandTitle">全站搜索</span>
       </div>
-      <button class="close-btn" id="commandClose" type="button" aria-label="关闭搜索">×</button>
+      <button class="close-btn" id="commandClose" type="button" aria-label="关闭搜索">${window.GoViewerIcons.svg('x')}</button>
     </div>
     <div class="command-search">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      ${window.GoViewerIcons.svg('search')}
       <input id="commandInput" type="text" role="combobox" aria-label="搜索命令、棋手、赛事或对局" aria-autocomplete="list" aria-expanded="true" aria-controls="commandList" aria-activedescendant="" placeholder="搜棋手、赛事、对局，或输入快捷操作…" autocomplete="off" spellcheck="false">
     </div>
     <div class="command-list" id="commandList" role="listbox" aria-label="搜索结果与快捷操作"></div>
@@ -323,11 +304,7 @@
     let remoteQuery = '', remotePlayersConfirmed = false, remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
     const standalone = !document.getElementById('mainView');
     const spoilerHidden = () => window.GoViewerSpoiler?.isHidden?.() || document.body.dataset.spoiler === 'hidden';
-    const safeEditionMatch = (edition, q) => {
-      const identity = normalize([edition.tournament_short, edition.tournament_name, edition.tournament_id,
-        M.editionLabel(edition), edition.edition_number, edition.year, edition.id].join(' '));
-      return q.split(/\s+/).every(word => identity.includes(word));
-    };
+    const safeEditionMatch = M.editionIdentityMatch;
     const settingsCommand = {
       section: 'view', label: '打开界面设置', icon: 'palette',
       keywords: '设置 主题 外观 深色 浅色 密度 字体 字号 配色 颜色 zebra theme settings',
@@ -478,7 +455,7 @@
 
           const hideContext = spoilerHidden();
         const localEditions = (window.TOURNAMENTS_INDEX || indexList)
-          .filter(edition => normalize([edition.tournament_short, edition.tournament_name,
+          .filter(edition => safeEditionMatch(edition, q) || normalize([edition.tournament_short, edition.tournament_name,
             `${M.editionLabel(edition)}`, edition.edition_number, edition.year, spoilerHidden() ? '' : edition.champion,
             spoilerHidden() ? '' : edition.runner_up, edition.id].join(' ')).includes(q))
           .sort((a, b) => (b.seq || 0) - (a.seq || 0));
@@ -835,11 +812,18 @@
             </div>
           </div>
           <div class="ui-settings-row">
-            <span class="ui-settings-label">密度</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="密度">
-              <button class="view-toggle-btn" data-density-option="compact" type="button" aria-pressed="true">紧凑</button>
-              <button class="view-toggle-btn" data-density-option="standard" type="button" aria-pressed="false">标准</button>
-              <button class="view-toggle-btn" data-density-option="comfortable" type="button" aria-pressed="false">宽松</button>
+            <label class="ui-settings-label" for="rngDensity">密度</label>
+            <div class="ui-settings-slider-wrap">
+              <input class="ui-settings-range" id="rngDensity" data-density-range type="range" min="0" max="2" step="1" value="0" aria-valuetext="紧凑">
+              <span class="ui-settings-value" data-density-value aria-hidden="true">紧凑</span>
+            </div>
+          </div>
+          <div class="ui-settings-row ui-settings-row--width">
+            <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
+            <div class="ui-settings-slider-wrap">
+              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
+              <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
+              <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
             </div>
           </div>
           <div class="ui-settings-row">
@@ -851,16 +835,6 @@
             </div>
           </div>
           <div class="ui-settings-row">
-            <span class="ui-settings-label">纸面色调</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="纸面色调">
-              <button class="view-toggle-btn" data-tone-option="paper" type="button" aria-pressed="true" title="温润宣纸档案底色（默认）">宣纸</button>
-              <button class="view-toggle-btn" data-tone-option="snow" type="button" aria-pressed="false" title="接近纯白的洁净纸面">净白</button>
-              <button class="view-toggle-btn" data-tone-option="neutral" type="button" aria-pressed="false" title="清爽淡灰中性底色">素白</button>
-              <button class="view-toggle-btn" data-tone-option="celadon" type="button" aria-pressed="false" title="清淡竹青青瓷底色">青瓷</button>
-              <button class="view-toggle-btn" data-tone-option="parchment" type="button" aria-pressed="false" title="复古缃黄棋谱纸面">缃黄</button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
             <span class="ui-settings-label">界面字体</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="界面字体">
               <button class="view-toggle-btn" data-ui-font-option="sans" type="button" aria-pressed="true" title="全站默认使用思源黑体">思源黑体</button>
@@ -869,35 +843,32 @@
             </div>
           </div>
           <div class="ui-settings-row">
-            <span class="ui-settings-label">主色</span>
-            <div class="ui-settings-accents" role="group" aria-label="主色">
-              <button class="ui-accent-dot" data-accent-option="indigo" type="button" aria-label="黛蓝" aria-pressed="true" title="黛蓝"></button>
-              <button class="ui-accent-dot" data-accent-option="blue" type="button" aria-label="群青" aria-pressed="false" title="群青"></button>
-              <button class="ui-accent-dot" data-accent-option="sky" type="button" aria-label="天青" aria-pressed="false" title="天青"></button>
-              <button class="ui-accent-dot" data-accent-option="teal" type="button" aria-label="松石" aria-pressed="false" title="松石"></button>
-              <button class="ui-accent-dot" data-accent-option="violet" type="button" aria-label="紫棠" aria-pressed="false" title="紫棠"></button>
-              <button class="ui-accent-dot" data-accent-option="plum" type="button" aria-label="梅绛" aria-pressed="false" title="梅绛"></button>
-              <button class="ui-accent-dot" data-accent-option="amber" type="button" aria-label="榧木" aria-pressed="false" title="榧木"></button>
-              <button class="ui-accent-dot" data-accent-option="ink" type="button" aria-label="水墨" aria-pressed="false" title="水墨"></button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
             <span class="ui-settings-label">对局配色</span>
             <div class="view-toggle-group ui-settings-group" role="group" aria-label="对局配色">
-              <button class="view-toggle-btn" data-result-color-option="off" type="button" aria-pressed="true" title="对局列表与对阵图默认使用素色，仅以字重区分胜者">素色</button>
+              <button class="view-toggle-btn" data-result-color-option="off" type="button" aria-pressed="true" title="对局列表与对阵图使用素色，突出胜方">素色</button>
               <button class="view-toggle-btn" data-result-color-option="on" type="button" aria-pressed="false" title="对局列表与对阵图以红胜绿负标示">红绿</button>
-            </div>
-          </div>
-          <div class="ui-settings-row">
-            <span class="ui-settings-label">表格底色</span>
-            <div class="view-toggle-group ui-settings-group" role="group" aria-label="表格底色">
-              <button class="view-toggle-btn" data-table-zebra-option="on" type="button" aria-pressed="true" title="启用奇偶双色交错底色，便于横向核对长行">交错</button>
-              <button class="view-toggle-btn" data-table-zebra-option="off" type="button" aria-pressed="false" title="使用统一纯白或纯黑底色">纯色</button>
             </div>
           </div>
           <details class="ui-settings-advanced" id="uiSettingsAdvanced">
             <summary class="ui-settings-advanced-summary">更多设置</summary>
             <div class="ui-settings-advanced-body">
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">纸面色调</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="纸面色调">
+                  <button class="view-toggle-btn" data-tone-option="paper" type="button" aria-pressed="true" title="温润宣纸档案底色（默认）">宣纸</button>
+                  <button class="view-toggle-btn" data-tone-option="snow" type="button" aria-pressed="false" title="接近纯白的洁净纸面">净白</button>
+                  <button class="view-toggle-btn" data-tone-option="neutral" type="button" aria-pressed="false" title="清爽淡灰中性底色">素白</button>
+                  <button class="view-toggle-btn" data-tone-option="celadon" type="button" aria-pressed="false" title="清淡竹青青瓷底色">青瓷</button>
+                  <button class="view-toggle-btn" data-tone-option="parchment" type="button" aria-pressed="false" title="复古缃黄棋谱纸面">缃黄</button>
+                </div>
+              </div>
+              <div class="ui-settings-row">
+                <span class="ui-settings-label">表格底色</span>
+                <div class="view-toggle-group ui-settings-group" role="group" aria-label="表格底色">
+                  <button class="view-toggle-btn" data-table-zebra-option="on" type="button" aria-pressed="true" title="启用奇偶双色交错底色，便于横向核对长行">交错</button>
+                  <button class="view-toggle-btn" data-table-zebra-option="off" type="button" aria-pressed="false" title="使用统一纯白或纯黑底色">纯色</button>
+                </div>
+              </div>
               <div class="ui-settings-row">
                 <span class="ui-settings-label">预设</span>
                 <div class="view-toggle-group ui-settings-group" role="group" aria-label="预设">
@@ -915,14 +886,6 @@
                   <button class="view-toggle-btn" data-title-font-option="serif" type="button" aria-pressed="true" title="标题使用思源宋体">宋体</button>
                   <button class="view-toggle-btn" data-title-font-option="kai" type="button" aria-pressed="false" title="标题使用霞鹜文楷">文楷</button>
                   <button class="view-toggle-btn" data-title-font-option="sans" type="button" aria-pressed="false" title="标题使用思源黑体">黑体</button>
-                </div>
-              </div>
-              <div class="ui-settings-row ui-settings-row--width">
-                <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
-                <div class="ui-settings-slider-wrap">
-                  <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
-                  <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
-                  <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
                 </div>
               </div>
               ${hasBoard ? `
@@ -945,11 +908,11 @@
     const actionsId = compactProfile ? 'playerGlobalActions' : 'globalActions';
     header.innerHTML = `
       <a class="header-brand header-brand-link" href="index.html" aria-label="返回首页">
-        <span class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 4v24M16 4v24M25 4v24M4 7h24M4 16h24M4 25h24" stroke="currentColor" opacity=".25"/><circle cx="16" cy="16" r="6" fill="currentColor"/><circle cx="25" cy="7" r="4" fill="var(--bg-secondary)" stroke="currentColor"/></svg></span>
+        <span class="logo-badge" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M11.315 10.908A8.5 8.5 0 1 1 21.092 20.685A9.4 9.4 0 0 0 11.315 10.908Z" fill="currentColor"/><circle cx="11.7" cy="20.3" r="6.7" stroke="currentColor" stroke-width="2.2"/></svg></span>
         <span class="brand-title">经纬·WeiqiStats</span>
       </a>
       <nav class="global-nav" id="${linksId}" aria-label="全局导航">${navHtml}</nav>
-      <button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">${shortcutLabel}</kbd></button>
+      <button class="command-trigger global-search-trigger" id="btnCommand" type="button" aria-label="全站搜索" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K /" title="全站搜索">${window.GoViewerIcons.svg('search')}<span class="command-trigger-label">搜索</span><kbd class="command-trigger-kbd">${shortcutLabel}</kbd></button>
       <button id="${compactProfile ? 'playerGlobalMenu' : 'btnNavToggle'}" class="btn header-menu-trigger" type="button" aria-expanded="false" aria-controls="${linksId} ${actionsId}">菜单</button>
       <div class="header-actions" id="${actionsId}">
         <button type="button" class="btn btn-sm spoiler-toggle-btn" id="btnSpoilerToggle" aria-pressed="false" title="隐藏胜负及可推知结果的内容，按区块揭示">防剧透</button>
@@ -985,7 +948,7 @@
       sync();
     }
     if (panel?.querySelector('[data-flag-basis]') && !panel.querySelector('[data-opp-region-basis]')) {
-      panel.querySelector('[data-flag-basis]')?.closest('.ui-settings-row').insertAdjacentHTML('afterend', `
+      panel.querySelector('.ui-settings-advanced-body')?.insertAdjacentHTML('beforeend', `
         <div class="ui-settings-row">
           <span class="ui-settings-label">对手地区统计</span>
           <div class="view-toggle-group ui-settings-group" role="group" aria-label="对手地区统计">
@@ -1097,7 +1060,9 @@
       const visible = entries();
       const expand = visible.some(isClosed);
       const eventName = expand ? 'go:expand-all' : 'go:collapse-all';
-      const scroller = content.closest('#viewport, .app-container') || document.scrollingElement;
+      const viewport = content.closest('#viewport');
+      const scroller = (viewport && /^(auto|scroll)$/.test(getComputedStyle(viewport).overflowY) ? viewport
+        : content.closest('.app-container')) || document.scrollingElement;
       const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
       const nearest = visible.find(entry => entry.getBoundingClientRect().bottom > top);
       const anchor = nearest?.closest('[data-series-id], [data-tie-id], [data-match-id], details[id], section[id]') || nearest;
@@ -1212,12 +1177,16 @@
         button.setAttribute('aria-expanded', String(open));
         button.textContent = (open ? '隐藏' : '显示') + label;
         // Bracket connectors and responsive charts need their visible dimensions.
-        if (open && selector === '.sgf-info') target.closest('.match-dialog')?.classList.remove('sgf-comments-collapsed');
         if (open) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+        if (selector === '.sgf-info') {
+          target.dispatchEvent(new CustomEvent('go:sgf-spoiler-toggle', {bubbles: true, detail: {unlocked: open}}));
+        }
       });
       box.append(button, note);
       if (selector === '#viewport') note.textContent += ' 导出前请先关闭防剧透。';
-      const anchor = selector === '.sgf-info' ? target.closest('.sgf-layout') || target : target;
+      const anchor = selector === '.sgf-info'
+        ? (target.closest('.sgf-side-slot') ? target : target.closest('.sgf-layout') || target)
+        : target;
       anchor.before(box);
       spoilerGates.set(target, {box, button, label});
     }
@@ -1381,6 +1350,11 @@
       }
 
       // 6) 其他普通赛果、列表行与统计汇总块
+      const teamScore = source.closest('.team-lineup-score-num, .team-lineup-note');
+      if (teamScore) {
+        teamScore.closest('.team-lineup-header')?.classList.toggle('spoiler-revealed');
+        return;
+      }
       const control = source.closest('a, button, input, select');
       const score = source.closest(
         '.wiki-score-td, .wiki-r1-score, .team-lineup-result, .player-outcome, .match-status-pill, .series-outcomes, ' +

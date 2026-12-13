@@ -21,11 +21,22 @@
 
   const VALID_THEMES = ['light', 'dark', 'auto'];
   const VALID_STYLES = ['archive', 'traditional', 'modern'];
-  const VALID_DENSITIES = ['compact', 'standard', 'comfortable'];
+  const DENSITY_LABELS = {compact: '紧凑', standard: '标准', comfortable: '宽松'};
+  const VALID_DENSITIES = Object.keys(DENSITY_LABELS);
   const VALID_UI_FONTS = ['sans', 'serif', 'kai'];
   const VALID_TITLE_FONTS = ['inherit', 'serif', 'kai', 'sans'];
   const VALID_TONES = ['paper', 'snow', 'neutral', 'celadon', 'parchment'];
-  const VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
+  const VALID_ACCENTS = ['seal', 'indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
+  // 配色只组合现有纸面、主色和顶栏，独立于场景预设与对局胜负色。
+  const PALETTES = {
+    seal: {label: '朱印', tone: 'paper', accent: 'seal', mast: 'paper'},
+    blue: {label: '米蓝', tone: 'paper', accent: 'blue', mast: 'paper'},
+    jade: {label: '松青', tone: 'celadon', accent: 'teal', mast: 'paper'},
+    mono: {label: '黑白', tone: 'neutral', accent: 'ink', mast: 'paper'},
+    washi: {label: '宣纸', tone: 'parchment', accent: 'amber', mast: 'paper'},
+    indigo: {label: '黛蓝', tone: 'paper', accent: 'indigo', mast: 'indigo'},
+    obsidian: {label: '玄金', tone: 'snow', accent: 'ink', mast: 'obsidian'},
+  };
   const VALID_BOARDS = ['wood', 'plain', 'contrast'];
   const VALID_SPOILERS = ['visible', 'hidden'];
   const VALID_PRESENTATIONS = ['table', 'cards', 'board'];
@@ -94,9 +105,10 @@
       fontScale: 1,
       uiFont: 'sans',
       titleFont: 'serif',
-      tone: 'paper',
+      tone: PALETTES.blue.tone,
       width: null,
-      accent: 'indigo',
+      accent: PALETTES.blue.accent,
+      mast: PALETTES.blue.mast,
       board: 'wood',
       resultColor: false,
       currentRank: {enabled: true, profiles: true, events: true, games: false},
@@ -159,6 +171,7 @@
     if (VALID_TONES.includes(src.tone)) base.tone = src.tone;
     if (src.width !== undefined) base.width = normalizeWidth(src.width);
     if (VALID_ACCENTS.includes(src.accent)) base.accent = src.accent;
+    if (src.mast === 'indigo' || src.mast === 'obsidian') base.mast = src.mast;
     if (VALID_BOARDS.includes(src.board)) base.board = src.board;
     if (src.resultColor !== undefined) base.resultColor = Boolean(src.resultColor);
     for (const key of Object.keys(base.currentRank)) {
@@ -296,7 +309,14 @@
     if (!storage) return defaultPrefs();
     try {
       const raw = storage.getItem(PREFS_KEY);
-      if (raw) return sanitizePrefs(JSON.parse(raw));
+      if (raw) {
+        const stored = JSON.parse(raw);
+        // 仅迁移旧版自动保存的默认组合。新版手动选回黛蓝时已有 mast 标记。
+        if (stored?.mast === undefined && stored?.tone === 'paper' && stored?.accent === 'indigo') {
+          stored.accent = PALETTES.blue.accent;
+        }
+        return sanitizePrefs(stored);
+      }
     } catch (_) {}
     const migrated = migrateFromLegacy(storage);
     try {
@@ -322,6 +342,7 @@
     PREFS_KEY,
     LEGACY_KEYS,
     PRESETS,
+    PALETTES,
     VALID_THEMES,
     VALID_STYLES,
     VALID_DENSITIES,
@@ -375,6 +396,7 @@
       root.dataset.titleFont = prefs.titleFont;
       root.dataset.tone = prefs.tone;
       root.dataset.accent = prefs.accent;
+      root.dataset.mast = prefs.mast;
       root.dataset.board = prefs.board;
       root.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
       for (const scope of ['profiles', 'events', 'games']) {
@@ -405,6 +427,7 @@
       body.dataset.titleFont = prefs.titleFont;
       body.dataset.tone = prefs.tone;
       body.dataset.accent = prefs.accent;
+      body.dataset.mast = prefs.mast;
       body.dataset.board = prefs.board;
       body.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
       body.dataset.preset = prefs.preset;
@@ -423,10 +446,13 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
-    target.querySelectorAll('[data-density-option]').forEach(btn => {
-      const active = btn.dataset.densityOption === current.density;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
+    const densityLabel = DENSITY_LABELS[current.density];
+    target.querySelectorAll('[data-density-range]').forEach(input => {
+      input.value = String(VALID_DENSITIES.indexOf(current.density));
+      input.setAttribute('aria-valuetext', densityLabel);
+    });
+    target.querySelectorAll('[data-density-value]').forEach(el => {
+      el.textContent = densityLabel;
     });
     target.querySelectorAll('[data-table-zebra-option]').forEach(btn => {
       const active = (btn.dataset.tableZebraOption !== 'off') === Boolean(current.tableZebra);
@@ -443,13 +469,12 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+    target.querySelectorAll('[data-palette-option]').forEach(btn => {
+      const p = PALETTES[btn.dataset.paletteOption];
+      btn.setAttribute('aria-pressed', String(p.tone === current.tone && p.accent === current.accent && p.mast === current.mast));
+    });
     target.querySelectorAll('[data-tone-option]').forEach(btn => {
       const active = btn.dataset.toneOption === current.tone;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
-    });
-    target.querySelectorAll('[data-accent-option]').forEach(btn => {
-      const active = btn.dataset.accentOption === current.accent;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
@@ -548,16 +573,41 @@
     return res;
   }
 
+  function bindPalettes(target) {
+    const panel = target.querySelector('.ui-settings-panel');
+    if (!panel || panel.querySelector('[data-palette-option]')) return;
+    const anchor = panel.querySelector('[data-theme-option]')?.closest('.ui-settings-row');
+    if (!anchor) return;
+    const row = document.createElement('div');
+    row.className = 'ui-settings-row ui-palette-row';
+    row.innerHTML = '<span class="ui-settings-label">界面配色</span><div class="ui-palettes" role="group" aria-label="界面配色"></div>';
+    for (const [id, {label, tone, accent, mast}] of Object.entries(PALETTES)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.paletteOption = id;
+      button.textContent = label;
+      button.onclick = () => update({tone, accent, mast}, {controlsRoot: target});
+      row.lastElementChild.append(button);
+    }
+    anchor.after(row);
+  }
+
   function bindControls(root) {
     const target = root || document;
     currentRoot = target;
     if (!target || !target.querySelectorAll) return;
+    bindPalettes(target);
 
     target.querySelectorAll('[data-preset-option]').forEach(btn => {
       btn.onclick = () => applyPreset(btn.dataset.presetOption, {controlsRoot: target, toggle: true});
     });
-    target.querySelectorAll('[data-density-option]').forEach(btn => {
-      btn.onclick = () => update({density: btn.dataset.densityOption}, {controlsRoot: target});
+    target.querySelectorAll('[data-density-range]').forEach(input => {
+      const onVal = () => {
+        const density = VALID_DENSITIES[input.valueAsNumber];
+        if (density && density !== current.density) update({density}, {controlsRoot: target});
+      };
+      input.oninput = onVal;
+      input.onchange = onVal;
     });
     target.querySelectorAll('[data-table-zebra-option]').forEach(btn => {
       btn.onclick = () => update({tableZebra: btn.dataset.tableZebraOption !== 'off'}, {controlsRoot: target});
@@ -570,9 +620,6 @@
     });
     target.querySelectorAll('[data-tone-option]').forEach(btn => {
       btn.onclick = () => update({tone: btn.dataset.toneOption}, {controlsRoot: target});
-    });
-    target.querySelectorAll('[data-accent-option]').forEach(btn => {
-      btn.onclick = () => update({accent: btn.dataset.accentOption}, {controlsRoot: target});
     });
     target.querySelectorAll('[data-board-option]').forEach(btn => {
       btn.onclick = () => update({board: btn.dataset.boardOption}, {controlsRoot: target});
@@ -675,6 +722,8 @@ if (typeof document !== 'undefined') (() => {
     if (!btn) return;
     btn.classList.toggle('is-active', hidden);
     btn.setAttribute('aria-pressed', String(hidden));
+    const icon = btn.querySelector('.site-action-icon');
+    if (icon) icon.outerHTML = window.GoViewerIcons.svg(hidden ? 'eye-off' : 'eye', {className: 'site-action-icon'});
     btn.title = hidden ? '防剧透已开启：点击关闭并显示全部赛果' : '隐藏胜负及可推知结果的内容，按区块揭示';
   }
 
@@ -725,6 +774,20 @@ if (typeof document !== 'undefined') (() => {
     const nav = header.querySelector('.global-nav');
     const actions = header.querySelector('.header-actions');
     const search = header.querySelector('.global-search-trigger');
+    const section = nav.querySelector('[aria-current="page"]')?.textContent || '菜单';
+    button.textContent = section;
+    button.setAttribute('aria-label', section + ' · 菜单');
+    const settingsButton = settings?.querySelector('summary');
+    if (settingsButton) settingsButton.title = '界面设置';
+    // 保留原有按钮文字，供辅助技术和展开的手机菜单使用。
+    const addIcon = (control, name) => {
+      if (!control) return;
+      control.insertAdjacentHTML('afterbegin', window.GoViewerIcons.svg(name, {className: 'site-action-icon'}));
+    };
+    addIcon(button, 'menu');
+    addIcon(settingsButton, 'sliders-horizontal');
+    addIcon(header.querySelector('#btnSpoilerToggle'), document.body.dataset.spoiler === 'hidden' ? 'eye-off' : 'eye');
+    if (search) search.title = '全站搜索（' + (/Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K') + '）';
     const narrow = matchMedia('(max-width: 900px)');
     const mobile = matchMedia('(max-width: 760px)');
     const layout = () => {

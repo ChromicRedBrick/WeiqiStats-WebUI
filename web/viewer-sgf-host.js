@@ -74,7 +74,7 @@
           <h3 id="matchDialogTitle">棋谱浏览</h3>
           <div class="sgf-host-header-actions">
             <a id="sgfOpenInArchive" class="btn btn-small sgf-host-archive-link" href="tournaments.html" hidden>在赛事页打开</a>
-            <form method="dialog"><button class="close-btn" aria-label="关闭棋谱">×</button></form>
+            <form method="dialog"><button class="close-btn" aria-label="关闭棋谱">${window.GoViewerIcons.svg('x')}</button></form>
           </div>
         </div>
         <div class="match-tabs" id="matchTabs" role="tablist" hidden>

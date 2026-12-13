@@ -3,7 +3,6 @@
   'use strict';
   const narrow = window.matchMedia('screen and (max-width: 760px)');
   const groups = [
-    ['players-filters', '.players-toolbar-card', '.players-toolbar-controls, .players-filter-selects', '筛选与排序'],
     ['opponent-filters', '.opponents-controls', 'label:has(#opponentsSort), .opponents-all', '排序与显示'],
     ['compare-scope', '.compare-controls', '.compare-filter-controls', '口径与日期'],
     ['compare-exports', '#compareExportActions', 'button:not(.mobile-disclosure)', '复制与导出'],
@@ -49,7 +48,7 @@
     if (narrow.matches && !pending) pending = requestAnimationFrame(enhance);
   }
   document.addEventListener('click', event => {
-    const button = event.target.closest('button[data-mobile-disclosure]');
+    const button = event.target.closest('button.mobile-disclosure[data-mobile-disclosure]');
     if (!button || !narrow.matches) return;
     state.set(button.dataset.mobileDisclosure, button.getAttribute('aria-expanded') !== 'true');
     const targets = button.getAttribute('aria-controls').split(' ').map(id => document.getElementById(id)).filter(Boolean);

@@ -18,6 +18,10 @@
   const isNongshim = data => SINGLE_BOARD_RELAY.test(String(data?.edition?.finals_type || '').trim())
     || (RELAY_TOURNAMENTS.has(data?.tournament?.id)
         && !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011));
+  const isRelayCompetition = data => isNongshim(data) || (
+    !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011)
+    && /擂台/.test(String(data?.edition?.finals_type || ''))
+  );
   const hasNongshimTies = data => {
     const ties = data?.team_competition?.ties;
     return isNongshim(data) && Boolean(ties?.length)
@@ -36,7 +40,8 @@
   }
 
   function season(data) {
-    const sourceRounds = data.rounds || [];
+    const roundIdsWithTies = new Set((data.team_competition?.ties || []).map(t => t.round_id));
+    const sourceRounds = (data.rounds || []).filter(r => !M.isHistoricalEmptyRound(r) || roundIdsWithTies.has(r.id));
     let rounds = sourceRounds.filter(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && !isScheduledRound(r));
     const schedule = sourceRounds.filter(isScheduledRound);
     const roundIds = new Set(rounds.map(r => r.id));
@@ -617,6 +622,7 @@
     assignTeamColors(teamSummary);
 
     return {
+      tournament_id: data.tournament?.id,
       teams: teamSummary, games, stages, streaks, championTeam, completed,
       activeChampion, longestStreak, longestStreaks, colorWins, tailCol
     };
@@ -628,7 +634,7 @@
       const target = model.games.find(g => g.match?.id === id);
       if (target) {
         const state = stateFor(data);
-        if (state.view === 'bracket') {
+        if (state.view === 'bracket' || state.view === 'round') {
           state.selectedGame = target.tieNumber;
           return true;
         }
@@ -648,9 +654,10 @@
     return color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : '';
   }
 
-  function relayFlag(flag, player, game, team) {
-    // These are national-team entries, not club labels or a player's passport.
-    return player?.id ? flag(player, game, {teamRegion: team?.region}) : '';
+  const teamBadge = (context, team) => root.GoViewerFlags?.teamHtml(context, team) || '';
+  function relayFlag(context, flag, player, game, team) {
+    const teamRegion = root.GoViewerFlags?.teamCode(context, team);
+    return player?.id ? flag(player, game, {teamRegion}) : '';
   }
 
   function renderSummary({model, flag, layoutControls}) {
@@ -663,7 +670,7 @@
     if (!model.completed && model.activeChampion) {
       const live = model.activeChampion;
       const livePid = live.player?.id || '';
-      kpis.push(`<span class="nongshim-kpi is-live" data-nongshim-player="${esc(livePid)}">擂主 ${relayFlag(flag, live.player, live.games.at(-1)?.match, live.team)}<strong>${esc(live.player?.name_zh || '—')}</strong>${live.length >= 2 ? ` · ${live.length}连胜` : ''}</span>`);
+      kpis.push(`<span class="nongshim-kpi is-live" data-nongshim-player="${esc(livePid)}">擂主 ${relayFlag(model, flag, live.player, live.games.at(-1)?.match, live.team)}<strong>${esc(live.player?.name_zh || '—')}</strong>${live.length >= 2 ? ` · ${live.length}连胜` : ''}</span>`);
     }
     if (model.longestStreaks?.length || model.longestStreak) {
       const tops = model.longestStreaks?.length ? model.longestStreaks : [model.longestStreak];
@@ -678,10 +685,10 @@
       });
       if (uniqueTops.length === 1) {
         const top = uniqueTops[0];
-        kpis.push(`<span class="nongshim-kpi" data-nongshim-player="${esc(top.player?.id || '')}">最长连胜 ${relayFlag(flag, top.player, top.games[0]?.match, top.team)}<strong>${esc(top.player?.name_zh || '—')}</strong> ${maxLen}连胜</span>`);
+        kpis.push(`<span class="nongshim-kpi" data-nongshim-player="${esc(top.player?.id || '')}">最长连胜 ${relayFlag(model, flag, top.player, top.games[0]?.match, top.team)}<strong>${esc(top.player?.name_zh || '—')}</strong> ${maxLen}连胜</span>`);
       } else {
         const playersHtml = uniqueTops.map(s =>
-          `<span class="nongshim-kpi-player" data-nongshim-player="${esc(s.player?.id || '')}">${relayFlag(flag, s.player, s.games[0]?.match, s.team)}<strong>${esc(s.player?.name_zh || '—')}</strong></span>`
+          `<span class="nongshim-kpi-player" data-nongshim-player="${esc(s.player?.id || '')}">${relayFlag(model, flag, s.player, s.games[0]?.match, s.team)}<strong>${esc(s.player?.name_zh || '—')}</strong></span>`
         ).join('');
         kpis.push(`<span class="nongshim-kpi is-tied">最长连胜 ${playersHtml}<span class="nongshim-kpi-tie">（并列）</span>${maxLen}连胜</span>`);
       }
@@ -730,7 +737,7 @@
         ? `<span class="nongshim-out-badge">第${t.eliminatedAtGame}局出局</span>` : '';
       return `<div class="nongshim-team-card is-lanes${t.team.finish_rank === 1 ? ' is-champion' : ''}${t.allEliminated ? ' is-team-out' : ''}" style="--tc:${t.colorCss}">
         <div class="nongshim-team-head">
-          <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}<span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
+          <span class="nongshim-team-name">${teamBadge(model, t.team)}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}<span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
           ${leftHtml}
         </div>
         <ol class="nongshim-roster-pips${t.order.length <= (model.teams.length === 2 ? 6 : 5) ? ' is-single-row' : ''}">${pipsHtml || '<li class="nongshim-roster-empty">—</li>'}</ol>
@@ -801,7 +808,7 @@
     model.teams.forEach((t, idx) => {
       parts.push(`<div class="nongshim-lane-bg${idx % 2 ? ' is-alt' : ''}" style="grid-row:${t.gridRow}" aria-hidden="true"></div>`);
       const champMark = t.team.finish_rank === 1 ? '<span class="nongshim-champ-badge">冠军</span>' : '';
-      parts.push(`<div class="nongshim-lane-name${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="grid-row:${t.gridRow};--tc:${t.colorCss}"><span class="nongshim-lane-accent" aria-hidden="true"></span>${t.team.region ? flag(t.team.region) : ''}<span class="nongshim-lane-team">${esc(t.team.name_zh.replace(/队$/, ''))}</span>${champMark}</div>`);
+      parts.push(`<div class="nongshim-lane-name${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="grid-row:${t.gridRow};--tc:${t.colorCss}"><span class="nongshim-lane-accent" aria-hidden="true"></span>${teamBadge(model, t.team)}<span class="nongshim-lane-team">${esc(t.team.name_zh.replace(/队$/, ''))}</span>${champMark}</div>`);
     });
 
     model.stages.forEach((st, sIdx) => {
@@ -881,7 +888,7 @@
         const champ = isLastSeg && s.isChampionStreak ? '<span class="nongshim-champ-badge">夺冠</span>' : '';
         const isAltLane = (teamEntry.lane - 1) % 2 === 1;
         const fadeSpan = isLastSeg && s.isLive ? '<span class="nongshim-bar-fade" aria-hidden="true"></span>' : '';
-        parts.push(`<button type="button" class="nongshim-lane-bar${isLastSeg && s.isLive ? ' is-live' : ''}${isAltLane ? ' is-alt-lane' : ''}${s.isChampionStreak ? ' is-champion' : ''}" data-nongshim-player="${esc(s.player?.id || '')}" data-nongshim-game="${s.games[0].tieNumber}" title="${esc(tip)}" aria-label="${esc(tip)}" style="grid-row:${teamEntry.gridRow};grid-column:${seg.start}/${seg.end};--tc:${teamEntry.colorCss}">${relayFlag(flag, s.player, s.games[0]?.match, s.team)}<span class="nongshim-bar-name">${esc(s.player?.name_zh || '—')}</span>${badge}${champ}${fadeSpan}</button>`);
+        parts.push(`<button type="button" class="nongshim-lane-bar${isLastSeg && s.isLive ? ' is-live' : ''}${isAltLane ? ' is-alt-lane' : ''}${s.isChampionStreak ? ' is-champion' : ''}" data-nongshim-player="${esc(s.player?.id || '')}" data-nongshim-game="${s.games[0].tieNumber}" title="${esc(tip)}" aria-label="${esc(tip)}" style="grid-row:${teamEntry.gridRow};grid-column:${seg.start}/${seg.end};--tc:${teamEntry.colorCss}">${relayFlag(model, flag, s.player, s.games[0]?.match, s.team)}<span class="nongshim-bar-name">${esc(s.player?.name_zh || '—')}</span>${badge}${champ}${fadeSpan}</button>`);
       });
       if (s.isLive && model.tailCol) {
         parts.push(`<div class="nongshim-lane-tail" style="grid-row:${teamEntry.gridRow};grid-column:${model.tailCol};--tc:${teamEntry.colorCss}">守擂中 →</div>`);
@@ -980,7 +987,7 @@
     </section>`;
   }
 
-  function renderNongshimBracket({data, block, state, flag, showPlayer, showMatch, rerender}) {
+  function renderNongshimBracket({data, block, state, flag, showPlayer, showMatch, rerender, detailOnly = false}) {
     const model = nongshimModel(data);
     const rankLabels = {1: '冠军', 2: '亚军', 3: '季军'};
     const playerBtn = (player, extraClass = '') => {
@@ -993,9 +1000,12 @@
       `<button type="button" class="btn" data-nongshim-layout="${key}" aria-pressed="${state.layout === key}">${label}</button>`).join('');
 
     block.classList.add('nongshim-results');
-    block.dataset.nongshimLayout = state.layout;
+    block.dataset.nongshimLayout = detailOnly ? 'detail' : state.layout;
 
-    if (state.layout === 'lanes') {
+    if (detailOnly) {
+      block.insertAdjacentHTML('beforeend', '<div class="nongshim-bracket nongshim-bracket--detail">'
+        + renderDetail({model, flag, playerBtn, selectedGame: state.selectedGame}) + '</div>');
+    } else if (state.layout === 'lanes') {
       block.insertAdjacentHTML('beforeend', `<section class="nongshim-bracket" data-nongshim-layout="lanes">
         ${renderSummary({model, flag, layoutControls})}
         ${renderRosters({model, flag, playerBtn, rankLabels})}
@@ -1020,7 +1030,7 @@
         }).join('');
         return `<div class="nongshim-team-card${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="--tc:${t.colorCss}">
           <div class="nongshim-team-head">
-            <span class="nongshim-team-name">${t.team.region ? flag(t.team.region) : ''}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
+            <span class="nongshim-team-name">${teamBadge(model, t.team)}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
             <span class="nongshim-team-score">${esc(scoreText)}</span>
           </div>
           <ol class="nongshim-roster-list">${playersList || '<li class="nongshim-roster-empty">—</li>'}</ol>
@@ -1113,7 +1123,7 @@
             }).join('');
             return `<tr>
               <th scope="row" class="nongshim-ladder-player" data-nongshim-player="${esc(pid)}">
-                <div class="nongshim-cell-player">${relayFlag(flag, p, null, entry.team)}${playerBtn(p)}${entry.carried ? '<span class="nongshim-carry-tag">守擂</span>' : ''}</div>
+                <div class="nongshim-cell-player">${relayFlag(model, flag, p, null, entry.team)}${playerBtn(p)}${entry.carried ? '<span class="nongshim-carry-tag">守擂</span>' : ''}</div>
               </th>${cells}
             </tr>`;
           }).join('');
@@ -1180,6 +1190,14 @@
         showMatch?.(byMatchId.get(kifuBtn.dataset.sgfMatchId));
         return;
       }
+      if (detailOnly) {
+        const matchEl = event.target.closest('[data-match-id]');
+        if (matchEl && byMatchId.has(matchEl.dataset.matchId)) {
+          selectGame(matchEl.dataset.nongshimGame);
+          showMatch?.(byMatchId.get(matchEl.dataset.matchId));
+        }
+        return;
+      }
       if (state.layout === 'lanes') {
         const gameEl = event.target.closest('[data-nongshim-game]');
         if (gameEl) {
@@ -1223,7 +1241,7 @@
 
   /* Team directory: members and their season records grouped by recorded team.
    * Only board assignments count; unassigned games stay outside team totals. */
-  function renderTeamDirectory({data, s, flag}) {
+  function renderTeamDirectory({data, s}) {
     const standingRanks = new Map();
     for (const row of data.team_competition?.standings || []) {
       const after = Number(row.after_round) || 0;
@@ -1261,9 +1279,10 @@
         const numCell = v => `<td class="${v ? '' : 'is-zero'}">${v}</td>`;
         return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}${M.currentRankHtml(row.player, 'events')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${numCell(row.noResult)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
       }).join('');
+      const badge = teamBadge(data, team);
       return `<article class="team-card${rank === 1 ? ' is-champion' : ''}" data-team-id="${esc(team.id)}">
         <header class="team-card-header">
-          <div class="team-card-name">${team.region ? `<span class="team-card-flag">${flag(team.region)}</span>` : ''}<h3>${teamLabelHtml(team, true)}</h3>${teamEditButton(team)}</div>
+          <div class="team-card-name">${badge ? '<span class="team-card-flag">' + badge + '</span>' : ''}<h3>${teamLabelHtml(team, true)}</h3>${teamEditButton(team)}</div>
           ${hasRank ? `<div class="team-card-honor"><span>最终名次</span><strong>${esc(honor)}</strong></div>` : ''}
         </header>
         <div class="team-card-record">${stats.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
@@ -1282,7 +1301,7 @@
   function render(options) {
     const {data, canvas, mode, flag, wikiGame, modernGame, onDraw, showPlayer, showMatch} = options;
     const s = season(data), state = stateFor(data), byTeam = new Map(s.teams.map(t => [t.id, t]));
-    const nongshimMode = hasNongshimTies(data);
+    const nongshimMode = hasNongshimTies(data), relayMode = isRelayCompetition(data);
     // A podium-only team entry (champion/runner-up recorded without ties or a
     // roster) has nothing to group by team, so the directory stays hidden.
     const hasTeamDetail = s.ties.length > 0 || s.teams.some(team => (team.players || []).length > 0);
@@ -1293,10 +1312,30 @@
     canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view').forEach(el => el.remove());
     const block = document.createElement('section'); block.className = 'round-col team-results';
     block.dataset.teamView = state.view;
-    const rerender = () => {render(options); onDraw();};
+    const rerender = (roundChanged = false) => {
+      const active = document.activeElement;
+      const tieId = active?.closest('[data-tie-id]')?.dataset.tieId;
+      const action = active?.dataset.teamAction;
+      const all = canvas.querySelector('#btnExpandAll');
+      const allSlot = all?.parentElement.parentElement.classList.contains('team-round-summary')
+        ? '.team-round-summary' : '.team-round-controls';
+      render(options);
+      const next = canvas.querySelector('.team-results');
+      const select = next?.querySelector('.team-round-select');
+      if (all && !all.isConnected) {
+        (next?.querySelector(allSlot + ' .team-round-actions') || document.querySelector('.bracket-local-controls'))?.append(all);
+        if (active === all) all.focus({preventScroll: true});
+      }
+      if (roundChanged) select?.scrollIntoView({block: 'nearest'});
+      const target = roundChanged || active?.matches('.team-round-select') ? select
+        : tieId ? next?.querySelector('[data-tie-id="' + CSS.escape(tieId) + '"] .series-toggle')
+        : action ? next?.querySelector('[data-team-action="' + CSS.escape(action) + '"]') : null;
+      target?.focus({preventScroll: true});
+      onDraw();
+    };
     const teamName = (id, withNative = false) => teamLabel(byTeam.get(id), withNative);
     const teamNameHtml = (id, withNative = false) => teamLabelHtml(byTeam.get(id), withNative);
-    const teamFlag = id => byTeam.get(id)?.region ? flag(byTeam.get(id).region) : '';
+    const teamFlag = id => teamBadge(data, byTeam.get(id));
     const tiedRounds = new Map(s.rounds.map(r => [r.id, r]));
     const fieldCoverage = s.games.length > 0 && !s.loose.length;
     const recordedTies = n => n || '—';
@@ -1314,11 +1353,26 @@
     };
     const button = (action, text, disabled = false) => `<button type="button" class="btn" data-team-action="${action}"${disabled ? ' disabled' : ''}>${text}</button>`;
     const pager = kind => '<div class="team-pagination team-controls" data-team-pager="' + kind + '"></div>';
-    block.innerHTML = `<nav class="team-nav" aria-label="团体赛视图">${nongshimMode ? button('bracket', '对阵图') : ''}${button('overview', '赛季总览')}${hasTeamDetail ? button('teams', '队伍总览') : ''}${button('round', '逐轮赛果', !s.rounds.length)}${s.schedule.length ? button('schedule', '待赛赛程') : ''}</nav>`;
+    block.innerHTML = `<nav class="team-nav" aria-label="团体赛视图">${nongshimMode ? button('bracket', '对阵图') : ''}${button('overview', '赛季总览')}${hasTeamDetail ? button('teams', '队伍总览') : ''}${button('round', relayMode ? '逐局赛果' : '逐轮赛果', !s.rounds.length)}${s.schedule.length ? button('schedule', '待赛赛程') : ''}</nav>`;
     block.querySelector(`[data-team-action="${state.view}"]`)?.setAttribute('aria-current', 'page');
     const completed = s.counts.decided + s.counts.no_result;
     if (state.view === 'bracket' && nongshimMode) {
       renderNongshimBracket({data, block, state, flag, showPlayer, showMatch, rerender});
+    } else if (state.view === 'round' && nongshimMode) {
+      renderNongshimBracket({data, block, state, flag, showPlayer, showMatch, rerender, detailOnly: true});
+      if (s.loose.length) {
+        const loose = document.createElement('section');
+        loose.className = 'team-round team-games-grid';
+        loose.innerHTML = '<h3 class="team-view-title">未归入局次的本赛对局</h3>';
+        s.loose.forEach(g => appendGame(loose, g, g.bracket_code || '对局'));
+        block.append(loose);
+      }
+    } else if (state.view === 'round' && relayMode && s.games.length) {
+      block.insertAdjacentHTML('beforeend', '<section class="team-round"><h2 class="team-view-title">逐局赛果</h2><div class="team-games-grid"></div></section>');
+      const games = block.querySelector('.team-games-grid');
+      for (const r of s.rounds) {
+        for (const g of r.matches) appendGame(games, g, M.hideRoundParticipantCount(r.round_name) || '对局');
+      }
     } else if (state.view === 'schedule' && s.schedule.length) {
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.hideRoundParticipantCount(r.round_name))}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'overview') {
@@ -1333,6 +1387,7 @@
       const standingRounds = [...new Set(source.map(r => r.after_round))].sort((a,b) => b - a);
       const standingRound = standingRounds.includes(state.standingRound) ? state.standingRound : standingRounds[0];
       const latest = source.filter(r => r.after_round === standingRound);
+      const estimated = latest.some(row => row.is_calculated);
       const standingLabel = k => standingsLabels[k] || '积分榜';
       const afterRound = tie => {
         const r = tiedRounds.get(tie.round_id);
@@ -1353,28 +1408,35 @@
         }).length;
         const draws = data.tournament.id === 'cwql' && state.standingPhase === 'regular'
           && Number(data.edition.year) <= 2025 ? Math.max(0, r.after_round - r.tie_wins - r.tie_losses) : drawsFromTies;
-        return `<tr>${rankCell(r.rank)}<td class="team-name-cell">${teamNameHtml(r.team_id, true)}${teamEditButton(byTeam.get(r.team_id))}</td><td><strong>${r.match_points}</strong></td><td>${r.board_wins}</td><td>${r.tie_wins} / ${draws} / ${r.tie_losses}</td></tr>`;
+        return `<tr>${rankCell(r.rank)}<td class="team-name-cell">${teamFlag(r.team_id)}${teamNameHtml(r.team_id, true)}${teamEditButton(byTeam.get(r.team_id))}</td><td><strong>${r.match_points}</strong></td><td>${r.board_wins}</td><td>${r.tie_wins} / ${r.tie_draws ?? draws} / ${r.tie_losses}</td></tr>`;
       }).join('') : s.teams.slice().sort((a,b) => (a.finish_rank ?? Infinity) - (b.finish_rank ?? Infinity)).map(t => {
         const ties = s.ties.filter(x => [x.team_1_id, x.team_2_id].includes(t.id));
         const decidedTies = ties.filter(x => x.winner_team_id || s.isDraw(x));
         const wins = decidedTies.filter(x => x.winner_team_id === t.id).length, draws = decidedTies.filter(s.isDraw).length;
         const losses = decidedTies.filter(x => x.winner_team_id && x.winner_team_id !== t.id).length;
-        return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamLabelHtml(t, true)}${teamEditButton(t)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td></tr>`;
+        return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamFlag(t.id)}${teamLabelHtml(t, true)}${teamEditButton(t)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td></tr>`;
       }).join('');
       block.insertAdjacentHTML('beforeend', `<section class="team-standing"><h3>${latest.length ? `${esc(standingLabel(state.standingPhase).replace(/^积分榜$/, ''))}积分榜 · 第${standingRound}轮` : '已收录队伍名次'}</h3>
+        ${estimated ? '<p class="team-scope-note">按已录赛果计算，不代替官方排名。</p>' : ''}
         ${phases.length > 1 || standingRounds.length > 1 ? `<div class="team-controls">
-          ${phases.length > 1 ? `<label>赛段 <select class="team-standing-phase">${phases.map(phase => `<option value="${esc(phase)}"${state.standingPhase === phase ? ' selected' : ''}>${esc(standingLabel(phase))}</option>`).join('')}</select></label>` : ''}
-          ${standingRounds.length > 1 ? `<label>轮次 <select class="team-standing-round">${standingRounds.map(n => `<option value="${n}"${n === standingRound ? ' selected' : ''}>第${n}轮</option>`).join('')}</select></label>` : ''}</div>` : ''}
+          ${phases.length > 1 ? `<label>赛段 <select class="ui-select team-standing-phase" aria-label="选择赛段">${phases.map(phase => `<option value="${esc(phase)}"${state.standingPhase === phase ? ' selected' : ''}>${esc(standingLabel(phase))}</option>`).join('')}</select></label>` : ''}
+          ${standingRounds.length > 1 ? `<label>轮次 <select class="ui-select team-standing-round" aria-label="选择轮次">${standingRounds.map(n => `<option value="${n}"${n === standingRound ? ' selected' : ''}>第${n}轮</option>`).join('')}</select></label>` : ''}</div>` : ''}
         ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>场胜 / 平 / 负</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
       block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th><th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}${M.currentRankHtml(r.player, 'events')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h3>轮次目录</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次 / 赛段</th><th>日期</th><th>已录场次</th><th>已录对局</th><th>已录赛果</th></tr></thead><tbody>${s.rounds.map(r => `<tr><td><button type="button" class="team-round-link" data-team-round="${esc(r.id)}">${esc(M.hideRoundParticipantCount(r.round_name) || '—')}</button></td><td>${esc(r.date_range || '—')}</td><td>${recordedTies(s.ties.filter(t => t.round_id === r.id).length)}</td><td>${r.matches.length}</td><td>${r.matches.filter(M.hasResult).length}</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'teams' && hasTeamDetail) {
-      block.insertAdjacentHTML('beforeend', renderTeamDirectory({data, s, flag}));
+      block.insertAdjacentHTML('beforeend', renderTeamDirectory({data, s}));
     } else if (round) {
       const groups = s.ties.filter(t => t.round_id === round.id), loose = round.matches.filter(g => !s.assigned.has(g.id));
-      block.insertAdjacentHTML('beforeend', `<div class="team-round-controls team-controls">${button('prev', '上一轮', roundIndex <= 0)}<label>轮次<select class="team-round-select" aria-label="选择轮次">${roundOptions()}</select></label>${button('next', '下一轮', roundIndex === s.rounds.length - 1)}</div><section class="team-round"><h2 class="team-view-title">${esc(M.hideRoundParticipantCount(round.round_name) || '—')}</h2><p class="team-round-meta">${esc(round.date_range || '—')}${groups.length ? ` · ${groups.length} 场` : ''} · ${groups.length && !loose.length ? '' : '已录 '}${round.matches.length} 局${round.location ? ` · ${esc(round.location)}` : ''}</p><div class="team-ties-grid"></div></section>`);
+      const roundDate = String(round.date_range || '—').replace(
+        /^(\d{4})-(\d{2})-(\d{2})\s*(?:~|～|至|–)\s*\1-(\d{2})-(\d{2})$/,
+        (_, year, m1, d1, m2, d2) => m1 === m2 ? `${Number(m1)}月${Number(d1)}–${Number(d2)}日`
+          : `${Number(m1)}月${Number(d1)}日–${Number(m2)}月${Number(d2)}日`
+      );
+      block.insertAdjacentHTML('beforeend', `<div class="team-round-controls team-controls">${button('prev', '上一轮', roundIndex <= 0)}<label><span class="team-round-select-label">轮次</span><select class="team-round-select" aria-label="选择轮次">${roundOptions()}</select></label>${button('next', '下一轮', roundIndex === s.rounds.length - 1)}<span class="team-round-actions"></span></div><section class="team-round"><h2 class="team-view-title">${esc(M.hideRoundParticipantCount(round.round_name) || '—')}</h2><div class="team-round-summary"><p class="team-round-meta">${esc(roundDate)}${groups.length ? ` · ${groups.length} 场` : ''} · ${round.matches.every(g => M.hasResult(g) || M.matchStatus(g) === 'no_result') && !loose.length ? '' : '已录 '}${round.matches.length} 局${round.location ? ` · ${esc(round.location)}` : ''}</p><span class="team-round-actions"></span></div><div class="team-ties-grid"></div></section>`);
+      if (!relayMode && groups.length) block.dataset.teamLineup = '';
       const grid = block.querySelector('.team-ties-grid');
       for (const tie of groups) {
         const open = state.expanded.has(tie.id), article = document.createElement('article');
@@ -1388,6 +1450,21 @@
         );
         const note = isScheduledTie ? '待赛' : s.isDraw(tie) ? '平局' : tie.score_1 === tie.score_2 && tie.winner_team_id
           ? `${(data.tournament.id === 'cwql' || (data.tournament.id === 'kb' && Number(data.edition.year) >= 2026)) ? '主将胜' : '胜方'}：${teamName(tie.winner_team_id)}` : '';
+        const boards = tie.boards || [];
+        const firstDate = s.matches.get(boards[0]?.id)?.date;
+        const sharedDate = firstDate && boards.every(board => s.matches.get(board.id)?.date === firstDate)
+          ? M.dateLabel(firstDate) : '';
+        const names = [teamName(tie.team_1_id), teamName(tie.team_2_id)];
+        const hasScore = !isScheduledTie && [tie.score_1, tie.score_2].every(n => n != null && n !== '' && Number.isFinite(Number(n)));
+        const score = hasScore ? `<strong class="team-lineup-score-num"><span class="team-outcome-value">${esc(tie.score_1)} : ${esc(tie.score_2)}</span></strong>` : '';
+        const noteHtml = note && !isScheduledTie ? `<span class="team-lineup-note"><span class="team-outcome-value">${esc(note)}</span></span>` : esc(note);
+        const context = [sharedDate, note].filter(Boolean).join(' · ');
+        const contextHtml = [sharedDate ? esc(sharedDate) : '', noteHtml].filter(Boolean).join(' · ');
+        const nameHtml = (id, i) => `<span class="team-lineup-score-team${tie.winner_team_id === id ? ' is-winner' : ''}">${teamFlag(id)}${esc(names[i])}</span>`;
+        article.setAttribute('aria-label', names[0] + ' 对 ' + names[1]);
+        article.innerHTML = `<div class="team-lineup-header">
+          ${context ? `<p class="team-lineup-meta${!open && note ? ' team-tie-note' : ''}">${contextHtml}</p>` : ''}
+          <div class="team-lineup-score${hasScore ? '' : ' team-lineup-no-score'}">${nameHtml(tie.team_1_id, 0)}${score}${nameHtml(tie.team_2_id, 1)}</div></div>`;
         if (!open) {
           const marks = (tie.boards || []).map(b => {
             const g = s.matches.get(b.id), status = g ? M.matchStatus(g) : 'pending';
@@ -1403,17 +1480,16 @@
               : symbol;
             return `<span class="series-outcome" data-symbol="${esc(symbol)}" title="${esc(label)}" aria-label="${esc(label)}">${markHtml}</span>`;
           }).join('');
-          article.innerHTML = `<div class="team-tie-summary">${[tie.team_1_id, tie.team_2_id].map((id, i) => `<div class="team-tie-player${tie.winner_team_id === id ? ' team-winner' : ''}"><span>${teamFlag(id)}${esc(teamName(id))}</span><strong>${isScheduledTie ? '—' : (tie[i ? 'score_2' : 'score_1'] ?? '—')}</strong></div>`).join('')}<div class="team-tie-footer"><span class="series-outcomes" aria-label="逐台赛果，以上方队伍为准">${marks}</span></div></div>`;
+          if (marks) article.insertAdjacentHTML('beforeend', '<div class="team-tie-footer"><span class="series-outcomes" aria-label="逐台赛果，以左侧队伍为准">' + marks + '</span></div>');
         } else {
-          appendLineup(article, tie, note, isScheduledTie);
+          appendLineup(article, tie, names, sharedDate, isScheduledTie);
         }
-        if (note && !open) article.insertAdjacentHTML('beforeend', `<p class="team-tie-note">${esc(note)}</p>`);
         const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'series-toggle team-controls';
         toggle.setAttribute('data-expand-entry', '');
         toggle.textContent = open ? '收起' : '展开'; toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', `${open ? '收起' : '展开'}${teamName(tie.team_1_id)}对${teamName(tie.team_2_id)}逐台比赛`);
         toggle.onclick = () => {if (open) state.expanded.delete(tie.id); else state.expanded.add(tie.id); rerender();};
-        article.append(toggle); grid.append(article);
+        article.querySelector('.team-lineup-header').append(toggle); grid.append(article);
       }
       if (loose.length) {
         const section = document.createElement('section'); section.className = 'team-unassigned';
@@ -1467,27 +1543,13 @@
       element.querySelector('[data-pager-control="next"]').dataset.teamAction = kind + '-next';
       state.pagerFocus = null;
     }
-    function appendLineup(article, tie, note, isScheduledTie) {
+    function appendLineup(article, tie, names, sharedDate, isScheduledTie) {
       const boards = tie.boards || [];
-      const names = [teamName(tie.team_1_id), teamName(tie.team_2_id)];
-      const firstDate = s.matches.get(boards[0]?.id)?.date;
-      const sharedDate = firstDate && boards.every(board => s.matches.get(board.id)?.date === firstDate)
-        ? M.dateLabel(firstDate) : '';
-      const hasScore = !isScheduledTie && Number.isFinite(Number(tie.score_1)) && Number.isFinite(Number(tie.score_2))
-        && tie.score_1 !== null && tie.score_2 !== null && tie.score_1 !== '' && tie.score_2 !== '';
-      const noteHtml = note && !isScheduledTie ? `<span class="team-lineup-note">${esc(note)}</span>` : esc(note);
-      const contextHtml = [sharedDate ? esc(sharedDate) : '', note ? noteHtml : ''].filter(Boolean).join(' · ');
-      const context = [sharedDate, note].filter(Boolean).join(' · ');
-      const scoreHtml = hasScore
-        ? `<div class="team-lineup-score" aria-label="场次比分"><span class="team-lineup-score-team${tie.winner_team_id === tie.team_1_id ? ' is-winner' : ''}">${esc(names[0])}</span><strong class="team-lineup-score-num">${esc(tie.score_1)} : ${esc(tie.score_2)}</strong><span class="team-lineup-score-team${tie.winner_team_id === tie.team_2_id ? ' is-winner' : ''}">${esc(names[1])}</span></div>`
-        : '';
       const showResult = !isScheduledTie;
       const columnCount = showResult ? 4 : 3;
-      article.setAttribute('aria-label', `${names[0]} 对 ${names[1]}`);
-      article.innerHTML = `${(context || scoreHtml) ? `<div class="team-lineup-header">${context ? `<p class="team-lineup-meta">${contextHtml}</p>` : ''}${scoreHtml}</div>` : ''}
-        <table class="team-lineup"><thead><tr><th scope="col" class="team-lineup-board">${data.edition?.id === 'bw_e_6713437973' ? '局次' : '台次'}</th>
-        ${names.map(name => `<th scope="col" class="team-lineup-team">${esc(name)}</th>`).join('')}
-        ${showResult ? '<th scope="col" class="team-lineup-result-head">赛果</th>' : ''}</tr></thead><tbody></tbody></table>`;
+      article.insertAdjacentHTML('beforeend', `<table class="team-lineup" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="team-lineup-board">${data.edition?.id === 'bw_e_6713437973' ? '局次' : '台次'}</th>
+        ${names.map(name => `<th role="columnheader" scope="col" class="team-lineup-team">${esc(name)}</th>`).join('')}
+        ${showResult ? '<th role="columnheader" scope="col" class="team-lineup-result-head">赛果</th>' : ''}</tr></thead><tbody role="rowgroup"></tbody></table>`);
       const rows = article.querySelector('tbody');
       if (!boards.length) {
         rows.innerHTML = `<tr><td colspan="${columnCount}">对阵待公布</td></tr>`;
@@ -1495,10 +1557,15 @@
       }
       for (const board of boards) {
         const label = `第${board.board_number}${data.edition?.id === 'bw_e_6713437973' ? '局' : '台'}`;
+        const captain = board.is_captain === true, fast = board.is_fast === true;
+        const role = captain ? '主将台' : fast ? '快棋台' : '';
+        const badge = captain ? '<span class="team-lineup-captain" title="主将台" aria-hidden="true">主</span>'
+          : fast ? '<span class="team-lineup-fast" title="快棋台" aria-hidden="true">快</span>' : '';
+        const rowLabel = (content) => `<span class="team-lineup-board-label">${content}${badge}</span>`;
         const match = s.matches.get(board.id);
         const row = rows.appendChild(document.createElement('tr'));
         if (!match) {
-          row.innerHTML = `<th scope="row">${esc(label)}</th><td colspan="${columnCount - 1}">暂无对局资料</td>`;
+          row.innerHTML = `<th scope="row"${role ? ` aria-label="${esc(label)}，${role}"` : ''}>${rowLabel(esc(label))}</th><td colspan="${columnCount - 1}">暂无对局资料</td>`;
           continue;
         }
         const players = M.participants(match);
@@ -1516,19 +1583,21 @@
         const winnerName = winner && players.find(player => player.id === winner)?.name_zh;
         const result = M.matchResult(game);
         const date = !sharedDate && game.date ? M.dateLabel(game.date) : '';
-        const playerCell = player => {
+        const playerCell = (player, index) => {
           const color = game.black_player_id === player.id ? 'black' : game.white_player_id === player.id ? 'white' : '';
           const stone = color ? `<span class="team-lineup-stone" role="img" aria-label="执${color === 'black' ? '黑' : '白'}">${stoneHtml(color)}</span>` : '';
           const wlCls = winner === player.id ? ' is-winner' : (winner && player.id ? ' is-loser' : '');
-          return `<td class="team-lineup-player${wlCls}"><div class="team-lineup-player-inner"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player, game)}<span class="team-player-name">${esc(player.name_zh || '—')}</span>${M.currentRankHtml(player, 'events')}</button>${stone}</div></td>`;
+          return `<td role="cell" aria-label="${esc(names[index])}" class="team-lineup-player${wlCls}"><span class="team-lineup-side" aria-hidden="true">${esc(names[index])}</span><div class="team-lineup-player-inner"><button class="team-player" type="button" data-player-id="${esc(player.id)}">${flag(player, game)}<span class="team-player-name">${esc(player.name_zh || '—')}</span>${M.currentRankHtml(player, 'events')}</button>${stone}</div></td>`;
         };
         row.className = 'team-lineup-game';
+        row.setAttribute('role', 'row');
         row.dataset.matchId = row.dataset.objectId = match.id;
         row.dataset.objectTable = 'matches';
-        row.innerHTML = `<th scope="row"><button type="button" class="match-details-btn team-lineup-detail" aria-label="查看${esc(label)}对局详情">${esc(label)}</button>
+        const detailButton = `<button type="button" class="match-details-btn team-lineup-detail" aria-label="查看${esc(label)}对局详情${role ? `（${role}）` : ''}">${esc(label)}</button>`;
+        row.innerHTML = `<th role="rowheader" scope="row">${rowLabel(detailButton)}
           ${date ? `<time class="team-lineup-date">${esc(date)}</time>` : ''}</th>
-          ${playerCell(first)}${playerCell(second)}
-          ${showResult ? `<td class="team-lineup-result">${esc(result === '—' && winnerName ? `${winnerName}胜` : result)}</td>` : ''}`;
+          ${playerCell(first, 0)}${playerCell(second, 1)}
+          ${showResult ? `<td role="cell" class="team-lineup-result"><span class="team-outcome-value">${esc(result === '—' && winnerName ? `${winnerName}胜` : result)}</span></td>` : ''}`;
         row.querySelector('.team-lineup-detail').onclick = () => showMatch(match);
         const quickEdit = root.GoViewerEditor?.quick(game);
         if (quickEdit) rows.insertAdjacentHTML('beforeend', `<tr class="team-lineup-edit edit-only"><td colspan="${columnCount}">${quickEdit}</td></tr>`);
@@ -1546,7 +1615,7 @@
     canvas.append(block);
     block.querySelectorAll('[data-player-id].team-player').forEach(el => el.onclick = () => showPlayer(el.dataset.playerId));
     block.querySelectorAll('[data-team-round]').forEach(el => el.onclick = () => {state.view = 'round'; state.round = el.dataset.teamRound; state.gamePage = 0; state.loose = false; rerender();});
-    block.querySelector('.team-round-select')?.addEventListener('change', event => {state.round = event.target.value; state.gamePage = 0; state.loose = false; rerender();});
+    block.querySelector('.team-round-select')?.addEventListener('change', event => {state.round = event.target.value; state.gamePage = 0; state.loose = false; rerender(true);});
     block.querySelector('.team-standing-phase')?.addEventListener('change', event => {state.standingPhase = event.target.value; state.standingRound = null; rerender();});
     block.querySelector('.team-standing-round')?.addEventListener('change', event => {state.standingRound = Number(event.target.value); rerender();});
     block.querySelectorAll('[data-team-action]:not([data-pager-control])').forEach(el => el.onclick = () => {
@@ -1554,10 +1623,10 @@
       if (['bracket', 'overview', 'teams', 'round', 'schedule'].includes(action)) state.view = action;
       else if (action === 'prev' || action === 'next') {state.round = s.rounds[roundIndex + (action === 'next' ? 1 : -1)].id; state.gamePage = 0; state.loose = false;}
       else if (action === 'loose') state.loose = !state.loose;
-      rerender();
+      rerender(action === 'prev' || action === 'next');
     });
   }
-  const api = {season, nongshimModel, hasNongshimTies, formatNongshimResult, laneRows, renderLaneCard, render, revealMatch};
+  const api = {season, isRelay: isRelayCompetition, nongshimModel, hasNongshimTies, formatNongshimResult, laneRows, renderLaneCard, render, revealMatch};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerTeam = api;
 })(typeof window === 'undefined' ? globalThis : window);

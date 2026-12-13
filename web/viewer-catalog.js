@@ -191,18 +191,17 @@
     const groups = edition.group_podium || [];
     const escape = root.GoViewerModel.escape;
     const date = edition.end_date || edition.start_date || String(edition.year || '');
-    const flag = (player, teamRegion) => getFlagSvg?.(player, date ? {date} : undefined,
-      {hydratedList: true, teamRegion}) || '';
+    const flag = player => getFlagSvg?.(player, date ? {date} : undefined,
+      {hydratedList: true}) || '';
     const content = groups.map(group => {
       const entry = group[role];
       if (!entry) return '';
       // A shared flag is only valid for an explicitly recorded representative team.
       const members = (entry.members || [entry]).filter(member => member.name_zh);
       if (!members.length) return '';
-      const region = root.GoViewerFlags?.normalize?.(entry.team_region);
-      const sharedTeam = Object.hasOwn(root.GoViewerFlags?.countries || {}, region);
-      const names = sharedTeam
-        ? flag(members[0], region) + members.map(member => escape(member.name_zh)).join('、')
+      const badge = root.GoViewerFlags?.teamHtml(edition, {region: entry.team_region});
+      const names = badge
+        ? badge + members.map(member => escape(member.name_zh)).join('、')
         : members.map(member => flag(member) + escape(member.name_zh)).join('、');
       return `<span class="group-podium-entry">${names}${group.group_label ? `（${escape(group.group_label)}）` : ''}</span>`;
     }).filter(Boolean).join('<span class="group-podium-separator"> | </span>');
@@ -222,9 +221,10 @@
     const flagHtml = edition => {
       if (typeof getFlagSvg !== 'function') return '';
       const player = {nationality: edition.champion_nat};
-      if (edition.competition_type === 'team' || edition.competition_type === 'grouped') {
-        return getFlagSvg(player);
+      if (edition.competition_type === 'team') {
+        return root.GoViewerFlags?.teamHtml(edition, {region: edition.champion_nat}) || '';
       }
+      if (edition.competition_type === 'grouped' && !edition.champion_id) return '';
       Object.assign(player, edition.champion_flag_profile, {id: edition.champion_id});
       const match = edition.champion_flag_match;
       const date = match?.date || edition.end_date || edition.start_date || String(edition.year || '');
@@ -522,7 +522,7 @@
           chips.push(['query', `筛选：${String(allFilters.query).trim()}`]);
         }
         activeFiltersEl.innerHTML = chips.map(([key, label]) =>
-          `<button type="button" class="catalog-filter-chip" data-clear-filter="${key}" aria-label="清除${esc(label)}筛选">${esc(label)}<span aria-hidden="true">×</span></button>`
+          `<button type="button" class="catalog-filter-chip" data-clear-filter="${key}" aria-label="清除${esc(label)}筛选">${esc(label)}${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`
         ).join('') + (chips.length > 1 ? '<button class="catalog-reset" type="button" data-clear-filter="all">清除全部</button>' : '');
         activeFiltersEl.hidden = view !== 'all' || !chips.length;
       }
@@ -688,7 +688,7 @@
             <span class="catalog-config-actions">
               <button type="button" class="catalog-mini-btn" data-featured-move="-1" data-tid="${esc(t.tournament_id)}" ${idx === 0 ? 'disabled' : ''} aria-label="上移 ${esc(t.tournament_short)}" title="上移">↑</button>
               <button type="button" class="catalog-mini-btn" data-featured-move="1" data-tid="${esc(t.tournament_id)}" ${idx === items.length - 1 ? 'disabled' : ''} aria-label="下移 ${esc(t.tournament_short)}" title="下移">↓</button>
-              <button type="button" class="catalog-mini-btn catalog-mini-remove" data-featured-remove="${esc(t.tournament_id)}" aria-label="移出 ${esc(t.tournament_short)}" title="移出">×</button>
+              <button type="button" class="catalog-mini-btn catalog-mini-remove" data-featured-remove="${esc(t.tournament_id)}" aria-label="移出 ${esc(t.tournament_short)}" title="移出">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
             </span>
           </div>
         `).join('') : '<div class="catalog-empty">常用赛事已清空，可上方搜索添加或点“恢复默认”。</div>';

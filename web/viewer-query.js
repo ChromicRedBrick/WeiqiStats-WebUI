@@ -317,7 +317,7 @@
         <td role="cell">${playerCell(p1, m, p1Win, p1Lose)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
         <td role="cell">${playerCell(p2, m, p2Win, p2Lose)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
         <td role="cell">${E(row.result)}</td>
-        <td role="cell">${E(M.dateLabel(m.date))}</td>
+        <td role="cell" class="table-date-cell">${E(M.dateLabel(m.date))}</td>
         <td role="cell"><span class="table-status table-status-${E(row.status)}">${E(statusLabel(row.status))}</span></td>
         <td role="cell" class="table-actions">
           <button class="btn table-locate" type="button" data-locate-match="${E(m.id)}" data-locate-edition="${E(row.editionId)}">定位</button>

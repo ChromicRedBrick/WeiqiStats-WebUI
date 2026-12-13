@@ -27,6 +27,20 @@
 /* 声明标准级联层级顺序，便于后续样式按层归位，减少对 !important 的依赖。 */
 @layer tokens, base, components, layout, page, overrides;
 
+/* Source Han Serif CN，品牌与全局导航专用子集。许可见 assets/fonts/WeiqiHeader-OFL.txt。 */
+@font-face {
+  font-family: "Weiqi Header";
+  src: url("assets/fonts/WeiqiHeader-Medium.6094816107c9f5e1.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Weiqi Header";
+  src: url("assets/fonts/WeiqiHeader-Bold.f69976de33d7a3e6.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Noto Sans SC Subset";
   src: url("assets/fonts/NotoSansSC-Regular.34ce5ebedf7c3cb3.woff2") format("woff2");
@@ -207,6 +221,13 @@
   font-synthesis: none;
 
   --ui-font-scale: 1;
+  --font-mast: "Weiqi Header", "Source Han Serif SC", "Noto Serif SC Subset", serif;
+  --seal-700: #a13627;
+  --seal-300: #fa9986;
+  --mast-navy: #203852;
+  --mast-coal: #1a1d22;
+  --mast-gold: #edc273;
+  --mast-sky: #a9d3fa;
   --bracket-scale: max(1, var(--ui-font-scale, 1));
   --draw-text-compact: calc(0.625rem * var(--ui-font-scale));
   --text-2xs: calc(0.75rem * var(--ui-font-scale));   /* 12px：辅助标签（全站最小字号） */
@@ -252,6 +273,11 @@
   --radius-pill: 999px;
   --radius-label: 4px;
   --radius-control: 6px;
+  --radius-control-inner: calc(var(--radius-control) - 1px);
+  /* 分段控件内外圆角同心，带 1px 边线时从内边距中扣除边线。 */
+  --radius-segmented-outer: var(--radius-control);
+  --radius-segmented-inner: var(--radius-sm);
+  --segmented-inset: calc(var(--radius-segmented-outer) - var(--radius-segmented-inner));
   --radius-card: 8px;
   --radius-panel: 10px;
   --radius-feature: 14px;
@@ -334,7 +360,7 @@ body {
   --text-subtle: var(--text-muted);
   --rank-text: color-mix(in srgb, var(--text-muted) 84%, var(--surface-card));
 
-  /* 品牌主色（默认靛青，随 --accent 自动派生底染、边框与表面层次） */
+  /* 品牌主色，随 --accent 自动派生底染、边框与表面层次 */
   --accent: var(--indigo-600);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, #000000);
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface-card));
@@ -387,7 +413,7 @@ body {
   --result-win: var(--text-main);
   --result-win-soft: color-mix(in srgb, var(--text-main) 7%, var(--surface-card));
   --result-win-border: var(--border-strong);
-  --result-loss: var(--text-secondary);
+  --result-loss: color-mix(in srgb, var(--text-secondary) 87%, var(--surface-card));
   --result-loss-soft: color-mix(in srgb, var(--text-muted) 8%, var(--surface-card));
   --result-loss-border: var(--border-color);
   --result-void: var(--text-muted);
@@ -626,7 +652,7 @@ body[data-theme="dark"]:not(.export-force-light) {
   --result-win: var(--text-main);
   --result-win-soft: color-mix(in srgb, var(--text-main) 10%, var(--surface-card));
   --result-win-border: var(--border-strong);
-  --result-loss: var(--text-secondary);
+  --result-loss: color-mix(in srgb, var(--text-secondary) 87%, var(--surface-card));
   --result-loss-soft: color-mix(in srgb, var(--text-muted) 11%, var(--surface-card));
   --result-loss-border: var(--border-color);
 
@@ -964,6 +990,36 @@ body[data-theme="dark"]:not(.export-force-light)[data-tone="parchment"] {
   --gsl-winner-bar: #bcb3a2;
 }
 
+body[data-accent="seal"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --accent: var(--seal-700);
+}
+body[data-theme="dark"]:not(.export-force-light)[data-accent="seal"] {
+  --accent: var(--seal-300);
+}
+body {
+  --mast-bg: var(--surface-card);
+  --mast-text: var(--text-main);
+  --mast-line: var(--accent);
+  --context-bg: color-mix(in srgb, var(--surface-page) 55%, var(--surface-card));
+}
+body[data-mast="paper"][data-tone="paper"][data-accent="seal"]:is(:not([data-theme="dark"]), .export-force-light) {
+  --bg-primary: #f8f6f2;
+  --mast-bg: var(--gray-0);
+  --mast-line: #b83b2a;
+  --context-bg: #faf8f4;
+}
+body[data-mast="indigo"] {
+  --mast-bg: var(--mast-navy);
+  --mast-text: #fff9eb;
+  --mast-line: var(--mast-sky);
+}
+body[data-mast="obsidian"] {
+  --mast-bg: var(--mast-coal);
+  --mast-text: #f3f4f6;
+  --mast-line: var(--mast-gold);
+}
+body[data-mast="indigo"][data-theme="dark"]:not(.export-force-light) { --mast-bg: #142639; }
+body[data-mast="obsidian"][data-theme="dark"]:not(.export-force-light) { --mast-bg: #101318; }
 body[data-accent="blue"]:is(:not([data-theme="dark"]), .export-force-light) {
   --accent: var(--blue-700);
 }

@@ -822,7 +822,7 @@
   }
   // 共享目录但各有正式届号的历史赛事，显示当届全称而非合辑名。
   function numberedArchiveEditionTitle(edition, meta = {}) {
-    if ((edition?.tournament_id || meta.tournament_id) !== 'jinro') return '';
+    if (!['jinro', 'mingyueshan_women_invitational'].includes(edition?.tournament_id || meta.tournament_id)) return '';
     return String(edition?.sponsor_title || meta.sponsor_title || '').trim();
   }
   // 可显示已保存的当届全称，但不能用一个赞助商简称覆盖赛事名。
@@ -1322,6 +1322,8 @@
     if (!name || SIDE_EVENT_EXCLUDE_RE.test(name)) return false;
     return isPlacementRound(round) || SIDE_EVENT_RECORD_RE.test(name) || /^本赛元老组/.test(name);
   };
+  const isHistoricalEmptyRound = round =>
+    /^历史索引[（(]空[）)]$/.test(String(round.round_name || '').trim()) && !round.matches?.length;
   const isUnclassifiedRound = round => !isPrelimRound(round) && !isSideEventRound(round) && (
     !String(round.round_name || '').trim() || /(?:^|[｜|])(?:赛果记录|待归类赛段|赛段待核|弘通补录|补录|赛段未载|来源未记?载赛段)(?:[｜|]|$)/.test(String(round.round_name || '').trim())
     || /^(?:本赛|本戦)[｜|]\d{4}-\d{1,2}-\d{1,2}$/.test(String(round.round_name || '').trim()));
@@ -2274,7 +2276,7 @@
     const parallelRounds = mungyeong18ClassStages(data) || hwaseong2017ClassStages(data);
     if (parallelRounds) return { mainRounds: parallelRounds.flat(), thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
     const rounds = (data.rounds || []).filter(round =>
-      !(/^历史索引[（(]空[）)]$/.test((round.round_name || "").trim()) && (round.matches || []).length === 0));
+      !isHistoricalEmptyRound(round));
     if (isAsianGamesMultiEvent(data) || isYouthAgeGroupEdition(data) || isBeijingMindSportsGames(data) || isChineseMultiSportEdition(data)) return {
       mainRounds: rounds.filter(r => !isPrelimRound(r) && !isSideEventRound(r) && !isUnclassifiedRound(r)),
       thirdPlaceRound: null, prelimRounds: rounds.filter(isPrelimRound).map(prelimDisplayRound),
@@ -3333,8 +3335,25 @@
       ? `<div class="profile-name-note">原记录国际拼写：${escape(p.name_romanized)}</div>` : '';
     return `<div class="profile-native-name"><span>原文姓名（${escape(language)}）：</span><strong>${escape(value)}</strong>${pending && p.name_native ? ' <span class="profile-name-note">（待核）</span>' : ''}${link}${spelling}${note}</div>`;
   }
-  const api = {escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
-    isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
+  function editionIdentityMatch(edition, query) {
+    const norm = value => String(value ?? '').normalize('NFKC').toLowerCase();
+    const raw = norm(query).replace(/[()]/g, ' ').replace(/第\s*(\d{1,4})\s*([届期])/g, ' 第$1$2 ');
+    const words = raw.trim().split(/\s+/).filter(Boolean);
+    const fields = [edition.tournament_short, edition.tournament_name, edition.tournament_id,
+      edition.id, ...(edition.tournament_search_aliases || [])].map(norm);
+    return words.length > 0 && words.every(word => {
+      const issue = word.match(/^第(\d{1,4})[届期]$/);
+      if (issue) return Number(edition.edition_number) === Number(issue[1]);
+      const year = word.match(/^(\d{4})年?$/);
+      if (year) return Number(edition.year) === Number(year[1])
+        || [edition.start_date, edition.end_date].some(date => String(date || '').startsWith(year[1]));
+      if (/^\d{1,3}$/.test(word) && Number(edition.edition_number) === Number(word)) return true;
+      return fields.some(field => field.includes(word));
+    });
+  }
+
+  const api = {editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+    isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
     matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, shortenTimeoutText, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,

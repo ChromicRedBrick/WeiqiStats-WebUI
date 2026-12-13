@@ -1141,7 +1141,7 @@
 :is(.ratings-dialog, .ratings-page) .view-toggle-group {
   display: inline-flex;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-segmented-outer);
   overflow: hidden;
 }
 
@@ -1150,6 +1150,7 @@
   font-size: var(--text-xs);
   font-weight: 500;
   border: none;
+  border-radius: var(--radius-segmented-inner);
   background: var(--bg-secondary);
   color: var(--text-muted);
   cursor: pointer;
@@ -1394,6 +1395,16 @@
 .chip-name {
   line-height: 1;
 }
+
+.chip-favorite {
+  border: 0;
+  padding: 0 .18rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.chip-favorite:hover, .chip-favorite[aria-pressed="true"] { color: var(--accent); }
 
 .chip-remove-btn {
   border: none;
@@ -1894,6 +1905,32 @@ body.ratings-page {
 
 .ratings-page .ratings-table-container {
   max-height: none;
+}
+
+/* 月榜浏览时优先保留更多可见行；其他等级分表和移动端卡片不受影响。 */
+@media not all and (max-width: 760px) {
+  #rankingTableWrap {
+    --rank-row-pad: 0.3rem;
+    --rank-action-min: 1.875rem;
+  }
+
+  :root[data-density="compact"] #rankingTableWrap {
+    --rank-row-pad: 0.18rem;
+    --rank-action-min: 1.75rem;
+  }
+
+  :root[data-density="comfortable"] #rankingTableWrap {
+    --rank-row-pad: 0.45rem;
+    --rank-action-min: 2rem;
+  }
+
+  #rankingTableWrap th { padding-block: 0.42rem; }
+  #rankingTableWrap td { padding-block: var(--rank-row-pad); }
+
+  #rankingTableWrap .btn-rank-add-compare {
+    min-height: var(--rank-action-min);
+    padding-block: 0.12rem;
+  }
 }
 
 .ratings-page .ratings-chart-svg-wrap {

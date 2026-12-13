@@ -9,13 +9,14 @@
   var titleFont = 'serif';
   var uiTone = 'paper';
   var uiWidth = '';
-  var uiAccent = 'indigo';
+  var uiAccent = 'blue';
+  var mast = 'paper';
   var uiBoard = 'wood';
   var uiPreset = 'archive';
   var resultColor = false;
   var currentRank = {enabled: true, profiles: true, events: true, games: false};
   var spoiler = 'visible';
-  var VALID_ACCENTS = ['indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
+  var VALID_ACCENTS = ['seal', 'indigo', 'blue', 'sky', 'teal', 'violet', 'plum', 'amber', 'ink'];
   var VALID_TONES = ['paper', 'snow', 'neutral', 'celadon', 'parchment'];
   var VALID_UI_FONTS = ['sans', 'serif', 'kai'];
   var VALID_TITLE_FONTS = ['inherit', 'serif', 'kai', 'sans'];
@@ -53,6 +54,8 @@
         if (isFinite(pw) && pw >= 60 && pw <= 100) uiWidth = String(pw);
       }
       if (VALID_ACCENTS.indexOf(v2.accent) >= 0) uiAccent = v2.accent;
+      if (v2.mast === 'indigo' || v2.mast === 'obsidian') mast = v2.mast;
+      if (v2.mast === undefined && v2.tone === 'paper' && v2.accent === 'indigo') uiAccent = 'blue';
       if (v2.board === 'wood' || v2.board === 'plain' || v2.board === 'contrast') uiBoard = v2.board;
       if (typeof v2.resultColor === 'boolean') resultColor = v2.resultColor;
       if (v2.currentRank && typeof v2.currentRank === 'object') {
@@ -192,6 +195,7 @@
   document.documentElement.dataset.titleFont = titleFont;
   document.documentElement.dataset.tone = uiTone;
   document.documentElement.dataset.accent = uiAccent;
+  document.documentElement.dataset.mast = mast;
   document.documentElement.dataset.board = uiBoard;
   document.documentElement.dataset.resultColor = resultColor ? 'on' : 'off';
   ['profiles', 'events', 'games'].forEach(function (scope) {
@@ -216,6 +220,7 @@
     document.body.dataset.titleFont = titleFont;
     document.body.dataset.tone = uiTone;
     document.body.dataset.accent = uiAccent;
+    document.body.dataset.mast = mast;
     document.body.dataset.board = uiBoard;
     document.body.dataset.resultColor = resultColor ? 'on' : 'off';
     document.body.dataset.preset = uiPreset;

@@ -1,6 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="1" y="1" width="62" height="62" rx="6" fill="#f8f9fa" stroke="#a2a9b1" stroke-width="1.5"/>
-  <path d="M14 8v48M32 8v48M50 8v48M8 14h48M8 32h48M8 50h48" fill="none" stroke="#c8ccd1"/>
-  <circle cx="32" cy="32" r="11" fill="#202122"/>
-  <circle cx="50" cy="14" r="7" fill="#fff" stroke="#202122" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .mark { color: #1a1917; }
+    @media (prefers-color-scheme: dark) {
+      .mark { color: #f2efe9; }
+    }
+  </style>
+  <g class="mark">
+    <path d="M11.315 10.908A8.5 8.5 0 1 1 21.092 20.685A9.4 9.4 0 0 0 11.315 10.908Z" fill="currentColor"/>
+    <circle cx="11.7" cy="20.3" r="6.7" stroke="currentColor" stroke-width="2.2"/>
+  </g>
 </svg>

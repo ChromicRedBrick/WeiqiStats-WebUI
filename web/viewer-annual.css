@@ -10,26 +10,6 @@ body.annual-page {
   display: block;
 }
 
-.annual-nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem 1.25rem;
-  padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
-  background: var(--bg-secondary);
-  border-bottom-color: var(--border-color);
-}
-
-.annual-nav-title {
-  font-weight: 700;
-  color: var(--text-main);
-}
-
-.annual-nav-meta {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
 .annual-main {
   max-width: none;
   margin: auto;
@@ -87,32 +67,6 @@ body.annual-page {
 
 /* --- 年份选择区 ------------------------------------------------------- */
 
-.annual-year-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .4rem .9rem;
-}
-
-.annual-year-title-group {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: .35rem .85rem;
-  min-width: 0;
-}
-
-.annual-heading {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-main);
-}
-
 .annual-year-stats {
   display: flex;
   flex-wrap: wrap;
@@ -126,23 +80,8 @@ body.annual-page {
   font-weight: 600;
 }
 
-.annual-year-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: .5rem;
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
-.annual-year-picker select {
-  min-width: 11.5rem;
-  padding: .42rem .65rem;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--bg-primary);
-  color: var(--text-main);
-  font: inherit;
-}
+.annual-nav select { color: var(--text-main); font: inherit; border: 1px solid var(--border-color); }
+.annual-filters { scroll-margin-block-start: 4rem; }
 
 /* --- 筛选区（轻底托单行高频 + 更多筛选折叠） ----------------------------- */
 
@@ -156,10 +95,11 @@ body.annual-page {
 
 .annual-filter-bar {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) auto auto minmax(9rem, 1.35fr) auto;
+  grid-template-columns: minmax(12rem, 1fr) auto minmax(9rem, 1.35fr) auto;
   align-items: center;
   gap: .45rem .65rem;
 }
+.annual-filter-bar > .annual-quick-presets { grid-column: 1 / -1; justify-self: start; }
 
 .annual-quick-presets {
   display: flex;
@@ -456,19 +396,17 @@ body.annual-page {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@container annual-filters (max-width: 56rem) {
+@container annual-filters (max-width: 57rem) {
   .annual-filter-bar {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
   }
 
-  .annual-query-field { grid-column: 1; }
-  .annual-quick-presets { grid-column: 2 / -1; }
+  .annual-query-field { grid-column: 1 / -1; }
 }
 
-@container annual-filters (max-width: 36rem) {
+@container annual-filters (max-width: 40rem) {
   .annual-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .annual-query-field,
-  .annual-quick-presets,
   .annual-filter-actions { grid-column: 1 / -1; }
   .annual-inline-field select { flex: 1; }
 }
@@ -500,7 +438,7 @@ body[data-spoiler="hidden"] .annual-table tr:not(.spoiler-revealed):not([data-ma
 }
 
 @media (max-width: 760px) {
-  .annual-year-picker select {
-    min-height: 44px;
-  }
+  .annual-nav #annualFilterToggle { padding-inline: var(--space-2); }
+  .annual-nav #annualYearSelect { padding-inline: var(--space-1); max-width: 7em; }
+  .annual-filter-bar #annualQuickPresets > button { font-size: var(--text-xs); padding-inline: var(--space-1); }
 }

@@ -68,7 +68,8 @@
     const fullDate = M.dateLabel(game.date);
     const fullRes = M.matchResult(game);
     const resTag = outcomeTag(game);
-    const headRight = resTag || compactDate(game.date);
+    const headRight = resTag;
+    const day = (!game.date_precision || game.date_precision === 'day') && M.dateKey(game.date);
     const rowsHtml = players.map(p => {
       const pName = p?.name_zh || '待定';
       const won = Boolean(winId && p?.id && p.id === winId);
@@ -90,6 +91,7 @@
     return `<article class="gsl-match gsl-match--${esc(role)}" id="gsl-match-${esc(game.id)}" data-match-id="${esc(game.id)}" data-gsl-role="${esc(role)}" title="${esc([label, fullDate, fullRes].filter(Boolean).join(' · '))}">
       <div class="gsl-match-head" role="button" tabindex="0" aria-label="${esc(label)} 对局详情">
         <span class="gsl-match-label">${esc(label)}</span>
+        ${day ? `<time class="bracket-game-date" datetime="${day}" title="${day}">${esc(compactDate(day))}</time>` : ''}
         ${headRight ? `<span class="gsl-match-res">${esc(headRight)}</span>` : ''}
       </div>
       <div class="gsl-match-players">${rowsHtml}</div>
@@ -330,19 +332,20 @@
     }
   }
 
-  function highlightPlayer(canvas, playerName) {
+  function highlightPlayer(canvas, playerName, playerId) {
     if (!canvas) return;
     const section = canvas.querySelector('.group-double-section');
     if (!section) return;
     const active = Boolean(playerName);
-    const escaped = active ? CSS.escape(playerName) : '';
+    const selector = playerId ? `[data-player-id="${CSS.escape(playerId)}"]`
+      : `[data-player-name="${CSS.escape(playerName)}"]`;
     section.querySelectorAll('.gsl-match:not(.gsl-match--empty)').forEach(box => {
-      const hit = active && Boolean(box.querySelector(`.gsl-player-row[data-player-name="${escaped}"]`));
+      const hit = active && Boolean(box.querySelector(`.gsl-player-row${selector}`));
       box.classList.toggle('highlight', hit);
       box.classList.toggle('dimmed', active && !hit);
     });
     section.querySelectorAll('.gsl-player-row, .gsl-qual-chip').forEach(el => {
-      const hit = active && el.dataset.playerName === playerName;
+      const hit = active && el.matches(selector);
       el.classList.toggle('highlight-player', hit);
       el.classList.toggle('dimmed-player', active && Boolean(el.dataset.playerName) && !hit);
     });

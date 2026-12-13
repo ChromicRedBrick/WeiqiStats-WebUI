@@ -427,5 +427,44 @@
     }
   }
 
-  root.GoSgfEngine = {Navigator, mainlineOnlyTree, coordinate, starPoints, COLUMNS};
+  // Walk the original first-child path, independent of the current move or trial board.
+  function exportMainline(sgf) {
+    if (!sgf?.tree || sgf.can_download === false) return null;
+    const {board_size: size, meta = {}} = sgf;
+    if (!Number.isInteger(size) || size < 2 || size > 26) return null;
+    const {nodes, mainline} = mainlineOnlyTree(sgf.tree);
+    const value = text => '[' + String(text).replace(/[\\\]]/g, '\\$&') + ']';
+    const point = p => [p.x, p.y].every(n => Number.isInteger(n) && n >= 0 && n < size)
+      ? String.fromCharCode(97 + p.x, 97 + p.y) : null;
+    let out = '(;GM[1]FF[4]CA[UTF-8]SZ' + value(size);
+    for (const [key, field] of Object.entries({PB:'black_name', PW:'white_name', BR:'black_rank',
+      WR:'white_rank', DT:'date', EV:'event', KM:'komi', HA:'handicap', RE:'result', RU:'rules',
+      GN:'game_name', RO:'round', PC:'place', SO:'source', CP:'copyright', GC:'comment'})) {
+      const v = meta?.[field];
+      if (v != null && v !== '') out += key + value(v);
+    }
+    let count = 0;
+    for (const id of mainline) {
+      const node = nodes[id];
+      if (node.position_error) return null;
+      if (id !== sgf.tree.root || node.move) out += ';';
+      for (const [key, field] of [['AB','black'], ['AW','white'], ['AE','empty']]) {
+        const pts = (node.setup?.[field] || []).map(point);
+        if (pts.includes(null)) return null;
+        if (pts.length) out += key + pts.map(value).join('');
+      }
+      if (['B','W'].includes(node.player_to_move)) out += 'PL' + value(node.player_to_move);
+      if (node.move) {
+        const m = node.move, xy = m.pass ? '' : point(m);
+        if (xy === null || !['B','W'].includes(m.color)) return null;
+        out += m.color + value(xy);
+        count++;
+      }
+      if (node.comment) out += 'C' + value(node.comment);
+    }
+    const expected = sgf.stats?.main_line_moves;
+    return count && (expected == null || count === Number(expected)) ? out + ')' : null;
+  }
+
+  root.GoSgfEngine = {exportMainline, Navigator, mainlineOnlyTree, coordinate, starPoints, COLUMNS};
 })(typeof window !== 'undefined' ? window : globalThis);

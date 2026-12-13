@@ -223,7 +223,8 @@
           <button type="button" class="btn btn-sm" id="btnExpandAll" hidden>展开全部</button>
           <div class="player-ratings-head-options" data-ratings-options></div>
           <a class="btn btn-sm player-ratings-workspace-link" data-ratings-workspace-link
-             href="ratings.html?tab=trend" hidden>等级分 <span aria-hidden="true">↗</span></a>
+             href="ratings.html?tab=trend" hidden>查看走势 <span aria-hidden="true">↗</span></a>
+          <a class="btn btn-sm" data-ratings-back hidden>返回等级分</a>
           <span class="player-ratings-badge" data-ratings-badge role="status" hidden></span>
         </div>
       </div>
@@ -289,30 +290,27 @@
     }
 
     function workspaceHref(payload) {
-      const back = workspaceBackUrl();
-      if (back) return back;
+
       const url = new URL('ratings.html', location.href);
       url.searchParams.set('tab', 'trend');
       const system = state.system || (payload && payload.selected_system && payload.selected_system.id) || '';
       if (system) url.searchParams.set('system', system);
       if (system === 'china' && state.includeInactive) url.searchParams.set('include_inactive', '1');
       const name = workspacePlayerName(payload);
-      if (name) url.searchParams.set('players', name);
+      if (name) url.searchParams.set('players', playerId || name);
+      if (playerId && name) url.searchParams.set('label', name);
       return 'ratings.html' + url.search;
     }
 
     function syncWorkspaceLink(payload) {
       const link = shell.querySelector('[data-ratings-workspace-link]');
       if (!link) return;
-      if (window.GoStatsDataClient && window.GoStatsDataClient.isPublic) {
-        link.hidden = true;
-        return;
-      }
-      link.hidden = false;
+      link.hidden = !payload?.selected_system || !workspacePlayerName(payload);
+      const backLink = shell.querySelector('[data-ratings-back]');
+      backLink.hidden = !workspaceBackUrl();
+      if (!backLink.hidden) backLink.href = workspaceBackUrl();
       link.href = workspaceHref(payload);
-      link.title = workspaceBackUrl()
-        ? '返回等级分页'
-        : '在等级分页查看该棋手走势';
+      link.title = '在等级分页查看该棋手走势';
     }
 
     syncWorkspaceLink(null);

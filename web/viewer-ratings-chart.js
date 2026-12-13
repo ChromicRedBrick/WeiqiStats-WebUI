@@ -49,28 +49,10 @@ const DARK_PALETTE = [
   '#ff9e9e'
 ];
 
-const CHART_ICON_PATHS = {
-  chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/>',
-  bar: '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="0.5"/><rect x="12.5" y="6" width="3" height="11" rx="0.5"/><rect x="18" y="13" width="3" height="4" rx="0.5"/>',
-  trend: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
-  scatter: '<path d="M3 3v18h18"/><circle cx="8" cy="14" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="10" r="1.5" fill="currentColor" stroke="none"/><circle cx="17" cy="7" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.5" fill="currentColor" stroke="none"/>',
-  download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
-  expand: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
-  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/>',
-  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
-  search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
-  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
-  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
-  check: '<polyline points="20 6 9 17 4 12"/>',
-  info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/>',
-  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-  undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>'
-};
+const CHART_ICON_NAMES = {"chart": "chart-line", "bar": "chart-column", "trend": "trending-up", "scatter": "chart-scatter", "download": "download", "expand": "expand", "copy": "copy", "table": "table-2", "close": "x", "search": "search", "folder": "folder", "zap": "zap", "check": "check", "info": "info", "users": "users", "undo": "undo-2"};
 
 function iconSvg(name, size = 14) {
-  const inner = CHART_ICON_PATHS[name] || CHART_ICON_PATHS.chart;
-  return `<svg class="ratings-btn-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  return window.GoViewerIcons.svg(CHART_ICON_NAMES[name] || CHART_ICON_NAMES.chart, {size, className: 'ratings-btn-icon'});
 }
 
 function getThemeColors(forceTheme = null) {
@@ -292,15 +274,40 @@ function placePointLabels(svg, candidates, bounds, options = {}) {
   const padLeft = bounds.left + 16;
   const padRight = bounds.left + bounds.width - 16;
 
+  // Rasterize each plotted curve once, including smoothed segments. Probe in SVG
+  // coordinates so chart zoom and device pixel ratio do not affect placement.
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(bounds.width);
+  canvas.height = Math.ceil(bounds.height);
+  const ctx = canvas.getContext('2d');
+  ctx.translate(-bounds.left, -bounds.top);
+  for (const line of svg.querySelectorAll('path.chart-line')) {
+    ctx.lineWidth = Number(line.getAttribute('stroke-width') || 2) + 3;
+    ctx.stroke(new Path2D(line.getAttribute('d')));
+  }
+  ctx.font = fontWeight + ' ' + fontSize + 'px ' + (getComputedStyle(svg).fontFamily || 'sans-serif');
+  const mask = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const hitsCurve = (x, y, half) => {
+    const left = Math.max(0, Math.floor(x - half - bounds.left));
+    const right = Math.min(canvas.width, Math.ceil(x + half - bounds.left));
+    const bottom = Math.min(canvas.height, Math.ceil(y + 4 - bounds.top));
+    for (let row = Math.max(0, Math.floor(y - fontSize - bounds.top)); row < bottom; row++) {
+      for (let col = left; col < right; col++) {
+        if (mask[(row * canvas.width + col) * 4 + 3]) return true;
+      }
+    }
+    return false;
+  };
   const placed = accepted.map(item => {
     const offset = item.offset !== undefined ? item.offset : 9;
     const preferAbove = item.preferAbove !== false;
-    const lx = Math.max(padLeft, Math.min(padRight, item.x));
+    const halfW = Math.ceil(ctx.measureText(item.text).width / 2) + 4;
+    const lx = Math.max(bounds.left + halfW, padLeft, Math.min(bounds.left + bounds.width - halfW, padRight, item.x));
     let ly = preferAbove ? item.anchorY - offset : item.anchorY + offset + 3;
     if (ly < padTop) ly = item.anchorY + offset + 4;
     if (ly > padBottom) ly = item.anchorY - offset;
     ly = Math.max(padTop, Math.min(padBottom, ly));
-    return Object.assign({}, item, { lx, ly, halfW: Math.max(14, String(item.text || '').length * fontSize * 0.36 + 4) });
+    return Object.assign({}, item, { lx, ly, halfW });
   });
 
   // 纵向迭代弛豫避免文字互压
@@ -326,7 +333,26 @@ function placePointLabels(svg, candidates, bounds, options = {}) {
     if (!moved) break;
   }
 
+  const occupied = [];
   placed.forEach(item => {
+    const {lx, halfW, anchorY} = item;
+    const step = fontSize + 5;
+    const choices = [item.ly];
+    for (let n = 1; n <= 3; n++) choices.push(anchorY - n * step + 3, anchorY + n * step);
+    let found = false;
+    for (const x of [lx, lx + halfW + 6, lx - halfW - 6, lx + 2 * halfW + 8, lx - 2 * halfW - 8]) {
+      if (x - halfW < bounds.left || x + halfW > bounds.left + bounds.width) continue;
+      const free = choices.find(y => y >= padTop && y <= padBottom &&
+        !occupied.some(p => Math.abs(p.lx - x) < p.halfW + halfW && Math.abs(p.ly - y) < step) &&
+        !hitsCurve(x, y, halfW));
+      if (free === undefined) continue;
+      item.lx = x;
+      item.ly = free;
+      found = true;
+      break;
+    }
+    if (!found && !keepAll) return;
+    occupied.push(item);
     const dist = Math.hypot(item.lx - item.x, item.ly - item.anchorY);
     if (dist > 14) {
       const leader = document.createElementNS('http://www.w3.org/2000/svg', 'line');

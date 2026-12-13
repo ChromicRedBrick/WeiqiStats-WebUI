@@ -37,12 +37,12 @@ function reset() { findMode = false; findPoint = null; findResults = []; findCoo
     return `<section class="sgf-find-panel" id="sgfFindPanel" aria-label="按落点查找着手">
       <div class="sgf-find-bar">
         <strong>查找着手</strong>
-        <span class="sgf-find-hint">点击棋盘交叉点或输入坐标；只列出当前路径的着手，不会自动落子。</span>
-        <button class="btn" id="sgfFindExit" type="button">退出查找</button>
+        <span class="sgf-find-hint">点击交叉点或输入坐标，列出当前路径命中。</span>
+        <button class="btn btn-sm" id="sgfFindExit" type="button">退出查找</button>
       </div>
       <div class="sgf-find-tools">
         <label>坐标 <input id="sgfFindCoord" type="text" value="${host.escape(findCoordText)}" placeholder="如 Q16" autocomplete="off" spellcheck="false" aria-label="输入坐标查找着手"></label>
-        <button class="btn" id="sgfFindGo" type="button">查找</button>
+        <button class="btn btn-sm" id="sgfFindGo" type="button">查找</button>
         <span class="sgf-find-status" id="sgfFindStatus" role="status" aria-live="polite">${host.escape(summary)}</span>
       </div>
       <div class="sgf-find-results" id="sgfFindResults">${findResultsHtml()}</div>
@@ -66,17 +66,19 @@ function reset() { findMode = false; findPoint = null; findResults = []; findCoo
   }
 
   function searchFindPoint(x, y) {
-    if (!navigator || !host.getData()?.sgf) return;
+    const nav = host.getNavigator();
+    if (!nav || !host.getData()?.sgf) return;
     findPoint = {x, y};
     findCoordText = host.engine.coordinate(host.getData().sgf.board_size, x, y);
-    const path = host.getNavigator().pathTo(host.getNodeId());
+    const bounds = nav.currentPathBounds(host.getNodeId());
+    const path = nav.pathTo(bounds.lastNodeId);
     const results = [];
     for (const id of path) {
-      const move = host.getNavigator().nodes[id]?.move;
+      const move = nav.nodes[id]?.move;
       if (!move || move.pass || move.x !== x || move.y !== y) continue;
       let number = 0;
-      try { number = host.getNavigator().stateAt(id).moveNumber; } catch (_) { number = 0; }
-      results.push({id, color: move.color, number, comment: host.getNavigator().nodes[id]?.comment || ''});
+      try { number = nav.stateAt(id).moveNumber; } catch (_) { number = 0; }
+      results.push({id, color: move.color, number, comment: nav.nodes[id]?.comment || ''});
     }
     findResults = results;
     const resultsEl = host.panel().querySelector('#sgfFindResults');
@@ -87,18 +89,21 @@ function reset() { findMode = false; findPoint = null; findResults = []; findCoo
   }
 
   function jumpToFindResult(id) {
-    if (!id || !host.getNavigator()?.nodes?.[id]) return;
+    const nav = host.getNavigator();
+    if (!id || !nav?.nodes?.[id]) return;
     host.stopAutoplay();
     host.clearMainlineFollow();
     host.setNodeId(id);
-    host.setMessage(`已定位到第 ${(() => { try { return host.getNavigator().stateAt(id).moveNumber; } catch (_) { return ''; } })()} 手。`);
+    host.setMessage(`已定位到第 ${(() => { try { return nav.stateAt(id).moveNumber; } catch (_) { return ''; } })()} 手。`);
     host.renderPosition();
     const resultsEl = host.panel().querySelector('#sgfFindResults');
     if (resultsEl) resultsEl.innerHTML = findResultsHtml();
   }
 
   function enterFindMode() {
-    if (!navigator || !host.getData()?.sgf) { host.setMessage('当前没有可查找的棋谱。', 'info'); return; }
+    if (document.body?.dataset?.spoiler === 'hidden') return;
+    const nav = host.getNavigator();
+    if (!nav || !host.getData()?.sgf) { host.setMessage('当前没有可查找的棋谱。', 'info'); return; }
     if (host.hasTrialMoves() && !host.confirmExitTrial('查找着手会退出试下研究，未保存的试下落子将丢弃。是否继续？')) return;
     host.exitTrial(true);
     host.stopAutoplay();

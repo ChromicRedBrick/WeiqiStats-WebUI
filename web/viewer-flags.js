@@ -36,6 +36,29 @@
     const code = String(value || '').trim().toUpperCase();
     return aliases[code] || code;
   }
+  // Verified representative-team events; regions alone are not team identities.
+  const representativeEvents = new Set([
+    'nongshim', 'bw_t_216db9a7f0', 'nongshim_cn_kr_classic', 'jinro', 'sbs_world',
+    'huanglongshi', 'zhengguanzhuang', 'bw_t_582a9ae4b4', 'bw_t_7988786d24',
+    'bw_t_951332c48b', 'cn_jp_super', 'hist_cn_9fd14e2a1f90', 'hist_cn_417cdc388024',
+    'asian_games', 'bw_t_1503063acb', 'bw_t_b6e33c1d0a', 'bw_t_83c0fbab27',
+    'bw_t_b4799dc50a', 'bw_t_bb234f0661',
+    'csk_cup', 'jinlongcheng_team', 'guksu_mountains', 'guksu_mountains_pair', 'okage_w',
+    'bw_t_ce1ce0a243', 'bw_t_01c6c05d4e', 'bw_t_e2045dc48d', 'zh_kr_women_young',
+    'bw_t_fd479b2008', 'huludao_bgy_masters', 'tw_cpga_korea_elite_exchange',
+    'archive_pair_aimag', 'archive_pair_baoshan_veterans',
+    'archive_pair_huaian_imsa', 'archive_pair_imsa_huaian', 'archive_pair_sportaccord',
+  ]);
+  function teamCode(context, team) {
+    const tid = typeof context === 'string' ? context : context?.tournament?.id || context?.tournament_id;
+    if (!representativeEvents.has(tid)) return '';
+    const region = normalize(team?.region);
+    return Object.hasOwn(countries, region) ? region : '';
+  }
+  function teamHtml(context, team) {
+    const region = teamCode(context, team);
+    return region ? markup(region) : '';
+  }
   function info(value) {
     const code = normalize(value), name = countries[code];
     if (name) return {code, name, file:`assets/flags/${code}.svg`,
@@ -225,7 +248,7 @@
       setOpponentRegionSettings(event.key, event.newValue, false);
     }
   });
-  const api = {countries, aliases, normalize, info, html, associationCountry, dateBounds, datedAssociations,
+  const api = {countries, aliases, normalize, info, html, teamCode, teamHtml, associationCountry, dateBounds, datedAssociations,
     playerCountry, representation, setBasis,
     getBasis: () => basis, loadHistories,
     getOpponentRegionBasis: () => opponentBasis,

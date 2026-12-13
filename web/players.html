@@ -16,36 +16,26 @@
 <body class="players-page" data-standalone-page="players">
   <script src="viewer-theme-boot.js"></script>
 
-  <div class="subpage-bar players-page-nav">
-    <div class="players-page-nav-left">
-      <h1 class="players-page-title">人物档案</h1>
-      <span class="players-header-count" id="playersHeaderCount" role="status" aria-live="polite">加载中…</span>
-      <a class="btn btn-sm" href="compare.html">多棋手对比</a>
-    </div>
-
-  </div>
-
-  <main class="players-main" id="playersMain">
-    <div class="players-status-bar" id="playersStatusBar" hidden>
-      <p class="players-status-text" id="playersStatusText" role="status" aria-live="polite"></p>
-      <button type="button" class="btn btn-sm" id="playersRetryBtn" hidden>重试加载</button>
-    </div>
-
-    <section class="players-toolbar-card" aria-label="人物检索与筛选">
-      <div class="players-toolbar-row players-toolbar-row--primary">
+  <section class="players-toolbar-card" aria-label="人物检索与筛选">
+      <div class="subpage-bar context-bar players-page-nav">
+        <h1 class="context-heading">人物档案</h1>
         <div class="players-search-box">
-          <svg class="players-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.6"/>
-            <path d="m15 15 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
+          <svg data-icon="search" class="players-search-icon" aria-hidden="true"></svg>
           <input type="search" id="playersSearch" class="players-search-input"
-                 placeholder="搜索棋手姓名或其他写法（按 / 聚焦）"
+                 placeholder="搜索棋手" title="搜索棋手姓名或其他写法（按 / 聚焦）"
                  aria-label="搜索人物档案" autocomplete="off">
           <button type="button" class="players-search-clear" id="playersSearchClear"
-                  aria-label="清空搜索词" hidden>×</button>
+                  aria-label="清空搜索词" hidden><svg data-icon="x" aria-hidden="true"></svg></button>
         </div>
+        <span class="players-header-count context-meta" id="playersHeaderCount" role="status" aria-live="polite">加载中…</span>
+        <button type="button" class="btn btn-sm" id="playersFilterToggle" aria-expanded="true" aria-controls="playersOptions playersFilterRow">
+          <svg data-icon="list-filter" aria-hidden="true"></svg>筛选
+        </button>
+        <a class="btn btn-sm players-compare" href="compare.html">多棋手对比</a>
 
-        <div class="players-toolbar-controls">
+      </div>
+      <div class="players-filter-panel">
+        <div class="players-toolbar-controls" id="playersOptions">
           <label class="players-select-field">
             <span class="players-select-label">排序</span>
             <select id="playersSort" aria-label="排序方式">
@@ -53,6 +43,8 @@
               <option value="name_asc">姓名 A–Z</option>
               <option value="birth_desc">出生年份（新→旧）</option>
               <option value="birth_asc">出生年份（旧→新）</option>
+              <option value="entry_asc">入段年份（早→晚）</option>
+              <option value="entry_desc">入段年份（晚→早）</option>
 
             </select>
           </label>
@@ -64,9 +56,7 @@
             </select>
           </label>
         </div>
-      </div>
-
-      <div class="players-toolbar-row players-toolbar-row--filters">
+      <div class="players-toolbar-row players-toolbar-row--filters" id="playersFilterRow">
         <div class="players-country-pills" id="playersCountryPills" role="group" aria-label="地区快捷筛选">
           <button type="button" class="players-pill is-active" data-country="">全部</button>
           <button type="button" class="players-pill" data-country="CHN">中国</button>
@@ -87,7 +77,14 @@
           <button type="button" class="btn btn-sm players-reset-btn" id="playersResetBtn" hidden>重置筛选</button>
         </div>
       </div>
-    </section>
+      </div>
+  </section>
+
+  <main class="players-main" id="playersMain">
+    <div class="players-status-bar" id="playersStatusBar" hidden>
+      <p class="players-status-text" id="playersStatusText" role="status" aria-live="polite"></p>
+      <button type="button" class="btn btn-sm" id="playersRetryBtn" hidden>重试加载</button>
+    </div>
 
     <div class="players-summary-bar">
       <span class="players-range-summary" id="playersRangeSummary" role="status" aria-live="polite"></span>
@@ -137,6 +134,7 @@
   <script defer src="viewer-data-client.js"></script>
   <script defer src="viewer-model.js"></script>
   <script defer src="viewer-flags.js"></script>
+  <script src="viewer-icons.js"></script>
   <script defer src="viewer-prefs.js"></script>
   <script defer src="viewer-theme.js"></script>
   <script defer src="viewer-ui.js"></script>

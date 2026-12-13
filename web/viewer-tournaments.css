@@ -2,6 +2,59 @@
 .directory-prompt { display: none; }
 #viewerNotice .btn { vertical-align: middle; }
 #tableSearchError:not([hidden]) { padding: var(--space-2) var(--space-3); }
+
+/* 与年度对局列表保持一致，保留赛事表格的列项与固定表头。 */
+@layer page {
+  .matches-table thead th {
+    padding: .35rem .55rem;
+    background: var(--table-head-bg);
+    font-weight: 700;
+  }
+
+  .matches-table tbody td {
+    padding: var(--ui-table-cell-pad);
+    vertical-align: middle;
+  }
+
+  .matches-table .table-player {
+    gap: .3rem;
+    font-size: inherit;
+    text-decoration: none;
+  }
+
+  .matches-table .table-player:hover,
+  .matches-table .table-player:focus-visible {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+
+  .matches-table .table-date-cell {
+    white-space: nowrap;
+    font-size: var(--text-base);
+    color: var(--table-date-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .matches-table .btn {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-secondary);
+  }
+
+  .matches-table .btn:hover {
+    border-color: transparent;
+    background: var(--bg-tertiary);
+    color: var(--accent);
+  }
+
+  @media (max-width: 760px) {
+    .matches-table .table-actions .btn {
+      margin: 0;
+      padding: .5rem .75rem;
+    }
+  }
+}
+
 body[data-edition-state="directory"] :is(#currentTournamentLabel, #currentEditionLabel, .crumb-sep, #workspaceMore, #workspaceMoreToggle, .board-strip, #viewport) {
   display: none;
 }
@@ -19,7 +72,7 @@ body[data-edition-state="directory"]:not([data-content-view="table"]) .directory
 .app-main > .workspace-toolbar {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
 }
@@ -29,16 +82,16 @@ body[data-edition-state="directory"]:not([data-content-view="table"]) .directory
   min-width: 0;
   gap: var(--space-1);
 }
-.workspace-edition-tools { justify-content: flex-end; }
-.workspace-view-switch { align-self: center; }
-.workspace-location .breadcrumbs { min-width: 0; flex: 0 1 auto; }
-.workspace-location .crumb-object {
+.workspace-edition-tools { justify-content: flex-end; flex-wrap: wrap; }
+.workspace-view-switch { align-self: center; justify-self: start; }
+.workspace-toolbar .workspace-view-switch { flex-wrap: nowrap; }
+.workspace-breadcrumbs .crumb-object {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspace-location .crumb-object:focus-visible::after {
+.workspace-breadcrumbs .crumb-object:focus-visible::after {
   content: attr(title);
   position: absolute;
   z-index: var(--z-dropdown);
@@ -55,7 +108,11 @@ body[data-edition-state="directory"]:not([data-content-view="table"]) .directory
 }
 .crumb-global { display: none; }
 body[data-table-query="global"] .crumb-global { display: inline; }
-body[data-edition-state="directory"]:not([data-table-query="global"]) .workspace-toolbar { min-height: var(--control-lg); }
+body[data-edition-state="directory"]:not([data-table-query="global"]) .workspace-toolbar { min-height: 48px; }
+.workspace-location :is(.sidebar-expand-btn, .mobile-catalog-toggle) span { display: none; }
+.workspace-breadcrumbs { padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--border-light); }
+.workspace-breadcrumbs .breadcrumbs { min-width: 0; flex-wrap: nowrap; }
+body[data-edition-state="directory"]:not([data-table-query="global"]) .workspace-breadcrumbs { display: none; }
 body:is([data-edition-state="directory"], [data-table-query="global"]) :is(
   .edition-navigation, #compactRosterSlot, #toggleEditionInfo, #editionBanner
 ) { display: none; }
@@ -91,8 +148,8 @@ body[data-table-query="global"][data-edition-state="selected"] .crumb-sep:has(+ 
   padding-inline: var(--space-2);
   white-space: nowrap;
 }
-.board-strip > #workspaceMoreToggle { flex: none; }
-.board-strip #workspaceMore {
+:is(.board-strip, .workspace-edition-tools) > #workspaceMoreToggle { flex: none; }
+:is(.board-strip, .workspace-edition-tools) #workspaceMore {
   display: flex;
   flex: none;
   align-items: center;
@@ -120,12 +177,12 @@ body:is([data-edition-state="directory"], [data-content-view="table"], [data-spo
 }
 @container workspace (max-width: 57rem) {
   .app-main > .workspace-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
-  .workspace-view-switch { grid-area: 1 / 1 / auto / -1; justify-self: center; }
-  .workspace-location { grid-area: 2 / 1; }
-  .workspace-edition-tools { grid-area: 2 / 2; }
-  .board-strip > #workspaceMoreToggle { display: inline-flex; margin-inline-start: auto; }
-  .board-strip #workspaceMore { display: none; }
-  .board-strip #workspaceMoreToggle[aria-expanded="true"] + #workspaceMore {
+  .workspace-view-switch { grid-area: 1 / 2; justify-self: end; }
+  .workspace-location { grid-area: 1 / 1; }
+  .workspace-edition-tools { grid-area: 2 / 1 / auto / -1; }
+  :is(.board-strip, .workspace-edition-tools) > #workspaceMoreToggle { display: inline-flex; margin-inline-start: auto; }
+  :is(.board-strip, .workspace-edition-tools) #workspaceMore { display: none; }
+  :is(.board-strip, .workspace-edition-tools) #workspaceMoreToggle[aria-expanded="true"] + #workspaceMore {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -145,16 +202,19 @@ body:is([data-edition-state="directory"], [data-content-view="table"], [data-spo
   #workspaceMore .display-settings-panel { inset-inline: 0; min-width: 0; }
 }
 @container workspace (max-width: 40rem) {
-  .workspace-location .crumb-current, .workspace-location .crumb-sep:has(+ .crumb-current) { display: none; }
+  .workspace-breadcrumbs .crumb-current { flex-shrink: 0; max-width: 48%; }
   .workspace-edition-tools .edition-navigation button { font-size: 0; }
   .workspace-edition-tools .edition-navigation button svg { width: 1rem; height: 1rem; }
   .workspace-edition-tools { flex-wrap: wrap; }
   .board-strip .board-round-summary { display: none; }
 }
 @media (max-width: 760px) {
-  .app-main > .workspace-toolbar { grid-template-columns: minmax(0, 1fr); }
-  .workspace-location { grid-area: 2 / 1; flex-wrap: wrap; }
-  .workspace-edition-tools { grid-area: 3 / 1; justify-content: flex-start; flex-wrap: wrap; }
+  .workspace-breadcrumbs { padding-inline: var(--space-2); }
+  .workspace-location { gap: 0; }
+  .workspace-location #openEditionCatalog { order: -1; flex: none; padding-inline: var(--space-2); }
+  .workspace-edition-tools { justify-content: flex-start; flex-wrap: wrap; }
+  .workspace-toolbar .workspace-edition-tools > :is(.btn, .edit-switch),
+  .workspace-toolbar .workspace-edition-tools .btn { padding-inline: var(--space-1-5); }
   .workspace-toolbar :is(.mobile-catalog-toggle, .mobile-edition-info, .workspace-view-switch button, .workspace-local-menu summary) { min-height: 44px; }
   .workspace-edition-tools .edition-navigation button { min-width: 44px; min-height: 44px; }
 }
@@ -164,7 +224,7 @@ body:is([data-edition-state="directory"], [data-content-view="table"], [data-spo
   max-height: min(26rem, 50dvh);
   padding: 0;
   overflow: hidden;
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-control);
   container-type: inline-size;
 }
 .catalog-filter-fields {
@@ -179,21 +239,29 @@ body:is([data-edition-state="directory"], [data-content-view="table"], [data-spo
   margin: 0;
   padding: var(--space-2) var(--space-2-5);
 }
+.catalog-filter-panel :is(.catalog-status-group, .category-shortcuts) {
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+  padding: 3px;
+  gap: 2px;
+}
+.catalog-filter-panel .category-shortcut[aria-pressed="true"] .category-shortcut-count { color: inherit; }
+.catalog-filter-panel .catalog-filter-actions .btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.catalog-filter-panel .catalog-filter-actions .btn:hover { color: var(--accent); background: var(--accent-soft); }
 .catalog-status-group .category-shortcut {
   min-height: var(--control-sm);
   padding-inline: var(--space-1);
   white-space: nowrap;
   border-radius: var(--radius-control);
 }
-@container (max-width: 14.5rem) {
-  .catalog-status-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .catalog-status-group > :first-child { grid-column: 1 / -1; }
+.catalog-bar :is(input, button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+@media (max-width: 760px), (pointer: coarse) {
+  .catalog-bar :is(input, button), .catalog-filter-panel :is(.category-shortcut, select, input, .btn) { min-height: var(--control-touch); }
 }
-@container (max-width: 10rem) {
-  .catalog-status-group { grid-template-columns: minmax(0, 1fr); }
-}
-.catalog-bar :is(input, button) { border-radius: var(--radius-control); }
-.catalog-bar :is(input, button):focus-visible { outline-offset: 2px; }
 
 /* One result-free replay entry point for both selected-edition layouts. */
 body[data-spoiler="hidden"][data-edition-state="selected"][data-content-view="table"] .spoiler-opening:not([hidden]) {
@@ -289,3 +357,48 @@ body[data-spoiler="hidden"]:not([data-content-view="table"]) .spoiler-opening:no
     overscroll-behavior: contain;
   }
 }
+
+.banner-team-round-status { display: none; }
+
+/* On a phone this specific view is a regular page, not a pannable bracket. */
+@media (max-width: 760px) {
+  body[data-content-view="chart"]:not(.export-capture):has(#canvas > [data-team-lineup]) .app-main { overflow: visible; }
+  body[data-content-view="chart"]:not(.export-capture):has(#canvas > [data-team-lineup]) #viewport {
+    flex: 0 0 auto; height: auto; min-height: 0; max-height: none; overflow: visible; cursor: auto; touch-action: auto;
+  }
+  body[data-content-view="chart"]:not(.export-capture) #canvas:has(> [data-team-lineup]) {
+    box-sizing: border-box; display: block; width: 100%; min-width: 0; max-width: 100%;
+    min-height: 0; padding: var(--space-3); zoom: 1;
+  }
+  html body[data-view-mode][data-content-view="chart"]:not(.export-capture) #canvas > .round-col[data-team-lineup] {
+    box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0;
+  }
+  body[data-content-view="chart"]:not(.export-capture):has(#canvas > [data-team-lineup]) #viewerNotice {
+    max-height: none; overflow: visible; overflow-wrap: anywhere;
+  }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]) .board-strip:not(:has(#scopeToggleGroup:not([hidden]), #bracketRoundNav:not([hidden]))) {
+    display: none;
+  }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]) .workspace-edition-tools > #workspaceMoreToggle {
+    margin: 0; min-height: 44px; min-width: 44px;
+  }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]):not(.mobile-edition-info-open):not(.edit-mode) #editionBanner {
+    display: flex; padding-block: var(--space-2); min-height: 0;
+  }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]):not(.mobile-edition-info-open):not(.edit-mode) #editionBanner :is(
+    #competitionCategoryLabel, .banner-actions, .banner-podium, .banner-chips > :not(.banner-meta-primary),
+    .banner-meta-primary > :not(.banner-team-round-status)
+  ) { display: none; }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]):not(.mobile-edition-info-open):not(.edit-mode)
+  #editionBanner .banner-team-round-status { display: inline; color: var(--text-muted); }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]) #editionBanner h2 { margin: 0; }
+  body[data-content-view="chart"]:has(#canvas > [data-team-lineup]) #toggleBannerCompactBtn { display: none; }
+  .team-results[data-team-lineup] :is(.team-nav, .team-round-controls) { flex-wrap: wrap; }
+  .team-results[data-team-lineup] .team-round-select-label { display: none; }
+  .team-results[data-team-lineup] .team-round-controls label { flex: 1 1 8ch; }
+  .team-results[data-team-lineup] .team-round-select { width: 100%; }
+  .team-results[data-team-lineup] :is(.team-nav button, .team-round-controls button, .team-round-select, #btnExpandAll) { min-height: 44px; }
+}
+body:has(#canvas > [data-team-lineup]) #workspaceMore .display-setting-row:has(#orientationToggleGroup, #btnChampionPath, #btnHoverTrack, #settingShowFinalsBadges) { display: none; }
+body[data-spoiler="hidden"] .team-round-actions #btnExpandAll { display: none; }
+.export-capture #canvas .team-round-actions { display: none; }

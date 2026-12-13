@@ -232,10 +232,10 @@
     const years = data.years || [];
     const options = years.map(item => {
       const key = String(item.year);
-      return `<option value="${E(key)}">${E(key)} 年（${formatNumber(visibleYearStats(item).match_count)} 局）</option>`;
+      return `<option value="${E(key)}">${E(key)} 年</option>`;
     });
     if (validYearKeys().has('unknown')) {
-      options.push(`<option value="unknown">年份未知（${formatNumber(visibleYearStats(data.unknown).match_count)} 局）</option>`);
+      options.push('<option value="unknown">年份未知</option>');
     }
     select.innerHTML = options.join('') || '<option value="">暂无年份记录</option>';
     select.value = state.year;
@@ -257,7 +257,7 @@
 
     const isUnknown = state.year === 'unknown';
     const label = isUnknown ? '年份未知对局' : `${state.year} 年对局`;
-    heading.textContent = label;
+    heading.textContent = '年度对局';
     document.title = `${label} · 经纬·WeiqiStats`;
 
     const info = visibleYearStats(isUnknown
@@ -341,7 +341,9 @@
     if (toggle && body) {
       const open = body.classList.contains('is-open');
       toggle.setAttribute('aria-expanded', String(open));
-      toggle.textContent = open ? '收起筛选' : (pills.length ? `更多筛选 (${pills.length})` : '更多筛选');
+      const label = open ? '收起筛选' : (pills.length ? `更多筛选 (${pills.length})` : '更多筛选');
+      toggle.querySelector('span').textContent = label;
+      toggle.setAttribute('aria-label', label);
     }
     const container = $('annualActivePills');
     if (!container) return;
@@ -352,7 +354,7 @@
     }
     container.hidden = false;
     container.innerHTML = pills.map(p =>
-      `<button type="button" class="annual-active-pill" data-annual-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} <span aria-hidden="true">×</span></button>`
+      `<button type="button" class="annual-active-pill" data-annual-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`
     ).join('');
   }
 
@@ -609,6 +611,9 @@
     $('annualFilterToggle')?.addEventListener('click', () => {
       $('annualFilterBody')?.classList.toggle('is-open');
       syncAnnualFilterPills();
+      if ($('annualFilterBody')?.classList.contains('is-open') && $('annualFilters').getBoundingClientRect().top < 0) {
+        $('annualFilters').scrollIntoView({block: 'start'});
+      }
     });
 
     $('annualActivePills')?.addEventListener('click', event => {

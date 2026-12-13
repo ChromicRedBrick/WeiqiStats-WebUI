@@ -557,7 +557,7 @@
     }
     dom.activePills.hidden = false;
     dom.activePills.innerHTML = pills.map(p =>
-      `<button type="button" class="h2h-active-pill" data-h2h-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} <span aria-hidden="true">×</span></button>`
+      `<button type="button" class="h2h-active-pill" data-h2h-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`
     ).join('');
   }
 

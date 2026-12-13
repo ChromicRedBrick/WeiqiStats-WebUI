@@ -730,7 +730,7 @@
       const discrepancy = datedMismatch ? '<p class="career-interval-note">区间明细按可归入日期范围的对局统计，不含只有届次年份而无对局日期的记录。</p>' : '';
       const breakdown = buildBreakdownData(stats);
       const cols = [
-        ['黑白胜负', breakdown.colorRows, 'color'],
+        ['通算胜率', breakdown.colorRows, 'color'],
         ['赛事类别', breakdown.catRows, 'category'],
         ['对手国家／地区', [...breakdown.countryRows, ...breakdown.smallCountryRows], 'opp_country'],
       ].map(([label, items, kind]) => items.length
@@ -862,14 +862,14 @@
     }
 
     const maxTotal = Math.max(1, ...years.map(y => y.wins + y.losses + (y.no_result || 0)));
-    const w = Math.max(840, years.length * 46 + 88);
-    const h = 248;
-    const padL = 40, padR = 44, padT = 26, padB = 42;
+    const w = Math.max(640, years.length * 54 + 108);
+    const h = 284;
+    const padL = 48, padR = 60, padT = 32, padB = 54;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const barStep = plotW / years.length;
-    const barW = Math.max(10, Math.min(28, barStep * 0.56));
-    const isFluid = years.length <= 20;
+    const barW = Math.max(10, Math.min(46, barStep * 0.58));
+    const isFluid = years.length <= 24;
 
     const validRates = years.filter(y => y.win_rate != null).map(y => y.win_rate * 100);
     let rateMin = 0;
@@ -909,17 +909,21 @@
       const drawLossY = drawWinY - gap - drawLossH;
       const ratePct = formatRatePct(item.win_rate);
       const tip = `${item.year}年：${item.wins} 胜 ${item.losses} 负${item.no_result ? ` · 无胜负 ${item.no_result}` : ''}（胜率 ${ratePct}）`;
-      const showTick = years.length <= 18 || i === 0 || i === years.length - 1 || item.year % 5 === 0;
+      const showTick = barStep >= 52 || i === 0 || i === years.length - 1 || item.year % 5 === 0;
+      const cap = (top, height) => {
+        const r = Math.min(5, height / 2);
+        return `M${x} ${top + height}V${top + r}q0 -${r} ${r} -${r}h${barW - 2*r}q${r} 0 ${r} ${r}V${top + height}Z`;
+      };
       const isSelected = item.year === selectedAnalyticsYear;
       return `
         <g class="career-year-bar${isSelected ? ' is-selected' : ''}" data-year="${item.year}" tabindex="0" role="button" aria-expanded="${isSelected ? 'true' : 'false'}" aria-label="${E(tip)}">
           <rect class="career-bar-bg" x="${(cx - barStep / 2).toFixed(1)}" y="${padT}" width="${barStep.toFixed(1)}" height="${plotH}" rx="3"/>
           <line class="career-bar-guide" x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}"/>
           <rect class="career-bar-hit" x="${(cx - barStep / 2).toFixed(1)}" y="${padT}" width="${barStep.toFixed(1)}" height="${h - padT}" fill="transparent"/>
-          ${item.losses ? `<rect class="career-bar-loss" x="${x.toFixed(1)}" y="${drawLossY.toFixed(1)}" width="${barW.toFixed(1)}" height="${drawLossH.toFixed(1)}" rx="2.5"/>` : ''}
-          ${item.wins ? `<rect class="career-bar-win" x="${x.toFixed(1)}" y="${drawWinY.toFixed(1)}" width="${barW.toFixed(1)}" height="${drawWinH.toFixed(1)}" rx="2.5"/>` : ''}
-          ${showTick ? `<text class="career-bar-xlabel" x="${cx.toFixed(1)}" y="${h - 22}" text-anchor="middle">${item.year}</text>
-          <text class="career-bar-rate-label" x="${cx.toFixed(1)}" y="${h - 8}" text-anchor="middle">${ratePct}</text>` : ''}
+          ${item.losses ? `<path class="career-bar-loss" d="${cap(drawLossY, drawLossH)}"/>` : ''}
+          ${item.wins ? `<path class="career-bar-win" d="${item.losses ? `M${x} ${drawWinY}h${barW}v${drawWinH}h-${barW}Z` : cap(drawWinY, drawWinH)}"/>` : ''}
+          ${showTick ? `<text class="career-bar-xlabel" x="${cx.toFixed(1)}" y="${h - 29}" text-anchor="middle">${item.year}</text>
+          <text class="career-bar-rate-label" x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle">${ratePct}</text>` : ''}
         </g>`;
     }).join('');
 
@@ -1015,7 +1019,7 @@
       <div class="career-annual-chart-wrap">
         <div class="career-annual-head">
           <div class="career-annual-title">
-            <h3>年度胜负</h3>
+            <h3>年度胜负与胜率</h3>
             <span class="career-annual-meta">${E(`${spanText}${peakSummary}`)}</span>
           </div>
           <div class="career-annual-controls">
@@ -1031,7 +1035,9 @@
         </div>
         ${customForm}
         <div class="career-annual-scroll">
-          <svg class="career-annual-svg${isFluid ? ' is-fluid' : ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="年度胜负与胜率柱状图">
+          <svg class="career-annual-svg${isFluid ? ' is-fluid' : ''}" style="--annual-min-width:${Math.round(w * .8)}px" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="年度胜负与胜率柱状图">
+            <text class="career-bar-ylabel" x="${padL}" y="15">局数</text>
+            <text class="career-bar-ylabel career-bar-ylabel-rate" x="${w - padR}" y="15" text-anchor="end">胜率</text>
             ${gridLines}
             ${ref50Line}
             <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="var(--border-color)"/>
@@ -1042,7 +1048,7 @@
             <text class="career-bar-ylabel career-bar-ylabel-rate" x="${w - padR + 8}" y="${(padT + plotH / 2 + 3).toFixed(1)}" text-anchor="start">${rateMid}%</text>
             <text class="career-bar-ylabel career-bar-ylabel-rate" x="${w - padR + 8}" y="${padT + plotH}" text-anchor="start">${rateMin}%</text>
             ${bars}
-            ${ratePts ? `<polyline class="career-rate-line" fill="none" points="${ratePts}"/>` : ''}
+            ${ratePts ? `<polyline class="career-rate-halo" fill="none" points="${ratePts}"/><polyline class="career-rate-line" fill="none" points="${ratePts}"/>` : ''}
             ${rateDots}
           </svg>
         </div>
@@ -1065,7 +1071,7 @@
         <div id="careerYearDetail" class="career-year-detail" hidden></div>
       </div>
       <div class="career-breakdown-grid">
-        ${breakdownCard('黑白胜负', colorRows, 'color', '', colorFootHtml)}
+        ${breakdownCard('通算胜率', colorRows, 'color', '', colorFootHtml)}
         ${breakdownCard('赛事类别', catRows, 'category', strictToggleHtml)}
         ${breakdownCard('对手国家／地区', countryRows, 'opp_country', '', smallCountriesHtml)}
       </div>`;
@@ -1358,7 +1364,7 @@
         const yColorFootHtml = yColorFootParts.length
           ? `<div class="career-breakdown-foot">${yColorFootParts.join('')}</div>`
           : '';
-        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">黑白胜负</h5>${breakdownListHtml(yColors, 'color', item.year)}${yColorFootHtml}</div>`);
+        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">通算胜率</h5>${breakdownListHtml(yColors, 'color', item.year)}${yColorFootHtml}</div>`);
       }
       splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">赛事类别</h5>${yCats.length ? breakdownListHtml(yCats, 'category', item.year) : '<p class="career-breakdown-empty">暂无相应记录</p>'}</div>`);
       if (yCountries.length || ySmallCountries.length) {
@@ -1693,15 +1699,18 @@
     const pills = document.getElementById('gamesActivePills');
     if (pills) {
       const items = [];
+      const addPill = (key, label) => {
+        items.push(`<button type="button" class="player-filter-pill" data-clear-pill="${key}" aria-label="清除筛选 ${E(label)}">${E(label)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`);
+      };
       if (gamesFilterState.stage !== 'all') {
         const stageLabel = {main: '本赛', prelim: '预选', exhibition: '热身／表演', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
-        items.push(`<button type="button" class="player-filter-pill" data-clear-pill="stage">赛段：${E(stageLabel)} ×</button>`);
+        addPill('stage', `赛段：${stageLabel}`);
       }
       if (gamesFilterState.category !== 'world' && gamesFilterState.strict) {
-        items.push('<button type="button" class="player-filter-pill" data-clear-pill="strict">仅个人赛 ×</button>');
+        addPill('strict', '仅个人赛');
       }
       if (gamesFilterState.year) {
-        items.push(`<button type="button" class="player-filter-pill" data-clear-pill="year">${gamesFilterState.year} 年 ×</button>`);
+        addPill('year', `${gamesFilterState.year} 年`);
       }
       if (hasGamesPeriod()) {
         const {month, date_from: from, date_to: to, compare_scope: scope} = gamesFilterState;
@@ -1710,11 +1719,11 @@
         const label = [dates, month ? `${month} 月` : '', scopeLabel,
           gamesFilterState.exclude_tournaments ? '临时排除赛事' : '',
           gamesFilterState.exclude_prelim ? '排除预选赛' : ''].filter(Boolean).join(' · ');
-        items.push(`<button type="button" class="player-filter-pill" data-clear-pill="period">${E(label || '对比范围')} ×</button>`);
+        addPill('period', label || '对比范围');
       }
       if (gamesFilterState.opp_country) {
         const label = window.GoViewerFlags.info(gamesFilterState.opp_country).name;
-        items.push(`<button type="button" class="player-filter-pill" data-clear-pill="opp_country">对手：${E(label)} ×</button>`);
+        addPill('opp_country', `对手：${label}`);
       }
       pills.innerHTML = items.join('');
       pills.hidden = items.length === 0;

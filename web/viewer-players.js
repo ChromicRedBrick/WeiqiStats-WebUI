@@ -10,7 +10,7 @@
   const isPublic = !!(dataClient && dataClient.isPublic);
 
   const PRIMARY_COUNTRIES = new Set(['CHN', 'KOR', 'JPN', 'TPE']);
-  const VALID_SORTS = new Set(['default', 'name_asc', 'birth_desc', 'birth_asc', 'status']);
+  const VALID_SORTS = new Set(['default', 'name_asc', 'birth_desc', 'birth_asc', 'entry_asc', 'entry_desc', 'status']);
   const VALID_SIZES = new Set([50, 100]);
   const URL_KEYS = ['q', 'country', 'kiin', 'status', 'sort', 'page', 'size'];
   const byName = new Intl.Collator('zh-Hans-CN');
@@ -200,6 +200,7 @@
         rank,
         birthDate,
         birthYear,
+        entryYear: parseBirthYear(p.entry_year),
         statusKey,
         completeness,
         matchCount: Number(p.match_count) || 0,
@@ -345,6 +346,11 @@
   }
 
   function compareEntries(a, b, sortKey, hasQuery) {
+    if (sortKey === 'entry_asc' || sortKey === 'entry_desc') {
+      return Number(a.entryYear === null) - Number(b.entryYear === null)
+        || (a.entryYear - b.entryYear) * (sortKey === 'entry_desc' ? -1 : 1)
+        || byName.compare(a.nameZh, b.nameZh) || a.id.localeCompare(b.id);
+    }
     if (hasQuery && a._score !== b._score) return b._score - a._score;
     if (sortKey === 'name_asc') {
       return byName.compare(a.nameZh, b.nameZh) || a.id.localeCompare(b.id);
@@ -477,6 +483,7 @@
             <a class="players-name-link" href="${E(href)}">${highlightText(item.nameZh || item.id, q)}</a>
             ${subName ? `<span class="players-name-sub">${highlightText(subName, q)}</span>` : ''}
           </div>
+          ${state.filters.sort.startsWith('entry_') ? `<span class="players-name-sub">入段 ${item.entryYear ?? '—'}</span>` : ''}
           ${item._matchedAlias ? `<span class="players-alias-hit">匹配的其他姓名写法：${highlightText(item._matchedAlias, q)}</span>` : ''}
         </td>
         <td data-label="所属棋院" class="${item.kiin ? '' : 'players-cell-muted'}">${item.kiin ? E(item.kiin) : '—'}</td>
@@ -574,6 +581,20 @@
 
   /* ---------- 事件绑定与启动 ---------- */
   function bindEvents() {
+    const toggle = document.getElementById('playersFilterToggle');
+    const narrow = matchMedia('(max-width: 760px)');
+    const setFiltersOpen = open => {
+      els.toolbar.querySelector('.players-filter-panel').hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    const matchLayout = () => {
+      if (narrow.matches) toggle.dataset.mobileDisclosure = 'players-filters';
+      else delete toggle.dataset.mobileDisclosure;
+      setFiltersOpen(!narrow.matches);
+    };
+    matchLayout();
+    narrow.addEventListener('change', matchLayout);
+    toggle.addEventListener('click', () => setFiltersOpen(toggle.getAttribute('aria-expanded') !== 'true'));
     const updateSearch = () => {
       state.exactSearchIntent = null;
       const val = els.search.value.trim();

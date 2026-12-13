@@ -663,7 +663,7 @@ function syncRankingComparison() {
   openButton.textContent = `查看走势对比（${rankingComparePlayers.length} 人）`;
   const chips = document.getElementById('rankingCompareChips');
   chips.innerHTML = rankingComparePlayers.map(({player_clean: name}, index) =>
-    `<button type="button" class="trend-active-chip" data-remove="${index}" aria-label="移除 ${esc(name)}">${esc(name)} <span aria-hidden="true">×</span></button>`).join('');
+    `<button type="button" class="trend-active-chip" data-remove="${index}" aria-label="移除 ${esc(name)}">${esc(name)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`).join('');
   chips.querySelectorAll('button').forEach(button => {
     button.onclick = () => {
       const index = Number(button.dataset.remove);
@@ -1297,14 +1297,14 @@ async function renderTrendView(targetPlayer = '') {
       <div id="trendSystemPills" class="trend-system-pills"></div>
     </div>
 
-    <!-- 活跃棋手与热门点选融合栏 -->
+    <!-- 对比与收藏棋手 -->
     <div class="trend-players-unified-bar" id="trendActivePlayersBar">
       <span class="trend-section-label">对比棋手</span>
       <div class="trend-active-chips-list" id="trendActiveChipsList"></div>
       <button type="button" class="btn btn-sm" id="btnClearTrendPlayers">清空</button>
       <a id="trendBattleComparison" class="btn btn-sm" hidden>实战战绩对比 →</a>
       <span class="trend-bar-divider"></span>
-      <span class="trend-section-label">热门棋手</span>
+      <span class="trend-section-label">收藏棋手</span>
       <div class="trend-candidate-chips-list" id="trendCandidateChipsList"></div>
     </div>
     <div id="trendNotice" class="ratings-notice-wrap"></div>
@@ -1709,7 +1709,7 @@ function bindTrendPresets(presets, systems, apply) {
     wrap.innerHTML = read().map((item, index) => `
       <span class="custom-preset-item">
         <button type="button" class="btn btn-sm btn-preset-pill" data-sys="${esc(item.sys)}" data-players="${esc(item.players)}" data-mode="${esc(item.mode)}" title="${esc(getSystemDisplayName(item.sys))} · ${esc(modes[item.mode])}">${esc(item.label)}</button>
-        <button type="button" class="custom-preset-del" data-index="${index}" aria-label="删除预设 ${esc(item.label)}">×</button>
+        <button type="button" class="custom-preset-del" data-index="${index}" aria-label="删除预设 ${esc(item.label)}">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
       </span>
     `).join('');
   };
@@ -1764,12 +1764,14 @@ function renderActivePlayerChips() {
     const player = findPlayer(name);
     const label = player?.player_clean || pickedTrendLabels.get(name) || name;
     const color = colors.get(player);
+    const favorite = isFavorite(player);
     return `
       <span class="trend-active-chip"${color ? ` style="--chip-color: ${color};"` : ''} data-player="${esc(name)}">
         ${canColor(player) ? `<button type="button" class="chip-color-dot" aria-label="切换 ${esc(label)} 曲线颜色" title="切换曲线颜色"></button>` : ''}
         <span class="chip-name">${esc(label)}</span>
+        ${player?.history?.length && currentChartData.system_id === currentSystem ? `<button type="button" class="chip-favorite" aria-pressed="${favorite}" aria-label="${favorite ? '取消收藏' : '收藏'} ${esc(label)}" title="${favorite ? '取消收藏' : '收藏'}">${favorite ? '★' : '☆'}</button>` : ''}
         ${playerProfileLinkHtml(player?.player_id, label)}
-        <button type="button" class="chip-remove-btn" aria-label="移除 ${esc(label)}" title="移出对比">✕</button>
+        <button type="button" class="chip-remove-btn" aria-label="移除 ${esc(label)}" title="移出对比">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
       </span>
     `;
   }).join('');
@@ -1793,6 +1795,21 @@ function renderActivePlayerChips() {
         [...listWrap.children].find(item => item.dataset.player === name)?.querySelector('.chip-color-dot')?.focus();
       };
     }
+    const star = chip.querySelector('.chip-favorite');
+    if (star) star.onclick = () => {
+      const id = favoriteId(player);
+      const next = favorites.filter(item => item.id !== id);
+      if (!isFavorite(player)) next.push({id, name: player.player_clean, key: player.player_id || name, system: currentSystem});
+      try {
+        localStorage.setItem(favoritesKey, JSON.stringify(next));
+      } catch {
+        setRatingsStatus('无法保存收藏');
+        return;
+      }
+      favorites = next;
+      renderActivePlayerChips();
+      renderCandidateChips();
+    };
     chip.querySelector('.chip-remove-btn').onclick = () => {
       currentTrendPlayers = currentTrendPlayers.filter(item => item !== name);
       renderActivePlayerChips();
@@ -1803,16 +1820,36 @@ function renderActivePlayerChips() {
   });
 }
 
-// 辅助：渲染热门棋手快捷点选条
+const favoritesKey = 'go-stats.ratings.favorites.v1';
+let favorites = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(favoritesKey) || '[]');
+  if (Array.isArray(saved)) favorites = saved.filter(item => item?.id && typeof item.name === 'string');
+} catch { /* Storage may be disabled. */ }
+
+function favoriteId(player) {
+  return currentSystem + ':' + (player.player_id || 'name:' + player.player_clean);
+}
+function isFavorite(player) {
+  return !!player && favorites.some(item => item.id === favoriteId(player));
+}
+
 function renderCandidateChips() {
   const listWrap = document.getElementById('trendCandidateChipsList');
   if (!listWrap) return;
-  const popular = ['柯洁', '申真谞', '丁浩', '李轩豪', '王星昊', '朴廷桓', '卞相壹', '杨鼎新', '党毅飞', '连笑', '崔精', '一力辽'];
+  const saved = favorites.filter(item => item.system === currentSystem);
+  if (!saved.length) {
+    listWrap.textContent = '点击棋手名旁的 ☆ 收藏';
+    return;
+  }
 
-  listWrap.innerHTML = popular.map(name => {
-    const isAct = currentTrendPlayers.includes(name);
+  listWrap.innerHTML = saved.map(({name, key = name}) => {
+    const selected = currentTrendPlayers.find(q => q === key || q === name ||
+      currentChartData?.players?.some(p => p.searched_name === q && p.player_id === key));
+    const isAct = Boolean(selected);
+    pickedTrendLabels.set(key, name);
     return `
-      <button type="button" class="btn btn-sm btn-quick-player ${isAct ? 'active' : ''}" data-player="${esc(name)}" aria-pressed="${isAct}">
+      <button type="button" class="btn btn-sm btn-quick-player ${isAct ? 'active' : ''}" data-player="${esc(selected || key)}" aria-pressed="${isAct}">
         ${isAct ? '✓ ' : '+ '}${esc(name)}
       </button>
     `;
@@ -2084,6 +2121,7 @@ async function runPlayerTrend() {
     updateChartControls(chartData);
     pendingTrendRange = null;
     renderActivePlayerChips();
+    renderCandidateChips();
     syncGoRatingsAlignVisibility();
 
     // 绘制等级分矢量图表
@@ -2567,6 +2605,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
     if (state.players.length > 0) {
       currentTrendPlayers = state.players;
+      const label = new URLSearchParams(location.search).get('label');
+      if (label && state.players.length === 1) pickedTrendLabels.set(state.players[0], label);
     }
     if (state.mode) {
       currentChartMode = state.mode;

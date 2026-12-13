@@ -260,7 +260,7 @@
       const rows = Math.ceil(count / cols);
       teamGridHint.textContent = `导出时按 ${rows} 行 ${cols} 列排列本轮 ${count} 场对阵，不影响当前页面视图。`;
     } else {
-      teamGridHint.textContent = '按当前页面宽度自动排列各场次。';
+      teamGridHint.textContent = '导出默认最多两列，不受当前页面宽度影响。';
     }
   }
   function syncTeamGridOptions(count) {
@@ -407,7 +407,7 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '1 1 auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-player-name')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '0 1 auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.team-lineup-detail, .team-lineup-result, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .team-member-role')) {
+    } else if (source.matches('.team-lineup-detail, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .team-member-role')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
     } else if (source.matches('.team-lineup-score')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', marginLeft: 'auto', whiteSpace: 'nowrap'});
@@ -435,6 +435,12 @@
       const afterLine = makeBridgeLine('::after');
       if (beforeLine) copy.insertBefore(beforeLine, copy.firstChild);
       if (afterLine) copy.appendChild(afterLine);
+    }
+    if (source.matches('.team-standing, .team-player-stats, .team-round-directory, .team-table-scroll, .team-board-table tr, .team-board-table td, .team-board-table th, .team-standing .team-scope-note')) {
+      Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none'});
+    }
+    if (source.matches('.team-board-table .team-name-cell, .team-board-table .team-name-zh, .team-board-table .team-name-native')) {
+      Object.assign(copy.style, {width: 'auto', maxWidth: 'none', whiteSpace: 'normal', overflowWrap: 'anywhere', textOverflow: 'clip'});
     }
     if (source.tagName === 'TABLE') copy.style.removeProperty('height');
     if (source.matches('.team-table-scroll, .league-table-scroll')) Object.assign(copy.style, {height: 'auto', maxHeight: 'none', maxWidth: 'none', overflow: 'visible'});
@@ -562,32 +568,35 @@
     return {restore, knockoutOnly};
   }
   function applyTeamGridExport(canvas) {
-    if (!teamGridField || teamGridField.hidden) return null;
-    const cols = Number(teamGridSelect?.value);
-    if (!Number.isInteger(cols) || cols < 1) return null;
-    const teamResults = canvas.querySelector('.round-col.team-results[data-team-view="round"]');
-    const grid = teamResults?.querySelector('.team-ties-grid');
-    if (!teamResults || !grid) return null;
-    const hasLineup = Boolean(grid.querySelector('.team-lineup'));
-    const hasResult = Boolean(grid.querySelector('.team-lineup-result-head'));
+    const teamResults = canvas.querySelector('.round-col.team-results:not(.nongshim-results)');
+    if (!teamResults) return null;
+    const overview = teamResults.dataset.teamView === 'overview';
+    const grid = teamResults.dataset.teamView === 'round' ? teamResults.querySelector('.team-ties-grid') : null;
+    const count = grid?.querySelectorAll(':scope > .team-tie').length || 0;
+    if (!overview && !count) return null;
+    const selected = Number(teamGridSelect?.value);
+    const cols = !teamGridField?.hidden && Number.isInteger(selected) && selected >= 1 && selected <= count
+      ? selected : Math.min(2, count);
+    const hasLineup = Boolean(grid?.querySelector('.team-lineup'));
+    const hasResult = Boolean(grid?.querySelector('.team-lineup-result-head'));
     const fontScale = Math.max(1, parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-font-scale')) || 1);
     const baseCardRem = hasLineup ? (hasResult ? 34 : 28) : 18;
     const cardRem = Math.ceil(baseCardRem * fontScale);
     const minTotalRem = Math.ceil((hasLineup ? 34 : 26) * fontScale);
-    const targetRem = Math.max(minTotalRem, cols * cardRem + Math.max(0, cols - 1) * 1 + 3);
+    const targetRem = overview ? Math.ceil(62 * fontScale) : Math.max(minTotalRem, cols * cardRem + Math.max(0, cols - 1) + 3);
     const prevWidth = teamResults.style.width;
     const prevMinWidth = teamResults.style.minWidth;
     const prevMaxWidth = teamResults.style.maxWidth;
-    const prevGridCols = grid.style.gridTemplateColumns;
+    const prevGridCols = grid?.style.gridTemplateColumns;
     teamResults.style.width = `${targetRem}rem`;
     teamResults.style.minWidth = `${targetRem}rem`;
     teamResults.style.maxWidth = 'none';
-    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    if (grid) grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
     const restore = () => {
       teamResults.style.width = prevWidth;
       teamResults.style.minWidth = prevMinWidth;
       teamResults.style.maxWidth = prevMaxWidth;
-      grid.style.gridTemplateColumns = prevGridCols;
+      if (grid) grid.style.gridTemplateColumns = prevGridCols;
     };
     return {restore};
   }
@@ -759,7 +768,9 @@
     const originalOrient = context.orientation;
     const screenZoom = canvas.style.zoom;
     const viewport = canvas.parentElement;
-    const scrollLeft = viewport.scrollLeft, scrollTop = viewport.scrollTop;
+    const scroller = getComputedStyle(viewport).overflowY === 'visible'
+      ? viewport.closest('.app-container') || viewport : viewport;
+    const scrollLeft = scroller.scrollLeft, scrollTop = scroller.scrollTop;
     const hideRoundNumber = !showRoundNumber?.checked;
     const hideMatchNumber = !showMatchNumber?.checked;
     const displaySeriesDates = Boolean(showSeriesDates?.checked);
@@ -943,8 +954,8 @@
         window.GoViewerBracketOrientation.setTemporary(originalOrient);
       }
       canvas.style.zoom = screenZoom;
-      viewport.scrollLeft = scrollLeft;
-      viewport.scrollTop = scrollTop;
+      scroller.scrollLeft = scrollLeft;
+      scroller.scrollTop = scrollTop;
       window.prepareBracketExport();
     }
   }

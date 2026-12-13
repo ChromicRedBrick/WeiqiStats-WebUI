@@ -3,43 +3,13 @@
    ========================================================================== */
 
 @layer page {
-.players-page-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
-  background: var(--bg-secondary);
-  border-bottom-color: var(--border-color);
-}
-
-.players-page-nav-left {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.players-page-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  color: var(--text-main);
-  line-height: 1.3;
-}
+.players-toolbar-card .players-page-nav { position: static; }
+.players-filter-panel[hidden] { display: none; }
 
 .players-header-count {
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.players-page-nav-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .players-main {
@@ -72,17 +42,20 @@
 /* ---------- Sticky 检索与筛选工具区 ---------- */
 .players-toolbar-card {
   position: sticky;
-  top: var(--space-2);
+  top: 0;
   z-index: calc(var(--z-sticky) + 2);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
-  padding: 0.55rem 0;
-  border: 0;
-  border-bottom: 1px solid var(--border-color);
-  border-radius: 0;
   background: var(--bg-primary);
-  box-shadow: none;
+}
+
+.players-filter-panel:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .players-toolbar-row {
@@ -95,7 +68,7 @@
 
 .players-search-box {
   position: relative;
-  flex: 1 1 20rem;
+  flex: 0 1 min(32vw, 20rem);
   min-width: 0;
   display: flex;
   align-items: center;
@@ -252,7 +225,7 @@
 
 .players-table thead th {
   position: sticky;
-  top: calc(var(--space-2) + var(--players-toolbar-height, 0px));
+  top: var(--players-toolbar-height, 0px);
   z-index: var(--z-raised);
   padding: 0.35rem 0.55rem;
   border-top: 1px solid var(--border-color);
@@ -534,10 +507,9 @@
     margin-top: var(--space-2-5);
   }
 
-  .players-toolbar-card {
-    position: static;
-    padding: var(--space-2-5);
-  }
+  .players-toolbar-card { position: static; }
+  .players-filter-panel:not([hidden]) { padding: var(--space-2); }
+  .players-search-box { flex: 1 1 7rem; }
 
   .players-table tbody tr {
     scroll-margin-top: 0;

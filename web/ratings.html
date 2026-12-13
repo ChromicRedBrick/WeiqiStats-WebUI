@@ -15,16 +15,14 @@
 <body class="ratings-page" data-standalone-page="ratings">
   <script src="viewer-theme-boot.js"></script>
 
-  <div class="subpage-bar ratings-page-nav">
-    <div class="ratings-page-nav-left">
-      <h1 class="ratings-page-title" id="ratingsTitle">等级分</h1>
-      <button type="button" class="btn btn-sm" id="btnExpandAll" data-expand-all aria-controls="ratingsContent" hidden>展开全部</button>
-    </div>
+  <div class="subpage-bar context-bar ratings-page-nav">
+    <h1 class="context-heading" id="ratingsTitle">等级分</h1>
+    <div class="ratings-tabs ratings-page-tabs context-switch" id="ratingsTabs" role="tablist" aria-label="等级分视图"></div>
+    <button type="button" class="btn btn-sm" id="btnExpandAll" data-expand-all aria-controls="ratingsContent" hidden>展开全部</button>
 
   </div>
 
   <main class="ratings-page-main" id="ratingsPageMain">
-    <div class="ratings-tabs ratings-page-tabs" id="ratingsTabs" role="tablist"></div>
     <p class="ratings-action-status" id="ratingsActionStatus" role="status" aria-live="polite" hidden></p>
     <div class="ratings-content ratings-page-content" id="ratingsContent"></div>
   </main>
@@ -45,6 +43,7 @@
   <noscript><p class="ratings-error">本页需要启用 JavaScript 才能加载等级分。</p></noscript>
 
   <script src="viewer-flags.js"></script>
+  <script src="viewer-icons.js"></script>
   <script src="viewer-prefs.js"></script>
   <script src="viewer-theme.js"></script>
   <script src="viewer-data-client.js"></script>
