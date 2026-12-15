@@ -81,7 +81,7 @@
 
     const collapseBtn = document.getElementById('btnCollapseSidebar');
     const expandBtn = document.getElementById('btnExpandSidebar');
-    const mobileMedia = window.matchMedia('(max-width: 760px)');
+    const mobileMedia = window.GoViewerUI.mobile;
     const toggleShortcutLabel = isMac ? '⌘B' : 'Ctrl+B';
     const toggleKeyAttr = isMac ? 'Meta+B' : 'Control+B';
     if (collapseBtn) {
@@ -1183,7 +1183,11 @@
         }
       });
       box.append(button, note);
-      if (selector === '#viewport') note.textContent += ' 导出前请先关闭防剧透。';
+      if (['#viewport', '#tableView', '#bannerPodium'].includes(selector)) {
+        box.classList.add('spoiler-local');
+        button.title = hint;
+        note.remove();
+      }
       const anchor = selector === '.sgf-info'
         ? (target.closest('.sgf-side-slot') ? target : target.closest('.sgf-layout') || target)
         : target;
@@ -1243,7 +1247,7 @@
         '.career-matrix td, .wiki-r1-score, .wiki-score-td, .wiki-match-table, .match-card, .finals-container, ' +
         '.draw-winner-box, .series-game-row, .series-outcomes, .series-node, .finals-champion, ' +
         '.player-recent-form, .h2h-recent-form, .player-games-result, .annual-result-cell, ' +
-        '.main-list-match, #matchesTableBody td:nth-child(6), .h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), .podium-box, .sgf-result-value'
+        '.main-list-match, #matchesTableBody .match-result, .h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), .podium-box, .sgf-result-value'
       );
       if (!maskedHost) return;
       if (maskedHost.classList.contains('wiki-match-table') || maskedHost.classList.contains('match-card')) {
@@ -1359,7 +1363,7 @@
       const score = source.closest(
         '.wiki-score-td, .wiki-r1-score, .team-lineup-result, .player-outcome, .match-status-pill, .series-outcomes, ' +
         '.series-game-winner, .series-game-result, .finals-score, .finals-champion, .draw-winner-result, ' +
-        '.main-list-method, #matchesTableBody td:nth-child(6), .annual-result-cell, ' +
+        '.main-list-method, #matchesTableBody .match-result, .annual-result-cell, ' +
         '.h2h-games-table td:is([data-label="胜者"], [data-label="赛果"]), ' +
         '.sgf-result-value, .sgf-meta-result, .sgf-result-comparison'
       );

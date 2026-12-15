@@ -59,7 +59,6 @@
   function aliases() {
     return {ids: window.PLAYER_ID_ALIASES || {}, names: window.PLAYER_NAME_ALIASES || {}};
   }
-  function statusLabel(status) { return M.STATUS_LABELS[status] || status; }
   // Same accepted formats and calendar rules as the match and head-to-head APIs.
   // Partial dates cover the full known year/month without supplying a fake day.
   function dateSpan(value) {
@@ -186,12 +185,6 @@
     }[sort] || ((a, b) => b.date.localeCompare(a.date));
     return list.slice().sort(cmp);
   }
-  function playerCell(p, match, isWinner = false, isLoser = false) {
-    if (!p?.id) return '<span class="table-muted">待定</span>';
-    const cls = isWinner ? ' is-winner' : (isLoser ? ' is-loser' : '');
-    const flag = window.GoViewerFlags.html(p, match, {hydratedList: true});
-    return `<button type="button" class="table-player${cls}" data-table-player="${E(p.id)}">${flag}<span>${E(p.name_zh || p.id)}${M.matchRankHtml(match, p, 'games')}</span></button>`;
-  }
   function render() {
     if (!active) return;
     updateQueryScope();
@@ -224,33 +217,26 @@
   async function rebuildPublic() {
     if (!dataClient) return;
     const token = ++serverToken;
-    const params = publicMode ? {
+    const status = $('tableStatus').value;
+    const sort = $('tableSort').value;
+    const sgf = $('tableSgfOnly')?.checked ? '1' : undefined;
+    const unknown = $('tableDateUnknown');
+    const params = {
       q: $('tablePlayer').value.trim() || undefined,
       edition: $('tableEdition').value || undefined,
       tournament: $('tableTournament').value || undefined,
       round: $('tableRound').value || undefined,
-      result: RESULT_MAP[$('tableStatus').value] || undefined,
-      sgf_only: $('tableSgfOnly')?.checked ? '1' : undefined,
-      date_from: $('tableDateFrom') && $('tableDateFrom').value.trim() || undefined,
-      date_to: $('tableDateTo') && $('tableDateTo').value.trim() || undefined,
-      include_unknown_date: $('tableDateUnknown') ? ($('tableDateUnknown').checked ? '1' : '0') : undefined,
-      sort: SORT_MAP[$('tableSort').value] || 'date_desc',
+      date_from: $('tableDateFrom')?.value.trim() || undefined,
+      date_to: $('tableDateTo')?.value.trim() || undefined,
+      include_unknown_date: unknown ? (unknown.checked ? '1' : '0') : undefined,
       page: page + 1,
-      page_size: PAGE_SIZE
-    } : {
-      q: $('tablePlayer').value.trim() || undefined,
-      edition: $('tableEdition').value || undefined,
-      tournament: $('tableTournament').value || undefined,
-      round: $('tableRound').value || undefined,
-      round_dim: $('tableRoundDim') ? ($('tableRoundDim').value || undefined) : undefined,
-      status: $('tableStatus').value || undefined,
-      only_with_sgf: ($('tableSgfOnly') && $('tableSgfOnly').checked) ? '1' : undefined,
-      date_from: $('tableDateFrom') && $('tableDateFrom').value.trim() || undefined,
-      date_to: $('tableDateTo') && $('tableDateTo').value.trim() || undefined,
-      include_unknown_date: $('tableDateUnknown') ? ($('tableDateUnknown').checked ? '1' : '0') : undefined,
-      sort: $('tableSort').value || 'date_desc',
-      page: page + 1,
-      page_size: PAGE_SIZE
+      page_size: PAGE_SIZE,
+      ...(publicMode ? {
+        result: RESULT_MAP[status], sgf_only: sgf, sort: SORT_MAP[sort] || 'date_desc',
+      } : {
+        status: status || undefined, only_with_sgf: sgf, sort: sort || 'date_desc',
+        round_dim: $('tableRoundDim')?.value || undefined,
+      }),
     };
     $('tableSearchError').hidden = true;
     $('tableView').setAttribute('aria-busy', 'true');
@@ -304,29 +290,19 @@
     $('matchesTableBody').innerHTML = slice.map(row => {
       const m = row.match;
       const labels = M.matchListLabels({...row.meta, edition_id: row.editionId ?? row.meta?.edition_id}, row.roundName, m.display_round);
-      const hasSgf = Boolean(m.has_sgf || m.sgf?.present);
-      const p1 = row.players[0];
-      const p2 = row.players[1];
-      const winnerId = M.winnerId(m);
-      const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
-      const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
-      const hasWinner = Boolean(winnerId && (p1Win || p2Win));
-      const p1Lose = Boolean(hasWinner && !p1Win && p1?.id);
-      const p2Lose = Boolean(hasWinner && !p2Win && p2?.id);
+      const colors = [m.black_player_id && 'black', m.white_player_id && 'white'];
+      const board = M.matchListGameLabel(m, row.roundName, row.edition, row.boardNumber);
+      const roundText = M.hideRoundParticipantCount(labels.round) || '—';
+      const showBoard = board && board !== '—' && !roundText.includes(board);
       return `<tr role="row" data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
-        <td role="cell">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
-        <td role="cell">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
-        <td role="cell">${E(M.matchListGameLabel(m, row.roundName, row.edition, row.boardNumber))}</td>
-        <td role="cell">${playerCell(p1, m, p1Win, p1Lose)}${m.black_player_id ? '<span class="table-flag">黑</span>' : ''}</td>
-        <td role="cell">${playerCell(p2, m, p2Win, p2Lose)}${m.white_player_id ? '<span class="table-flag">白</span>' : ''}</td>
-        <td role="cell">${E(row.result)}</td>
+        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
+        <td role="cell" class="match-round">${E(roundText)}${showBoard ? `<span class="mobile-board"> · ${E(board)}</span>` : ''}</td>
+        <td role="cell" class="match-board">${E(board)}</td>
+        ${window.GoViewerUI.match.players(m, row.players, colors)}
+        <td role="cell" class="match-result">${E(row.result)}</td>
         <td role="cell" class="table-date-cell">${E(M.dateLabel(m.date))}</td>
-        <td role="cell"><span class="table-status table-status-${E(row.status)}">${E(statusLabel(row.status))}</span></td>
-        <td role="cell" class="table-actions">
-          <button class="btn table-locate" type="button" data-locate-match="${E(m.id)}" data-locate-edition="${E(row.editionId)}">定位</button>
-          ${hasSgf ? `<button class="btn table-sgf" type="button" data-sgf-match="${E(m.id)}" data-sgf-edition="${E(row.editionId)}">棋谱</button>` : ''}
-        </td></tr>`;
-    }).join('') || `<tr role="row"><td role="cell" colspan="9" class="table-empty">没有符合筛选条件的对局。</td></tr>`;
+        ${window.GoViewerUI.match.actions(m, row.editionId)}</tr>`;
+    }).join('') || `<tr role="row"><td role="cell" colspan="8" class="table-empty">没有符合筛选条件的对局。</td></tr>`;
     $('tableCount').textContent = `共 ${totalCount.toLocaleString('zh-CN')} 局`;
     window.GoViewerUI.pager.update({prev: $('tablePrev'), next: $('tableNext'), info: $('tablePageInfo')}, {
       page: page + 1, pages,
@@ -335,7 +311,7 @@
     if (restoreScroll) {
       const [top, left] = restoreScroll;
       $('tableView').querySelector('.table-scroll').scrollTo(left, top);
-      if (window.matchMedia('(max-width: 760px)').matches) {
+      if (window.GoViewerUI.mobile.matches) {
         $('tableView').closest('.app-container').scrollTop = restoreScroll[2] || 0;
       }
       restoreScroll = null;
@@ -531,6 +507,10 @@
     populateRoundStrip();
   }
   // Mobile-friendly round list: one tap filters the table to that round.
+  function updateRoundFade() {
+    const strip = $('tableRounds');
+    strip.classList.toggle('more-rounds', strip.scrollWidth > strip.clientWidth + strip.scrollLeft + 1);
+  }
   function populateRoundStrip() {
     const strip = $('tableRounds');
     if (!strip) return;
@@ -540,6 +520,16 @@
     const current = $('tableRound').value;
     strip.innerHTML = `<button type="button" class="round-chip${current ? '' : ' active'}" data-table-round="">全部轮次</button>` +
       scopedRounds(data).map(round => `<button type="button" class="round-chip${current === round.id ? ' active' : ''}" data-table-round="${E(round.id)}">${E(M.roundLabelForDisplay(round, data?.tournament?.id, edition))}<small>${round.matches.length}局</small></button>`).join('');
+    requestAnimationFrame(() => {
+      const chip = strip.querySelector('.active');
+      if (chip && strip.clientWidth) {
+        const offset = chip.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+        if (offset < 0 || offset + chip.offsetWidth > strip.clientWidth) {
+          strip.scrollLeft += offset - (strip.clientWidth - chip.offsetWidth) / 2;
+        }
+      }
+      updateRoundFade();
+    });
   }
   function routeFilters() {
     const state = Object.fromEntries(Object.entries(tableFields).map(([key, id]) => [key, $(id)?.value.trim() || '']));
@@ -844,6 +834,8 @@
     $('tableSearchRetry').onclick = render;
     $('btnViewTable').onclick = () => { if (!active) show(); };
     $('btnViewChart').onclick = () => hide();
+    $('tableRounds').addEventListener('scroll', updateRoundFade, {passive: true});
+    new ResizeObserver(updateRoundFade).observe($('tableRounds'));
     $('tableRounds').onclick = event => {
       const chip = event.target.closest('[data-table-round]');
       if (!chip) return;

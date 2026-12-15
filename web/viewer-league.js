@@ -6,11 +6,13 @@
   const esc = M.escape, states = new Map();
   const clean = name => String(name || '').normalize('NFKC').trim().replace(/\s+/g, '').replace(/\|/g, '｜');
   const STAGE_PREFIX = /^循环赛[｜|]/;
+  const SELECTION = /^预选\/复赛｜中国选拔赛｜(?:积分编排｜[男女]子组|先期对阵｜)第\d+轮$/;
   const SWISS_FINAL = /^本赛[｜|]瑞士制积分编排[｜|]第[1-9]\d*轮$/;
   const GROUP_NAME = /^(?:\d+强)?[A-H]组(?:\d+[场局轮])?$/;
   const NOT_LEAGUE = /→|->|积分编排|瑞士|スイス|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽|(?:32|16|8|4)强|番棋第\d+局/;
   function isLeagueRound(round) {
     const name = clean(round.round_name);
+    if (SELECTION.test(name)) return true;
     const core = name.replace(STAGE_PREFIX, '');
     // 16强A组这类分组赛按表格呈现；它不会进入淘汰连线。
     if (SWISS_FINAL.test(core) || GROUP_NAME.test(core)) return true;
@@ -22,6 +24,8 @@
   function groupLabel(round) {
     return clean(round.round_name)
       .replace(STAGE_PREFIX, '')
+      .replace(/^预选\/复赛｜中国选拔赛｜积分编排｜/, '中国选拔·')
+      .replace(/^预选\/复赛｜中国选拔赛｜先期对阵｜/, '中国先期对阵')
       .replace(/^本赛[｜|](?=瑞士制积分编排)/, '')
       .replace(/第[\d一二三四五六七八九十百]+(?:\/\d+)?[轮輪局]/g, '')
       .replace(/最终[轮輪]|最終[轮輪]/g, '')
@@ -54,6 +58,8 @@
       ? '32人 · 5轮积分循环（5连胜优胜，3败淘汰）'
       : group.label === '瑞士制积分编排' ? '瑞士制 · 按实际对局列成绩，未核实的细分名次不显示' : '';
     // C 级只公布胜负和升降级，不给所有棋手排列官方名次。
+    group.selection = group.entries.some(e => SELECTION.test(clean(e.round.round_name)));
+    if (group.selection) group.formatNote = group.label.includes('先期') ? '按已收录棋谱列示' : '积分编排 · 按实际对局列成绩';
     group.noRank = Boolean(group.formatNote);
     group.entries.sort((a, b) => (M.dateKey(a.game.date) || '9999').localeCompare(M.dateKey(b.game.date) || '9999')
       || Number(a.round.round_order || 0) - Number(b.round.round_order || 0)
@@ -268,8 +274,8 @@
       : kind === 'group'
         ? `棋手按${group.hasOfficialRanks ? '官方顺位' : '出线及战绩（胜→负→交手）'}排列，格内胜负以所在行棋手为准。`
         : `棋手按${group.hasOfficialRanks ? '官方顺位' : '战绩（胜→负→交手）'}排列，格内胜负以所在行棋手为准。`;
-    const heading = kind === 'group' ? '小组赛战绩' : '循环圈战绩';
-    const meta = kind === 'group'
+    const heading = group.selection ? '选拔赛对阵' : kind === 'group' ? '小组赛战绩' : '循环圈战绩';
+    const meta = group.selection || kind === 'group'
       ? `${group.players.length} 名棋手 · ${group.entries.length} 局`
       : `${group.players.length}名循环圈棋手 共${group.entries.length}次对局`;
     const viewLabel = state.view === 'cross' ? '交叉战绩' : group.byDate ? '按月份' : '按轮次';
@@ -353,13 +359,14 @@
     const state = stateFor(data, scope);
     const views = groups.map(group => ({group, view: groupView(group, state)}));
     const kind = views[0].view.kind;
-    const heading = views.every(({view}) => view.doubleElimination) ? '小组双败淘汰' : kind === 'group' ? '小组赛战绩' : '循环圈战绩';
+    const selection = groups.every(g => g.selection);
+    const heading = selection ? '选拔赛对阵' : views.every(({view}) => view.doubleElimination) ? '小组双败淘汰' : kind === 'group' ? '小组赛战绩' : '循环圈战绩';
     const players = new Set(), games = new Set();
     groups.forEach(group => {
       group.players.forEach(row => players.add(row.player.id));
       group.entries.forEach(entry => games.add(entry.game.id));
     });
-    const meta = kind === 'group'
+    const meta = selection || kind === 'group'
       ? `${groups.length} 组 · ${players.size} 名棋手 · ${games.size} 局`
       : `${players.size}名循环圈棋手 共${games.size}次对局`;
     const official = groups.every(group => group.hasOfficialRanks);

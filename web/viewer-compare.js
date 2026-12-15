@@ -115,9 +115,11 @@
     const wrap = $('compareSelectedChips');
     if (!wrap) return;
     if (!state.players.length) {
-      wrap.innerHTML = '<span class="compare-section-hint">尚未选择棋手，请在上方搜索添加 2–12 位棋手。</span>';
+      wrap.innerHTML = '';
+      wrap.hidden = true;
       return;
     }
+    wrap.hidden = false;
     wrap.innerHTML = state.players.map(p => `
       <span class="compare-chip">
         ${flagHtml(p)}
@@ -235,7 +237,9 @@
         ? `<span class="dumbbell-span" style="left:${Math.min(bPos, wPos).toFixed(1)}%;width:${Math.abs(wPos - bPos).toFixed(1)}%"></span>` : '';
       const midLineHtml = mid50Pos != null
         ? `<span class="dumbbell-midline" style="left:${mid50Pos.toFixed(1)}%"></span>` : '';
-      const diffStr = diff == null ? '—' : `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}pp`;
+      const diffStr = diff == null ? '—'
+        : Math.abs(diff) < 0.05 ? '持平'
+        : diff > 0 ? `白高 ${diff.toFixed(1)}%` : `黑高 ${Math.abs(diff).toFixed(1)}%`;
       const diffCls = diff != null && Math.abs(diff) >= 5 ? ' is-wide' : '';
       return `<div class="dumbbell-row">
         <span class="dumbbell-name">${flagHtml(p)}${E(p.name_zh)}</span>
@@ -245,7 +249,7 @@
           ${bPos != null ? `<span class="dumbbell-dot dumbbell-dot--black" style="left:${bPos.toFixed(1)}%"></span>` : ''}
           ${wPos != null ? `<span class="dumbbell-dot dumbbell-dot--white" style="left:${wPos.toFixed(1)}%"></span>` : ''}
         </div>
-        <span class="dumbbell-meta"><span class="dumbbell-meta-pair">黑 ${fmtPct(b.win_rate)} · 白 ${fmtPct(w.win_rate)}</span><strong class="dumbbell-diff${diffCls}">白-黑 ${E(diffStr)}</strong></span>
+        <span class="dumbbell-meta"><span class="dumbbell-meta-pair">黑 ${fmtPct(b.win_rate)} · 白 ${fmtPct(w.win_rate)}</span><strong class="dumbbell-diff${diffCls}">${E(diffStr)}</strong></span>
       </div>`;
     }).join('');
     wrap.innerHTML = axisHtml + rowsHtml;
@@ -263,9 +267,9 @@
     const excludedCount = data.tournaments.filter(event => event.excluded).length;
     const outsideCount = state.exclusions.length - excludedCount;
     if (summary) {
-      const count = excludedCount ? `已排除 ${excludedCount} / ${totalCount} 项` : `共 ${totalCount} 项`;
-      const outside = outsideCount > 0 ? `，另有 ${outsideCount} 项排除在当前范围外` : '';
-      summary.textContent = `按赛事临时排除（${count}${outside}）`;
+      const count = excludedCount ? `已排除 ${excludedCount}/${totalCount}` : `${totalCount} 项`;
+      const outside = outsideCount > 0 ? `，另有 ${outsideCount} 项不在当前范围` : '';
+      summary.textContent = `排除赛事（${count}${outside}）`;
     }
     if (details && excludedCount > 0) details.open = true;
     const needle = $('compareEventSearch').value.trim().toLowerCase();
@@ -273,7 +277,7 @@
       `${event.name} ${event.id}`.toLowerCase().includes(needle));
     wrap.innerHTML = matching.map(event =>
       `<label><input type="checkbox" data-exclude-id="${E(event.id)}"${event.excluded ? ' checked' : ''}> ${E(event.name)} <small>${event.unique_matches}局</small></label>`
-    ).join('') || '<span class="compare-section-hint">没有符合条件的赛事。</span>';
+    ).join('') || '<span class="compare-section-hint">无匹配赛事</span>';
   }
 
   function renderTiers(data) {
@@ -287,7 +291,7 @@
     const signed = (value, decimals) => `${value > 0 ? '+' : ''}${value.toFixed(decimals)}`;
     const rows = data.players.map(player => {
       const o = player.overall;
-      const rate = o.win_rate_delta_pp == null ? '' : ` (${signed(o.win_rate_delta_pp, 1)}pp)`;
+      const rate = o.win_rate_delta_pp == null ? '' : ` (${signed(o.win_rate_delta_pp, 1)}%)`;
       const rank = o.rank_delta ? ` (${o.rank_delta > 0 ? '升' : '降'}${Math.abs(o.rank_delta)}位)` : '';
       const deltaCols = hasExclusion
         ? `<td>${fmtPct(o.baseline_win_rate)} → ${fmtPct(o.win_rate)}${rate}</td>
@@ -363,7 +367,7 @@
     const wrap = $('compareMatrixWrap');
     if (!wrap) return;
     if (query.scope === 'external') {
-      wrap.innerHTML = '<p class="compare-section-hint">「对阵其他棋手」不含所选棋手之间的对局。</p>';
+      wrap.innerHTML = '<p class="compare-section-hint">当前仅看对阵其他棋手，不含棋手互战。</p>';
       return;
     }
     const {from, to} = dateBounds(query);
@@ -441,15 +445,22 @@
           placeholder="组名" value="${E(state.assignments.get(player.id) || '')}"></label>`
       ).join('');
     }
-    $('compareGroupBasis').textContent = `${report.mode}。组内战绩汇总棋手人次，阵营交锋只计所选棋手间的独立棋局。`;
+    const basis = $('compareGroupBasis');
+    const basisText = state.groupMode === 'custom'
+      ? '为棋手填写相同组名即可归为一组。'
+      : state.groupMode === 'generation'
+        ? '按出生年份分组（1995年前 / 95–99 / 00–04 / 2005年后）。'
+        : '';
+    basis.textContent = basisText;
+    basis.hidden = !basisText;
     $('compareNatGroups').innerHTML = report.groups.map(group => `<div class="nat-group-pill">
-      <strong>${E(group.name)}</strong> · ${group.members.length} 人 · 加权胜率 ${fmtPct(group.win_rate)}
+      <strong>${E(group.name)}</strong> · ${group.members.length} 人 · 胜率 ${fmtPct(group.win_rate)}
       · 人均 ${group.avg_games.toFixed(1)} 局 · ${E(group.members.map(player => player.name_zh).join('、'))}</div>`).join('');
     $('compareGroupDuels').innerHTML = report.duels.length
-      ? `<table class="matches-table compare-table data-table"><thead><tr><th>阵营</th><th>对手阵营</th><th>直接交锋</th><th>独立棋局</th></tr></thead><tbody>
+      ? `<table class="matches-table compare-table data-table"><thead><tr><th>分组</th><th>对手</th><th>交锋战绩</th><th>局数</th></tr></thead><tbody>
         ${report.duels.map(duel => `<tr><td>${E(duel.from)}</td><td>${E(duel.to)}</td><td>${recordText(duel)}</td><td>${duel.total}</td></tr>`).join('')}</tbody></table>`
-      : `<p class="compare-section-hint">${data.query.scope === 'external' ? '当前筛选不含所选棋手之间的对局。' : '至少两个阵营可查看直接交锋。'}</p>`;
-    $('compareFootnote').textContent = data.footnote + `阵营分组 ${report.mode}。`;
+      : `<p class="compare-section-hint">${data.query.scope === 'external' ? '当前范围不含互战对局。' : '至少分为两组后可查看组间交锋。'}</p>`;
+    $('compareFootnote').textContent = data.footnote;
     return report;
   }
 
@@ -469,17 +480,19 @@
     yearSel.value = state.year;
 
     const t = data.cohort_totals || {};
-    const scopeLabels = {all: '全部对局', internal: '所选棋手互战', external: '对阵其他棋手'};
+    const scopeLabels = {all: '全部对局', internal: '棋手互战', external: '对阵其他棋手'};
     const period = data.query.year ? `${data.query.year} 年`
       : data.query.from && data.query.to ? `${data.query.from} 至 ${data.query.to}`
       : data.query.from ? `自 ${data.query.from}`
       : data.query.to ? `截至 ${data.query.to}` : '全部年份';
+    const internalText = t.internal_unique_matches && data.query.scope !== 'internal'
+      ? `（互战 ${t.internal_unique_matches} 局）` : '';
     $('compareSummaryStrip').innerHTML = `
-      <span>对比 <strong>${t.player_count || 0}</strong> 人</span>
+      <span><strong>${t.player_count || 0}</strong> 位棋手</span>
       <span>${E(period)} · <strong>${scopeLabels[data.query.scope]}</strong>${data.query.strict ? ' · 严格口径' : ''}</span>
-      <span>已完成对局 <strong>${t.appearances_total || 0}</strong> 人次，去重后 <strong>${t.unique_matches_total || 0}</strong> 局，所选棋手互战 <strong>${t.internal_unique_matches || 0}</strong> 局</span>
+      <span>共 <strong>${t.unique_matches_total || 0}</strong> 局${internalText}</span>
       <span>合计胜率 <strong>${fmtPct(t.win_rate)}</strong></span>
-      ${t.unknown_color_excluded ? `<span>黑白未知 <strong>${t.unknown_color_excluded}</strong> 人次，未计入黑白对比</span>` : ''}
+      ${t.unknown_color_excluded ? `<span>黑白未知 ${t.unknown_color_excluded} 人次</span>` : ''}
     `;
 
     $('compareLeadersGrid').innerHTML = (data.leaderboards || []).map(item => `
@@ -488,7 +501,7 @@
         <a class="compare-leader-player" href="player.html?id=${encodeURIComponent(item.player_id)}">${flagHtml(item)}<span>${E(item.player_name)}</span></a>
         <span class="compare-leader-val">${E(item.display)}</span>
       </div>
-    `).join('') || '<span class="compare-section-hint">当前筛选区间暂无有效样本。</span>';
+    `).join('') || '<span class="compare-section-hint">暂无数据</span>';
 
     document.querySelectorAll('[data-compare-advanced]').forEach(element => { element.hidden = !data.advanced; });
     renderOverviewTable(data.players, data.advanced);
@@ -521,11 +534,11 @@
     if ($('compareMarkdownDialog').open) $('compareMarkdownDialog').close();
     $('compareBody').hidden = true;
     if (state.players.length < 2) {
-      setStatus('请添加至少 2 位棋手开始对比。');
+      setStatus(state.players.length === 1 ? '再添加 1 位棋手即可开始对比。' : '请添加 2–12 位棋手开始对比。');
       return;
     }
     compareController = new AbortController();
-    setStatus('正在读取对比数据…');
+    setStatus('加载中…');
     const params = {
       players: state.players.map(p => p.id).join(','),
       year: state.year,

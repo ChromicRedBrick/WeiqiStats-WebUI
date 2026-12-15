@@ -5,14 +5,14 @@
 
   const M = window.GoViewerModel;
   const client = window.GoStatsDataClient;
-  const flags = window.GoViewerFlags || {html: () => ''};
   if (!M || !client) return;
 
   const E = M.escape;
   const $ = id => document.getElementById(id);
   const DEFAULT_PAGE_SIZE = 50;
   const VALID_PAGE_SIZES = new Set([25, 50, 100]);
-  const VALID_STATUSES = new Set(['decided', 'no_result', 'scheduled', 'pending']);
+  const RESULT_LABELS = {no_result: '无胜负', scheduled: '未开赛', pending: '赛果待补'};
+  const VALID_STATUSES = new Set(['decided', ...Object.keys(RESULT_LABELS)]);
   const VALID_SORTS = new Set(['date_desc', 'date_asc']);
   const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final', 'exhibition']);
   const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台北', USA: '美国', EUR: '欧洲'};
@@ -321,8 +321,24 @@
     renderYearHeading();
   }
 
+  const phoneFilters = window.GoViewerUI.mobile;
+  const primaryFields = [...document.querySelectorAll('.annual-filter-bar .annual-inline-field, .annual-filter-bar .annual-filter-actions')];
+  function placeAnnualFields() {
+    if (phoneFilters.matches) $('annualFilterBody').prepend(...primaryFields);
+    else document.querySelector('.annual-filter-bar').append(...primaryFields);
+  }
+  placeAnnualFields();
+  phoneFilters.addEventListener('change', () => {
+    placeAnnualFields();
+    syncAnnualFilterPills();
+  });
+
   function syncAnnualFilterPills() {
     const pills = [];
+    if (phoneFilters.matches) {
+      if (state.category) pills.push({key: 'category', label: $('annualCategory').selectedOptions[0]?.textContent || state.category});
+      if (state.tournament) pills.push({key: 'tournament', label: $('annualTournament').selectedOptions[0]?.textContent || state.tournament});
+    }
     if (state.stage !== 'all') pills.push({key: 'stage', label: `赛段：${STAGE_LABELS[state.stage] || state.stage}`});
     if (state.month) pills.push({key: 'dates', label: `月份：${state.month} 月`});
     else if (state.dateFrom || state.dateTo) pills.push({key: 'dates', label: `日期：${state.dateFrom || '…'} ~ ${state.dateTo || '…'}`});
@@ -341,7 +357,11 @@
     if (toggle && body) {
       const open = body.classList.contains('is-open');
       toggle.setAttribute('aria-expanded', String(open));
-      const label = open ? '收起筛选' : (pills.length ? `更多筛选 (${pills.length})` : '更多筛选');
+      const count = phoneFilters.matches
+        ? pills.filter(p => !['sort', 'pageSize'].includes(p.key)).length + Number(Boolean(state.q))
+        : pills.length;
+      const base = phoneFilters.matches ? '筛选' : '更多筛选';
+      const label = open ? '收起筛选' : (count ? `${base} (${count})` : base);
       toggle.querySelector('span').textContent = label;
       toggle.setAttribute('aria-label', label);
     }
@@ -356,14 +376,6 @@
     container.innerHTML = pills.map(p =>
       `<button type="button" class="annual-active-pill" data-annual-clear="${E(p.key)}" title="点击清除此筛选">${E(p.label)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`
     ).join('');
-  }
-
-  function playerCellHtml(player, match, isWinner = false, isLoser = false) {
-    if (!player || !player.id) return '<span class="table-muted">—</span>';
-    const flagHtml = flags.html(player, match, {hydratedList: true});
-    const href = `player.html?id=${encodeURIComponent(player.id)}`;
-    const cls = isWinner ? 'annual-player-link is-winner' : (isLoser ? 'annual-player-link is-loser' : 'annual-player-link');
-    return `<a class="${cls}" href="${href}">${flagHtml}<span>${E(player.name_zh || player.id)}${M.matchRankHtml(match, player, 'games')}</span></a>`;
   }
 
   function annualPlayers(item) {
@@ -428,53 +440,24 @@
       body.innerHTML = items.map(item => {
         const players = annualPlayers(item);
         const status = M.matchStatus(item);
-        const resultText = M.matchResult(item) || '—';
         const dateText = M.dateLabel(item.date) || '—';
         const roundText = M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—';
-        const hasSgf = Boolean(item.has_sgf || (item.sgf && item.sgf.present));
-        const locateHref = `tournaments.html?ed=${encodeURIComponent(item.edition_id || '')}&match=${encodeURIComponent(item.id || '')}`;
-        const sgfHref = `${locateHref}&tab=sgf`;
-        const p1 = players[0];
-        const p2 = players[1];
         const winnerId = M.winnerId(item);
-        const p1Win = Boolean(winnerId && p1?.id && p1.id === winnerId);
-        const p2Win = Boolean(winnerId && p2?.id && p2.id === winnerId);
-        const hasWinner = Boolean(winnerId && (p1Win || p2Win));
-        const p1Lose = Boolean(hasWinner && !p1Win && p1?.id);
-        const p2Lose = Boolean(hasWinner && !p2Win && p2?.id);
-        let resultHtml;
-        if (status === 'no_result') {
-          const titleAttr = resultText && resultText !== '无胜负' && resultText !== '—'
-            ? ` title="${E(resultText)}"`
-            : '';
-          resultHtml = `<span class="table-status table-status-no_result"${titleAttr}>无胜负</span>`;
-        } else if (status === 'scheduled') {
-          resultHtml = '<span class="table-status table-status-scheduled">未开赛</span>';
-        } else if (status === 'pending') {
-          resultHtml = '<span class="table-status table-status-pending">赛果待补</span>';
-        } else {
-          resultHtml = E(annualResult(item, players, winnerId, resultText));
-        }
+        const resultHtml = status === 'decided'
+          ? E(annualResult(item, players, winnerId, M.matchResult(item)))
+          : `<span class="table-status table-status-${status}">${RESULT_LABELS[status]}</span>`;
         const blackId = item.black_player_id || item.black_player?.id;
         const whiteId = item.white_player_id || item.white_player?.id;
         const colorNote = !blackId && !whiteId ? '黑白未知' : (!blackId || !whiteId ? '执色未全' : '');
-        const playerColor = player => player?.id && player.id === blackId ? '黑'
-          : player?.id && player.id === whiteId ? '白' : '';
-        const playerCell = (player, win, lose) => {
-          const color = playerColor(player);
-          return `${playerCellHtml(player, item, win, lose)}${color ? `<span class="table-flag">${color}</span>` : ''}`;
-        };
+        const colors = players.map(p => p?.id && p.id === blackId ? 'black'
+          : p?.id && p.id === whiteId ? 'white' : '');
         return `<tr role="row" data-annual-match="${E(item.id)}" data-annual-edition="${E(item.edition_id)}" data-match-status="${E(status)}">
           <td role="cell" class="annual-date-cell" data-label="日期">${E(dateText)}</td>
-          <td role="cell" data-label="赛事／届次">${editionCellHtml(item)}</td>
-          <td role="cell" data-label="轮次">${E(roundText)}</td>
-          <td role="cell" data-label="棋手一">${playerCell(p1, p1Win, p1Lose)}</td>
-          <td role="cell" data-label="棋手二">${playerCell(p2, p2Win, p2Lose)}</td>
+          <td role="cell" class="match-event" data-label="赛事／届次">${editionCellHtml(item)}<span class="annual-card-round"> · ${E(roundText)}</span></td>
+          <td role="cell" class="match-round" data-label="轮次">${E(roundText)}</td>
+          ${window.GoViewerUI.match.players(item, players, colors, {links: true, winner: winnerId})}
           <td role="cell" class="annual-result-cell" data-label="赛果">${resultHtml}${colorNote ? `<small class="annual-color-note">${colorNote}</small>` : ''}</td>
-          <td role="cell" class="table-actions" data-label="操作">
-            <a class="btn btn-sm" href="${locateHref}">定位</a>
-            ${hasSgf ? `<a class="btn btn-sm" href="${sgfHref}" data-sgf-link="1">棋谱</a>` : ''}
-          </td>
+          ${window.GoViewerUI.match.actions(item, item.edition_id, {links: true})}
         </tr>`;
       }).join('');
     }
@@ -620,7 +603,9 @@
       const btn = event.target instanceof Element ? event.target.closest('[data-annual-clear]') : null;
       if (!btn) return;
       const key = btn.dataset.annualClear;
-      if (key === 'stage') state.stage = 'all';
+      if (key === 'category') { state.category = ''; populateTournamentOptions(); }
+      else if (key === 'tournament') state.tournament = '';
+      else if (key === 'stage') state.stage = 'all';
       else if (key === 'dates') { state.month = ''; state.dateFrom = ''; state.dateTo = ''; }
       else if (key === 'country') state.country = '';
       else if (key === 'status') state.status = '';

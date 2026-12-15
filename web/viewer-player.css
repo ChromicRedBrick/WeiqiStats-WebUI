@@ -346,49 +346,11 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .player-games-loss { background: transparent; color: var(--stat-loss); }
 .player-games-sgf-col { width: 3.75rem; white-space: nowrap; text-align: center; }
 .player-games-sgf-none { color: var(--text-muted); }
-.player-games-actions { white-space: nowrap; }
-.player-games-actions .btn + .btn { margin-left: .3rem; }
 .player-games-empty { margin: 0; padding: 1.5rem 0; color: var(--text-muted); }
 @media (max-width: 760px) {
   .player-games-toolbar { padding: .55rem .6rem; gap: .5rem; }
   .player-games-search { flex: 1 1 100%; min-width: 0; }
-  .player-games-scroll { max-height: none; border: 0; border-radius: 0; overflow: visible; }
-  .player-games-table { min-width: 0; }
-  .player-games-table thead { display: none; }
-  .player-games-table, .player-games-table tbody, .player-games-table tr, .player-games-table td { display: block; width: 100%; }
-  .player-games-table tr {
-    margin-bottom: .7rem;
-    padding: .6rem .7rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: var(--bg-secondary);
-  }
-  .player-games-table tbody tr:nth-child(even) {
-    background: var(--table-zebra-bg, var(--bg-secondary));
-  }
-  .player-games-table td {
-    display: flex;
-    gap: .75rem;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: .2rem 0;
-    border: 0;
-    text-align: right;
-  }
-  .player-games-table td[data-label]::before {
-    content: attr(data-label);
-    flex: 0 0 5.25rem;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-align: left;
-  }
-  .player-games-table td small { text-align: right; }
-  .player-games-table .player-games-result-cell { align-items: flex-end; }
-  .player-games-table .player-games-edition a { text-align: right; }
-  .player-games-table td.player-games-actions { justify-content: flex-end; }
-  .player-games-table td.player-games-actions::before { content: none; }
 }
-
 
 /* --- 棋手资料页的对手交锋入口 ----------------------------------------- */
 
@@ -1923,3 +1885,13 @@ a.player-games-opponent:hover, a.player-games-opponent:focus-visible { color: va
 .career-interval-trigger { display: flex; justify-content: flex-end; margin: 0.4rem 0; }
 .career-interval-stats { margin-block-start: 0.55rem; }
 .career-interval-note { margin: 0.4rem 0; color: var(--text-muted); font-size: var(--text-xs); }
+
+.mobile-outcome { display: none; }
+
+.player-switch-toggle { display: none; }
+@media screen and (max-width: 760px) {
+  #gamesMoreFilters > #btnExportGamesCsv { margin-top: var(--space-3); min-height: 40px; }
+  #gamesMoreFilters > summary::after { content: " ⌄"; }
+  #gamesMoreFilters[open] > summary { background: var(--accent-soft); }
+  #gamesMoreFilters[open] > summary::after { content: " ⌃"; }
+}

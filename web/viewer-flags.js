@@ -49,7 +49,13 @@
     'archive_pair_aimag', 'archive_pair_baoshan_veterans',
     'archive_pair_huaian_imsa', 'archive_pair_imsa_huaian', 'archive_pair_sportaccord',
   ]);
+  function pairCode(members) {
+    if (members?.length !== 2) return '';
+    const [a, b] = members.map(p => normalize(p?.nationality));
+    return a === b && Object.hasOwn(countries, a) ? a : '';
+  }
   function teamCode(context, team) {
+    if (team?.pair) return pairCode(team.pair.members);
     const tid = typeof context === 'string' ? context : context?.tournament?.id || context?.tournament_id;
     if (!representativeEvents.has(tid)) return '';
     const region = normalize(team?.region);
@@ -59,8 +65,14 @@
     const region = teamCode(context, team);
     return region ? markup(region) : '';
   }
+  const textLabels = {
+    AI:'AI', ARM:'亚美尼亚', CYP:'塞浦路斯', URU:'乌拉圭', COL:'哥伦比亚',
+    PER:'秘鲁', PHI:'菲律宾', TCH:'捷克斯洛伐克', YUG:'南斯拉夫'
+  };
   function info(value) {
     const code = normalize(value), name = countries[code];
+    if (Object.hasOwn(textLabels, code)) return {code, name:textLabels[code],
+      title:code === 'AI' ? '围棋 AI' : textLabels[code]};
     if (name) return {code, name, file:`assets/flags/${code}.svg`,
       title: code === 'TPE' ? '中华台北' : name};
     return {code:code || 'UNK', name:code && code !== 'UNK' ? code : '—', title:'地区未知'};
@@ -178,6 +190,10 @@
   }
   function html(value, match, options) {
     if (!value || typeof value !== 'object') return markup(value);
+    if (value.profile_type === 'pair') {
+      const region = pairCode(value.members);
+      return region ? html({nationality: region}, null, {teamRegion: region}) : '';
+    }
     const nat = value.nationality || '';
     // Search/annual results already batch-loaded histories; omission means
     // no archived periods, not a need to issue one profile request per row.

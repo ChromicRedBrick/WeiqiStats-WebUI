@@ -424,7 +424,51 @@
     return {open, requestClose};
   }
 
+  // These pages share presentation, but only the tournament table uses local actions.
+  function stone(color) {
+    if (color !== 'black' && color !== 'white') return '';
+    return `<span class="table-flag" data-stone="${color}">${color === 'black' ? '黑' : '白'}</span>`;
+  }
+
+  function matchPlayers(match, players, colors, {links = false, winner = root.GoViewerModel.winnerId(match)} = {}) {
+    const model = root.GoViewerModel;
+    const outcomes = model.matchPlayerOutcomes(players, winner);
+    return players.map((player, i) => {
+      let content = `<span class="table-muted">${links ? '—' : '待定'}</span>`;
+      if (player?.id) {
+        const tone = outcomes[i] ? ' is-' + outcomes[i] : '';
+        const flag = root.GoViewerFlags?.html(player, match, {hydratedList: true}) || '';
+        const name = flag + `<span>${model.escape(player.name_zh || player.id)}${model.matchRankHtml(match, player, 'games')}</span>`;
+        content = links
+          ? `<a class="annual-player-link${tone}" href="player.html?id=${encodeURIComponent(player.id)}">${name}</a>`
+          : `<button type="button" class="table-player${tone}" data-table-player="${model.escape(player.id)}">${name}</button>`;
+      }
+      return `<td role="cell" class="match-player-${i ? 'second' : 'first'}" data-label="棋手${i ? '二' : '一'}">${content}${stone(colors[i])}</td>`;
+    }).join('');
+  }
+
+  function matchHref(editionId, matchId) {
+    return `tournaments.html?ed=${encodeURIComponent(editionId || '')}&amp;match=${encodeURIComponent(matchId || '')}`;
+  }
+
+  function matchActions(match, editionId, {links = false} = {}) {
+    const hasSgf = match.has_sgf || match.sgf?.present;
+    let locate, sgf;
+    if (links) {
+      const href = matchHref(editionId, match.id);
+      locate = `<a class="btn btn-sm" href="${href}">定位</a>`;
+      sgf = `<a class="btn btn-sm" href="${href}&amp;tab=sgf" data-sgf-link="1">棋谱</a>`;
+    } else {
+      const id = escape(match.id), edition = escape(editionId);
+      locate = `<button class="btn table-locate" type="button" data-locate-match="${id}" data-locate-edition="${edition}">定位</button>`;
+      sgf = `<button class="btn table-sgf" type="button" data-sgf-match="${id}" data-sgf-edition="${edition}">棋谱</button>`;
+    }
+    return `<td role="cell" class="table-actions" data-label="操作">${locate} ${hasSgf ? sgf : ''}</td>`;
+  }
+
   root.GoViewerUI = {
+    mobile: root.matchMedia?.('(max-width: 760px)'),
+    match: {players: matchPlayers, actions: matchActions, href: matchHref},
     pager: {state: pageState, update: updatePager, render: renderPager},
     combobox, tabs, dialog, assetUrl, uniqueExactPlayerName, isSearchShortcut,
   };

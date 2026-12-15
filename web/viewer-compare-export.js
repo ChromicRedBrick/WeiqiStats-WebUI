@@ -46,19 +46,19 @@
       const o = player.overall;
       const s = player.opponent_strength;
       const meta = {id};
-      push('总览', name, '全部已完成棋局', o, {...meta, note: nation(player.nationality)});
-      const metrics = {'排除前胜率': o.baseline_win_rate, '胜率变化（pp）': o.win_rate_delta_pp,
-        '排除前名次': o.baseline_rank, '当前名次': o.rank, '名次升降': o.rank_delta,
+      push('总览', name, '全部对局', o, {...meta, note: nation(player.nationality)});
+      const metrics = {'排除前胜率': o.baseline_win_rate, '胜率变化（百分点）': o.win_rate_delta_pp,
+        '排除前名次': o.baseline_rank, '当前名次': o.rank, '名次变化': o.rank_delta,
         '最长连胜': o.max_win_streak, '最长连败': o.max_loss_streak,
-        '白黑胜率差（pp）': player.by_color.white_minus_black_pp, '出生年份': player.birth_year};
+        '白黑胜率差（百分点）': player.by_color.white_minus_black_pp, '出生年份': player.birth_year};
       for (const [label, value] of Object.entries(metrics)) {
         push('总览', name, label, {}, {...meta, value});
       }
       push('等级分', name, '对手均分', {total: s.matched_games},
         {...meta, value: s.avg_rating, note: '匹配 ' + s.matched_games + '/' + s.total_games + ' 局'});
-      push('等级分', name, '对榜单前 20', s.vs_top20, meta);
-      push('等级分', name, '对榜单前 50', s.vs_top50, meta);
-      for (const [key, label] of Object.entries(tiers)) push('赛事层级', name, label, player.by_tier[key], meta);
+      push('等级分', name, '对前 20', s.vs_top20, meta);
+      push('等级分', name, '对前 50', s.vs_top50, meta);
+      for (const [key, label] of Object.entries(tiers)) push('赛事分类', name, label, player.by_tier[key], meta);
       for (const [key, label] of Object.entries(keys)) push('赛事类别', name, label, player.by_category[key], meta);
       for (const [key, label] of Object.entries(color)) push('黑白', name, label, player.by_color[key], meta);
       for (const [key, bucket] of Object.entries(player.by_country)) push('对手地区', name, nation(key), bucket, meta);
@@ -67,21 +67,21 @@
       for (const month of player.by_month) push('月份', name, month.month + '月', month, meta);
       if (data.query.scope !== 'external') {
         for (const opponent of data.players) {
-          if (opponent.id !== id) push('所选棋手交锋矩阵', name, opponent.name_zh, data.matrix[id][opponent.id],
+          if (opponent.id !== id) push('相互交锋', name, opponent.name_zh, data.matrix[id][opponent.id],
             {id, itemId: opponent.id});
         }
       }
     }
     for (const event of data.tournaments) push('赛事清单', event.name, event.excluded ? '已排除' : '未排除',
       {total: event.unique_matches}, {id: event.id, note: event.appearances + ' 人次（排除前）'});
-    for (const group of groups.groups) push('阵营', group.name, groups.mode, group,
+    for (const group of groups.groups) push('分组', group.name, groups.mode, group,
       {value: group.avg_games.toFixed(1), note: group.members.map(player => player.name_zh).join('、')});
-    for (const duel of groups.duels) push('阵营直接交锋', duel.from, duel.to, duel);
+    for (const duel of groups.duels) push('组间交锋', duel.from, duel.to, duel);
     for (const card of data.leaderboards) push('单项之最', card.player_name, card.label, {},
       {id: card.player_id, value: card.value, note: card.display});
-    push('口径', '对局人次', '', {}, {value: data.cohort_totals.appearances_total});
-    push('口径', '独立棋局', '', {}, {value: data.cohort_totals.unique_matches_total});
-    push('口径', '统计说明', '', {}, {note: footnote});
+    push('统计说明', '对局人次', '', {}, {value: data.cohort_totals.appearances_total});
+    push('统计说明', '总对局数', '', {}, {value: data.cohort_totals.unique_matches_total});
+    push('统计说明', '备注', '', {}, {note: footnote});
     download(new Blob(['\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n')],
       {type: 'text/csv;charset=utf-8'}), '多棋手对比.csv');
   }
@@ -91,19 +91,19 @@
       .replace(/>/g, '&gt;').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
     const row = values => '| ' + values.map(cell).join(' | ') + ' |';
     const lines = ['# 多棋手对比 · ' + period(data.query), '',
-      row(['棋手', '已完成', '胜', '负', '胜率', '名次', '胜率变化（pp）', '对手均分']),
+      row(['棋手', '对局', '胜', '负', '胜率', '名次', '胜率变化（百分点）', '对手均分']),
       '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'];
     for (const p of data.players) {
       const o = p.overall;
       lines.push(row([p.name_zh, o.total, o.wins, o.losses, pct(o.win_rate), o.rank,
         o.win_rate_delta_pp, p.opponent_strength.avg_rating]));
     }
-    lines.push('', '## 阵营对比', row(['阵营', '棋手', '加权胜率', '人均对局']),
+    lines.push('', '## 分组对比', row(['分组', '棋手', '胜率', '人均对局']),
       '| --- | --- | ---: | ---: |');
     for (const g of groups.groups) lines.push(row([g.name, g.members.map(p => p.name_zh).join('、'),
       pct(g.win_rate), g.avg_games.toFixed(1)]));
     if (groups.duels.length) {
-      lines.push('', row(['阵营', '对手阵营', '胜', '负', '独立棋局']), '| --- | --- | ---: | ---: | ---: |');
+      lines.push('', row(['分组', '对手', '胜', '负', '局数']), '| --- | --- | ---: | ---: | ---: |');
       for (const g of groups.duels) lines.push(row([g.from, g.to, g.wins, g.losses, g.total]));
     }
     lines.push('', '> ' + cell(footnote));

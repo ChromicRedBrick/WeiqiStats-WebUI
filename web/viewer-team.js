@@ -1339,8 +1339,21 @@
     const tiedRounds = new Map(s.rounds.map(r => [r.id, r]));
     const fieldCoverage = s.games.length > 0 && !s.loose.length;
     const recordedTies = n => n || '—';
-    const roundOption = r => `<option value="${esc(r.id)}"${r.id === round?.id ? ' selected' : ''}>${esc(M.hideRoundParticipantCount(r.round_name) || '—')}${r.date_range ? ` · ${esc(r.date_range)}` : ''}</option>`;
     const roundOptions = () => {
+      const names = new Map();
+      const counts = new Map();
+      for (const r of s.rounds) {
+        const name = M.hideRoundParticipantCount(r.round_name);
+        names.set(r, name);
+        counts.set(name, (counts.get(name) || 0) + 1);
+      }
+      const roundOption = r => {
+        const name = names.get(r);
+        const full = [name, r.date_range].filter(Boolean).join(' · ') || '—';
+        const short = !name || isDateArchive(r) || counts.get(name) > 1 ? full : name;
+        const label = window.GoViewerUI.mobile.matches ? ` label="${esc(short)}"` : '';
+        return `<option value="${esc(r.id)}" data-short="${esc(short)}"${label}${r.id === round?.id ? ' selected' : ''}>${esc(full)}</option>`;
+      };
       if (data.tournament.id !== 'cwql') return s.rounds.map(roundOption).join('');
       const groups = new Map();
       for (const r of s.rounds) {
@@ -1435,9 +1448,10 @@
         (_, year, m1, d1, m2, d2) => m1 === m2 ? `${Number(m1)}月${Number(d1)}–${Number(d2)}日`
           : `${Number(m1)}月${Number(d1)}日–${Number(m2)}月${Number(d2)}日`
       );
-      block.insertAdjacentHTML('beforeend', `<div class="team-round-controls team-controls">${button('prev', '上一轮', roundIndex <= 0)}<label><span class="team-round-select-label">轮次</span><select class="team-round-select" aria-label="选择轮次">${roundOptions()}</select></label>${button('next', '下一轮', roundIndex === s.rounds.length - 1)}<span class="team-round-actions"></span></div><section class="team-round"><h2 class="team-view-title">${esc(M.hideRoundParticipantCount(round.round_name) || '—')}</h2><div class="team-round-summary"><p class="team-round-meta">${esc(roundDate)}${groups.length ? ` · ${groups.length} 场` : ''} · ${round.matches.every(g => M.hasResult(g) || M.matchStatus(g) === 'no_result') && !loose.length ? '' : '已录 '}${round.matches.length} 局${round.location ? ` · ${esc(round.location)}` : ''}</p><span class="team-round-actions"></span></div><div class="team-ties-grid"></div></section>`);
+      block.insertAdjacentHTML('beforeend', `<div class="team-round-controls team-controls">${button('prev', '上一轮', roundIndex <= 0)}<label><span class="team-round-select-label">轮次</span><select class="team-round-select" aria-label="选择轮次">${roundOptions()}</select></label>${button('next', '下一轮', roundIndex === s.rounds.length - 1)}<span class="team-round-actions"></span></div><section class="team-round"><h2 class="team-view-title">${esc(M.hideRoundParticipantCount(round.round_name) || '—')}</h2><div class="team-round-summary"><p class="team-round-meta">${esc(roundDate)}${groups.length ? ` · ${groups.length} 场` : ''} · ${round.matches.every(M.hasResult) && !loose.length ? '' : '已录 '}${round.matches.length} 局${round.location ? ` · ${esc(round.location)}` : ''}</p><span class="team-round-actions"></span></div><div class="team-ties-grid"></div></section>`);
       if (!relayMode && groups.length) block.dataset.teamLineup = '';
       const grid = block.querySelector('.team-ties-grid');
+      const sameDay = round.matches.every(g => g.date && g.date === round.matches[0]?.date);
       for (const tie of groups) {
         const open = state.expanded.has(tie.id), article = document.createElement('article');
         article.className = 'team-tie'; article.dataset.tieId = tie.id;
@@ -1459,11 +1473,14 @@
         const score = hasScore ? `<strong class="team-lineup-score-num"><span class="team-outcome-value">${esc(tie.score_1)} : ${esc(tie.score_2)}</span></strong>` : '';
         const noteHtml = note && !isScheduledTie ? `<span class="team-lineup-note"><span class="team-outcome-value">${esc(note)}</span></span>` : esc(note);
         const context = [sharedDate, note].filter(Boolean).join(' · ');
-        const contextHtml = [sharedDate ? esc(sharedDate) : '', noteHtml].filter(Boolean).join(' · ');
+        const duplicateDate = sharedDate && sharedDate === roundDate && sameDay;
+        const contextHtml = duplicateDate
+          ? `<span class="team-repeat-date">${esc(sharedDate)}${noteHtml ? ' · ' : ''}</span>${noteHtml}`
+          : [sharedDate ? esc(sharedDate) : '', noteHtml].filter(Boolean).join(' · ');
         const nameHtml = (id, i) => `<span class="team-lineup-score-team${tie.winner_team_id === id ? ' is-winner' : ''}">${teamFlag(id)}${esc(names[i])}</span>`;
         article.setAttribute('aria-label', names[0] + ' 对 ' + names[1]);
         article.innerHTML = `<div class="team-lineup-header">
-          ${context ? `<p class="team-lineup-meta${!open && note ? ' team-tie-note' : ''}">${contextHtml}</p>` : ''}
+          ${context ? `<p class="team-lineup-meta${duplicateDate && !note ? ' date-only' : ''}${!open && note ? ' team-tie-note' : ''}">${contextHtml}</p>` : ''}
           <div class="team-lineup-score${hasScore ? '' : ' team-lineup-no-score'}">${nameHtml(tie.team_1_id, 0)}${score}${nameHtml(tie.team_2_id, 1)}</div></div>`;
         if (!open) {
           const marks = (tie.boards || []).map(b => {
@@ -1471,14 +1488,17 @@
             const winner = g?.winner?.id || g?.winner_id;
             const symbol = status === 'no_result' ? '—' : status === 'scheduled' ? '…' : status !== 'decided'
               || ![b.team_1_player_id, b.team_2_player_id].includes(winner) ? '?' : winner === b.team_1_player_id ? '○' : '×';
-            const label = `第${b.board_number}${data.edition?.id === 'bw_e_6713437973' ? '局' : '台'}：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '上方队伍胜' : '上方队伍负'}`;
+            const unit = data.edition?.id === 'bw_e_6713437973' ? '局' : '台';
+            const board = b.board_number ? `${b.board_number}${unit}` : '';
+            const captain = b.is_captain === true;
+            const label = `${board ? '第' + board : ''}${captain ? '主将' : ''}：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
             const useText = typeof document !== 'undefined' && document.body?.dataset?.seriesMarkStyle === 'text';
             const markHtml = (symbol === '○' || symbol === '×')
               ? (useText
                 ? `<span class="series-mark-text ${symbol === '○' ? 'is-win' : 'is-loss'}" aria-hidden="true">${symbol === '○' ? '胜' : '负'}</span>`
                 : `<svg class="series-mark ${symbol === '○' ? 'series-mark-win' : 'series-mark-loss'}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${symbol === '○' ? '<path d="M4.5 12.5L9.5 17.5L19.5 6.5" />' : '<path d="M5.5 5.5L18.5 18.5M18.5 5.5L5.5 18.5" />'}</svg>`)
               : symbol;
-            return `<span class="series-outcome" data-symbol="${esc(symbol)}" title="${esc(label)}" aria-label="${esc(label)}">${markHtml}</span>`;
+            return `<span class="series-outcome" data-symbol="${esc(symbol)}" title="${esc(label)}" aria-label="${esc(label)}"><span class="team-board-number" aria-hidden="true">${esc(board)}${captain ? '主' : ''}</span>${markHtml}</span>`;
           }).join('');
           if (marks) article.insertAdjacentHTML('beforeend', '<div class="team-tie-footer"><span class="series-outcomes" aria-label="逐台赛果，以左侧队伍为准">' + marks + '</span></div>');
         } else {
@@ -1489,7 +1509,16 @@
         toggle.textContent = open ? '收起' : '展开'; toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', `${open ? '收起' : '展开'}${teamName(tie.team_1_id)}对${teamName(tie.team_2_id)}逐台比赛`);
         toggle.onclick = () => {if (open) state.expanded.delete(tie.id); else state.expanded.add(tie.id); rerender();};
-        article.querySelector('.team-lineup-header').append(toggle); grid.append(article);
+        article.querySelector('.team-lineup-header').append(toggle);
+        article.addEventListener('click', event => {
+          if (!window.GoViewerUI.mobile.matches || document.body.matches('.edit-mode, [data-spoiler="hidden"]')) return;
+          if (event.target.closest('button, a, input, select, summary, [role="button"]')) return;
+          if (!open || event.target.closest('.team-lineup-header')) {
+            toggle.focus({preventScroll: true});
+            toggle.click();
+          }
+        });
+        grid.append(article);
       }
       if (loose.length) {
         const section = document.createElement('section'); section.className = 'team-unassigned';

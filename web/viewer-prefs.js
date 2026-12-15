@@ -765,11 +765,106 @@ if (typeof document !== 'undefined') (() => {
     toggle: () => setSpoilerHidden(!spoilerMemoryHidden, true),
   };
 
+  function initBackToTop(header) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'back-to-top';
+    button.title = '回到顶部';
+    button.setAttribute('aria-label', button.title);
+    button.innerHTML = window.GoViewerIcons.svg('arrow-right');
+    button.hidden = true;
+    document.body.append(button);
+
+    const workspace = document.querySelector('.app-container');
+    const table = document.querySelector('#tableView .table-scroll');
+    const viewport = document.getElementById('viewport');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const lists = '.player-games-scroll, .career-scroll, .ratings-table-container, .players-table-wrap, .annual-table-scroll, .h2h-table-wrap';
+    let nested = null;
+    let frame = 0;
+
+    // Only follow reading surfaces. Panning a bracket or scrolling a drawer is unrelated.
+    function surfaces() {
+      const page = document.scrollingElement;
+      if (workspace) {
+        const list = document.body.dataset.contentView === 'table';
+        if (!list && !viewport.querySelector('#canvas > .team-results[data-team-view="round"]')) return [];
+        return [workspace, document.getElementById('mainView'), list ? table : viewport];
+      }
+      if (nested?.isConnected && nested.scrollTop) {
+        const bounds = nested.getBoundingClientRect();
+        if (bounds.bottom > 0 && bounds.top < window.innerHeight) return [page, nested];
+      }
+      return [page];
+    }
+
+    // Inspect only the rows near the resting position, once scrolling settles.
+    let settle;
+    function avoidActions() {
+      const box = button.getBoundingClientRect();
+      if (!box.width) return;
+      const style = getComputedStyle(button);
+      const right = document.documentElement.clientWidth - parseFloat(style.right);
+      const bottom = window.innerHeight - parseFloat(style.bottom);
+      const rows = new Set();
+      for (const y of [bottom - 1, bottom - box.height / 2, bottom - box.height + 1]) {
+        for (const el of document.elementsFromPoint(right - box.width / 2, y)) {
+          const row = el.closest('tr, .team-tie, .table-pager');
+          if (row) rows.add(row);
+        }
+      }
+      let dx = 0, dy = 0;
+      for (const row of rows) {
+        const controls = row.querySelectorAll('.table-actions .btn, .player-games-sgf-btn, .h2h-actions .btn, .series-toggle, .table-pager button');
+        const rects = Array.from(controls, control => control.getBoundingClientRect())
+          .filter(r => r.width && r.top < bottom && r.bottom > bottom - box.height);
+        if (!rects.some(r => r.right > right - box.width && r.left < right)) continue;
+        const left = Math.min(...rects.map(r => r.left));
+        if (left > box.width + 14) {
+          dx = Math.min(dx, left - 6 - right);
+          dy = Math.min(dy, Math.max(...rects.map(r => r.bottom)) - bottom);
+        } else dy = Math.min(dy, Math.min(...rects.map(r => r.top)) - 6 - bottom);
+      }
+      button.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+    function refresh() {
+      frame = 0;
+      const hidden = !surfaces().some(el => el.clientHeight && el.scrollTop >= el.clientHeight);
+      if (button.hidden !== hidden) button.hidden = hidden;
+      clearTimeout(settle);
+      if (!hidden) settle = setTimeout(avoidActions, 120);
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(refresh);
+    }
+    document.addEventListener('scroll', event => {
+      if (event.target instanceof Element && event.target.matches(lists)) nested = event.target;
+      schedule();
+    }, {capture: true, passive: true});
+    window.addEventListener('resize', schedule);
+    window.addEventListener('pageshow', schedule);
+    if (workspace) {
+      const observer = new MutationObserver(schedule);
+      observer.observe(document.body, {attributes: true, attributeFilter: ['data-content-view', 'data-edition-state']});
+      observer.observe(document.getElementById('canvas'), {childList: true});
+    }
+    button.addEventListener('click', () => {
+      const targets = surfaces();
+      const behavior = reducedMotion.matches ? 'instant' : 'smooth';
+      header.querySelector('a[href]')?.focus({preventScroll: true});
+      for (const el of targets) {
+        if (el.scrollTop) el.scrollTo({top: 0, behavior});
+      }
+    });
+    refresh();
+  }
+
   function initHeader() {
     const header = document.querySelector('.app-header--global');
     const button = header?.querySelector('.header-menu-trigger');
     if (!button || header.hasAttribute('data-header-ready')) return;
     header.setAttribute('data-header-ready', '');
+    initBackToTop(header);
     const settings = header.querySelector('.ui-settings-menu');
     const nav = header.querySelector('.global-nav');
     const actions = header.querySelector('.header-actions');

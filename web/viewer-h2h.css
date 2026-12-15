@@ -815,30 +815,6 @@ body[data-theme="dark"].h2h-page {
 
 @media (max-width: 760px) {
   .h2h-main { padding-top: 1rem; }
-  .h2h-games-table thead { display: none; }
-  .h2h-games-table, .h2h-games-table tbody, .h2h-games-table tr, .h2h-games-table td { display: block; width: 100%; }
-  .h2h-games-table tr {
-    margin-bottom: .7rem;
-    padding: .6rem .7rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: var(--bg-secondary);
-  }
-  .h2h-games-table tbody tr:nth-child(even) {
-    background: var(--table-zebra-bg, var(--bg-secondary));
-  }
-  .h2h-games-table td { display: flex; gap: .75rem; align-items: baseline; justify-content: space-between; padding: .2rem 0; border: 0; text-align: right; }
-  .h2h-games-table td[data-label]::before {
-    content: attr(data-label);
-    flex: 0 0 5.25rem;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-align: left;
-  }
-  .h2h-games-table td small { text-align: right; }
-  .h2h-review-row { margin-top: -.7rem; padding: .4rem .7rem; border: 1px solid var(--border-color); border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
-  .h2h-review-row td { display: block; padding: 0; text-align: left; }
-  .h2h-review-row td::before { content: none; }
   .h2h-color-table th, .h2h-color-table td { padding: .45rem .4rem; font-size: var(--text-sm); }
   .h2h-series-summary, .h2h-series { padding-inline: .7rem; }
   .h2h-table-wrap { border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
@@ -856,6 +832,48 @@ body[data-theme="dark"].h2h-page {
   .h2h-summary-footer .h2h-recent-form { flex-basis: 100%; }
   .h2h-color-table .h2h-color-win-heading { white-space: normal; }
   .h2h-color-bar-cell { min-width: 2.75rem; }
+}
+
+/* 与上方交锋概览保持相同的左右顺序、棋手色和数字格式。 */
+.h2h-split { display: none; }
+@media (max-width: 760px) {
+  .h2h-colors > .h2h-table-wrap, .h2h-colors > .h2h-color-note { display: none; }
+  .h2h-split { display: block; font-variant-numeric: tabular-nums; }
+  .h2h-split-names {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: end;
+    overflow-wrap: anywhere;
+  }
+  .h2h-split-names > :last-child { text-align: right; }
+  .h2h-split ul { list-style: none; padding: 0; margin: 0; }
+  .h2h-split li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .45rem .25rem;
+    padding-block: .75rem;
+  }
+  .h2h-split li + li { border-top: 1px solid var(--table-divider); }
+  .h2h-split li:last-child { padding-bottom: 0; }
+  .h2h-split-side {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .15rem .4rem;
+    line-height: 1.35;
+  }
+  .h2h-split-b { flex-direction: row-reverse; }
+  .h2h-split-side strong { font-size: var(--text-base); }
+  .h2h-split-side .h2h-stone { flex: none; }
+  .h2h-split-rate { color: var(--text-secondary); }
+  .h2h-split-total, .h2h-split-extra { text-align: center; color: var(--text-muted); font-size: var(--text-sm); }
+  .h2h-split .h2h-mini-bar, .h2h-split-extra { grid-column: 1 / -1; }
+}
+@media (max-width: 375px) {
+  .h2h-split-rate { flex-basis: 100%; }
+  .h2h-split-b .h2h-split-rate { text-align: right; }
 }
 } /* end @layer page */
 

@@ -220,7 +220,7 @@
               <label><span>类别</span><select id="gamesCategoryFilter"><option value="all">全部类别</option><option value="world">世界大赛</option><option value="women_world">女子世界大赛</option><option value="international">其他国际比赛</option><option value="domestic">国内比赛</option></select></label>
               <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="exhibition">热身／表演</option><option value="unclassified">待归类赛段</option></select></label>
               <label><span>年份</span><input type="number" id="gamesYearFilter" min="1950" max="2100" inputmode="numeric" placeholder="如 2024"></label>
-              <label><span>对手地区</span><select id="gamesOppCountryFilter"><option value="">全部地区</option><option value="CHN">中国</option><option value="KOR">韩国</option><option value="JPN">日本</option><option value="TPE">中国台北</option><option value="USA">美国</option><option value="EUR">欧洲</option></select></label>
+              <label><span>对手地区</span><select id="gamesOppCountryFilter"><option value="">全部地区</option><option value="CHN">中国</option><option value="KOR">韩国</option><option value="JPN">日本</option><option value="TPE">中国台北</option><option value="USA">美国</option><option value="EUR">欧洲</option><option value="AI">AI</option></select></label>
               <label><span>棋色</span><select id="gamesColorFilter"><option value="all">全部</option><option value="black">黑棋</option><option value="white">白棋</option><option value="unknown">未知</option></select></label>
               <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="draw">和棋</option><option value="forfeit">弃权／不战</option><option value="review">统计待核</option><option value="scheduled">待赛</option>${publicMode ? '' : '<option value="pending">赛果待补</option>'}</select></label>
               <label class="player-games-check" title="筛除团体赛"><input type="checkbox" id="gamesStrictOnly"><span>仅个人赛</span></label>
@@ -308,11 +308,17 @@
       label.textContent = '棋手资料';
       return;
     }
-    const flag = activePlayer.nationality ? window.GoViewerFlags.html(activePlayer) : '';
+    const flag = activePlayer.nationality || activePlayer.profile_type === 'pair' ? window.GoViewerFlags.html(activePlayer) : '';
     const ratingBit = latestRatingSummary && Number.isFinite(Number(latestRatingSummary.rating))
-      ? ` <small class="player-nav-rating">${Number(latestRatingSummary.rating).toFixed(1)}</small>`
+      ? ` <small class="player-nav-rating" title="${E(latestRatingSummary.system || '等级分')}">${E(navRatingText(latestRatingSummary))}</small>`
       : '';
     label.innerHTML = `${flag}<span>${E(activePlayer.name_zh)}</span>${ratingBit}`;
+  }
+
+  function navRatingText({rating, system}) {
+    if (!window.GoViewerUI.mobile.matches) return rating.toFixed(1);
+    const label = /韩国/.test(system) ? '韩' : /中国/.test(system) ? '中' : /日本/.test(system) ? '日' : '等级分';
+    return `${label} ${Number(rating.toFixed(1))}`;
   }
 
   function renderHeroSparkline(payload) {
@@ -819,7 +825,7 @@
           return exportCardToPng({
             sourceEl: panel, filename: `${activePlayer.name_zh || pid}_${span}_区间统计`,
             headerTitle: '区间统计', headerSub: span,
-            targetWidth: analyticsExportWidth(panel, leadingChart?.querySelector('.career-annual-svg'), 720),
+            targetWidth: analyticsExportWidth(panel, leadingChart?.querySelector('.career-annual-svg')),
             includeCaption, leadingChart, buttonEl: b, idleLabel: '导出图片',
             prepareClone: copy => copy.querySelector('.career-year-detail-actions')?.remove(),
           });
@@ -1727,6 +1733,7 @@
       }
       pills.innerHTML = items.join('');
       pills.hidden = items.length === 0;
+      refreshGamesDisclosure();
     }
   }
 
@@ -1764,6 +1771,16 @@
     return outcome.key === 'loss' ? label.replace(/胜$/, '负') : label;
   }
 
+  function mobileGamesResult(outcome, detail) {
+    const {key, label} = outcome;
+    if (!detail || detail === label) return label;
+    if (key === 'win' || key === 'loss') {
+      if (detail.endsWith(label)) return detail;
+      if (/^(?:中盘|超时|不战|弃权|[0-9]+(?:\.[0-9]+)?[目子])$/.test(detail)) return detail + label;
+    }
+    return [label, detail].filter(Boolean).join(' ');
+  }
+
   function gamesRowHtml(row) {
     const labels = M.matchListLabels(row, row.roundName);
     const editionMeta = labels.smallCompilation ? String(row.editionMeta || '').replace(/^第[^ ·]+届\s*(?:·\s*)?/, '') : row.editionMeta;
@@ -1782,19 +1799,20 @@
     const tone = row.outcome.key === 'loss' ? 'player-games-loss'
       : row.outcome.key === 'win' ? '' : `table-status-${row.outcome.key}`;
     const resultDetail = gamesResultDetail(row.outcome);
+    const mobileResult = mobileGamesResult(row.outcome, resultDetail);
     const detail = resultDetail && resultDetail !== row.outcome.label
       ? `<small class="player-games-detail">${E(resultDetail)}</small>` : '';
-    const link = `tournaments.html?ed=${encodeURIComponent(row.editionId)}&amp;match=${encodeURIComponent(row.id)}`;
+    const link = window.GoViewerUI.match.href(row.editionId, row.id);
     const sgfBtn = row.hasSgf
       ? `<a class="btn btn-small player-games-sgf-btn" href="${link}&amp;tab=sgf" data-sgf-link="1" aria-label="查看棋谱" title="查看棋谱">棋谱</a>`
       : '';
     return `<tr role="row" data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td role="cell" data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
-      <td role="cell" data-label="赛事／届次" class="player-games-edition"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
-      <td role="cell" data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
-      <td role="cell" data-label="对手">${opponent}${opponentRank}</td>
+      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
+      <td role="cell" class="match-round" data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
+      <td role="cell" class="match-opponent" data-label="对手">${opponent}${opponentRank}</td>
       <td role="cell" data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
-      <td role="cell" data-label="赛果" class="player-games-result"><div class="player-games-result-cell"><div class="player-games-result-wrap"><span class="table-status ${tone}">${E(row.outcome.label)}</span></div>${detail}</div></td>
+      <td role="cell" data-label="赛果" class="player-games-result"><span class="mobile-outcome">${stoneText === '—' ? '' : `<span data-stone="${row.color}">执${stoneText}</span> `}<span class="table-status ${tone}">${E(mobileResult)}</span></span><div class="player-games-result-cell"><div class="player-games-result-wrap"><span class="table-status ${tone}">${E(row.outcome.label)}</span></div>${detail}</div></td>
       <td role="cell" data-label="棋谱" class="player-games-sgf-col">${sgfBtn || '<span class="player-games-sgf-none">—</span>'}</td>
     </tr>`;
   }
@@ -1911,8 +1929,24 @@
     });
   }
 
+  const gamesMore = document.getElementById('gamesMoreFilters');
+  function refreshGamesDisclosure() {
+    const f = gamesFilterState;
+    const count = [f.q, f.category !== 'all', f.stage !== 'all' && !(f.category === 'world' && f.stage === 'main'),
+      f.category !== 'world' && f.strict, f.color !== 'all', f.outcome !== 'all', f.sgf_only, f.year,
+      f.opp_country, hasGamesPeriod()].filter(Boolean).length;
+    gamesMore.querySelector('summary').textContent = !window.GoViewerUI.mobile.matches ? '更多筛选'
+      : gamesMore.open ? '收起筛选' : count ? `筛选 (${count})` : '更多筛选';
+  }
+  gamesMore.addEventListener('toggle', refreshGamesDisclosure);
+  window.GoViewerUI.mobile.addEventListener('change', refreshGamesDisclosure);
+
   const btnExportGamesCsv = document.getElementById('btnExportGamesCsv');
   if (btnExportGamesCsv) {
+    const exportHome = btnExportGamesCsv.parentElement;
+    const placeExport = () => (window.GoViewerUI.mobile.matches ? gamesMore : exportHome).append(btnExportGamesCsv);
+    window.GoViewerUI.mobile.addEventListener('change', placeExport);
+    placeExport();
     btnExportGamesCsv.onclick = () => {
       if (document.body.dataset.spoiler === 'hidden') return;
       if (!lastGamesSlice.length) return;
@@ -2581,6 +2615,13 @@
   }
 
   function normalizeAnalyticsCloneLayout(copy) {
+    // 清除手机视口留下的文字宽度，让说明和指标随导出画布重排。
+    for (const el of copy.querySelectorAll('.career-interval-note, .career-year-kpi > *')) {
+      Object.assign(el.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none'});
+    }
+    for (const svg of copy.querySelectorAll('.career-annual-svg')) {
+      Object.assign(svg.style, {width: '100%', height: 'auto', maxHeight: '360px', marginInline: 'auto'});
+    }
     // Interval content reflows at the export width. If its live dimensions are kept,
     // the expanded country rows can extend below the section border in the PNG.
     for (const el of copy.querySelectorAll('.career-annual-chart-wrap, .career-annual-scroll, .career-breakdown-grid, .career-breakdown-card, .career-year-detail, .career-interval-body, .career-year-kpis, .career-year-kpi, .career-year-main-grid, .career-year-months, .career-year-events, .career-year-months-grid, .career-year-events-grid, .career-year-splits, .career-year-split-col, ul, li')) {
@@ -2671,7 +2712,7 @@
       el.style.gridTemplateColumns = 'repeat(12, minmax(0, 1fr))';
     }
     for (const el of copy.querySelectorAll('.career-year-events-grid')) {
-      el.style.gridTemplateColumns = 'repeat(auto-fill, minmax(11.5rem, 1fr))';
+      el.style.gridTemplateColumns = 'repeat(auto-fit, minmax(11.5rem, 1fr))';
     }
     for (const el of copy.querySelectorAll('.career-year-splits')) {
       el.style.gridTemplateColumns = 'repeat(auto-fit, minmax(12.5rem, 1fr))';
@@ -2722,7 +2763,9 @@
 
   const OPPONENT_REGION_CAPTION = '对手地区按棋院计算（例如：中国-中国围棋协会，韩国-韩国棋院，日本-日本棋院/关西棋院，中华台北：海峰棋院/台湾棋院），若不确定所属棋院，则采用所属国籍。';
 
-  function analyticsExportWidth(source, svg, minimum) {
+  function analyticsExportWidth(source, svg) {
+    // 月度分布与主要赛事并排，给 12 个月的胜负数字留足列宽。
+    const minimum = 1040;
     const viewBoxWidth = Math.ceil(svg?.viewBox?.baseVal?.width || 0);
     const chartWidth = Math.ceil(svg?.getBoundingClientRect().width || 0);
     return Math.max(minimum, Math.ceil(source.getBoundingClientRect().width),
@@ -2780,7 +2823,7 @@
       });
       const leftHead = document.createElement('div');
       Object.assign(leftHead.style, {display: 'flex', alignItems: 'center', gap: '8px', minWidth: '0'});
-      const playerFlag = activePlayer.nationality ? window.GoViewerFlags.html(activePlayer) : '';
+      const playerFlag = activePlayer.nationality || activePlayer.profile_type === 'pair' ? window.GoViewerFlags.html(activePlayer) : '';
       const nameText = activePlayer.name_zh || '';
       leftHead.innerHTML = `${playerFlag}<strong style="font-size:16px;font-weight:700;color:${E(textColor)}">${E(nameText)}</strong><span style="font-size:13px;color:${E(mutedColor)}">${E(headerTitle)}</span>`;
       const flagEl = leftHead.querySelector('.country-flag');
@@ -2837,6 +2880,12 @@
       await inlineExportImages(wrapper);
       document.body.appendChild(wrapper);
       await nextFrame();
+      for (const grid of wrapper.querySelectorAll('.career-year-months-grid')) {
+        const labels = grid.querySelectorAll('.career-month-nums');
+        if ([...labels].some(label => label.scrollWidth + 6 > label.parentElement.clientWidth)) {
+          grid.style.gridTemplateColumns = 'repeat(6, minmax(0, 1fr))';
+        }
+      }
       const rect = wrapper.getBoundingClientRect();
       const exportWidth = Math.ceil(Math.max(rect.width, wrapper.scrollWidth));
       const exportHeight = Math.ceil(Math.max(rect.height, wrapper.scrollHeight));
@@ -2862,7 +2911,7 @@
     const container = document.getElementById('playerCareerAnalytics');
     if (!container || container.hidden) return;
     const svgEl = container.querySelector('.career-annual-svg');
-    const targetWidth = analyticsExportWidth(container, svgEl, 880);
+    const targetWidth = analyticsExportWidth(container, svgEl);
     const allYears = latestSummaryData?.by_year || [];
     const years = visibleAnalyticsYears(allYears);
     const span = years.length > 1
@@ -2914,7 +2963,7 @@
   async function exportYearDetailSnapshot(year, btnEl, includeCaption) {
     const detailEl = document.getElementById('careerYearDetail');
     if (!detailEl || detailEl.hidden) return;
-    const targetWidth = Math.max(720, Math.ceil(detailEl.getBoundingClientRect().width || 0));
+    const targetWidth = analyticsExportWidth(detailEl);
     const name = activePlayer.name_zh || activePlayer.id || '棋手';
     await exportCardToPng({
       sourceEl: detailEl,
@@ -3190,13 +3239,16 @@
       }
       if (latestSummaryData) renderCareerAnalytics(latestSummaryData);
     }
-    document.title = `${player.name_zh} · 棋手资料 · 经纬·WeiqiStats`;
+    const isPair = player.profile_type === 'pair';
+    document.title = `${player.name_zh} · ${isPair ? '组合资料' : '棋手资料'} · 经纬·WeiqiStats`;
     const h2hBtn = document.getElementById('h2hPickOpponent');
     if (h2hBtn) h2hBtn.href = `player-opponents.html?id=${encodeURIComponent(player.id)}`;
     const headEl = document.getElementById('playerIdentityHead');
     if (headEl) {
       headEl.removeAttribute('aria-busy');
-      const metaLine = [window.GoViewerFlags.info(player.nationality).name, player.default_kiin,
+      const metaLine = isPair ? '混双组合 · ' + player.members.map(member =>
+        `<a href="player.html?id=${encodeURIComponent(member.id)}">${E(member.name_zh)}</a>`).join('、')
+        : [window.GoViewerFlags.info(player.nationality).name, player.default_kiin,
         player.birth_date ? `生于 ${player.birth_date}` : ''].filter(Boolean).map(E).join(' · ');
       const affiliations = player.affiliations || [];
       const affiliationLine = affiliations.map(({kiin, role, start_date, end_before}, index) => {
@@ -3325,11 +3377,30 @@
   const quickInput = document.getElementById('playerNavQuickSearch');
   const quickResults = document.getElementById('playerNavQuickResults');
   if (quickInput && quickResults) {
-    const mobileNav = window.matchMedia('(max-width: 760px)');
+    const switcher = quickInput.parentElement;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn player-switch-toggle';
+    toggle.setAttribute('aria-controls', quickInput.id);
+    toggle.setAttribute('aria-label', '切换棋手');
+    toggle.innerHTML = window.GoViewerIcons.svg('search') + '切换';
+    switcher.prepend(toggle);
+    function setSearching(open) {
+      switcher.classList.toggle('is-searching', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) quickInput.focus();
+    }
+    toggle.onclick = () => setSearching(!switcher.classList.contains('is-searching'));
+    switcher.addEventListener('focusout', () => requestAnimationFrame(() => {
+      if (!switcher.contains(document.activeElement)) setSearching(false);
+    }));
     const updateQuickPlaceholder = () => {
-      quickInput.placeholder = mobileNav.matches ? '切换棋手' : '切换棋手（按 / 聚焦）';
+      setSearching(false);
+      const rating = document.querySelector('#playerNavIdentity .player-nav-rating');
+      if (rating && latestRatingSummary) rating.textContent = navRatingText(latestRatingSummary);
+      quickInput.placeholder = window.GoViewerUI.mobile.matches ? '切换棋手' : '切换棋手（按 / 聚焦）';
     };
-    mobileNav.addEventListener('change', updateQuickPlaceholder);
+    window.GoViewerUI.mobile.addEventListener('change', updateQuickPlaceholder);
     updateQuickPlaceholder();
     const href = player => 'player.html?id=' + encodeURIComponent(player.id);
     window.GoViewerUI.combobox(quickInput, quickResults, {
@@ -3340,10 +3411,14 @@
         + window.GoViewerFlags.html(player) + '<span>' + E(player.name_zh || player.id) + '</span>'
         + (player.name_native && player.name_native !== player.name_zh ? '<small>' + E(player.name_native) + '</small>' : '') + '</a>',
       onSelect(player) { location.href = href(player); },
-      onEscape() { quickInput.blur(); },
+      onEscape() {
+        if (window.GoViewerUI.mobile.matches) { setSearching(false); toggle.focus(); }
+        else quickInput.blur();
+      },
     });
     document.addEventListener('keydown', ev => {
-      if (window.GoViewerUI.isSearchShortcut(ev) && quickInput.getClientRects().length) {
+      if (window.GoViewerUI.isSearchShortcut(ev) && switcher.getClientRects().length) {
+        if (window.GoViewerUI.mobile.matches) setSearching(true);
         ev.preventDefault();
         quickInput.focus();
         quickInput.select();

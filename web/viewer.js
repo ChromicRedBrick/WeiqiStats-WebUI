@@ -230,6 +230,13 @@
         if (lazyMode && dataClient && targetId) {
           try {
             if (!await ensureEditionData(targetId)) throw new Error('edition not found');
+            const canonicalId = allData[targetId]?.edition?.id;
+            if (canonicalId && canonicalId !== targetId) {
+              const canonicalUrl = new URL(window.location.href);
+              canonicalUrl.searchParams.set('ed', canonicalId);
+              window.location.replace(canonicalUrl.href);
+              return;
+            }
           } catch (_) {
             clearEditionView();
             targetId = '';
@@ -419,6 +426,7 @@
         notice.replaceChildren();
         document.getElementById('boardRoundSummary').textContent = '';
         document.body.dataset.editionState = 'directory';
+        catalog?.renderPromptRecent?.();
         const opening = document.getElementById('spoilerOpening');
         if (opening) {
           opening.hidden = true;
@@ -462,7 +470,7 @@
         closePlayerDrawer({restoreFocus: false, silentRoute: true});
         setMobileCatalog(false);
         clearEditionView();
-        if (!mobileCatalogMedia.matches && window.GoViewerSidebar?.isCollapsed?.()) {
+        if (!mobileMedia.matches && window.GoViewerSidebar?.isCollapsed?.()) {
           window.GoViewerSidebar.setCollapsed(false);
         }
         const opened = catalog?.openHome?.();
@@ -470,7 +478,7 @@
         await opened;
         if (token !== editionRequestToken || fromRoute) return;
         document.getElementById('editionList').scrollTop = 0;
-        document.getElementById(mobileCatalogMedia.matches ? 'openEditionCatalog' : 'sidebarTitle').focus();
+        document.getElementById(mobileMedia.matches ? 'openEditionCatalog' : 'sidebarTitle').focus();
       }
 
       function toggleGroupStage(editionId, collapsed) {
@@ -564,9 +572,9 @@
           catalog?.recordRecent?.(meta, data);
         }
         updateNavigation();
-        if (M.isAsianGamesMultiEvent(data)) mobileDefaultPending = false;
+        if (M.isAsianGamesMultiEvent(data) || M.isNationalGames(data)) mobileDefaultPending = false;
         const useMobileDefault = mobileDefaultPending && !opts.fromRoute &&
-          window.matchMedia('(max-width: 760px)').matches && window.GoViewerTable;
+          window.GoViewerUI.mobile.matches && window.GoViewerTable;
         if (useMobileDefault) {
           mobileDefaultPending = false;
           routeView = 'table';
@@ -843,6 +851,10 @@
           ? Math.max(0, (canvas.scrollHeight * zoomLevel - viewport.clientHeight) / 2) : 0;
       }
 
+      function prelimGroupTitle(group) {
+        return /^samsung_2[5-8]$/.test(currentEditionId) && group.label && ['中国', '日本', '韩国', '中国台湾'].includes(group.region)
+          ? group.region + ' · ' + group.label : group.label || group.region;
+      }
       function resolvePrelimTreeState(data) {
         if (!data) return {groups: [], hasTrees: false, activeGroup: null, leagues: {groups: [], leagueRounds: []}, nonLeagueData: data};
         const leagues = window.GoViewerLeague
@@ -855,7 +867,8 @@
           || treeState.groups.find(g => g.tree)
           || null;
         if (activeGroup) activePrelimGroupKey = activeGroup.key;
-        return {...treeState, activeGroup, leagues, nonLeagueData};
+        const selection = leagues.groups.some(g => g.selection);
+        return {...treeState, activeGroup, leagues, nonLeagueData, selection};
       }
 
       function mainBracketState(data) {
@@ -885,9 +898,12 @@
         const decided = rounds.flatMap(r => r.matches).filter(M.hasResult).length;
         if (currentScope === 'prelim') {
           const ps = resolvePrelimTreeState(data);
+          if (ps.selection && prelimViewMode === 'selection') {
+            return ps.leagues.groups.map(g => g.label + ' ' + g.entries.length + ' 局').join(' · ');
+          }
           if (ps.hasTrees && prelimViewMode === 'tree' && ps.activeGroup?.tree) {
             const grpDecided = ps.activeGroup.rounds.flatMap(r => r.matches || []).filter(M.hasResult).length;
-            return `预选赛 ${ps.groups.length} 组 · ${ps.activeGroup.label || ps.activeGroup.region} · ${ps.activeGroup.rounds.length} 轮 · ${grpDecided} 局已录赛果`;
+            return `预选赛 ${ps.groups.length} 组 · ${prelimGroupTitle(ps.activeGroup)} · ${ps.activeGroup.rounds.length} 轮 · ${grpDecided} 局已录赛果`;
           }
           const groups = M.prelimGroups(data);
           return `预选赛 ${groups.length} 组 · ${rounds.length} 轮 · ${decided} 局已录赛果`;
@@ -1030,6 +1046,10 @@
               <span>${esc(M.editionTitle(data.edition, meta))}</span>
             </button>`;
 
+        const favorite = document.createElement('button');
+        favorite.className = 'edition-star';
+        window.GoFavorites.bind(favorite, {type: 'edition', id: meta.id, name: M.editionTitle(data.edition, meta)});
+        titleEl.append(favorite);
         const periodChip = editionPeriodLabel(data, meta);
         const ruleChip = [data.edition.rules, data.edition.komi].filter(Boolean).map(v => esc(v)).join(' · ');
         const formatChip = M.editionFormatChip(data, meta);
@@ -1389,6 +1409,18 @@
         // Only show a structurally complete, independent opening round. An
         // incomplete archive, qualifying stage or replay could imply advancement.
         const rounds = (data.rounds || []).slice().sort((a,b) => Number(a.round_order) - Number(b.round_order));
+        // 对阵本身可能透露晋级时，只给出第一份可回放棋谱的入口。
+        const replay = rounds.flatMap(round => round.matches || [])
+          .find(game => game.sgf?.present || game.has_sgf);
+        if (replay) {
+          const start = document.createElement('button');
+          start.type = 'button';
+          start.className = 'btn btn-sm';
+          start.textContent = '从首份棋谱开始';
+          start.onclick = () => showMatchDetails(M.singleGamePresentation(replay), {singleGame: true, tab: 'sgf'});
+          host.append(start);
+          host.hidden = false;
+        }
         let games;
         if (data.tournament?.id === 'nongshim') {
           // Use the explicit first relay tie, not the edition's qualifier order
@@ -1417,9 +1449,8 @@
         entries.sort((a,b) => a.players.map(p => p.id).join('|').localeCompare(b.players.map(p => p.id).join('|')));
         const group = document.createElement('details');
         const relay = data.tournament?.id === 'nongshim';
-        // Do not auto-expose the relay opening roster (which may itself reveal
-        // selection results), and keep long opening rounds manageable on mobile.
-        group.open = !relay && entries.length <= 8;
+        // 擂台首发名单可能透露选拔结果，需主动展开。
+        group.open = !relay;
         const heading = document.createElement('summary');
         heading.textContent = relay ? '无剧透回放 · 擂台揭幕局' : '无剧透回放 · 首轮棋谱';
         const note = document.createElement('p');
@@ -1438,11 +1469,23 @@
             if (!window.GoViewerSpoiler?.isHidden?.()) return;
             showMatchDetails(M.singleGamePresentation(match), {singleGame: true, tab: 'sgf'});
           });
-          item.append(button);
+          const result = document.createElement('details');
+          const reveal = document.createElement('summary');
+          reveal.textContent = '赛果';
+          result.append(reveal);
+          result.ontoggle = () => {
+            result.querySelector('span')?.remove();
+            if (!result.open) return;
+            const value = document.createElement('span');
+            const winner = players.find(p => p.id === (match.winner_id || match.winner?.id));
+            value.textContent = winner ? M.participantDisplayName(winner) + ' ' + M.winnerLabel(match) : M.matchResult(match);
+            result.append(value);
+          };
+          item.append(button, result);
           list.append(item);
         }
         group.append(heading, note, list);
-        host.append(group);
+        host.replaceChildren(group);
         host.hidden = false;
       }
 
@@ -1469,7 +1512,7 @@
             if (!btn.hidden) applyLoserLinesPref(showLoserLines, {persist: false});
           }
         };
-        if (M.isAsianGamesMultiEvent(data) && ['main','prelim'].includes(currentScope)) {
+        if ((M.isAsianGamesMultiEvent(data) || M.isNationalGames(data)) && ['main','prelim'].includes(currentScope)) {
           currentEdges = [];
           canvas.dataset.mainList = 'true';
           svg.innerHTML = '';
@@ -1496,6 +1539,17 @@
         }
         if (currentScope === 'prelim' && M.prelimGroups(data).length) {
           const ps = resolvePrelimTreeState(data);
+          if (ps.selection && prelimViewMode === 'selection') {
+            canvas.querySelectorAll('.prelim-view, .round-col').forEach(el => el.remove());
+            currentEdges = [];
+            svg.replaceChildren();
+            svg.style.width = svg.style.height = '0px';
+            renderLeagues(data, ps.leagues.groups);
+            syncViewModeButtons(data);
+            renderRoundNav();
+            window.GoNumbering?.decorate?.(canvas);
+            return;
+          }
           if (ps.hasTrees && prelimViewMode === 'tree' && ps.activeGroup?.tree) {
             canvas.querySelectorAll('.prelim-view, .round-col').forEach(el => el.remove());
             canvas.dataset.prelimTree = 'true';
@@ -1508,7 +1562,7 @@
             const prelimView = {mainRounds: ps.activeGroup.tree.rounds, thirdPlaceRound: null};
             if (currentViewMode === 'wiki') renderWikiBracket(ps.nonLeagueData, prelimView, false, {prelimTree: true});
             else renderModernBracket(ps.nonLeagueData, prelimView, false, {prelimTree: true});
-            if (ps.leagues.groups.length) renderLeagues(data, ps.leagues.groups);
+            if (!ps.selection && ps.leagues.groups.length) renderLeagues(data, ps.leagues.groups);
             renderRoundNav();
             window.GoNumbering?.decorate?.(canvas);
             observeBracketLayout();
@@ -1518,8 +1572,8 @@
           svg.innerHTML = '';
           svg.removeAttribute('width'); svg.removeAttribute('height');
           svg.style.width = '0px'; svg.style.height = '0px';
-          renderPrelimPanel(ps.nonLeagueData);
-          if (ps.leagues.groups.length) renderLeagues(data, ps.leagues.groups);
+          renderPrelimPanel(ps.selection ? data : ps.nonLeagueData);
+          if (!ps.selection && ps.leagues.groups.length) renderLeagues(data, ps.leagues.groups);
           syncViewModeButtons(data);
           updateLoserToggle();
           renderRoundNav();
@@ -1710,7 +1764,9 @@
               frameCurrentView();
               if (canvas.dataset.prelimTree === 'true') requestDraw();
             };
-            for (const [mode, label] of [['tree', '晋级树'], ['list', '列表']]) {
+            const modes = [['tree', '晋级树'], ['list', '列表']];
+            if (ps.selection) modes.splice(1, 0, ['selection', ps.leagues.groups[0].label.includes('先期') ? '中国先期对阵表' : '中国选拔对阵表']);
+            for (const [mode, label] of modes) {
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = 'round-chip prelim-mode-chip' + (prelimViewMode === mode ? ' active' : '');
@@ -1735,7 +1791,7 @@
               btn.className = 'round-chip prelim-group-chip' + (isSelected ? ' active' : '');
               btn.dataset.prelimGroup = group.key;
               btn.setAttribute('aria-pressed', String(isSelected));
-              const titleText = group.label || group.region;
+              const titleText = prelimGroupTitle(group);
               const subText = group.tree?.qualifier?.name_zh ? `${group.tree.qualifier.name_zh} 出线` : `${group.games}局`;
               btn.innerHTML = `${esc(titleText)}<small>${esc(subText)}</small>`;
               btn.onclick = () => {
@@ -1980,7 +2036,7 @@
           ${colorCell(loserColor)}
         </div>`;
       }
-      function asianMatchTable(data, round, ties, teams, hidden, projectKey) {
+      function asianMatchTable(data, round, ties, teams, hidden, projectKey, expectedBoards = null) {
         const matches = new Map((round.matches || []).map(m => [m.id, m]));
         const names = id => {
           const team=teams.get(id);
@@ -2025,8 +2081,10 @@
         const scoped = ordered.map(tie=>{
           const team1=names(tie.team_1_id), team2=names(tie.team_2_id);
           const side = (id, name) => window.GoViewerFlags.teamHtml(data, teams.get(id)) + esc(name);
-          const title=side(tie.team_1_id, team1)+' <span class="asian-table-score">'+(hidden ? '对' : esc(tie.score_1)+'–'+esc(tie.score_2))+'</span> '+side(tie.team_2_id, team2);
           const boards=[...(tie.boards || [])].sort((a,b)=>a.board_number-b.board_number);
+          const incomplete=expectedBoards && (boards.length<expectedBoards || Number(tie.score_1)+Number(tie.score_2)!==expectedBoards);
+          const score=hidden ? '对' : incomplete ? '对 · 台次未齐' : esc(tie.score_1)+'–'+esc(tie.score_2);
+          const title=side(tie.team_1_id, team1)+' <span class="asian-table-score">'+score+'</span> '+side(tie.team_2_id, team2);
           const rows=boards.map(b=>{
             const m=matches.get(b.id);
             if (m) matches.delete(b.id);
@@ -2053,13 +2111,14 @@
       }
       function renderAsianGamesPanel(data) {
         clearAsianGamesPanel();
-        const edId=data.edition.id;
+        const national=M.isNationalGames(data);
+        const edId=data.edition.id+(national ? ':'+currentScope : '');
         const hidden=Boolean(window.GoViewerSpoiler?.isHidden?.());
         const selectedMatch=new URLSearchParams(location.search).get('match');
         const panel=document.createElement('section');
         panel.className='asian-games-panel';
         const {related,rounds:qualifiers}=M.asianGamesQualifiers(data);
-        if (currentScope==='prelim') {
+        if (!national && currentScope==='prelim') {
           const groups=new Map();
           for (const item of related) {
             if (!groups.has(item.region)) groups.set(item.region,[]);
@@ -2091,15 +2150,22 @@
           canvas.append(panel);
           return;
         }
-        const projects=M.asianGamesProjects(data);
+        const projects=national ? M.nationalGamesProjects(data,currentScope) : M.asianGamesProjects(data);
         const linkedProject=selectedMatch && projects.find(x=>x.rounds.some(r=>(r.matches || []).some(m=>m.id===selectedMatch)));
         const selected=projects.find(x=>x.key===asianProjectSelection.get(edId)) || linkedProject || projects[0];
         if (!selected) return;
-        panel.innerHTML='<header class="asian-games-head"><h3>正赛项目</h3><p>各项目独立产生金、银、铜牌。</p></header>';
+        const sectionTitle=currentScope==='prelim'?'预赛与选拔':'正赛项目';
+        panel.innerHTML='<header class="asian-games-head"><h3>'+sectionTitle+'</h3><p>'
+          +(national ? '个人、混双和团体同届分项；按赛制查看晋级路线或逐轮赛果。' : '各项目独立产生金、银、铜牌。')
+          +'</p></header>';
+        if (national && data.edition.id==='bw_e_da08109bc7') {
+          const link=document.createElement('a');link.href='?ed=bw_e_38f5392c9b';link.textContent='男女个人复赛（独立赛果档）';
+          const note=document.createElement('p');note.className='main-list-round-meta';note.append(link);panel.append(note);
+        }
         const tabs=document.createElement('div');
         tabs.className='asian-games-projects';
         tabs.setAttribute('role','group');
-        tabs.setAttribute('aria-label','正赛项目');
+        tabs.setAttribute('aria-label',sectionTitle);
         for (const item of projects) {
           const b=document.createElement('button');
           b.type='button';
@@ -2108,7 +2174,9 @@
           b.setAttribute('aria-pressed',String(item===selected));
           const name=document.createElement('strong');name.textContent=item.title;
           const meta=document.createElement('small');
-          meta.textContent=item.key==='pair' ? item.tieCount+'盘混双' : item.key==='individual' ? item.boardCount+'局个人对局' : item.tieCount+'场团体对抗 · '+item.boardCount+'盘分台';
+          meta.textContent=item.key==='pair' ? item.tieCount+'盘混双'
+            : item.key==='individual' || national && !item.team ? item.boardCount+'局个人对局'
+            : item.tieCount ? item.tieCount+'场团体对抗 · '+item.boardCount+'盘分台' : item.boardCount+'局已录分台';
           b.append(name,meta);
           b.onclick=()=>{
             if (item===selected) return;
@@ -2120,7 +2188,8 @@
           tabs.append(b);
         }
         panel.append(tabs);
-        const tableOnly=asianProjectPresentation.get(edId)==='table';
+        const canChart= !national || selected.hasChart;
+        const tableOnly=!canChart || asianProjectPresentation.get(edId)==='table';
         const modes=document.createElement('div');
         modes.className='asian-games-project-modes';
         modes.setAttribute('role','group');modes.setAttribute('aria-label','正赛显示方式');
@@ -2137,13 +2206,13 @@
           };
           modes.append(button);
         }
-        panel.append(modes);
+        if (canChart) panel.append(modes);
         const subtitle=document.createElement('div');
         subtitle.className='asian-games-draw-head';
         const h=document.createElement('h4');h.textContent=selected.title+(tableOnly?' · 赛果表':' · 晋级图');
         const desc=document.createElement('p');
         desc.textContent=hidden ? '防剧透开启，已隐藏晋级和奖牌赛对阵。'
-          : tableOnly ? '按轮次列出对阵，团体赛按台次查看。'
+          : tableOnly ? (national ? '按轮次查看；尚未核实的队伍、比分或晋级路线不推断。' : '按轮次列出对阵，团体赛按台次查看。')
           : selected.groupDirect ? '预赛排名前两名进入金牌赛，第 3、4 名进入铜牌赛，本项目没有半决赛。'
           : '实线连接晋级对阵，虚线连接半决赛负方与铜牌赛。';
         subtitle.append(h,desc);panel.append(subtitle);
@@ -2154,6 +2223,7 @@
           graph.className='asian-games-draw';
           graph.setAttribute('aria-label',selected.title+'晋级路线');
           const cols=[];
+          if (selected.stages.entry?.length) cols.push(['16强', selected.stages.entry]);
           if (selected.stages.quarter.length) cols.push(['八强',selected.stages.quarter]);
           if (selected.stages.semi.length) cols.push(['半决赛',selected.stages.semi]);
           if (selected.groupDirect) cols.push(['预赛排名',[]]);
@@ -2211,8 +2281,12 @@
           panel.append(graph);
         }
         // Under spoiler protection do not render late-round pairings or aggregate scores.
-        const visibleRounds=hidden ? selected.rounds.filter(r=>/｜预赛(?:｜|$)/.test(r.round_name || '')) : selected.rounds;
-        renderMainMatchList(data,{mainRounds:visibleRounds},{multiEvent:true,hideProjectResults:hidden,asianProjectKey:selected.key});
+        const visibleRounds=hidden && (!national || currentScope==='main' && canChart)
+          ? selected.rounds.filter(r=>/｜预赛(?:｜|$)/.test(r.round_name || '')) : selected.rounds;
+        renderMainMatchList(data,{mainRounds:visibleRounds},{
+          multiEvent:true,hideProjectResults:hidden,asianProjectKey:selected.key,nationalProject:national,
+          expectedBoards:selected.expectedBoards,
+        });
         const list=canvas.querySelector('.main-list-view');
         if (list) {
           list.querySelector('.main-list-intro')?.remove();
@@ -2297,7 +2371,7 @@
           : `${scopePrefix}共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`;
         const renderProjectTies = round => {
           const roundTies = tiesByRound.get(round.id) || [];
-          if (opts.asianProjectKey) return asianMatchTable(data,round,roundTies,projectTeams,opts.hideProjectResults,opts.asianProjectKey);
+          if (opts.asianProjectKey) return asianMatchTable(data,round,roundTies,projectTeams,opts.hideProjectResults,opts.asianProjectKey,opts.expectedBoards);
           if (!roundTies.length) return round.matches.map(m => mainListMatchRow(m)).join('');
           const matches = new Map(round.matches.map(m=>[m.id,m]));
           const blocks = roundTies.slice().sort((a,b) => a.tie_number-b.tie_number).map(tie => {
@@ -2323,7 +2397,7 @@
           + (opts.collection ? ' is-compilation' : '');
         const otherProject = data.edition?.id === 'bw_e_8b86d16e4b' && opts.multiEvent
           ? '<p class="main-list-round-meta"><a href="?ed=cn_mindgames_women_individual_rapid_04">职业女子个人快棋（独立赛果档）</a></p>'
-          : data.edition?.id === 'bw_e_da08109bc7' && opts.multiEvent
+          : data.edition?.id === 'bw_e_da08109bc7' && opts.multiEvent && !opts.nationalProject
           ? '<p class="main-list-round-meta"><a href="?ed=bw_e_38f5392c9b">男女个人复赛（独立赛果档）</a></p>' : '';
         wrap.innerHTML = `<div class="main-list-intro">${intro}</div>` + otherProject + (opts.collection || opts.multiEvent
           ? [...collectionGroups.entries()].map(([title, stages]) => {
@@ -4459,8 +4533,8 @@
       }
 
       function highlightPlayer(playerName) {
-        if (pinnedTrack && pinnedTrack.name !== playerName) return;
         if (window.GoViewerSpoiler?.isHidden?.()) return;
+        if (pinnedTrack && pinnedTrack.name !== playerName) return;
         if (!hoverTrackEnabled || ignoreHoverUntilNextFrame) return;
         if (!playerName || playerName === "轮空 / 待定" || playerName.includes("轮空")) return;
         activeHighlightPlayer = playerName;
@@ -4725,6 +4799,11 @@ window.showPlayer = function(playerNameOrId) {
           renderCurrentBracket(data); requestDraw();
         }
         if (window.GoViewerLeague.revealMatch(data, matchId, currentScope)) {
+          if (currentScope === 'prelim' && resolvePrelimTreeState(data).selection) {
+            prelimViewMode = 'selection';
+            const sum = document.getElementById('boardRoundSummary');
+            if (sum) sum.textContent = scopeSummary(data);
+          }
           renderCurrentBracket(data); requestDraw();
         }
         const reveal = () => {
@@ -4869,12 +4948,15 @@ window.showPlayer = function(playerNameOrId) {
       }
 
       // Search & Autocomplete
-      const mobileCatalogMedia = matchMedia('(max-width: 760px)');
-      function setMobileCatalog(open) {
+      const mobileMedia = window.GoViewerUI.mobile;
+      let catalogOpener;
+      function setMobileCatalog(open, opener) {
         const trigger = document.getElementById('openEditionCatalog');
         const sidebar = document.getElementById('editionCatalog');
         const wasOpen = document.body.classList.contains('catalog-open');
-        if (open && !mobileCatalogMedia.matches) return;
+        if (open && !mobileMedia.matches) return;
+        if (open) catalogOpener = opener || trigger;
+        document.getElementById('promptCatalog').setAttribute('aria-expanded', String(open));
         document.body.classList.toggle('catalog-open', open);
         trigger.setAttribute('aria-expanded', String(open));
         document.getElementById('catalogBackdrop').hidden = !open;
@@ -4888,7 +4970,9 @@ window.showPlayer = function(playerNameOrId) {
         } else {
           sidebar.removeAttribute('role');
           sidebar.removeAttribute('aria-modal');
-          if (wasOpen && mobileCatalogMedia.matches) trigger.focus();
+          if (wasOpen && mobileMedia.matches) {
+            (catalogOpener?.getClientRects().length ? catalogOpener : trigger).focus();
+          }
         }
       }
       function setupEventListeners() {
@@ -4910,10 +4994,12 @@ window.showPlayer = function(playerNameOrId) {
         };
         canvas.addEventListener('go:expand-all', toggleAllSeries);
         canvas.addEventListener('go:collapse-all', toggleAllSeries);
-        document.getElementById('openEditionCatalog').onclick = () => setMobileCatalog(true);
+        for (const id of ['openEditionCatalog', 'promptCatalog']) {
+          document.getElementById(id).onclick = event => setMobileCatalog(true, event.currentTarget);
+        }
         document.getElementById('closeEditionCatalog').onclick = () => setMobileCatalog(false);
         document.getElementById('catalogBackdrop').onclick = () => setMobileCatalog(false);
-        mobileCatalogMedia.addEventListener('change', () => setMobileCatalog(false));
+        mobileMedia.addEventListener('change', () => setMobileCatalog(false));
         const more = document.getElementById('workspaceMoreToggle');
         const morePanel = document.getElementById('workspaceMore');
         const board = more.parentElement;
@@ -4923,25 +5009,44 @@ window.showPlayer = function(playerNameOrId) {
         const hof = document.getElementById('btnHof');
         const hofHome = hof.parentElement;
         const hofNext = hof.nextSibling;
-        const phone = matchMedia('(max-width: 760px)');
+        const infoButton = document.getElementById('toggleEditionInfo');
+        const rosterSlot = document.getElementById('compactRosterSlot');
+        const controlsHome = rosterSlot.nextSibling;
+        function syncRoundLabels() {
+          const select = canvas.querySelector('.team-round-select');
+          if (!select) return;
+          for (const option of select.options) {
+            if (mobileMedia.matches) option.label = option.dataset.short;
+            else option.removeAttribute('label');
+          }
+        }
         const syncTeamControls = () => {
           const body = document.body.dataset;
           const round = body.editionState !== 'directory' && body.contentView !== 'table'
             && canvas.querySelector(':scope > [data-team-lineup]');
-          const mobile = round && phone.matches;
-          const allTarget = round?.querySelector?.(mobile ? '.team-round-summary .team-round-actions'
+          const mobile = round && mobileMedia.matches;
+          const inStrip = mobileMedia.matches && !round && body.editionState === 'selected' && body.contentView !== 'table';
+          const allTarget = inStrip ? board : round?.querySelector?.(mobile ? '.team-round-summary .team-round-actions'
             : '.team-round-controls .team-round-actions') || allHome;
           if (all.parentElement !== allTarget) {
             const focused = document.activeElement === all;
-            allTarget.append(all);
+            if (inStrip) board.insertBefore(all, board.querySelector('#bracketRoundNav'));
+            else allTarget.append(all);
             if (focused) all.focus({preventScroll: true});
           }
           const moreTarget = mobile ? editionTools : board;
           if (more.parentElement === moreTarget) return;
           const focused = document.activeElement;
           moreTarget.append(more, morePanel);
-          if (mobile) morePanel.append(hof);
-          else hofHome.insertBefore(hof, hofNext);
+          more.setAttribute('aria-expanded', 'false');
+          if (mobile) {
+            morePanel.prepend(infoButton, rosterSlot);
+            morePanel.append(hof);
+          } else {
+            editionTools.insertBefore(infoButton, controlsHome);
+            editionTools.insertBefore(rosterSlot, controlsHome);
+            hofHome.insertBefore(hof, hofNext);
+          }
           if (focused === more || morePanel.contains(focused) || focused === hof) {
             focused.focus({preventScroll: true});
           }
@@ -4949,7 +5054,10 @@ window.showPlayer = function(playerNameOrId) {
         const teamControlsObserver = new MutationObserver(syncTeamControls);
         teamControlsObserver.observe(canvas, {childList: true});
         teamControlsObserver.observe(document.body, {attributes: true, attributeFilter: ['data-content-view', 'data-edition-state']});
-        phone.addEventListener('change', syncTeamControls);
+        mobileMedia.addEventListener('change', () => {
+          syncRoundLabels();
+          syncTeamControls();
+        });
         syncTeamControls();
         const localMenu = document.getElementById('workspaceLocalMenu');
         const settings = document.getElementById('displaySettingsMenu');
@@ -5090,7 +5198,7 @@ window.showPlayer = function(playerNameOrId) {
         document.getElementById('crumbHome').addEventListener('click', () => returnToDirectory());
         document.getElementById('currentTournamentLabel')?.addEventListener('click', () => {
           if (window.GoViewerEditor?.enabled?.()) return;
-          if (window.GoViewerSidebar?.isCollapsed?.() && !mobileCatalogMedia.matches) {
+          if (window.GoViewerSidebar?.isCollapsed?.() && !mobileMedia.matches) {
             window.GoViewerSidebar.setCollapsed(false);
           }
           const tid = allData[currentEditionId]?.tournament?.id || currentTournamentId;
@@ -5121,7 +5229,9 @@ window.showPlayer = function(playerNameOrId) {
           rosterScope = 'main';
           document.getElementById('rosterSearch').value = '';
           renderRoster();
-          rosterModal.open(event.currentTarget);
+          const inMenu = morePanel.contains(event.currentTarget);
+          if (inMenu) more.setAttribute('aria-expanded', 'false');
+          rosterModal.open(inMenu ? more : event.currentTarget);
         };
         document.getElementById('rosterSearch').oninput=renderRoster;
         const rosterCreate=document.getElementById('rosterCreatePlayer');
@@ -5382,7 +5492,7 @@ window.showPlayer = function(playerNameOrId) {
         const bannerEl = document.querySelector('.banner');
         if (compactBannerBtn && bannerEl) {
           const moveRoster = () => {
-            const compact = bannerEl.classList.contains('banner--compact') || mobileCatalogMedia.matches;
+            const compact = bannerEl.classList.contains('banner--compact') || mobileMedia.matches;
             const target = document.getElementById(compact ? 'compactRosterSlot' : 'bannerActions');
             const button = document.getElementById('btnEditionRoster');
             if (button.parentElement === target) return;
@@ -5390,7 +5500,7 @@ window.showPlayer = function(playerNameOrId) {
             target.prepend(button);
             if (wasFocused) button.focus();
           };
-          mobileCatalogMedia.addEventListener('change', moveRoster);
+          mobileMedia.addEventListener('change', moveRoster);
           const applyCompactBanner = (compact, persist) => {
             bannerEl.classList.toggle('banner--compact', Boolean(compact));
             compactBannerBtn.setAttribute('aria-pressed', String(Boolean(compact)));
@@ -5496,7 +5606,7 @@ window.showPlayer = function(playerNameOrId) {
             if (e.defaultPrevented || document.getElementById('matchDialog').open) return;
             document.getElementById('displaySettingsMenu')?.removeAttribute('open');
             if (document.body.classList.contains('catalog-open')) { setMobileCatalog(false); return; }
-            if (mobileCatalogMedia.matches && more.getAttribute('aria-expanded') === 'true') {
+            if (mobileMedia.matches && more.getAttribute('aria-expanded') === 'true') {
               more.setAttribute('aria-expanded', 'false'); more.focus(); return;
             }
             closePlayerDrawer({restoreFocus: true});
@@ -5586,7 +5696,7 @@ window.showPlayer = function(playerNameOrId) {
           requestDraw();
         }
 
-        const usePageScroll = () => mobileCatalogMedia.matches && Boolean(canvas.querySelector(':scope > [data-team-lineup]'));
+        const usePageScroll = () => mobileMedia.matches && Boolean(canvas.querySelector(':scope > [data-team-lineup]'));
         viewport.addEventListener('wheel', event => {
           if (usePageScroll() || (!event.ctrlKey && !event.metaKey)) return;
           event.preventDefault();

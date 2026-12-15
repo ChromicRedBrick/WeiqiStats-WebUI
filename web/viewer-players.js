@@ -599,7 +599,7 @@
   /* ---------- 事件绑定与启动 ---------- */
   function bindEvents() {
     const toggle = document.getElementById('playersFilterToggle');
-    const narrow = matchMedia('(max-width: 760px)');
+    const narrow = window.GoViewerUI.mobile;
     const setFiltersOpen = open => {
       els.toolbar.querySelector('.players-filter-panel').hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));

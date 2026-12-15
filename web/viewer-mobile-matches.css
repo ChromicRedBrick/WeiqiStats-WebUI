@@ -45,39 +45,28 @@
     overflow-wrap: anywhere;
   }
 
-  #annualTable td:first-child, #matchesTable td:nth-child(7),
-  :is(.player-games-table, .h2h-games-table) td:first-child {
-    grid-column: 2;
-    grid-row: 1;
+  /* Place fields by role, independent of desktop column order. */
+  #annualTable .annual-date-cell, #matchesTable .table-date-cell,
+  .player-games-table .player-games-date, .h2h-games-table .h2h-date {
+    grid-area: 1 / 2;
     justify-self: end;
     color: var(--text-muted);
     font-size: var(--text-sm);
     white-space: nowrap;
   }
-  #annualTable td:nth-child(2), #matchesTable td:first-child,
-  :is(.player-games-table, .h2h-games-table) td:nth-child(2) {
-    grid-column: 1;
-    grid-row: 1;
+  .mobile-game-table td.match-event {
+    grid-area: 1 / 1;
     font-weight: 600;
   }
-  #matchesTable td:first-child :is(br, .table-muted) { display: none; }
-  #annualTable td:nth-child(3), #matchesTable td:nth-child(2),
-  :is(.player-games-table, .h2h-games-table) td:nth-child(3) {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  #matchesTable .match-event :is(br, .table-muted) { display: none; }
+  .mobile-game-table td.match-round {
+    grid-area: 2 / 1 / auto / -1;
     color: var(--text-muted);
     font-size: var(--text-sm);
   }
-  /* Opponents get full half-widths instead of being squeezed into table columns. */
-  :is(#annualTable, #matchesTable) td:nth-child(4) { grid-area: 3 / 1; }
-  :is(#annualTable, #matchesTable) td:nth-child(5) { grid-area: 3 / 2; }
-  :is(#annualTable, #matchesTable) td:nth-child(6) { grid-area: 4 / 1; }
-  #matchesTable td:nth-child(3) {
-    grid-area: 5 / 1;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-  #matchesTable td:nth-child(8) { grid-area: 5 / 2; justify-self: end; }
+  :is(#annualTable, #matchesTable) .match-player-first, .h2h-games-table .match-color { grid-area: 3 / 1; }
+  :is(#annualTable, #matchesTable) .match-player-second, .h2h-games-table .match-winner { grid-area: 3 / 2; }
+  #annualTable .annual-result-cell, #matchesTable .match-result, .h2h-games-table .match-result { grid-area: 4 / 1; }
   :is(#annualTable, #matchesTable) td.table-actions {
     grid-area: 4 / 2;
     display: flex;
@@ -85,14 +74,12 @@
     justify-content: flex-end;
     gap: var(--space-1);
   }
-  :is(#annualTable, #matchesTable) td.table-actions .btn {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  #matchesTable td.table-actions .table-locate { display: inline-flex; }
   :is(#annualTable, #matchesTable) :is(.annual-player-link, .table-player) {
-    min-height: 36px;
+    min-width: 0;
     max-width: 100%;
+    min-height: 36px;
+    white-space: normal;
+    overflow-wrap: anywhere;
     text-align: start;
     vertical-align: middle;
   }
@@ -116,29 +103,113 @@
     border: 0;
     border-radius: 0;
   }
+  @layer page {
+    :is(.player-games-table, .h2h-games-table) tr { background: var(--bg-secondary); }
+    :is(.player-games-table, .h2h-games-table) tbody tr:nth-child(even) {
+      background: var(--table-zebra-bg, var(--bg-secondary));
+    }
+  }
   .mobile-game-table :is([data-player-game], [data-match-id]) td {
     width: auto;
     text-align: start;
   }
-  .mobile-game-table :is([data-player-game], [data-match-id]) td::before { content: none; }
-  .mobile-game-table :is([data-player-game], [data-match-id]) td:first-child {
+  .mobile-game-table :is([data-player-game], [data-match-id]) :is(.player-games-date, .h2h-date) {
     text-align: end;
     white-space: normal;
   }
-  .mobile-game-table :is([data-player-game], [data-match-id]) td small { text-align: inherit; }
-  .player-games-table td:nth-child(4), .h2h-games-table td:nth-child(4) { grid-area: 3 / 1; }
-  .player-games-table td:nth-child(5), .h2h-games-table td:nth-child(5) { grid-area: 3 / 2; }
-  .player-games-table td:nth-child(6), .h2h-games-table td:nth-child(6) { grid-area: 4 / 1; }
-  .player-games-table td:last-child, .h2h-games-table td:last-child { grid-area: 4 / 2; justify-self: end; }
-  .mobile-game-table .player-games-result-cell {
-    flex-flow: row wrap;
-    justify-content: flex-start;
-    align-items: baseline;
-    gap: var(--space-1);
-  }
-  .mobile-game-table .player-games-result-cell small { margin: 0; }
+  .player-games-table .player-games-sgf-col, .h2h-games-table .h2h-actions { grid-area: 4 / 2; justify-self: end; }
   .mobile-game-table .h2h-review-row td { grid-area: 1 / 1 / 2 / -1; white-space: normal; }
   .mobile-game-table .h2h-review-row { border-top: 0; }
-  .mobile-game-table :is(.h2h-actions,.player-games-sgf-col) .btn { min-height: 44px; }
-  .mobile-game-table .h2h-actions .btn { white-space: normal; }
+  .mobile-game-table .h2h-actions .btn { min-height: 44px; white-space: normal; }
+
+  /* Keep each row's two player columns, but collapse absent metadata. */
+  :is(#annualTable, #matchesTable, .player-games-table) tbody tr {
+    row-gap: 1px;
+    padding-block: 4px;
+  }
+  #annualTable tbody tr {
+    border-top: 3px solid var(--bg-secondary);
+    padding-inline: var(--space-2);
+  }
+  #annualTable .match-event { grid-column: 1 / -1; padding-right: 6rem; }
+  #annualTable .annual-date-cell { align-self: start; }
+  #annualTable .match-round { display: none; }
+  #annualTable .annual-card-round { display: inline; color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; }
+  :is(#annualTable, #matchesTable) tbody td:has(> [data-stone]) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  :is(#annualTable, #matchesTable) .table-flag[data-stone] {
+    order: -1;
+    flex: none;
+    margin: 0;
+    font-size: 0;
+  }
+  .mobile-game-table [data-stone]::before {
+    content: "";
+    display: inline-block;
+    vertical-align: middle;
+    width: .82rem;
+    height: .82rem;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 1px solid var(--stone-icon-border);
+    background: var(--stone-black-fill);
+  }
+  .mobile-game-table [data-stone="white"]::before { background: var(--stone-white-fill); }
+  :is(#annualTable, #matchesTable) td.table-actions .btn,
+  .player-games-table .player-games-sgf-col .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 .48rem;
+    min-width: 44px;
+    min-height: 44px;
+    position: relative;
+    isolation: isolate;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
+  :is(#annualTable, #matchesTable) td.table-actions .btn::before,
+  .player-games-table .player-games-sgf-col .btn::before {
+    content: "";
+    position: absolute;
+    inset: 6px 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    z-index: -1;
+  }
+  #matchesTable .mobile-board { display: inline; }
+  #matchesTable td.match-board { display: none; }
+  #tableView[data-table-scope="edition"] #matchesTable tr:has(.match-event:not(.match-compilation)) {
+    & .match-event { display: none; }
+    & .match-round { grid-area: 1 / 1; color: var(--text-main); font-weight: 600; }
+    & .match-player-first, & .match-player-second { grid-row: 2; }
+    & .match-result, & td.table-actions { grid-row: 3; }
+  }
+  #tableView[data-table-scope="edition"] #matchesTable td.match-compilation { display: block; }
+  #tableRounds {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-raised);
+    scrollbar-width: none;
+    background: var(--bg-secondary);
+  }
+  #tableView .table-filter-toggle { z-index: auto; min-height: 44px; }
+  #tableView .table-filters.filters-open { position: static; max-height: 55dvh; box-shadow: none; }
+  #tableView .table-filter-toggle[aria-expanded="true"] { color: var(--accent); }
+  #tableRounds::-webkit-scrollbar { display: none; }
+  #tableRounds.more-rounds { mask-image: linear-gradient(to right, black calc(100% - 16px), transparent); }
+  .player-games-table .match-opponent { grid-area: 3 / 1 / auto / -1; }
+  .player-games-table tbody td.player-games-color,
+  .player-games-table .player-games-result-cell,
+  .player-games-table .player-games-sgf-none { display: none; }
+  .player-games-table tbody td.player-games-result { grid-area: 4 / 1 / auto / -1; padding-right: 4rem; }
+  .player-games-table .mobile-outcome { display: inline; }
+  .mobile-outcome [data-stone]::before { margin-right: 4px; }
+  .mobile-outcome .table-status { font-weight: 600; }
 }

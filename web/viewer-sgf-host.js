@@ -162,6 +162,7 @@
     }
     const link = event.target instanceof Element ? event.target.closest('a[href*="tab=sgf"], a[data-sgf-link="1"]') : null;
     if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+    if (link.dataset.favoriteGame) return;
     const info = extractMatchInfo(link);
     if (!info) return;
     if (openInPlace(info.matchId, info.href, inferTitle(link))) {

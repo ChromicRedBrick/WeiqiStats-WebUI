@@ -2195,3 +2195,17 @@ button.chip-color-dot:hover {
   .ratings-month-stepper select { max-width: 9rem; }
 }
 } /* end @layer overrides */
+
+#rankingTableWrap .cell-player .player-link {
+  color: var(--accent); font: inherit; font-weight: 600; margin: 0; padding: .25rem 0;
+  border: 0; background: transparent; text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+#rankingTableWrap .rank-pick { cursor: pointer; }
+#rankingTableWrap .rank-pick[aria-pressed=true] { text-decoration: underline; }
+#rankingTableWrap .player-link:focus-visible { outline: 2px solid var(--accent); }
+
+#compareOptions { margin: .6rem 0; }
+#compareOptions summary { cursor: pointer; color: var(--accent); width: fit-content; }
+#compareOptions .ratings-filter-group { flex-wrap: wrap; padding-block: .6rem; gap: .75rem; }
+#compareOptions input[hidden] { display: none; }
+#compareOptions input[type=checkbox] { width: auto; height: auto; }

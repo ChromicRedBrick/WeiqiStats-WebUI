@@ -294,6 +294,10 @@ body.compare-page {
   margin-top: 0.75rem;
 }
 
+.compare-chips[hidden] {
+  display: none;
+}
+
 .compare-chip {
   display: inline-flex;
   align-items: center;

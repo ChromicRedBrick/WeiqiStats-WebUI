@@ -6,8 +6,10 @@
   function downloadButton(sgf) {
     if (!sgf) return '';
     if (!downloads.has(sgf)) downloads.set(sgf, engine.exportMainline(sgf));
-    return downloads.get(sgf) ? '<button class="btn" type="button" data-sgf-download>' +
-      svgIcon('download') + '<span>下载棋谱（SGF）</span></button>' : '';
+    return '<button class="btn" type="button" data-save-game>' +
+      svgIcon('favorite') + '<span data-favorite-label>收藏棋谱</span></button>' +
+      (downloads.get(sgf) ? '<button class="btn" type="button" data-sgf-download>' +
+      svgIcon('download') + '<span>下载棋谱（SGF）</span></button>' : '');
   }
   // 暂不默认展示变化分支；原谱、版本与下载保持不变。
   const SHOW_SGF_VARIATIONS = false;
@@ -47,6 +49,9 @@
   let lastCommentNodeId = null;
 
   const BOARD_THEME_KEY = 'go_sgf_board_theme_v1';
+  const BOARD_COORDS_KEY = 'go_sgf_board_coords_v1';
+  let showCoordinates = true;
+  try { showCoordinates = localStorage.getItem(BOARD_COORDS_KEY) !== 'false'; } catch (_) {}
   const boardThemes = new Set(['auto', 'kaya', 'minimal', 'slate']);
   const boardGridCache = new Map();
   let boardTheme = 'auto';
@@ -54,9 +59,14 @@
   if (!boardThemes.has(boardTheme)) boardTheme = 'auto';
 
   const svgIcon = name => {
-    const names = {"trial": "flask-conical", "find": "zoom-in", "download": "download", "start": "skip-back", "end": "skip-forward", "prev": "chevron-left", "next": "chevron-right", "play": "play", "pause": "pause", "undo": "undo-2", "redo": "redo-2", "reset": "rotate-ccw", "pass": "circle-minus", "info": "info", "comment": "message-square", "settings": "settings", "more": "ellipsis", "sidebar": "panel-right", "branch": "git-branch"};
+    const names = {"trial": "flask-conical", "find": "zoom-in", "download": "download", "favorite": "star", "back": "arrow-left", "start": "skip-back", "end": "skip-forward", "prev": "chevron-left", "next": "chevron-right", "play": "play", "pause": "pause", "undo": "undo-2", "redo": "redo-2", "reset": "rotate-ccw", "pass": "circle-minus", "info": "info", "comment": "message-square", "settings": "settings", "more": "ellipsis", "sidebar": "panel-right", "branch": "git-branch"};
     return window.GoViewerIcons.svg(names[name], {className: 'sgf-icon'});
   };
+
+  function backToMatchButton(mobileOnly = false) {
+    return '<button class="btn' + (mobileOnly ? ' sgf-mobile-only' : '') +
+      '" type="button" data-sgf-back-info>' + svgIcon('back') + '<span>返回对局资料</span></button>';
+  }
 
   function isShortLandscape() {
     return window.innerWidth > window.innerHeight && window.innerHeight <= 500;
@@ -448,7 +458,7 @@
       renderMessageFrame(`<div class="sgf-empty sgf-error"><strong>棋谱加载失败</strong><p>${E(errText)}</p>
         <div class="sgf-error-actions">
           <button class="btn btn-primary" type="button" data-sgf-retry>重试</button>
-          ${hasInfoTab() ? '<button class="btn" type="button" data-sgf-back-info>返回对局资料</button>' : ''}
+          ${hasInfoTab() ? backToMatchButton() : ''}
         </div></div>`);
     }
   }
@@ -607,7 +617,7 @@
   function emptyHtml() {
     const href = archiveOpenHref();
     const back = hasInfoTab()
-      ? '<button type="button" class="btn sgf-mobile-only" data-sgf-back-info>返回对局资料</button>'
+      ? backToMatchButton(true)
       : href ? `<a class="btn sgf-mobile-only" href="${E(href)}">在赛事页打开</a>` : '';
     if (isPublicMode()) {
       return `<div class="sgf-empty"><strong>暂无棋谱</strong><p>本局暂未收录棋谱。</p>${back}</div>`;
@@ -669,6 +679,12 @@
                 `<button class="sgf-board-theme-btn${boardTheme === key ? ' active' : ''}" type="button" data-sgf-board-theme="${key}" aria-pressed="${boardTheme === key}">${label}</button>`).join('')}
             </div>
           </div>
+          <div class="sgf-setting-row">
+            <label class="sgf-toggle">
+              <input id="sgfShowCoordinates" type="checkbox" ${showCoordinates ? 'checked' : ''}>
+              <span>显示棋盘坐标</span>
+            </label>
+          </div>
           ${!trialSession ? `<div class="sgf-setting-row">
             <label class="sgf-speed-select"><span>自动播放间隔</span>
               <select id="sgfPlaySpeed">
@@ -721,7 +737,7 @@
             ${!trialSession ? `<button class="btn" type="button" data-sgf-nav="start">${svgIcon('start')}<span>回到开局</span></button>` : ''}
             ${!trialSession && !spoiler ? `<button class="btn" type="button" data-sgf-nav="end">${svgIcon('end')}<span>跳到末手</span></button>` : ''}
             <button class="btn" type="button" data-sgf-open-info>${svgIcon('info')}<span>棋谱资料</span></button>
-            ${hasInfoTab() ? `<button class="btn" type="button" data-sgf-back-info>返回对局资料</button>` : ''}
+            ${hasInfoTab() ? backToMatchButton() : ''}
             ${!hasInfoTab() && archiveHref ? `<a class="btn" href="${E(archiveHref)}">在赛事页打开</a>` : ''}
             ${downloadButton(sgf)}
             ${!isPublicMode() && !trialSession && editable ? `<button class="btn" type="button" data-sgf-replace>替换棋谱</button><button class="btn btn-danger" type="button" data-sgf-unlink>解除关联</button>` : ''}
@@ -829,8 +845,16 @@
         <div id="sgfBoard" class="sgf-board" tabindex="0" role="region" aria-label="研究模式棋盘，可通过鼠标点击或方向键移动落子"></div>
       </div>
       <div class="sgf-player-deck sgf-player-deck--trial">
-        ${trialBannerHtml()}
-        <div id="sgfMobileConfirmSlot"></div>
+        <div class="sgf-trial-status">
+          ${trialBannerHtml()}
+          <div class="sgf-mobile-confirm-bar" id="sgfMobileConfirmBar" aria-hidden="true">
+            <span role="status">待落子：<strong id="sgfPendingMove"></strong></span>
+            <div class="sgf-mobile-confirm-actions">
+              <button class="btn btn-primary" type="button" id="sgfBtnMobileConfirm">确认落子</button>
+              <button class="btn" type="button" id="sgfBtnMobileCancel">取消</button>
+            </div>
+          </div>
+        </div>
         <div class="sgf-controls sgf-trial-controls" role="group" aria-label="试下研究操作">
           <div class="sgf-control-group sgf-control-group--history">
             <button class="btn" type="button" data-sgf-trial-action="undo" ${canUndo ? '' : 'disabled'} title="悔棋一步（Ctrl+Z）">${svgIcon('undo')}<span>悔棋</span></button>
@@ -881,7 +905,7 @@
         </div>
         <div class="sgf-side-pane${activeSide === 'info' ? ' is-active' : ''}" data-sgf-pane="info">
           <div class="sgf-info-actions">
-            ${hasInfoTab() ? '<button class="btn" type="button" data-sgf-back-info>返回对局资料</button>' : ''}
+            ${hasInfoTab() ? backToMatchButton() : ''}
             ${!hasInfoTab() && archiveHref ? `<a class="btn" href="${E(archiveHref)}">在赛事页打开</a>` : ''}
             ${downloadButton(data?.sgf)}
           </div>
@@ -1275,7 +1299,7 @@
       initialKoPoint: initialKo,
     });
 
-    setMessage('已进入试下（退出后不保存），点击棋盘空点即可落子。');
+    setMessage('退出试下后不保存。');
     renderShell();
     focusBoard();
   }
@@ -1335,6 +1359,16 @@
     renderPosition();
   }
 
+  function boardGeometry(size) {
+    // 两侧各留半颗棋子，再为坐标或棋子阴影留出空间。
+    const gutter = showCoordinates ? 4.6 : 1.1;
+    const diameter = 0.92;
+    const step = (100 - 2 * gutter) / (size - 1 + diameter);
+    const radius = step * diameter / 2;
+    const start = gutter + radius;
+    return {start, end: 100 - start, step, radius};
+  }
+
   function boardPointFromEvent(event) {
     if (!data?.sgf) return null;
     const boardEl = panel.querySelector('#sgfBoard svg');
@@ -1361,7 +1395,7 @@
     const vx = ((clientX - rect.left) / rect.width) * 100;
     const vy = ((clientY - rect.top) / rect.height) * 100;
     const size = data.sgf.board_size;
-    const start = 10, end = 90, step = (end - start) / (size - 1);
+    const {start, step} = boardGeometry(size);
     const bx = Math.round((vx - start) / step);
     const by = Math.round((vy - start) / step);
 
@@ -1565,7 +1599,7 @@
             }
             trialSession.pendingMobilePoint = pt;
             trialHoverPoint = null;
-            setMessage(`已选落点：${trialSession.currentState.toMove === 'B' ? '黑' : '白'} ${engine.coordinate(trialSession.boardSize, pt.x, pt.y)}，请点击“确认落子”。`);
+            setMessage('');
             renderPosition();
             return;
           }
@@ -1635,8 +1669,28 @@
       });
     });
 
+    panel.querySelector('#sgfShowCoordinates')?.addEventListener('change', event => {
+      showCoordinates = event.target.checked;
+      try { localStorage.setItem(BOARD_COORDS_KEY, String(showCoordinates)); } catch (_) {}
+      renderPosition();
+    });
+
     panel.querySelector('#sgfShowLastMarker')?.addEventListener('change', event => {
       showLastMarker = event.target.checked;
+      renderPosition();
+    });
+
+    panel.querySelector('#sgfBtnMobileConfirm')?.addEventListener('click', () => {
+      const pt = trialSession?.pendingMobilePoint;
+      if (!pt) return;
+      const res = trialSession.playMove(pt.x, pt.y);
+      if (res.success) setMessage(res.replaced ? '落子成功（已替换原有后续试下）。' : '');
+      else setMessage(res.reason, 'error');
+      renderPosition();
+    });
+    panel.querySelector('#sgfBtnMobileCancel')?.addEventListener('click', () => {
+      trialSession.pendingMobilePoint = null;
+      setMessage('');
       renderPosition();
     });
 
@@ -1662,6 +1716,15 @@
         if (event.target.value) load(matchId, event.target.value);
       });
     });
+    panel.querySelectorAll('[data-save-game]').forEach(btn => {
+      const {tournamentName, match, players, dateStr, g} = matchContextInfo();
+      const archive = document.getElementById('sgfOpenInArchive')?.href || location.href;
+      const edition = match.edition_id || g?.edition_id || new URL(archive).searchParams.get('ed');
+      const safeName = [tournamentName, dateStr].filter(Boolean).join(' · ') || '棋谱';
+      const pair = [players.black?.name || players.p1, players.white?.name || players.p2].filter(Boolean).join(' 对 ');
+      window.GoFavorites.bind(btn, {type: 'game', id: matchId, edition, safeName,
+        name: [safeName, pair].filter(Boolean).join(' · ')});
+    });
     panel.querySelectorAll('[data-sgf-download]').forEach(btn => btn.addEventListener('click', () => {
       const content = downloads.get(data?.sgf);
       if (!content) return;
@@ -1675,10 +1738,11 @@
   }
 
   function boardSvg(state) {
-    const size = data.sgf.board_size, start = 10, end = 90, step = (end - start) / (size - 1);
-    const radius = Math.max(1.7, step * 0.46);
+    const size = data.sgf.board_size;
+    const {start, end, step, radius} = boardGeometry(size);
     const xy = (x, y) => [start + x * step, start + y * step];
-    let grid = boardGridCache.get(size);
+    const gridKey = `${size}:${showCoordinates}`;
+    let grid = boardGridCache.get(gridKey);
     const stones = [], markers = [];
     if (!grid) {
       grid = [];
@@ -1687,20 +1751,19 @@
         grid.push(`<line x1="${start}" y1="${p}" x2="${end}" y2="${p}" class="sgf-grid-line"/>`);
         grid.push(`<line x1="${p}" y1="${start}" x2="${p}" y2="${end}" class="sgf-grid-line"/>`);
       }
-      grid.push('<rect x="10" y="10" width="80" height="80" class="sgf-grid-border"/>');
+      grid.push(`<rect x="${start}" y="${start}" width="${end - start}" height="${end - start}" class="sgf-grid-border"/>`);
       for (const star of engine.starPoints(size)) {
         const [x, y] = xy(star.x, star.y);
         grid.push(`<circle cx="${x}" cy="${y}" r="${Math.max(.6, radius * .2)}" class="sgf-star"/>`);
       }
-      for (let i = 0; i < size; i++) {
-        const p = start + i * step;
-        const label = engine.COLUMNS[i];
-        grid.push(`<text x="${p}" y="6.2" text-anchor="middle" class="sgf-coord">${E(label)}</text>`);
-        grid.push(`<text x="${p}" y="96.8" text-anchor="middle" class="sgf-coord">${E(label)}</text>`);
-        grid.push(`<text x="5" y="${p}" dominant-baseline="central" text-anchor="middle" class="sgf-coord">${E(String(size - i))}</text>`);
-        grid.push(`<text x="95" y="${p}" dominant-baseline="central" text-anchor="middle" class="sgf-coord">${E(String(size - i))}</text>`);
+      if (showCoordinates) {
+        for (let i = 0; i < size; i++) {
+          const p = start + i * step;
+          for (const y of [2.3, 97.7]) grid.push(`<text x="${p}" y="${y}" class="sgf-coord">${E(engine.COLUMNS[i])}</text>`);
+          for (const x of [2.3, 97.7]) grid.push(`<text x="${x}" y="${p}" class="sgf-coord">${size - i}</text>`);
+        }
       }
-      boardGridCache.set(size, grid);
+      boardGridCache.set(gridKey, grid);
     }
 
     let hasLastStone = false, lastX = -1, lastY = -1;
@@ -1817,8 +1880,10 @@
     const markup = boardSvg(state);
     const current = board.querySelector('svg');
     const matchKey = `${matchId}:${trialSession ? 'trial' : 'record'}`;
-    if (!current || Number(current.dataset.boardSize) !== data.sgf.board_size) {
+    if (!current || Number(current.dataset.boardSize) !== data.sgf.board_size ||
+        board.dataset.showCoordinates !== String(showCoordinates)) {
       board.innerHTML = markup;
+      board.dataset.showCoordinates = String(showCoordinates);
       board.dataset.renderMatch = matchKey;
       board.dataset.renderMove = state.moveNumber;
       return;
@@ -1914,32 +1979,11 @@
     const btnReset = panel.querySelector('[data-sgf-trial-action="reset"]');
     if (btnReset) btnReset.disabled = !trialSession.hasTrialMoves();
 
-    const confirmSlot = panel.querySelector('#sgfMobileConfirmSlot');
-    if (confirmSlot) {
-      if (trialSession.pendingMobilePoint) {
-        const pt = trialSession.pendingMobilePoint;
-        confirmSlot.innerHTML = `<div class="sgf-mobile-confirm-bar" id="sgfMobileConfirmBar">
-          <span>待落子：<strong>${state.toMove === 'B' ? '黑' : '白'} ${engine.coordinate(size, pt.x, pt.y)}</strong></span>
-          <div class="sgf-mobile-confirm-actions">
-            <button class="btn btn-primary" type="button" id="sgfBtnMobileConfirm">确认落子</button>
-            <button class="btn" type="button" id="sgfBtnMobileCancel">取消</button>
-          </div>
-        </div>`;
-        confirmSlot.querySelector('#sgfBtnMobileConfirm')?.addEventListener('click', () => {
-          const res = trialSession.playMove(pt.x, pt.y);
-          if (res.success) setMessage(res.replaced ? '落子成功（已替换原有后续试下）。' : '');
-          else setMessage(res.reason, 'error');
-          renderPosition();
-        });
-        confirmSlot.querySelector('#sgfBtnMobileCancel')?.addEventListener('click', () => {
-          trialSession.pendingMobilePoint = null;
-          setMessage('');
-          renderPosition();
-        });
-      } else {
-        confirmSlot.replaceChildren();
-      }
-    }
+    const pt = trialSession.pendingMobilePoint;
+    panel.querySelector('.sgf-trial-banner').setAttribute('aria-hidden', String(!!pt));
+    panel.querySelector('#sgfMobileConfirmBar').setAttribute('aria-hidden', String(!pt));
+    panel.querySelector('#sgfPendingMove').textContent = pt
+      ? `${state.toMove === 'B' ? '黑' : '白'} ${engine.coordinate(size, pt.x, pt.y)}` : '';
   }
 
   function renderPosition() {
@@ -2088,7 +2132,7 @@
     }
     if (trialSession && trialSession.pendingMobilePoint) {
       trialSession.pendingMobilePoint = null;
-      setMessage('已取消待确认落点。');
+      setMessage('');
       renderPosition();
       return true;
     }

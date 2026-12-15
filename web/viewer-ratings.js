@@ -39,6 +39,7 @@ let candidatePage = 1;
 let candidateLimit = 30;
 let pendingCompareState = null;
 const compareTableState = {page: 1, limit: 50, search: '', sort: {key: '', direction: 1}};
+const compareOptions = {scope: 'all', names: '', columns: new Set(['rank','rating','rating_diff','rank_diff'])};
 const comparisonCategories = ['up', 'down', 'new', 'dropped', 'equal', 'excluded'];
 let activeComparison = null;
 let comparisonCache = null;
@@ -47,6 +48,7 @@ let rankingRequest = 0;
 let comparisonRequest = 0;
 let trendRequest = 0;
 let trendViewEvents = null;
+let rankingSelecting = false;
 let rankingComparePlayers = [];
 const pickedTrendLabels = new Map();
 
@@ -523,6 +525,7 @@ async function renderRankingView() {
         <button class="btn btn-sm" id="btnExportCurrentMonthCsv" type="button" title="导出当前体系该期次等级分 CSV 表" ${isPublicRatings() ? 'disabled' : ''}>${chartIcon('download')} 导出 CSV</button>
       </div>
       <div class="ratings-ranking-actions">
+        <button class="btn btn-sm" type="button" id="rankSelectMode" aria-controls="rankingCompareTray"></button>
         <div class="ratings-stats-badge" id="rankingSnapshotSummary"></div>
       </div>
     </div>
@@ -544,6 +547,7 @@ async function renderRankingView() {
     rankingState.month = null;
     rankingState.region = '';
     rankingState.scroll = null;
+    rankingSelecting = false;
     rankingComparePlayers = [];
     rankingPage = 1;
     switchTab('ranking');
@@ -572,6 +576,12 @@ async function renderRankingView() {
   prevMonth.onclick = () => { if (!prevMonth.disabled) selectMonth(months[monthIndex() - 1].month_key); };
   nextMonth.onclick = () => { if (!nextMonth.disabled) selectMonth(months[monthIndex() + 1].month_key); };
 
+  document.getElementById('rankSelectMode').onclick = () => {
+    rankingSelecting = !rankingSelecting;
+    if (!rankingSelecting) rankingComparePlayers = [];
+    syncRankingComparison();
+    displayRanking();
+  };
   document.getElementById('btnOpenRankingCompare').onclick = () => {
     currentTrendPlayers = rankingComparePlayers.map(player => player.player_clean);
     currentChartMode = currentTrendPlayers.length === 2 ? 'two-diff' : 'multi-rating';
@@ -659,7 +669,11 @@ async function renderRankingView() {
 function syncRankingComparison() {
   const openButton = document.getElementById('btnOpenRankingCompare');
   if (!openButton) return;
-  document.getElementById('rankingCompareTray').hidden = rankingComparePlayers.length === 0;
+  const toggle = document.getElementById('rankSelectMode');
+  toggle.textContent = rankingSelecting ? '退出选取' : '选择对比';
+  toggle.setAttribute('aria-expanded', String(rankingSelecting));
+  document.getElementById('rankingCompareTray').hidden = !rankingSelecting;
+  openButton.disabled = rankingComparePlayers.length < 2;
   openButton.textContent = `查看走势对比（${rankingComparePlayers.length} 人）`;
   const chips = document.getElementById('rankingCompareChips');
   chips.innerHTML = rankingComparePlayers.map(({player_clean: name}, index) =>
@@ -683,7 +697,8 @@ function syncRankingComparison() {
     const selected = rankingComparePlayers.some(player => player.player_clean === button.dataset.player);
     button.classList.toggle('is-added', selected);
     button.setAttribute('aria-pressed', String(selected));
-    button.textContent = selected ? '已选' : '+ 对比';
+    button.textContent = selected ? '已选' : '选择';
+    button.closest('tr').querySelector('.rank-pick').setAttribute('aria-pressed', String(selected));
   });
 }
 
@@ -792,13 +807,18 @@ function displayRanking() {
     return `
     <tr role="row">
       <td role="cell" class="cell-rank">${rankHtml}</td>
-      <td role="cell" class="cell-player">${flagHtml}<a href="javascript:void(0)" class="player-link" data-player="${esc(e.player_clean)}" title="查看该棋手走势">${esc(e.player_clean)}</a>${subName}${playerProfileLinkHtml(e.player_id, e.player_clean)}</td>
+      <td role="cell" class="cell-player">${flagHtml} ${rankingSelecting
+        ? `<button type="button" class="player-link rank-pick" data-player="${esc(e.player_clean)}">${esc(e.player_clean)}</button>`
+        : e.player_id ? `<a class="player-link player-profile-link" href="${esc(buildPlayerProfileHref(e.player_id))}">${esc(e.player_clean)}</a>`
+        : `<span class="player-link">${esc(e.player_clean)}</span>`}${subName}</td>
       ${isGoRatings ? '' : `<td role="cell" class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
       <td role="cell" class="cell-age col-age" data-mobile-label="年龄">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
       <td role="cell" class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
-      <td role="cell" class="cell-diff" data-mobile-label="分值">${formatDiff(e.rating_change, false)}</td>
-      <td role="cell" class="cell-diff" data-mobile-label="名次">${formatDiff(e.rank_change, true)}</td>
-      <td role="cell" class="cell-rank-actions"><button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(e.player_clean)} 加入走势对比">+ 对比</button></td>
+      <td role="cell" class="cell-diff cell-rating-change" data-mobile-label="分值">${formatDiff(e.rating_change, false)}</td>
+      <td role="cell" class="cell-diff cell-rank-change" data-mobile-label="名次">${formatDiff(e.rank_change, true)}</td>
+      <td role="cell" class="cell-rank-actions">${rankingSelecting
+        ? `<button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(e.player_clean)}">选择</button>`
+        : `<button type="button" class="btn btn-sm rank-trend" data-player="${esc(e.player_clean)}" aria-label="查看${esc(e.player_clean)}走势">走势</button>`}</td>
     </tr>
   `;
   }).join('');
@@ -814,14 +834,17 @@ function displayRanking() {
           ${sortableHeading(isGoRatings ? 'WHR 估值' : '公示分', 'public_rating', sort, 'col-num')}
           ${sortableHeading('分值变动', 'rating_change', sort, 'col-num')}
           ${sortableHeading('名次变动', 'rank_change', sort, 'col-num')}
-          <th>走势对比</th>
+          <th>${rankingSelecting ? '选择' : '走势'}</th>
         </tr>
       </thead>
       <tbody role="rowgroup">${rowsHtml || `<tr role="row"><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">${pendingPage ? '正在读取完整榜单…' : '未找到匹配的棋手或记录。'}</td></tr>`}</tbody>
     </table>
   `;
 
-  tableWrap.querySelectorAll('.player-link').forEach(link => {
+  tableWrap.querySelectorAll('.rank-pick').forEach(button => {
+    button.onclick = () => button.closest('tr').querySelector('.btn-rank-add-compare').click();
+  });
+  tableWrap.querySelectorAll('.rank-trend').forEach(link => {
     link.onclick = () => openPlayerTrend(link.dataset.player);
   });
   tableWrap.querySelectorAll('.btn-rank-add-compare').forEach(button => {
@@ -909,6 +932,24 @@ async function renderCompareView() {
         <button class="view-toggle-btn ${compareViewMode === 'table' ? 'active' : ''}" id="btnCompareToggleTable" type="button">${chartIcon('table')} 明细数据</button>
       </div>
     </div>
+    <details id="compareOptions">
+      <summary>更多设置</summary>
+      <div class="ratings-filter-group">
+        <label>棋手范围 <select id="compareScope">
+          <option value="all">全部</option><option value="50">目标期前 50</option><option value="100">目标期前 100</option>
+          <option value="favorites">收藏棋手</option><option value="custom">自选棋手</option>
+        </select></label>
+        <input id="compareNames" aria-label="自选棋手" placeholder="输入榜单全名，用顿号分隔" hidden>
+        <label>明细排序 <select id="compareSort">
+          <option value="">默认</option>
+          ${[['target_rank','目标名次'],['base_rank','基准名次'],['target_rating','目标分值'],['rating_diff','分值变化'],['rank_diff','名次变化']].map(([key,label]) =>
+            `<option value="${key}:1">${label}升序</option><option value="${key}:-1">${label}降序</option>`).join('')}
+        </select></label>
+        <span>明细与 CSV</span>
+        ${[['rank','名次'],['rating','分值'],['rating_diff','分值变化'],['rank_diff','名次变化']].map(([key,label]) =>
+          `<label><input type="checkbox" data-metric="${key}" ${compareOptions.columns.has(key) ? 'checked' : ''}> ${label}</label>`).join('')}
+      </div>
+    </details>
     <p id="compareStatus" class="ratings-load-status" role="status" hidden></p>
     <div id="compareSummaryCards" class="ratings-summary-cards"></div>
     <div id="compareChartsContainer" class="compare-charts-section" style="display: ${compareViewMode === 'charts' ? 'block' : 'none'};"></div>
@@ -927,6 +968,35 @@ async function renderCompareView() {
     switchTab('compare');
   };
 
+  const scope = document.getElementById('compareScope');
+  const names = document.getElementById('compareNames');
+  scope.value = compareOptions.scope;
+  names.value = compareOptions.names;
+  names.hidden = scope.value !== 'custom';
+  scope.onchange = names.oninput = () => {
+    compareOptions.scope = scope.value;
+    compareOptions.names = names.value;
+    names.hidden = scope.value !== 'custom';
+    compareTableState.page = 1;
+    if (activeComparison) runComparison();
+  };
+  document.getElementById('compareSort').onchange = event => {
+    const [key, direction] = event.target.value.split(':');
+    compareTableState.sort = {key, direction: Number(direction || 1)};
+    compareTableState.page = 1;
+    setComparisonView('table');
+    renderComparisonTable();
+  };
+  content.querySelectorAll('[data-metric]').forEach(input => {
+    input.onchange = () => {
+      const columns = compareOptions.columns;
+      if (input.checked) columns.add(input.dataset.metric);
+      else if (columns.size > 1) columns.delete(input.dataset.metric);
+      else input.checked = true;
+      setComparisonView('table');
+      renderComparisonTable();
+    };
+  });
   const baseSelect = document.getElementById('selCompareBase');
   const targetSelect = document.getElementById('selCompareTarget');
   const swap = document.getElementById('btnSwapCompareMonths');
@@ -1039,6 +1109,27 @@ function setPanelStatus(status, message = '', error = false) {
   status.classList.toggle('ratings-error', error);
 }
 
+function scopedComparison(source) {
+  const {scope, names} = compareOptions;
+  if (scope === 'all') return source;
+  const selected = new Set(names.split(/[,，、;；]+/).map(s => s.trim()).filter(Boolean));
+  const favorites = new Set(window.GoFavorites.list('player').map(item => item.id));
+  const include = row => {
+    if (scope === 'custom') return selected.has(row.player_clean);
+    if (scope === 'favorites') return favorites.has(playerFavorite(row).id);
+    return row.target_rank > 0 && row.target_rank <= Number(scope);
+  };
+  const categories = {};
+  const summary = {...source.summary, total_players_compared: 0};
+  for (const category of comparisonCategories) {
+    const rows = (source.categories[category] || []).filter(include);
+    categories[category] = rows;
+    summary[category + '_count'] = rows.length;
+    summary.total_players_compared += rows.length;
+  }
+  return {...source, categories, summary};
+}
+
 async function runComparison() {
   const tableWrap = document.getElementById('compareTableWrap');
   const cardsWrap = document.getElementById('compareSummaryCards');
@@ -1075,9 +1166,10 @@ async function runComparison() {
     setPanelStatus(status, '正在计算对比…');
   }
   try {
-    const data = cached || await apiGet(url);
+    const source = cached || await apiGet(url);
     if (!isCurrent()) return;
-    comparisonCache = {key: cacheKey, data};
+    comparisonCache = {key: cacheKey, data: source};
+    const data = scopedComparison(source);
     activeComparison = data;
     setPanelStatus(status);
     const s = data.summary;
@@ -1149,10 +1241,16 @@ function comparisonRows() {
   return sortedByNumber(rows.filter(row => row.player_clean.toLowerCase().includes(query)), compareTableState.sort);
 }
 
+const comparisonMetrics = ['rank','rating','rank','rating','rating_diff','rank_diff'];
+function showComparisonColumn(index) {
+  return index < 0 || compareOptions.columns.has(comparisonMetrics[index]);
+}
+
 function renderComparisonTable() {
   if (!activeComparison) return;
   const tableWrap = document.getElementById('compareTableWrap');
   const {limit, sort} = compareTableState;
+  document.getElementById('compareSort').value = sort.key ? sort.key + ':' + sort.direction : '';
   const rows = comparisonRows();
   const page = compareTableState.page = Math.max(1, Math.min(compareTableState.page, Math.ceil(rows.length / limit)));
   const offset = (page - 1) * limit;
@@ -1189,6 +1287,12 @@ function renderComparisonTable() {
     </table>
   `;
 
+  for (const row of tableWrap.querySelectorAll('tr')) {
+    if (row.cells.length === 1) row.cells[0].colSpan = 2 + comparisonMetrics.filter((_, i) => showComparisonColumn(i)).length;
+    else [...row.cells].forEach((cell, index) => {
+      if (!showComparisonColumn(index - 2)) cell.remove();
+    });
+  }
   tableWrap.querySelectorAll('.player-link').forEach(link => {
     link.onclick = () => openPlayerTrend(link.dataset.player);
   });
@@ -1212,7 +1316,8 @@ function exportComparisonCsv() {
     row.player_clean, row.category_label, row.base_rank, row.base_rating, row.target_rank,
     row.target_rating, row.rating_diff, row.rank_diff
   ]);
-  downloadRatingsCsv(`等级分对比_${data.system_id}_${data.base_month_key}_${data.target_month_key}.csv`, header, rows);
+  const visible = row => row.filter((_, index) => showComparisonColumn(index - 5));
+  downloadRatingsCsv(`等级分对比_${data.system_id}_${data.base_month_key}_${data.target_month_key}.csv`, visible(header), rows.map(visible));
 }
 
 function downloadRatingsCsv(filename, header, rows) {
@@ -1797,18 +1902,8 @@ function renderActivePlayerChips() {
     }
     const star = chip.querySelector('.chip-favorite');
     if (star) star.onclick = () => {
-      const id = favoriteId(player);
-      const next = favorites.filter(item => item.id !== id);
-      if (!isFavorite(player)) next.push({id, name: player.player_clean, key: player.player_id || name, system: currentSystem});
-      try {
-        localStorage.setItem(favoritesKey, JSON.stringify(next));
-      } catch {
-        setRatingsStatus('无法保存收藏');
-        return;
-      }
-      favorites = next;
-      renderActivePlayerChips();
-      renderCandidateChips();
+      missingFavorites.delete(currentSystem + ':' + playerFavorite(player).id);
+      if (!window.GoFavorites.toggle(playerFavorite(player))) setRatingsStatus('无法保存收藏');
     };
     chip.querySelector('.chip-remove-btn').onclick = () => {
       currentTrendPlayers = currentTrendPlayers.filter(item => item !== name);
@@ -1820,37 +1915,39 @@ function renderActivePlayerChips() {
   });
 }
 
-const favoritesKey = 'go-stats.ratings.favorites.v1';
-let favorites = [];
-try {
-  const saved = JSON.parse(localStorage.getItem(favoritesKey) || '[]');
-  if (Array.isArray(saved)) favorites = saved.filter(item => item?.id && typeof item.name === 'string');
-} catch { /* Storage may be disabled. */ }
-
-function favoriteId(player) {
-  return currentSystem + ':' + (player.player_id || 'name:' + player.player_clean);
+function playerFavorite(player) {
+  return window.GoFavorites.player(player.player_clean, player.player_id, currentSystem, player.available_systems);
 }
 function isFavorite(player) {
-  return !!player && favorites.some(item => item.id === favoriteId(player));
+  return !!player && window.GoFavorites.has(playerFavorite(player));
 }
+window.addEventListener('go:favorites', () => {
+  if (document.getElementById('compareScope')?.value === 'favorites' && activeComparison) runComparison();
+  renderActivePlayerChips();
+  renderCandidateChips();
+});
 
+const missingFavorites = new Set();
 function renderCandidateChips() {
   const listWrap = document.getElementById('trendCandidateChipsList');
   if (!listWrap) return;
-  const saved = favorites.filter(item => item.system === currentSystem);
+  const saved = window.GoFavorites.list('player');
   if (!saved.length) {
     listWrap.textContent = '点击棋手名旁的 ☆ 收藏';
     return;
   }
 
-  listWrap.innerHTML = saved.map(({name, key = name}) => {
-    const selected = currentTrendPlayers.find(q => q === key || q === name ||
+  listWrap.innerHTML = saved.map(({id, name, playerId, systems, system}) => {
+    const key = playerId || name;
+    const unavailable = missingFavorites.has(currentSystem + ':' + id) || (!playerId && system !== currentSystem) ||
+      (systems?.length && !systems.includes(currentSystem));
+    const selected = currentTrendPlayers.find(q => q === key || (q === name && !unavailable) ||
       currentChartData?.players?.some(p => p.searched_name === q && p.player_id === key));
     const isAct = Boolean(selected);
     pickedTrendLabels.set(key, name);
     return `
-      <button type="button" class="btn btn-sm btn-quick-player ${isAct ? 'active' : ''}" data-player="${esc(selected || key)}" aria-pressed="${isAct}">
-        ${isAct ? '✓ ' : '+ '}${esc(name)}
+      <button type="button" class="btn btn-sm btn-quick-player ${isAct ? 'active' : ''}" ${unavailable && !isAct ? "disabled" : ""} data-player="${esc(selected || key)}" aria-pressed="${isAct}">
+        ${isAct ? '✓ ' : '+ '}${esc(name)}${unavailable ? ' · 暂无数据' : ''}
       </button>
     `;
   }).join('');
@@ -1987,6 +2084,7 @@ async function runPlayerTrend() {
     savePreset.disabled = busy || !currentChartData || currentChartData.system_id !== currentSystem;
   };
   currentSystem = sysSelect.value;
+  renderCandidateChips();
   const inactiveFilter = document.getElementById('chkIncludeInactive').parentElement;
   inactiveFilter.hidden = currentSystem !== 'china';
   const playerList = [...currentTrendPlayers];
@@ -2036,6 +2134,16 @@ async function runPlayerTrend() {
       // 单人查询模式
       const data = await apiGet(ratingReadPath(`history?system=${encodeURIComponent(currentSystem)}&player=${encodeURIComponent(playerList[0])}${inactiveFilterParam()}`));
       if (!isCurrent()) return;
+      const savedPlayer = window.GoFavorites.list('player').find(item =>
+        item.playerId ? item.playerId === playerList[0] || item.playerId === data.player_id
+          : item.system === currentSystem && item.name === playerList[0]);
+      if (savedPlayer && (data.auto_switched || !data.history?.length)) {
+        missingFavorites.add(currentSystem + ':' + savedPlayer.id);
+        currentTrendPlayers = [];
+        await runPlayerTrend();
+        setPanelStatus(status, savedPlayer.name + ' · 当前体系暂无数据');
+        return;
+      }
       if (data.auto_switched && data.system_id && data.system_id !== currentSystem) {
         currentSystem = data.system_id;
         if (sysSelect) sysSelect.value = data.system_id;

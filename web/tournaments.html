@@ -5,8 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>赛事资料 · 经纬·WeiqiStats</title>
-  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon">
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.svg?v=ff6bdaed" type="image/svg+xml">
   <!-- Catalog, editions and export assets load on demand. -->
 
   <link rel="stylesheet" href="viewer-tokens.css">
@@ -207,7 +206,7 @@
       </details>
       <div id="catalogSubheader" class="catalog-subheader" hidden></div>
       <div class="aside-list" id="editionList"></div>
-      <div class="sidebar-footer">经纬围棋·WeiqiStats · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a> · <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a> · <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form> · <button type="button" class="site-footer-link" data-about-data aria-haspopup="dialog">关于数据</button></div>
+      <div class="sidebar-footer">经纬围棋·WeiqiStats · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a> · <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=11010702003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备11010702003459号</a> · <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form> · <button type="button" class="site-footer-link" data-about-data aria-haspopup="dialog">关于数据</button></div>
       <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="调整赛事目录宽度" aria-controls="editionList" aria-valuemin="13" aria-valuemax="26" aria-valuenow="17.25" tabindex="0" title="拖动调整宽度；双击恢复默认"></div>
     </aside>
 
@@ -357,7 +356,11 @@
           <button class="tool-btn tool-btn--clear" id="btnHighlightClear" title="清除棋手高亮" aria-label="清除棋手高亮" type="button" disabled>清除高亮</button>
         </div>
       </div>
-      <p class="directory-prompt" id="directoryPrompt">在赛事目录中选择具体届次，即可查看对局和晋级图。</p>
+      <div class="directory-prompt" id="directoryPrompt">
+        <span>在赛事目录中选择具体届次，即可查看对局和晋级图。</span>
+        <button type="button" class="btn" id="promptCatalog" aria-controls="editionCatalog" aria-expanded="false">打开赛事目录</button>
+        <div id="promptRecent" hidden></div>
+      </div>
       <div id="viewerNotice" class="viewer-notice" role="status"></div>
       <section id="tableView" class="table-view" hidden aria-label="对局表格">
         <button class="btn table-filter-toggle" id="tableFilterToggle" type="button" aria-expanded="false">筛选</button>
@@ -393,7 +396,7 @@
         <div id="tableRounds" class="table-rounds" aria-label="按轮次查看"></div>
         <div class="table-scroll">
           <table role="table" class="mobile-game-table matches-table data-table" id="matchesTable">
-            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">届次</th><th scope="col" role="columnheader">轮次</th><th scope="col" role="columnheader">局次</th><th scope="col" role="columnheader">棋手一</th><th scope="col" role="columnheader">棋手二</th><th scope="col" role="columnheader">赛果</th><th scope="col" role="columnheader">日期</th><th scope="col" role="columnheader">状态</th><th scope="col" role="columnheader">操作</th></tr></thead>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" class="match-event">届次</th><th scope="col" role="columnheader">轮次</th><th scope="col" role="columnheader">局次</th><th scope="col" role="columnheader">棋手一</th><th scope="col" role="columnheader">棋手二</th><th scope="col" role="columnheader">赛果</th><th scope="col" role="columnheader">日期</th><th scope="col" role="columnheader">操作</th></tr></thead>
             <tbody role="rowgroup" id="matchesTableBody"></tbody>
           </table>
         </div>
@@ -409,7 +412,7 @@
           <button type="button" class="site-footer-link" data-about-data aria-haspopup="dialog">关于数据</button>
 
           <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026100019号</a>
-          <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=110107020003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备110107020003459号</a>
+          <a class="site-footer-psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=11010702003459" target="_blank" rel="noopener noreferrer"><img src="assets/psb-filing.png" alt="" width="14" height="14"> 京公网安备11010702003459号</a>
           <form class="site-footer-logout" method="post" action="/auth/logout"><button type="submit" class="site-footer-link">退出登录</button></form>
 
         </div>
@@ -459,7 +462,7 @@
   </dialog>
   <dialog id="rosterDialog" class="roster-dialog" aria-labelledby="rosterTitle">
     <div class="modal-header"><h3 id="rosterTitle">本届参赛名单</h3><form method="dialog"><button class="close-btn" aria-label="关闭参赛名单"><svg data-icon="x" aria-hidden="true"></svg></button></form></div>
-    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-controls="rosterScopePanel" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-controls="rosterScopePanel" aria-selected="false">全部（含预选）</button></div><div id="rosterScopePanel" role="tabpanel" aria-labelledby="rosterTabMain"><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文或原文姓名查找" aria-label="查找本届参赛棋手"></div><div id="rosterPlayers"></div></div></div>
+    <div class="modal-body"><div class="roster-tabs" id="rosterTabs" role="tablist" aria-label="参赛名单范围"><button type="button" class="btn roster-tab is-active" id="rosterTabMain" role="tab" data-roster-scope="main" aria-controls="rosterScopePanel" aria-selected="true">本赛</button><button type="button" class="btn roster-tab" id="rosterTabAll" role="tab" data-roster-scope="all" aria-controls="rosterScopePanel" aria-selected="false">全部（含预选）</button></div><div id="rosterScopePanel" role="tabpanel" aria-labelledby="rosterTabMain"><p id="rosterSummary"></p><div class="roster-tools"><input id="rosterSearch" type="search" placeholder="按中文名或原名查找" aria-label="查找本届参赛棋手"></div><div id="rosterPlayers"></div></div></div>
   </dialog>
 
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportDialogTitle">
@@ -556,6 +559,7 @@
   <script src="viewer-group-double.js"></script>
   <script src="viewer-icons.js"></script>
   <script src="viewer-prefs.js"></script>
+  <script src="viewer-favorites.js"></script>
   <script src="viewer-theme.js"></script>
   <script src="viewer-router.js"></script>
   <script src="viewer.js"></script>

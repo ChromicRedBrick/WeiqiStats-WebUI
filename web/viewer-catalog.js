@@ -196,10 +196,9 @@
     const content = groups.map(group => {
       const entry = group[role];
       if (!entry) return '';
-      // A shared flag is only valid for an explicitly recorded representative team.
       const members = (entry.members || [entry]).filter(member => member.name_zh);
       if (!members.length) return '';
-      const badge = root.GoViewerFlags?.teamHtml(edition, {region: entry.team_region});
+      const badge = root.GoViewerFlags?.teamHtml(edition, entry.members ? {pair: entry} : {region: entry.team_region});
       const names = badge
         ? badge + members.map(member => escape(member.name_zh)).join('、')
         : members.map(member => flag(member) + escape(member.name_zh)).join('、');
@@ -331,6 +330,39 @@
       return Array.isArray(list) ? list.filter(item => item && item.id && !archiveIds.has(item.id)) : [];
     }
 
+    let promptVersion = 0;
+    async function renderPromptRecent() {
+      const host = document.getElementById('promptRecent');
+      if (!host || document.body.dataset.editionState !== 'directory') return;
+      const version = ++promptVersion;
+      const candidates = readRecent().slice(0, 3);
+      // The initial index may only include the latest edition of each event.
+      const index = new Map((root.TOURNAMENTS_INDEX || []).map(ed => [ed.id, ed]));
+      const missing = candidates.filter(item => !index.has(item.id)).map(item => item.tournament_id).filter(Boolean);
+      await Promise.all([...new Set(missing)].map(async id => {
+        try {
+          const payload = await dataClient.tournamentEditions(id, {sort: 'desc'});
+          for (const ed of payload.items || []) index.set(ed.id, ed);
+        } catch { /* Keep the directory usable when a recent event is unavailable. */ }
+      }));
+      if (version !== promptVersion) return;
+      const recent = candidates.map(item => index.get(item.id)).filter(ed => ed && ed.category !== 'archive_only');
+      host.hidden = !recent.length;
+      host.replaceChildren();
+      if (!recent.length) return;
+      const title = document.createElement('strong');
+      title.textContent = '最近浏览';
+      host.append(title);
+      for (const item of recent) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        button.textContent = M.editionListTitle(item);
+        button.onclick = () => onSelectEdition?.(item.id, {fromCatalog: true, closeMobile: true});
+        host.append(button);
+      }
+    }
+
     function recordRecent(meta, data) {
       const edId = meta?.id || data?.edition?.id;
       if (!edId || (meta?.category || data?.tournament?.category) === 'archive_only') return;
@@ -353,6 +385,7 @@
 
     function clearRecent() {
       removeStorageKey(RECENT_KEY);
+      renderPromptRecent();
       if (view === 'home') renderHome();
     }
 
@@ -1405,6 +1438,7 @@
       openAll,
       syncActiveEdition,
       recordRecent,
+      renderPromptRecent,
       invalidate,
       closeFilterPanel,
       currentTournamentEditions: () => activeTournamentEditions,
@@ -1412,6 +1446,7 @@
       state: () => ({view, activeTournamentId, editionSort, allFilters: {...allFilters}, totalTournaments, totalEditions}),
       initView: async ({mode = 'home', tournamentId = '', editionId = ''} = {}) => {
         if (!featuredData) await loadFeatured().catch(() => null);
+        renderPromptRecent();
         if (mode === 'tournament' && tournamentId) {
           view = 'tournament';
           activeTournamentId = tournamentId;

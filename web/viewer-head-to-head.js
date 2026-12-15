@@ -221,10 +221,14 @@
       </div>`;
   }
 
+  const selectedProfiles = new Map();
   function renderPlayers(payload) {
+    for (const profile of Object.values(payload || {})) {
+      if (profile?.known !== false && profile?.name_zh) selectedProfiles.set(profile.id, profile);
+    }
     const players = payload || {
-      a: state.a ? {id: state.a, name_zh: state.a, known: false} : null,
-      b: state.b ? {id: state.b, name_zh: state.b, known: false} : null,
+      a: state.a ? selectedProfiles.get(state.a) || {name_zh: '—', known: false} : null,
+      b: state.b ? selectedProfiles.get(state.b) || {name_zh: '—', known: false} : null,
     };
     const focused = document.activeElement;
     const focusSide = restorePickerFocus || focused?.dataset.change || focused?.dataset.search;
@@ -288,6 +292,7 @@
       setStatus('请选择两名不同棋手。', 'error');
       return false;
     }
+    selectedProfiles.set(item.id, item);
     state[side] = item.id;
     state.page = 1;
     restorePickerFocus = side;
@@ -408,10 +413,31 @@
     const b = payload.players.b.name_zh;
     const showNoResult = groups.some(group => group.no_result > 0);
     const showOther = groups.some(group => group.other_results > 0);
+    const compact = [];
     const rows = groups.map(group => {
       const decided = group.a_wins + group.b_wins;
-      const wins = count => decided ? `${number(count)}（${rate(count / decided)}）` : `${number(count)}（—）`;
+      const share = count => decided ? rate(count / decided) : '—';
+      const wins = count => `${number(count)}（${share(count)}）`;
       const bar = resultBar([['a', group.a_wins], ['b', group.b_wins], ['nr', group.no_result], ['other', group.other_results]], 'h2h-mini-bar');
+      const side = (position, color, count) => {
+        const stone = color ? `<span class="h2h-stone h2h-stone-${color}">${colorLabel(color)}</span>` : '';
+        return `<div class="h2h-split-side h2h-split-${position}">
+          ${stone}<strong>${number(count)}胜</strong><span class="h2h-split-rate">${share(count)}</span>
+        </div>`;
+      };
+      const black = group.key === 'black';
+      const unknown = group.key === 'unknown';
+      const extras = [
+        group.no_result && `无胜负 ${number(group.no_result)} 局`,
+        group.other_results && `和棋 ${number(group.other_results)} 局`,
+      ].filter(Boolean);
+      compact.push(`<li>
+        ${side('a', unknown ? null : group.key, group.a_wins)}
+        <span class="h2h-split-total">${unknown ? '黑白未知<br>' : ''}${number(group.games)} 局</span>
+        ${side('b', unknown ? null : black ? 'white' : 'black', group.b_wins)}
+        ${bar}
+        ${extras.length ? `<span class="h2h-split-extra">${extras.join(' · ')}</span>` : ''}
+      </li>`);
       return `<tr data-color-group="${group.key}">
         <th scope="row">${E(playerColorLabel(group.key, a))}</th>
         <td class="h2h-color-games">${number(group.games)}</td>
@@ -424,6 +450,10 @@
     }).join('');
     dom.colors.innerHTML = `
       <h2 id="h2hColorsTitle">黑白胜负统计</h2>
+      <div class="h2h-split">
+        <div class="h2h-split-names"><strong class="h2h-score-a">${E(a)}</strong><strong class="h2h-score-b">${E(b)}</strong></div>
+        <ul>${compact.join('')}</ul>
+      </div>
       <div class="h2h-table-wrap" tabindex="0" role="region" aria-labelledby="h2hColorsTitle">
         <table class="h2h-table h2h-color-table data-table" aria-labelledby="h2hColorsTitle">
           <thead><tr><th scope="col">黑白</th><th scope="col">局数</th><th scope="col">比例</th>
@@ -587,18 +617,18 @@
         ? item.outcome_label : (detail || item.outcome_label || '—');
     const reviewDetail = item.outcome === 'review' && detail && detail !== result && !genericWin
       ? `<small>${E(detail)}</small>` : '';
-    const edition = `tournaments.html?ed=${encodeURIComponent(item.edition_id)}&amp;match=${encodeURIComponent(item.match_id)}`;
+    const edition = window.GoViewerUI.match.href(item.edition_id, item.match_id);
     const sgfHref = `${edition}&amp;tab=sgf`;
     const dateHint = precisionHint(item);
     return `<tr role="row" data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
       <td role="cell" data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
-      <td role="cell" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
+      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
-      <td role="cell" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
-      <td role="cell" data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
+      <td role="cell" class="match-round" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
+      <td role="cell" class="match-color" data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
         <small>${item.color_a ? withFlag(a, colorText) : E(colorText)}</small></td>
-      <td role="cell" data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${withFlag(winner, winner?.name_zh || '—')}</span></td>
-      <td role="cell" data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(result)}</span>${reviewDetail}${protect}</td>
+      <td role="cell" class="match-winner" data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${withFlag(winner, winner?.name_zh || '—')}</span></td>
+      <td role="cell" class="match-result" data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(result)}</span>${reviewDetail}${protect}</td>
       <td role="cell" data-label="棋谱" class="h2h-actions">
         ${item.has_sgf
           ? `<a class="btn h2h-btn-sgf" href="${sgfHref}" data-sgf-link="1">棋谱</a>`
@@ -794,6 +824,14 @@
     dom.retry = null;
     if (!state.a || !state.b) {
       lastPayload = null;
+      const id = state.a || state.b;
+      if (id && !selectedProfiles.has(id)) {
+        try {
+          const {player} = await window.GoStatsDataClient.player(id, {page_size: 1});
+          if (player?.name_zh) selectedProfiles.set(id, player);
+        } catch (_) { /* 资料不可用时仍可更换棋手 */ }
+        if (token !== requestToken) return;
+      }
       renderPlayers(null);
       showBody(false);
       syncPlayerLinks();

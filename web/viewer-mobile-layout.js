@@ -4,7 +4,7 @@
   const narrow = window.matchMedia('screen and (max-width: 760px)');
   const groups = [
     ['opponent-filters', '.opponents-controls', 'label:has(#opponentsSort), .opponents-all', '排序与显示'],
-    ['compare-scope', '.compare-controls', '.compare-filter-controls', '口径与日期'],
+    ['compare-scope', '.compare-controls', '.compare-filter-controls', '筛选条件'],
     ['compare-exports', '#compareExportActions', 'button:not(.mobile-disclosure)', '复制与导出'],
     ['career-options', '.player-career-heading:has(.player-career-actions)', '.player-career-actions', '矩阵筛选与导出'],
     ['player-opponent-sorts', '.player-h2h-head-actions', '.player-h2h-sorts, .player-h2h-min-wrap', '对手排序'],

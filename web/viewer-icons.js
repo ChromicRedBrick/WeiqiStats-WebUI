@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const paths = {
+  "star": "<path d=\"M12 2.5 15.1 8.7 22 9.7 17 14.6 18.2 21.5 12 18.25 5.8 21.5 7 14.6 2 9.7 8.9 8.7Z\" />",
   "search": "<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />",
   "list-filter": "<path d=\"M2 5h20\" /> <path d=\"M6 12h12\" /> <path d=\"M9 19h6\" />",
   "sliders-horizontal": "<path d=\"M10 5H3\" /> <path d=\"M12 19H3\" /> <path d=\"M14 3v4\" /> <path d=\"M16 17v4\" /> <path d=\"M21 12h-9\" /> <path d=\"M21 19h-5\" /> <path d=\"M21 5h-7\" /> <path d=\"M8 10v4\" /> <path d=\"M8 12H3\" />",
