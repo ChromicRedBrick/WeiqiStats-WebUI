@@ -11869,3 +11869,16 @@ body:has(dialog[open], .modal-overlay.open, .ratings-fullscreen-modal.open, .hea
 #bannerTitle .edition-star:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--accent); }
 .edition-star[aria-pressed="true"] svg { fill: currentColor; }
 .export-capture [data-favorite-type] { display:none; }
+
+.match-event .unofficial-badge {
+  display: inline-block;
+  margin-inline-start: .45em;
+  padding: 0 .4em;
+  border-radius: 4px;
+  background: #edf0f2;
+  color: #505b65;
+  font-size: 11px;
+  line-height: 1.6;
+  vertical-align: middle;
+  white-space: nowrap;
+}

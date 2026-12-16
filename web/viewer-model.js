@@ -2266,12 +2266,81 @@
   const VERIFIED_PRELIM_BYE_FEEDS = {
     audit_r_samsung14_official_l_1: ['bw_m_335659', 'bw_m_335324'],
     audit_r_samsung14_official_m_1: ['bw_m_335676', 'bw_m_335329'],
+    audit_r_samsung15_official_p_1: ['pro_m_d13d46df152e70e7', 'pro_m_c715dcd3c4df778f'],
+    audit_r_samsung17_official_p_1: ['hotongo_m_82247', 'hotongo_m_82665'],
   };
+  // LG29 China: four GSL groups (16 → 8), then four independent
+  // qualifiers (8 → 4). Use recorded participants, never infer color.
+  function lg29ChinaPrelimTree(group) {
+    const sourceIds = ['lg_29_pq_cn1', 'lg_29_pq_cn2', 'lg_29_pq_cn3', 'lg_29_pq_cnf'];
+    const source = group.rounds;
+    if (source.length !== 4 || source.some((r, i) => r.id !== sourceIds[i]
+        || r.matches?.length !== [8, 8, 4, 4][i])) return null;
+
+    const records = new Map();
+    for (const match of source.flatMap(r => r.matches)) {
+      const ps = participants(match).filter(p => p.id);
+      const winner = ps.find(p => p.id === (match.winner?.id || match.winner_id));
+      if (!match.id || records.has(match.id) || ps.length !== 2 || ps[0].id === ps[1].id
+          || !winner || !dateKey(match.date)) return null;
+      records.set(match.id, {ps, winner, loser: ps.find(p => p.id !== winner.id)});
+    }
+    const playerSets = source.map(r => {
+      const entries = r.matches.flatMap(m => records.get(m.id).ps.map(p => [p.id, m]));
+      return new Map(entries);
+    });
+    if (playerSets.some((set, i) => set.size !== source[i].matches.length * 2)
+        || [...playerSets[0].keys()].some(id => !playerSets[1].has(id))) return null;
+
+    const edges = [], incoming = new Map();
+    const connect = (from, stage, kind) => {
+      const player = records.get(from.id)[kind];
+      const target = playerSets[stage].get(player.id);
+      if (!target || dateKey(from.date) >= dateKey(target.date)) return false;
+      const key = target.id + ':' + player.id;
+      if (incoming.has(key)) return false;
+      incoming.set(key, {from, kind});
+      edges.push({sourceId: from.id, targetId: target.id, player: player.name_zh || '', kind});
+      return true;
+    };
+    for (const opening of source[0].matches) {
+      if (!connect(opening, 1, 'winner') || !connect(opening, 1, 'loser')) return null;
+    }
+    for (const second of source[1].matches) {
+      const feeds = records.get(second.id).ps.map(p => incoming.get(second.id + ':' + p.id));
+      if (!feeds.every(f => f && f.kind === feeds[0]?.kind)) return null;
+      if (feeds[0].kind === 'winner') {
+        if (!connect(second, 3, 'winner') || !connect(second, 2, 'loser')) return null;
+      } else if (!connect(second, 2, 'winner')) return null;
+    }
+    const orderedOpenings = [], orderedSeconds = [];
+    for (const third of source[2].matches) {
+      const feeds = records.get(third.id).ps.map(p => incoming.get(third.id + ':' + p.id));
+      if (!feeds.every(Boolean) || new Set(feeds.map(f => f.kind)).size !== 2
+          || !connect(third, 3, 'winner')) return null;
+      // The winner-side and loser-side matches must come from the same opening group.
+      const openingMatches = f => records.get(f.from.id).ps.map(p => incoming.get(f.from.id + ':' + p.id).from);
+      const top = feeds.find(f => f.kind === 'loser'), bottom = feeds.find(f => f.kind === 'winner');
+      const openings = openingMatches(top);
+      if (!openingMatches(bottom).every(m => openings.includes(m))) return null;
+      orderedOpenings.push(...openings);
+      orderedSeconds.push(top.from, bottom.from);
+    }
+    const qualifiers = source[3].matches.map(m => records.get(m.id).winner);
+    const finalists = source[3].matches.flatMap(m => records.get(m.id).ps.map(p => incoming.get(m.id + ':' + p.id)));
+    if (!finalists.every(Boolean) || edges.length !== 32
+        || new Set(orderedOpenings).size !== 8 || new Set(orderedSeconds).size !== 8) return null;
+    const labels = ['第一阶段 · 首轮', '第一阶段 · 胜者战 / 败者战', '第一阶段 · 出线战', '第二阶段 · 本赛资格战'];
+    const ordered = [orderedOpenings, orderedSeconds];
+    const rounds = source.map((round, i) => ({...round, source_round_name: round.round_name,
+      round_name: labels[i], matches: ordered[i] || round.matches}));
+    return {rounds, edges, qualifiers, allExplicit: false};
+  }
   function prelimTreeGroups(data) {
     const groups = prelimGroups(data).map(group => ({
       ...group,
       key: `${group.region}::${group.label || ''}`,
-      tree: prelimGroupTree(group, {
+      tree: (data.edition?.id === 'lg_29' ? lg29ChinaPrelimTree(group) : null) || prelimGroupTree(group, {
         showOpeningReplays: data.edition?.id === 'samsung_25',
         verifiedByeFeed: VERIFIED_PRELIM_BYE_FEEDS[group.rounds[0]?.id] || null,
         allowStaggeredFeed: data.tournament?.id === 'kr_stick' && Number(data.edition?.edition_number) === 1,
@@ -3504,7 +3573,20 @@
     });
   }
 
-  const api = {matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+  function listedTournament(item) {
+    return item.category !== 'archive_only' || item.listed_archive === true;
+  }
+
+  function countsForRecord(row) {
+    return row.counts_for_record === 1 || (!row.statistics_scope && row.category !== 'archive_only');
+  }
+
+  function unofficialBadge(category, scope) {
+    return scope === 'unofficial' || category === 'archive_only'
+      ? '<span class="unofficial-badge" aria-label="非正式">非正式</span>' : '';
+  }
+
+  const api = {countsForRecord, listedTournament, unofficialBadge, matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
     isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,

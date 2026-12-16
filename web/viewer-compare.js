@@ -138,10 +138,17 @@
     return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`;
   }
 
-  function recordText(bucket, showShare = false) {
+  function recordHtml(bucket, showShare = false) {
     if (!bucket?.total) return '—';
     const extra = bucket.total - bucket.decided;
-    return `${bucket.wins}胜${bucket.losses}负${extra ? `，另${extra}局` : ''} · ${fmtPct(bucket.win_rate)}${showShare ? ` · 占 ${fmtPct(bucket.share)}` : ''}`;
+    const record = `${bucket.wins}胜${bucket.losses}负${extra ? `，另${extra}局` : ''}`;
+    const share = showShare ? `<span class="compare-share">占 ${fmtPct(bucket.share)}</span>` : '';
+    return `${fmtPct(bucket.win_rate)}${share}<small>${E(record)}</small>`;
+  }
+
+  function decidedHtml(bucket) {
+    return bucket?.decided
+      ? `${fmtPct(bucket.win_rate)}<small>${E(bucket.wins)}胜${E(bucket.losses)}负</small>` : '—';
   }
 
   function renderOverviewTable(players, advanced) {
@@ -162,7 +169,6 @@
       const pct = ov.win_rate != null ? Math.round(ov.win_rate * 100) : 0;
       const wr = p.by_category?.world_all;
       const strength = p.opponent_strength;
-      const wrText = wr && wr.decided ? `${wr.wins}-${wr.losses} (${fmtPct(wr.win_rate)})` : '—';
       return `<tr>
         <td><a class="compare-leader-player" href="player.html?id=${encodeURIComponent(p.id)}">${flagHtml(p)}<span>${E(p.name_zh)}</span></a></td>
         <td class="col-num">${ov.total}</td>
@@ -172,9 +178,9 @@
         <td class="col-num">${ov.max_win_streak || '—'}</td>
         <td class="col-num">${ov.max_loss_streak || '—'}</td>
         ${advanced ? `<td class="col-num">${strength.avg_rating == null ? '—' : `${strength.avg_rating.toFixed(1)} <small>${strength.matched_games}/${strength.total_games} 局</small>`}</td>
-        <td class="col-num">${recordText(strength.vs_top20)}</td>
-        <td class="col-num">${recordText(strength.vs_top50)}</td>` : ''}
-        <td class="col-num">${E(wrText)}</td>
+        <td class="col-num">${recordHtml(strength.vs_top20)}</td>
+        <td class="col-num">${recordHtml(strength.vs_top50)}</td>` : ''}
+        <td class="col-num">${decidedHtml(wr)}</td>
       </tr>`;
     }).join('');
   }
@@ -294,11 +300,11 @@
       const rate = o.win_rate_delta_pp == null ? '' : ` (${signed(o.win_rate_delta_pp, 1)}%)`;
       const rank = o.rank_delta ? ` (${o.rank_delta > 0 ? '升' : '降'}${Math.abs(o.rank_delta)}位)` : '';
       const deltaCols = hasExclusion
-        ? `<td>${fmtPct(o.baseline_win_rate)} → ${fmtPct(o.win_rate)}${rate}</td>
-           <td>${o.baseline_rank ?? '—'} → ${o.rank ?? '—'}${rank}</td>`
+        ? `<td>${fmtPct(o.baseline_win_rate)} → ${fmtPct(o.win_rate)}<small>${rate}</small></td>
+           <td>${o.baseline_rank ?? '—'} → ${o.rank ?? '—'}<small>${rank}</small></td>`
         : '';
       return `<tr><td>${E(player.name_zh)}</td>${visibleTiers.map(([tier]) =>
-        `<td>${recordText(player.by_tier[tier], true)}</td>`).join('')}${deltaCols}</tr>`;
+        `<td>${recordHtml(player.by_tier[tier], true)}</td>`).join('')}${deltaCols}</tr>`;
     }).join('');
     $('compareTierWrap').innerHTML = `<table class="matches-table compare-table data-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   }
@@ -354,7 +360,7 @@
         <td>${flagHtml(p)} ${E(p.name_zh)}</td>
         ${Object.keys(codes).map(code => {
           const b = p.by_country?.[code];
-          return `<td class="col-num">${b && b.decided ? `${b.wins}-${b.losses} (${fmtPct(b.win_rate)})` : '—'}</td>`;
+          return `<td class="col-num">${decidedHtml(b)}</td>`;
         }).join('')}
         ${hasMainArena ? `<td>${region ? `<span class="arena-warn-badge">${region}国内赛事 ${arena.games}/${arena.total} 局</span>` : '—'}</td>` : ''}
       </tr>`;
@@ -458,7 +464,7 @@
       · 人均 ${group.avg_games.toFixed(1)} 局 · ${E(group.members.map(player => player.name_zh).join('、'))}</div>`).join('');
     $('compareGroupDuels').innerHTML = report.duels.length
       ? `<table class="matches-table compare-table data-table"><thead><tr><th>分组</th><th>对手</th><th>交锋战绩</th><th>局数</th></tr></thead><tbody>
-        ${report.duels.map(duel => `<tr><td>${E(duel.from)}</td><td>${E(duel.to)}</td><td>${recordText(duel)}</td><td>${duel.total}</td></tr>`).join('')}</tbody></table>`
+        ${report.duels.map(duel => `<tr><td>${E(duel.from)}</td><td>${E(duel.to)}</td><td>${recordHtml(duel)}</td><td>${duel.total}</td></tr>`).join('')}</tbody></table>`
       : `<p class="compare-section-hint">${data.query.scope === 'external' ? '当前范围不含互战对局。' : '至少分为两组后可查看组间交锋。'}</p>`;
     $('compareFootnote').textContent = data.footnote;
     return report;

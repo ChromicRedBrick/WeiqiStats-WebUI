@@ -411,6 +411,17 @@ body[data-theme="dark"].h2h-page {
   margin-top: 0;
 }
 
+.h2h-unofficial {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: var(--control-sm);
+  padding-inline: .45rem;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .h2h-preset-chip {
   height: var(--control-sm);
   padding: 0 .55rem;

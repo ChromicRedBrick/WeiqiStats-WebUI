@@ -94,7 +94,7 @@
     const rounds = data.rounds || [];
     const entries = rounds.flatMap(round => (round.matches || []).filter(m => has(m, player)).map(match => ({round, match})));
     const formal = entries.filter(({round, match}) => !nonFormal.test(round.round_name || '')
-      && match.statistics_scope !== 'archive_only' && match.placeholder !== true);
+      && !['archive_only', 'unofficial'].includes(match.statistics_scope) && match.placeholder !== true);
     const preliminary = formal.some(({round}) => M.isPrelimRound(round));
     const official = formal.filter(({round}) => !M.isPrelimRound(round)
       && (!M.isSideEventRound(round) || M.isPlacementRound(round))

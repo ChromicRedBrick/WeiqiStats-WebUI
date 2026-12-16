@@ -101,7 +101,8 @@
     lastSourceKey = (lazyMode && singleEditionId && allData[singleEditionId]) ? singleEditionId : '*';
     for (const [editionId, data] of entries) {
       const meta = byId.get(editionId);
-      if (!meta || !data || (meta.category || data.tournament?.category) === 'archive_only') continue;
+      if (!meta || !data) continue;
+      const archived = (meta.category || data.tournament?.category) === 'archive_only';
       const stageOrders = M.sameDayStageOrders(data.rounds);
       const boards = new Map();
       for (const tie of data.team_competition?.ties || []) {
@@ -109,6 +110,8 @@
       }
       for (const round of data.rounds || []) {
         for (const match of round.matches || []) {
+          if (match.statistics_scope === 'archive_only' ||
+              (archived && match.statistics_scope !== 'unofficial')) continue;
           rows.push({
             id: match.id, editionId, meta, edition: data.edition, tournament: data.tournament,
             ...M.matchOrderFields(round, match, stageOrders),
@@ -295,7 +298,7 @@
       const roundText = M.hideRoundParticipantCount(labels.round) || '—';
       const showBoard = board && board !== '—' && !roundText.includes(board);
       return `<tr role="row" data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
-        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
+        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)}${M.unofficialBadge(row.meta.category || row.tournament?.category, row.match.statistics_scope)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
         <td role="cell" class="match-round">${E(roundText)}${showBoard ? `<span class="mobile-board"> · ${E(board)}</span>` : ''}</td>
         <td role="cell" class="match-board">${E(board)}</td>
         ${window.GoViewerUI.match.players(m, row.players, colors)}
@@ -399,11 +402,12 @@
     const options = window.GoStatsDataClient?.getCachedOptions?.();
     if (Array.isArray(options) && options.length) {
       for (const item of options) {
-        if (item && item.id && item.category !== 'archive_only' && !seen.has(item.id)) seen.set(item.id, item.short_name || item.name_zh || item.id);
+        if (item && item.id && M.listedTournament(item) && !seen.has(item.id)) seen.set(item.id, item.short_name || item.name_zh || item.id);
       }
     }
     for (const item of byId.values()) {
-      if (item && item.tournament_id && item.category !== 'archive_only' && !seen.has(item.tournament_id)) {
+      if (item && item.tournament_id && (M.listedTournament(item) ||
+          allData[item.id]?.rounds?.some(round => round.matches?.some(m => m.statistics_scope === 'unofficial'))) && !seen.has(item.tournament_id)) {
         seen.set(item.tournament_id, item.tournament_short || item.tournament_name || item.tournament_id);
       }
     }

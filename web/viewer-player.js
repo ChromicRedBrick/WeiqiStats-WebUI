@@ -257,6 +257,7 @@
               <option value="10">≥10局</option>
             </select>
           </label>
+          <label class="player-h2h-min-wrap"><input type="checkbox" id="h2hIncludeUnofficial" checked>包含非正式对局</label>
           <a class="btn" id="h2hPickOpponent" href="player-opponents.html?id=${encodeURIComponent(query)}">查看全部交锋</a>
         </div>
       </div>
@@ -589,7 +590,7 @@
       for (let page = 1; page <= 5; page += 1) {
         const payload = await dataClient.playerGames(pid, {year, page, page_size: 100, sort: 'asc'});
         if (aborted || token !== yearDetailToken) return;
-        allRows.push(...(payload?.items || []));
+        allRows.push(...(payload?.items || []).filter(M.countsForRecord));
         if (!payload?.page?.has_more) break;
       }
       yearDetailCache.set(year, computeYearDetailFromGames(allRows));
@@ -704,7 +705,7 @@
     if (rows.length !== first.page.total || new Set(rows.map(row => row.id)).size !== rows.length) {
       throw new Error('区间对局数量校验失败');
     }
-    return rows;
+    return rows.filter(M.countsForRecord);
   }
 
   function attachIntervalStats(container, years) {
@@ -1334,7 +1335,7 @@
           const pct = t.win_rate != null ? Math.round(t.win_rate * 100) : 0;
           const rateText = t.win_rate != null ? `${pct}%` : '—';
           const stage = ['prelim', 'main', 'exhibition', 'unclassified'].includes(t.stage) ? t.stage : '';
-          const displayName = stage === 'prelim' && !/[（(]预选[）)]$/.test(t.name) ? `${t.name}（预选）` : stage === 'unclassified' ? `${t.name}（待归类）` : stage === 'exhibition' ? `${t.name}（热身／表演）` : t.name;
+          const displayName = stage === 'prelim' && !/[（(]预选[）)]$/.test(t.name) ? `${t.name}（预选）` : stage === 'unclassified' ? `${t.name}（待归类）` : stage === 'exhibition' && !/[热熱]身|表演/.test(t.name) ? `${t.name}（热身／表演）` : t.name;
           const stageAttr = stage ? ` data-filter-stage="${E(stage)}"` : '';
           return `<button type="button" class="career-breakdown-row" data-year-tournament="${E(t.name)}" data-filter-year="${item.year}"${stageAttr}>
             <span class="career-breakdown-name" title="${E(displayName)}">${E(displayName)}</span>
@@ -1808,7 +1809,7 @@
       : '';
     return `<tr role="row" data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td role="cell" data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
-      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a><small>${E(editionMeta || '—')}</small></td>
+      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a>${M.unofficialBadge(row.category, row.statistics_scope)}<small>${E(editionMeta || '—')}</small></td>
       <td role="cell" class="match-round" data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
       <td role="cell" class="match-opponent" data-label="对手">${opponent}${opponentRank}</td>
       <td role="cell" data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
@@ -1872,6 +1873,10 @@
     ];
     for (const [key, label] of [['no_result', '无胜负'], ['draw', '和棋'], ['forfeit', '含弃权／不战'], ['review', '统计待核'], ['scheduled', '待赛'], ...(publicMode ? [] : [['pending', '待定']])]) {
       if (counts[key]) summary.push(`${label} ${counts[key]}`);
+    }
+    if (counts.unofficial) {
+      summary[1] = '战绩 ' + summary[1];
+      summary.push(`非正式 ${counts.unofficial} 局`);
     }
     summaryEl.textContent = summary.join(' · ');
 
@@ -3099,8 +3104,11 @@
   let opponentSort = 'decided';
   let opponentMinGames = 5;
 
+  const includeUnofficial = document.getElementById('h2hIncludeUnofficial');
+  includeUnofficial.checked = new URLSearchParams(location.search).get('include_unofficial') !== '0';
+  const opponentScope = () => includeUnofficial.checked ? '' : '&include_unofficial=0';
   const h2hLink = opponentId =>
-    `head-to-head.html?a=${encodeURIComponent(activePlayer.id || query)}&b=${encodeURIComponent(opponentId)}`;
+    `head-to-head.html?a=${encodeURIComponent(activePlayer.id || query)}&b=${encodeURIComponent(opponentId)}${opponentScope()}`;
 
   function opponentRow(item) {
     const wins = item.a_wins || 0;
@@ -3179,15 +3187,28 @@
     renderOpponentsList();
   });
 
+  let opponentRequest = 0;
+  includeUnofficial.addEventListener('change', () => {
+    const url = new URL(location.href);
+    if (includeUnofficial.checked) url.searchParams.delete('include_unofficial');
+    else url.searchParams.set('include_unofficial', '0');
+    history.replaceState(history.state, '', url);
+    document.getElementById('h2hPickOpponent').href =
+      `player-opponents.html?id=${encodeURIComponent(activePlayer.id || query)}${opponentScope()}`;
+    loadOpponents();
+  });
+
   async function loadOpponents() {
+    const request = ++opponentRequest;
     try {
-      const payload = await dataClient.opponents({player_id: activePlayer.id || query, limit: 20});
-      if (aborted) return;
+      const payload = await dataClient.opponents({player_id: activePlayer.id || query, limit: 20,
+        include_unofficial: includeUnofficial.checked ? undefined : 0});
+      if (aborted || request !== opponentRequest) return;
       opponentList.removeAttribute('aria-busy');
       loadedOpponents = payload.items || [];
       renderOpponentsList();
     } catch (_) {
-      if (aborted) return;
+      if (aborted || request !== opponentRequest) return;
       opponentList.removeAttribute('aria-busy');
       opponentList.innerHTML = '<li class="player-h2h-pending">常见对手加载失败，请稍后重试。</li>';
     }
@@ -3242,7 +3263,7 @@
     const isPair = player.profile_type === 'pair';
     document.title = `${player.name_zh} · ${isPair ? '组合资料' : '棋手资料'} · 经纬·WeiqiStats`;
     const h2hBtn = document.getElementById('h2hPickOpponent');
-    if (h2hBtn) h2hBtn.href = `player-opponents.html?id=${encodeURIComponent(player.id)}`;
+    if (h2hBtn) h2hBtn.href = `player-opponents.html?id=${encodeURIComponent(player.id)}${opponentScope()}`;
     const headEl = document.getElementById('playerIdentityHead');
     if (headEl) {
       headEl.removeAttribute('aria-busy');

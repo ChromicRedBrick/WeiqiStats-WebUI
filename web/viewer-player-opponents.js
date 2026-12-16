@@ -35,6 +35,9 @@
   const search = $('Search');
   const sort = $('Sort');
   const all = $('All');
+  const unofficial = $('IncludeUnofficial');
+  let includeUnofficial = url.searchParams.get('include_unofficial') !== '0';
+  unofficial.checked = includeUnofficial;
   all.checked = showAll;
   search.value = url.searchParams.get('q') || '';
   if (Object.hasOwn(sorts, url.searchParams.get('sort'))) sort.value = url.searchParams.get('sort');
@@ -45,6 +48,7 @@
 
   function syncUrl() {
     const params = new URLSearchParams({id: playerId});
+    if (!includeUnofficial) params.set('include_unofficial', '0');
     if (showAll) params.set('all', '1');
     if (search.value.trim()) params.set('q', search.value.trim());
     if (sort.value !== 'total') params.set('sort', sort.value);
@@ -55,6 +59,7 @@
 
   function pairLink(opponent, view) {
     const params = new URLSearchParams({a: playerId, b: opponent.id});
+    if (!includeUnofficial) params.set('include_unofficial', '0');
     if (view === 'series') params.set('view', 'series');
     return E('head-to-head.html?' + params);
   }
@@ -135,10 +140,11 @@
     status.dataset.tone = 'loading';
     status.textContent = '正在读取历史交锋…';
     retry.hidden = true;
-    all.disabled = true;
+    all.disabled = unofficial.disabled = true;
     pendingAll = loadAll;
     try {
       const payload = await client.opponents({player_id: playerId, all: 1,
+        include_unofficial: unofficial.checked ? undefined : 0,
         min_completed: loadAll ? undefined : minCompleted});
       if (payload && payload.limit !== null && !client.isPublic) {
         status.dataset.tone = 'error';
@@ -148,7 +154,9 @@
       }
       playerId = payload.player.id;
       const profile = $('Profile');
-      profile.href = `player.html?id=${encodeURIComponent(playerId)}#h2h`;
+      if (includeUnofficial !== unofficial.checked) page = 1;
+      includeUnofficial = unofficial.checked;
+      profile.href = `player.html?id=${encodeURIComponent(playerId)}${includeUnofficial ? '' : '&include_unofficial=0'}#h2h`;
       profile.hidden = false;
       items = payload.items.map(item => ({...item, searchText: [item.id, item.name_zh,
         item.name_native, item.romanized, ...(item.aliases || [])].map(normalize).join('\n')}));
@@ -165,13 +173,14 @@
       status.textContent = error.status === 404 ? '找不到这名棋手。' : '历史交锋加载失败，请重试。';
       retry.hidden = error.status === 404;
     } finally {
-      all.disabled = false;
+      all.disabled = unofficial.disabled = false;
     }
   }
 
   for (const [control, event] of [[search, 'input'], [sort, 'change']]) {
     control.addEventListener(event, () => { page = 1; renderList(); });
   }
+  unofficial.addEventListener('change', () => load(showAll));
   all.addEventListener('change', () => load(all.checked));
   $('Retry').addEventListener('click', () => load(pendingAll));
   load();

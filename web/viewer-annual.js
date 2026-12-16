@@ -171,7 +171,7 @@
     const seen = new Set();
     const categories = [];
     for (const t of state.tournaments) {
-      if (t && t.category && !seen.has(t.category)) {
+      if (t && t.category && t.category !== 'archive_only' && !seen.has(t.category)) {
         seen.add(t.category);
         categories.push(t.category);
       }
@@ -416,7 +416,7 @@
     const title = labels.smallCompilation ? (labels.tournament || '—')
       : ([meta.tournament_short, edLabel].filter(Boolean).join(' ') || item.edition_id || '—');
     const href = `tournaments.html?ed=${encodeURIComponent(item.edition_id || '')}`;
-    return `<a class="annual-edition-link" href="${href}">${E(title)}</a>`;
+    return `<a class="annual-edition-link" href="${href}">${E(title)}</a>${M.unofficialBadge(item.category, item.statistics_scope)}`;
   }
 
   function renderRows(payload) {
@@ -762,7 +762,7 @@
 
     client.catalogOptions().then(optionsPayload => {
       if (token !== metadataToken) return;
-      state.tournaments = (optionsPayload?.tournaments || []).filter(item => item.category !== 'archive_only');
+      state.tournaments = (optionsPayload?.tournaments || []).filter(M.listedTournament);
       state.catalogReady = true;
       const current = state.tournament;
       populateCategoryOptions();

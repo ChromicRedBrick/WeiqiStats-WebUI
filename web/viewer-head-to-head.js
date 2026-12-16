@@ -21,7 +21,7 @@
   ];
   const state = {
     a: '', b: '', view: 'games', category: 'all', tournament: '', stage: 'all',
-    competition: 'all', strict: false, color: 'all', from: '', to: '', unknown: true,
+    competition: 'all', strict: false, includeUnofficial: true, color: 'all', from: '', to: '', unknown: true,
     result: 'all', sgf: false, page: 1, size: DEFAULT_SIZE,
     exclude: '', excludePrelim: '',
   };
@@ -90,6 +90,7 @@
       const value = params.get(key);
       state[field] = value === null ? fallback : value;
     }
+    state.includeUnofficial = params.get('include_unofficial') !== '0';
     state.unknown = params.get('include_unknown_date') !== '0';
     state.sgf = params.get('only_with_sgf') === '1';
     state.strict = params.get('strict') === '1';
@@ -107,6 +108,8 @@
       if (state[field] === fallback || state[field] === '' || state[field] === undefined) url.searchParams.delete(key);
       else url.searchParams.set(key, state[field]);
     }
+    url.searchParams.delete('include_unofficial');
+    if (!state.includeUnofficial) url.searchParams.set('include_unofficial', '0');
     url.searchParams.delete('include_unknown_date');
     if (!state.unknown) url.searchParams.set('include_unknown_date', '0');
     url.searchParams.delete('only_with_sgf');
@@ -129,8 +132,9 @@
     const allOpponents = $('h2hAllOpponents');
     backPlayer.hidden = allOpponents.hidden = !id;
     if (!id) return;
-    backPlayer.href = 'player.html?id=' + encodeURIComponent(id);
-    allOpponents.href = 'player-opponents.html?id=' + encodeURIComponent(id);
+    const suffix = encodeURIComponent(id) + (state.includeUnofficial ? '' : '&include_unofficial=0');
+    backPlayer.href = 'player.html?id=' + suffix;
+    allOpponents.href = 'player-opponents.html?id=' + suffix;
   }
 
   // -------------------------------------------------------------------------
@@ -161,7 +165,7 @@
     return {
       a: state.a, b: state.b, view: state.view, category: state.category,
       tournament: state.tournament, stage: state.stage, competition: state.view === 'series' ? 'all' : state.competition,
-      strict: state.strict,
+      strict: state.strict, include_unofficial: state.includeUnofficial,
       a_color: state.color, date_from: state.from, date_to: state.to,
       include_unknown_date: state.unknown, result_status: state.result,
       exclude_tournaments: state.exclude, exclude_prelim: state.excludePrelim,
@@ -515,6 +519,7 @@
 
     dom.from.value = state.from;
     dom.to.value = state.to;
+    dom.includeUnofficial.checked = state.includeUnofficial;
     dom.unknown.checked = state.unknown;
     if (dom.sgf) dom.sgf.checked = state.sgf;
     if (dom.strict) dom.strict.checked = state.strict;
@@ -538,7 +543,7 @@
     if (presetBar) {
       const isAll = state.category === 'all' && !state.tournament && state.stage === 'all'
         && state.competition === 'all' && !state.strict && state.color === 'all' && !state.from && !state.to
-        && state.unknown && state.result === 'all' && !state.sgf && !state.exclude && !state.excludePrelim;
+        && state.includeUnofficial && state.unknown && state.result === 'all' && !state.sgf && !state.exclude && !state.excludePrelim;
       presetBar.querySelectorAll('[data-h2h-preset]').forEach(btn => {
         const key = btn.dataset.h2hPreset;
         const active = key === 'all' ? isAll
@@ -564,6 +569,7 @@
     if (state.category !== 'all') pills.push({key: 'category', label: `类别：${selectedOptionText(dom.category, state.category)}`});
     if (state.stage !== 'all') pills.push({key: 'stage', label: `赛段：${selectedOptionText(dom.stage, state.stage)}`});
     if (state.competition !== 'all') pills.push({key: 'competition', label: `范围：${selectedOptionText(dom.competition, state.competition)}`});
+    if (!state.includeUnofficial) pills.push({key: 'includeUnofficial', label: '仅正式对局'});
     if (state.strict) pills.push({key: 'strict', label: '严格口径'});
     if (state.color !== 'all') pills.push({key: 'color', label: `棋色：${selectedOptionText(dom.color, state.color)}`});
     if (state.from || state.to) {
@@ -622,7 +628,7 @@
     const dateHint = precisionHint(item);
     return `<tr role="row" data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
       <td role="cell" data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
-      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>
+      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>${M.unofficialBadge(item.category, item.statistics_scope)}
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
       <td role="cell" class="match-round" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
       <td role="cell" class="match-color" data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
@@ -773,7 +779,7 @@
       <span>${E(note.detail)}</span></li>`).join('');
     dom.notes.innerHTML = `
       <h2 id="h2hNotesTitle">资料说明</h2>
-      <p class="h2h-section-note">胜率按有胜负的对局计算；番棋总比分单列。</p>
+      <p class="h2h-section-note">${coverage.unofficial ? `含非正式对局 ${number(coverage.unofficial)} 局。` : ''}胜率按有胜负的对局计算；番棋总比分单列。</p>
       ${list ? `<ul class="h2h-note-list">${list}</ul>` : ''}`;
   }
 
@@ -805,7 +811,8 @@
     const total = payload.pagination?.total || 0;
     const seriesTotal = payload.coverage?.series_total || 0;
     if (!total && !summary.total_games && !seriesTotal) {
-      setStatus('本库尚未收录双方的任何交锋记录。可以更换棋手或放宽筛选范围。', 'empty');
+      setStatus(state.includeUnofficial ? '本库尚未收录双方的任何交锋记录。可以更换棋手或放宽筛选范围。'
+        : '当前范围内暂无正式交锋。', 'empty');
     } else if (!total && payload.pagination?.list_filtered) {
       setStatus('当前列表筛选下没有记录；概览仍按公共范围统计。', 'empty');
     } else if (!total && state.view === 'games' && !summary.total_games && seriesTotal) {
@@ -912,7 +919,7 @@
         else if (key === 'strict') state.strict = false;
         else if (key === 'color') state.color = 'all';
         else if (key === 'dates') { state.from = ''; state.to = ''; }
-        else if (key === 'unknown') state.unknown = true;
+        else if (key === 'unknown' || key === 'includeUnofficial') state[key] = true;
         else if (key === 'result') state.result = 'all';
         state.page = 1;
         writeUrl(true);
@@ -935,6 +942,7 @@
     dom.competition.addEventListener('change', event => reload('competition', event.target.value));
     dom.color.addEventListener('change', event => reload('color', event.target.value));
     dom.result.addEventListener('change', event => reload('result', event.target.value));
+    dom.includeUnofficial.addEventListener('change', event => reload('includeUnofficial', event.target.checked));
     dom.unknown.addEventListener('change', event => reload('unknown', event.target.checked));
     if (dom.sgf) dom.sgf.addEventListener('change', event => reload('sgf', event.target.checked));
     if (dom.strict) dom.strict.addEventListener('change', event => reload('strict', event.target.checked));
@@ -957,7 +965,7 @@
         const recent3yFrom = String(new Date().getFullYear() - 2);
         if (key === 'all') {
           Object.assign(state, {
-            category: 'all', tournament: '', stage: 'all', competition: 'all', strict: false, color: 'all',
+            category: 'all', tournament: '', stage: 'all', competition: 'all', strict: false, includeUnofficial: true, color: 'all',
             from: '', to: '', unknown: true, result: 'all', sgf: false, page: 1, exclude: '', excludePrelim: '',
           });
         } else if (key === 'world') {
@@ -982,7 +990,7 @@
     }
     dom.reset.addEventListener('click', () => {
       Object.assign(state, {
-        category: 'all', tournament: '', stage: 'all', competition: 'all', strict: false, color: 'all',
+        category: 'all', tournament: '', stage: 'all', competition: 'all', strict: false, includeUnofficial: true, color: 'all',
         from: '', to: '', unknown: true, result: 'all', sgf: false, page: 1, exclude: '', excludePrelim: '',
       });
       writeUrl(true);
@@ -1027,6 +1035,7 @@
     dom.color = $('h2hColor');
     dom.from = $('h2hFrom');
     dom.to = $('h2hTo');
+    dom.includeUnofficial = $('h2hIncludeUnofficial');
     dom.unknown = $('h2hUnknown');
     dom.result = $('h2hResult');
     dom.sgf = $('h2hSgf');
