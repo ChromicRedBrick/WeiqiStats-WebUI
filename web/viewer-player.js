@@ -26,6 +26,7 @@
     strict: 'games_strict',
     color: 'games_color',
     outcome: 'games_outcome',
+    match_scope: 'games_match_scope',
     sgf_only: 'games_sgf',
     sort: 'games_sort',
     year: 'games_year',
@@ -51,6 +52,7 @@
     const rawPage = parseInt(p.get(GAMES_URL_KEYS.page) || '1', 10);
     const rawSize = parseInt(p.get(GAMES_URL_KEYS.pageSize) || '50', 10);
     const rawStage = p.get(GAMES_URL_KEYS.stage) || 'all';
+    const rawMatchScope = p.get(GAMES_URL_KEYS.match_scope) || 'all';
     const scope = p.get(GAMES_URL_KEYS.compare_scope);
     return {
       q: (p.get(GAMES_URL_KEYS.q) || '').slice(0, 120),
@@ -59,6 +61,7 @@
       strict: ['1', 'true'].includes(String(p.get(GAMES_URL_KEYS.strict) || '').toLowerCase()),
       color: p.get(GAMES_URL_KEYS.color) || 'all',
       outcome: p.get(GAMES_URL_KEYS.outcome) || 'all',
+      match_scope: ['all', 'formal', 'unofficial'].includes(rawMatchScope) ? rawMatchScope : 'all',
       sgf_only: ['1', 'true'].includes(String(p.get(GAMES_URL_KEYS.sgf_only) || '').toLowerCase()),
       sort: p.get(GAMES_URL_KEYS.sort) === 'asc' ? 'asc' : 'desc',
       year: Number.isFinite(rawYear) && rawYear >= 1900 && rawYear <= 2100 ? rawYear : null,
@@ -114,6 +117,7 @@
     setOrDel(GAMES_URL_KEYS.strict, gamesFilterState.category !== 'world' && gamesFilterState.strict ? '1' : '');
     setOrDel(GAMES_URL_KEYS.color, gamesFilterState.color !== 'all' ? gamesFilterState.color : '');
     setOrDel(GAMES_URL_KEYS.outcome, gamesFilterState.outcome !== 'all' ? gamesFilterState.outcome : '');
+    setOrDel(GAMES_URL_KEYS.match_scope, gamesFilterState.match_scope !== 'all' ? gamesFilterState.match_scope : '');
     setOrDel(GAMES_URL_KEYS.sgf_only, gamesFilterState.sgf_only ? '1' : '');
     setOrDel(GAMES_URL_KEYS.sort, gamesFilterState.sort !== 'desc' ? gamesFilterState.sort : '');
     setOrDel(GAMES_URL_KEYS.year, gamesFilterState.year);
@@ -219,10 +223,11 @@
             <div class="player-games-more-body">
               <label><span>类别</span><select id="gamesCategoryFilter"><option value="all">全部类别</option><option value="world">世界大赛</option><option value="women_world">女子世界大赛</option><option value="international">其他国际比赛</option><option value="domestic">国内比赛</option></select></label>
               <label><span>赛段</span><select id="gamesStageFilter"><option value="all">全部赛段</option><option value="main">本赛</option><option value="prelim">预选</option><option value="exhibition">热身／表演</option><option value="unclassified">待归类赛段</option></select></label>
-              <label><span>年份</span><input type="number" id="gamesYearFilter" min="1950" max="2100" inputmode="numeric" placeholder="如 2024"></label>
+              <label><span>年份</span><input type="number" id="gamesYearFilter" min="1900" max="2100" inputmode="numeric" placeholder="如 2024"></label>
               <label><span>对手地区</span><select id="gamesOppCountryFilter"><option value="">全部地区</option><option value="CHN">中国</option><option value="KOR">韩国</option><option value="JPN">日本</option><option value="TPE">中国台北</option><option value="USA">美国</option><option value="EUR">欧洲</option><option value="AI">AI</option></select></label>
               <label><span>棋色</span><select id="gamesColorFilter"><option value="all">全部</option><option value="black">黑棋</option><option value="white">白棋</option><option value="unknown">未知</option></select></label>
               <label><span>赛果</span><select id="gamesResultFilter"><option value="all">全部</option><option value="win">胜</option><option value="loss">负</option><option value="no_result">无胜负</option><option value="draw">和棋</option><option value="forfeit">弃权／不战</option><option value="review">统计待核</option><option value="scheduled">待赛</option>${publicMode ? '' : '<option value="pending">赛果待补</option>'}</select></label>
+              <label><span>对局性质</span><select id="gamesScopeFilter"><option value="all">全部</option><option value="formal">仅正式对局</option><option value="unofficial">仅非正式对局</option></select></label>
               <label class="player-games-check" title="筛除团体赛"><input type="checkbox" id="gamesStrictOnly"><span>仅个人赛</span></label>
               <label class="player-games-check"><input type="checkbox" id="gamesSgfOnly"><span>仅看有棋谱</span></label>
               <label><span>排序</span><select id="gamesSortOrder"><option value="desc">最新优先</option><option value="asc">最早优先</option></select></label>
@@ -640,9 +645,8 @@
       key, label, filterCat, filterStage, data: catSource[key]
     })).filter(r => r.data && r.data.total > 0 && (r.key !== 'women_world' || career.canShowWomen(activePlayer)));
 
-    const byRegion = opponentRegionBasis() === 'association'
-      ? (source.by_opponent_association_country ?? source.by_opponent_country)
-      : source.by_opponent_country;
+    const byRegion = window.GoViewerFlags.opponentRegions(
+      source.by_opponent_country, source.by_opponent_association_country);
     const allCountries = (byRegion || []).map(c => ({
       key: c.code,
       label: window.GoViewerFlags.info(c.code).name,
@@ -1499,8 +1503,8 @@
       }
       if (runnerCell) runnerCell.innerHTML = `<strong>${runnersN}</strong><span>世界亚军</span>`;
       if (recordCell) {
-        const yearsSpan = (summary.career_years || []).length >= 2
-          ? `${summary.career_years[0]}—${summary.career_years[1]} · ` : '';
+        const span = careerYearSpan(summary.career_years);
+        const yearsSpan = span ? span + ' · ' : '';
         recordCell.innerHTML = `<strong>${wins}胜 ${losses}负</strong><span>${E(`${yearsSpan}胜率 ${rateStr}`)}</span>`;
       }
       if (yearCell) {
@@ -1638,8 +1642,7 @@
     renderRecentFormFromSummary(summary.recent_form, summary.streak);
     const matrixMetaEl = document.getElementById('careerMatrixSummaryMeta');
     if (matrixMetaEl) {
-      const yrs = summary.career_years || [];
-      const span = yrs.length >= 2 ? `${yrs[0]}—${yrs[1]}` : '';
+      const span = careerYearSpan(summary.career_years);
       const evN = summary.international_events_count ? `${summary.international_events_count} 项国际赛事` : '';
       const parts = [span, evN].filter(Boolean);
       matrixMetaEl.textContent = parts.length ? `${parts.join(' · ')} · 国际 / 国内赛事成绩表` : '世界大赛 · 国际 · 国内赛事成绩表';
@@ -1682,6 +1685,7 @@
     if (strictLabel) strictLabel.style.display = gamesFilterState.category === 'world' ? 'none' : '';
     setVal('gamesColorFilter', gamesFilterState.color);
     setVal('gamesResultFilter', gamesFilterState.outcome);
+    setVal('gamesScopeFilter', gamesFilterState.match_scope);
     setVal('gamesSgfOnly', gamesFilterState.sgf_only);
     setVal('gamesYearFilter', gamesFilterState.year || '');
     setVal('gamesOppCountryFilter', gamesFilterState.opp_country || '');
@@ -1694,8 +1698,8 @@
       if (chip === 'all') {
         active = !gamesFilterState.q && gamesFilterState.category === 'all' && gamesFilterState.stage === 'all'
           && !gamesFilterState.strict && gamesFilterState.color === 'all'
-          && gamesFilterState.outcome === 'all' && !gamesFilterState.sgf_only
-          && !gamesFilterState.year && !gamesFilterState.opp_country && !hasGamesPeriod();
+          && gamesFilterState.outcome === 'all' && gamesFilterState.match_scope === 'all'
+          && !gamesFilterState.sgf_only && !gamesFilterState.year && !gamesFilterState.opp_country && !hasGamesPeriod();
       } else if (chip === 'win') active = gamesFilterState.outcome === 'win';
       else if (chip === 'loss') active = gamesFilterState.outcome === 'loss';
       else if (chip === 'sgf') active = Boolean(gamesFilterState.sgf_only);
@@ -1712,6 +1716,9 @@
       if (gamesFilterState.stage !== 'all') {
         const stageLabel = {main: '本赛', prelim: '预选', exhibition: '热身／表演', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
         addPill('stage', `赛段：${stageLabel}`);
+      }
+      if (gamesFilterState.match_scope !== 'all') {
+        addPill('match_scope', gamesFilterState.match_scope === 'formal' ? '仅正式对局' : '仅非正式对局');
       }
       if (gamesFilterState.category !== 'world' && gamesFilterState.strict) {
         addPill('strict', '仅个人赛');
@@ -1750,6 +1757,7 @@
       strict: false,
       color: 'all',
       outcome: 'all',
+      match_scope: 'all',
       sgf_only: false,
       year: null,
       opp_country: '',
@@ -1762,14 +1770,8 @@
     document.getElementById('playerGamesSection')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
 
-  function gamesResultDetail(outcome) {
-    const detail = String(outcome?.detail || '').trim();
-    if (!detail || !['win', 'loss'].includes(outcome?.key)) return detail;
-    const label = detail
-      .replace(/^(?:执)?[黑白](?:棋方|棋|方)?/, '')
-      .replace(/^棋?(?:因)?(?:对手)+/, '')
-      .replace(/获胜$/, '胜');
-    return outcome.key === 'loss' ? label.replace(/胜$/, '负') : label;
+  function careerYearSpan(years = []) {
+    return years.length < 2 ? '' : years[0] === years[1] ? String(years[0]) : years.join('—');
   }
 
   function mobileGamesResult(outcome, detail) {
@@ -1799,7 +1801,7 @@
       : M.currentRankHtml(row.opponent, 'games');
     const tone = row.outcome.key === 'loss' ? 'player-games-loss'
       : row.outcome.key === 'win' ? '' : `table-status-${row.outcome.key}`;
-    const resultDetail = gamesResultDetail(row.outcome);
+    const resultDetail = M.playerResultDetail(row.outcome);
     const mobileResult = mobileGamesResult(row.outcome, resultDetail);
     const detail = resultDetail && resultDetail !== row.outcome.label
       ? `<small class="player-games-detail">${E(resultDetail)}</small>` : '';
@@ -1828,9 +1830,10 @@
     if (gamesController) gamesController.abort();
     gamesController = new AbortController();
 
-    const {q, category, stage, strict, color, outcome, sgf_only, sort, year, opp_country} = gamesFilterState;
+    const {q, category, stage, strict, color, outcome, match_scope, sgf_only, sort, year, opp_country} = gamesFilterState;
     const isFiltered = Boolean(q || category !== 'all' || stage !== 'all' || strict
-      || color !== 'all' || outcome !== 'all' || sgf_only || year || opp_country || hasGamesPeriod());
+      || color !== 'all' || outcome !== 'all' || match_scope !== 'all'
+      || sgf_only || year || opp_country || hasGamesPeriod());
     document.getElementById('gamesResetFilters').hidden = !isFiltered;
     body.setAttribute('aria-busy', 'true');
 
@@ -1840,6 +1843,7 @@
         q, category, stage,
         strict: category !== 'world' && strict ? '1' : undefined,
         color, outcome,
+        match_scope: match_scope !== 'all' ? match_scope : undefined,
         sgf_only: sgf_only ? '1' : undefined,
         sort,
         year: year || undefined,
@@ -1874,9 +1878,18 @@
     for (const [key, label] of [['no_result', '无胜负'], ['draw', '和棋'], ['forfeit', '含弃权／不战'], ['review', '统计待核'], ['scheduled', '待赛'], ...(publicMode ? [] : [['pending', '待定']])]) {
       if (counts[key]) summary.push(`${label} ${counts[key]}`);
     }
-    if (counts.unofficial) {
+    const unoffTotal = counts.unofficial || 0;
+    const unoffCounted = counts.unofficial_counted || 0;
+    const unoffUncounted = counts.unofficial_uncounted ?? Math.max(0, unoffTotal - unoffCounted);
+    if (unoffTotal) {
       summary[1] = '战绩 ' + summary[1];
-      summary.push(`非正式 ${counts.unofficial} 局`);
+      if (unoffCounted && unoffUncounted) {
+        summary.push(`非正式 ${unoffTotal} 局（${unoffCounted} 局计入战绩，${unoffUncounted} 局不计战绩）`);
+      } else if (unoffCounted) {
+        summary.push(`含计入战绩的非正式对局 ${unoffCounted} 局`);
+      } else {
+        summary.push(`另含不计战绩的非正式对局 ${unoffUncounted} 局`);
+      }
     }
     summaryEl.textContent = summary.join(' · ');
 
@@ -1890,7 +1903,7 @@
     }
 
     if (!latestSummaryData && !isFiltered && sort === 'desc' && gamesPage === 1) {
-      const recent = slice.filter(r => r.outcome && (r.outcome.key === 'win' || r.outcome.key === 'loss')).slice(0, 10).reverse().map(r => ({
+      const recent = slice.filter(r => M.countsForRecord(r) && r.outcome && (r.outcome.key === 'win' || r.outcome.key === 'loss')).slice(0, 10).reverse().map(r => ({
         id: r.id, editionId: r.editionId, date: r.date, tournament: r.tournament,
         opponent_name: r.opponent?.name_zh || '—', outcome: r.outcome.key,
         outcome_label: r.outcome.label, hasSgf: r.hasSgf
@@ -1968,7 +1981,7 @@
           r.opponent?.name_zh || '',
           r.color === 'black' ? '黑' : r.color === 'white' ? '白' : '',
           r.outcome?.label || '',
-          gamesResultDetail(r.outcome),
+          M.playerResultDetail(r.outcome),
           r.hasSgf ? '有' : '无'
         ].map(csvCell).join(','));
       }
@@ -1983,7 +1996,7 @@
     gamesQueryInput: 'q', gamesCategoryFilter: 'category', gamesStageFilter: 'stage',
     gamesYearFilter: 'year', gamesOppCountryFilter: 'opp_country',
     gamesStrictOnly: 'strict', gamesColorFilter: 'color',
-    gamesResultFilter: 'outcome', gamesSgfOnly: 'sgf_only', gamesSortOrder: 'sort'
+    gamesResultFilter: 'outcome', gamesScopeFilter: 'match_scope', gamesSgfOnly: 'sgf_only', gamesSortOrder: 'sort'
   };
   let gamesSearchTimer;
   function refreshGames(push = false) {
@@ -2024,7 +2037,7 @@
     if (chipBtn) {
       const chip = chipBtn.dataset.gamesChip;
       if (chip === 'all') {
-        Object.assign(gamesFilterState, {q: '', category: 'all', stage: 'all', strict: false, color: 'all', outcome: 'all', sgf_only: false, year: null, opp_country: ''}, EMPTY_GAMES_PERIOD);
+        Object.assign(gamesFilterState, {q: '', category: 'all', stage: 'all', strict: false, color: 'all', outcome: 'all', match_scope: 'all', sgf_only: false, year: null, opp_country: ''}, EMPTY_GAMES_PERIOD);
       } else if (chip === 'win' || chip === 'loss') {
         gamesFilterState.outcome = gamesFilterState.outcome === chip ? 'all' : chip;
       } else if (chip === 'sgf') {
@@ -2045,6 +2058,7 @@
     if (pillBtn) {
       const key = pillBtn.dataset.clearPill;
       if (key === 'stage') gamesFilterState.stage = 'all';
+      else if (key === 'match_scope') gamesFilterState.match_scope = 'all';
       else if (key === 'strict') gamesFilterState.strict = false;
       else if (key === 'year') gamesFilterState.year = null;
       else if (key === 'period') Object.assign(gamesFilterState, EMPTY_GAMES_PERIOD);
@@ -2053,7 +2067,7 @@
     }
   });
   document.getElementById('gamesResetFilters').onclick = () => {
-    Object.assign(gamesFilterState, {q: '', category: 'all', stage: 'all', strict: false, color: 'all', outcome: 'all', sgf_only: false, year: null, opp_country: ''}, EMPTY_GAMES_PERIOD);
+    Object.assign(gamesFilterState, {q: '', category: 'all', stage: 'all', strict: false, color: 'all', outcome: 'all', match_scope: 'all', sgf_only: false, year: null, opp_country: ''}, EMPTY_GAMES_PERIOD);
     refreshGames(true);
   };
 
@@ -3113,12 +3127,14 @@
   function opponentRow(item) {
     const wins = item.a_wins || 0;
     const losses = item.b_wins || 0;
+    const unoffUncounted = item.unofficial_uncounted || 0;
+    const tier3Only = !item.decided && !item.total && unoffUncounted > 0;
     const decided = Math.max(1, wins + losses);
     const winPct = Math.round((wins / decided) * 100);
     const diff = wins - losses;
     const diffCls = diff > 0 ? 'player-h2h-diff--pos' : diff < 0 ? 'player-h2h-diff--neg' : 'player-h2h-diff--even';
     const diffText = diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '平';
-    const record = `${wins} 胜 ${losses} 负`;
+    const record = tier3Only ? '—' : `${wins} 胜 ${losses} 负`;
     const ratingSys = activePlayer.nationality === 'CHN' && item.nationality === 'CHN' ? 'china' : 'goratings';
     const ratingsPairHref = activePlayer.name_zh && item.name_zh
       ? `ratings.html?tab=trend&system=${ratingSys}&players=${encodeURIComponent(`${activePlayer.name_zh},${item.name_zh}`)}`
@@ -3133,9 +3149,10 @@
       ${window.GoViewerFlags.html(item)}
       <span class="player-h2h-name">${E(item.name_zh)}</span>
       <span class="player-h2h-record">${record}</span>
-      <span class="player-h2h-diff ${diffCls}" title="净胜差">${diffText}</span>
+      ${tier3Only ? '' : `<span class="player-h2h-diff ${diffCls}" title="净胜差">${diffText}</span>`}
       ${item.no_result ? `<span class="player-h2h-nr">无胜负 ${item.no_result}</span>` : ''}
-      <span class="player-h2h-bar" aria-hidden="true"><span style="width:${winPct}%"></span></span>
+      ${unoffUncounted ? `<span class="player-h2h-nr">${tier3Only ? '仅非正式' : '非正式'} ${unoffUncounted} 局</span>` : ''}
+      ${tier3Only ? '' : `<span class="player-h2h-bar" aria-hidden="true"><span style="width:${winPct}%"></span></span>`}
     </a>${footHtml}</li>`;
   }
 
@@ -3155,20 +3172,20 @@
     }
     if (opponentSort === 'winrate') {
       items.sort((a, b) => {
-        const ra = a.decided ? a.a_wins / a.decided : 0;
-        const rb = b.decided ? b.a_wins / b.decided : 0;
-        return rb - ra || (b.decided - a.decided);
+        const ra = a.decided ? a.a_wins / a.decided : -1;
+        const rb = b.decided ? b.a_wins / b.decided : -1;
+        return rb - ra || (b.decided - a.decided) || ((b.unofficial_uncounted || 0) - (a.unofficial_uncounted || 0));
       });
     } else if (opponentSort === 'nemesis') {
       items.sort((a, b) => {
-        const ra = a.decided ? a.a_wins / a.decided : 1;
-        const rb = b.decided ? b.a_wins / b.decided : 1;
-        return ra - rb || (b.decided - a.decided);
+        const ra = a.decided ? a.a_wins / a.decided : 2;
+        const rb = b.decided ? b.a_wins / b.decided : 2;
+        return ra - rb || (b.decided - a.decided) || ((b.unofficial_uncounted || 0) - (a.unofficial_uncounted || 0));
       });
     } else if (opponentSort === 'recent') {
-      items.sort((a, b) => String(b.last_date || '').localeCompare(String(a.last_date || '')) || (b.decided - a.decided));
+      items.sort((a, b) => String(b.last_date || '').localeCompare(String(a.last_date || '')) || (b.decided - a.decided) || ((b.unofficial_uncounted || 0) - (a.unofficial_uncounted || 0)));
     } else {
-      items.sort((a, b) => (b.decided - a.decided) || (b.a_wins - a.a_wins));
+      items.sort((a, b) => (b.decided - a.decided) || (b.a_wins - a.a_wins) || ((b.unofficial_uncounted || 0) - (a.unofficial_uncounted || 0)));
     }
     opponentList.innerHTML = items.slice(0, 12).map(opponentRow).join('');
   }
@@ -3270,7 +3287,7 @@
       const metaLine = isPair ? '混双组合 · ' + player.members.map(member =>
         `<a href="player.html?id=${encodeURIComponent(member.id)}">${E(member.name_zh)}</a>`).join('、')
         : [window.GoViewerFlags.info(player.nationality).name, player.default_kiin,
-        player.birth_date ? `生于 ${player.birth_date}` : ''].filter(Boolean).map(E).join(' · ');
+        window.GoViewerDeceased.lifeDates(player)].filter(Boolean).map(E).join(' · ');
       const affiliations = player.affiliations || [];
       const affiliationLine = affiliations.map(({kiin, role, start_date, end_before}, index) => {
         const dates = [
@@ -3280,7 +3297,7 @@
         const details = [role && E(role), dates].filter(Boolean).join('，');
         return details ? `${E(kiin)}（${details}）` : E(kiin);
       }).join(' · ');
-      const rankHistory = (player.rank_history || []).map(record => {
+      const rankHistory = M.visibleRankHistory(player).map(record => {
         const amateur = record.rank_system === 'amateur';
         const rank = amateur ? `业余${record.dan}段` : M.formatRank(record.dan, true);
         if (!rank) return '';
@@ -3295,7 +3312,7 @@
         return `<li>${dates} · ${E(rank)} · ${label} · ${source}</li>`;
       }).filter(Boolean).join('');
       headEl.innerHTML = `
-        <h1>${window.GoViewerFlags.html(player)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}</h1>
+        <h1>${window.GoViewerFlags.html(player)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}${window.GoViewerDeceased.badge(player)}</h1>
         ${M.nativeNameHtml(player)}
         <p class="player-page-meta">${metaLine}</p>
         ${affiliationLine ? `<p class="player-page-note">棋院沿革　${affiliationLine}</p>` : ''}

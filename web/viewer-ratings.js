@@ -1921,11 +1921,6 @@ function playerFavorite(player) {
 function isFavorite(player) {
   return !!player && window.GoFavorites.has(playerFavorite(player));
 }
-window.addEventListener('go:favorites', () => {
-  if (document.getElementById('compareScope')?.value === 'favorites' && activeComparison) runComparison();
-  renderActivePlayerChips();
-  renderCandidateChips();
-});
 
 const missingFavorites = new Set();
 function renderCandidateChips() {
@@ -2677,6 +2672,11 @@ async function open({ view = 'ranking', system = 'china', player = null } = {}) 
 function close() {}
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('go:favorites', () => {
+    if (document.getElementById('compareScope')?.value === 'favorites' && activeComparison) runComparison();
+    renderActivePlayerChips();
+    renderCandidateChips();
+  });
 window.GoViewerRatings = {
   open,
   close,

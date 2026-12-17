@@ -34,12 +34,13 @@
   }
   function outcome(game, player) {
     const pair = M.participants(game), winner = game.winner?.id || game.winner_id;
-    if (M.isNoResult(game) || game.match_status === 'no_result') return {kind: 'no-result', label: '无胜负'};
-    if (game.result_method === 'draw' || /^(和棋|持碁|平局)$/.test(game.result_type || game.result_detail || '')) return {kind: 'draw', label: '和棋'};
+    if (M.isNoResult(game)) return {kind: 'no-result', label: M.matchResult(game)};
+    if (M.isDraw(game)) return {kind: 'draw', label: M.matchResult(game)};
     if (game.match_status === 'bye' || game.result_method === 'bye' || game.result_type === '轮空') return {kind: 'bye', label: '轮空'};
     if (winner && pair.some(p => p.id === winner) && pair.filter(p => p.id).length === 2) {
-      if (game.result_method === 'forfeit' || /弃权|不战/.test(game.result_type || '')) {
-        return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '不战胜' : '弃权'};
+      if (M.isForfeit(game)) {
+        const won = winner === player.id;
+        return {kind: won ? 'win' : 'loss', label: M.forfeitOutcomeLabel(game, won)};
       }
       return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '胜' : '负'};
     }

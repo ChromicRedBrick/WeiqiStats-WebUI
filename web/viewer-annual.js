@@ -15,8 +15,10 @@
   const VALID_STATUSES = new Set(['decided', ...Object.keys(RESULT_LABELS)]);
   const VALID_SORTS = new Set(['date_desc', 'date_asc']);
   const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final', 'exhibition']);
+  const VALID_MATCH_SCOPES = new Set(['all', 'formal', 'unofficial']);
   const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台北', USA: '美国', EUR: '欧洲'};
   const STAGE_LABELS = {main: '本赛', prelim: '预选', final: '决赛', exhibition: '热身／表演'};
+  const MATCH_SCOPE_LABELS = {formal: '仅正式对局', unofficial: '仅非正式对局'};
 
   const state = {
     yearsData: null,
@@ -27,6 +29,7 @@
     category: '',
     tournament: '',
     stage: 'all',
+    matchScope: 'all',
     month: '',
     dateFrom: '',
     dateTo: '',
@@ -111,6 +114,8 @@
     const tournament = (params.get('tournament') || '').trim();
     const rawStage = (params.get('stage') || 'all').trim();
     const stage = VALID_STAGES.has(rawStage) ? rawStage : 'all';
+    const rawMatchScope = (params.get('match_scope') || 'all').trim();
+    const matchScope = VALID_MATCH_SCOPES.has(rawMatchScope) ? rawMatchScope : 'all';
     const rawMonth = (params.get('month') || '').trim();
     const parsedMonth = parseInt(rawMonth, 10);
     const month = (/^\d{4}$/.test(year) && Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12)
@@ -132,7 +137,7 @@
     const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
     const parsedSize = parseInt(params.get('page_size') || String(DEFAULT_PAGE_SIZE), 10);
     const pageSize = VALID_PAGE_SIZES.has(parsedSize) ? parsedSize : DEFAULT_PAGE_SIZE;
-    return {year, category, tournament, stage, month, dateFrom, dateTo, country, q, status, showScheduled, sgf, sort, page, pageSize};
+    return {year, category, tournament, stage, matchScope, month, dateFrom, dateTo, country, q, status, showScheduled, sgf, sort, page, pageSize};
   }
 
   function syncUrl(push = false) {
@@ -142,6 +147,7 @@
       category: state.category || '',
       tournament: state.tournament || '',
       stage: state.stage !== 'all' ? state.stage : '',
+      match_scope: state.matchScope !== 'all' ? state.matchScope : '',
       month: state.month || '',
       from: state.month ? '' : (state.dateFrom || ''),
       to: state.month ? '' : (state.dateTo || ''),
@@ -302,10 +308,11 @@
       status.value = state.status;
     }
     if ($('annualShowScheduled')) $('annualShowScheduled').checked = state.showScheduled;
+    if ($('annualMatchScope')) $('annualMatchScope').value = state.matchScope;
     if ($('annualSort')) $('annualSort').value = state.sort;
     if ($('annualPageSize')) $('annualPageSize').value = String(state.pageSize);
     if ($('annualSgfOnly')) $('annualSgfOnly').checked = state.sgf;
-    const isAll = !state.category && !state.tournament && state.stage === 'all' && !state.month
+    const isAll = !state.category && !state.tournament && state.stage === 'all' && state.matchScope === 'all' && !state.month
       && !state.dateFrom && !state.dateTo && !state.country && !state.q && !state.status
       && !state.showScheduled && !state.sgf && state.sort === 'date_desc';
     document.querySelectorAll('#annualQuickPresets [data-annual-preset]').forEach(btn => {
@@ -340,6 +347,7 @@
       if (state.tournament) pills.push({key: 'tournament', label: $('annualTournament').selectedOptions[0]?.textContent || state.tournament});
     }
     if (state.stage !== 'all') pills.push({key: 'stage', label: `赛段：${STAGE_LABELS[state.stage] || state.stage}`});
+    if (state.matchScope !== 'all') pills.push({key: 'matchScope', label: MATCH_SCOPE_LABELS[state.matchScope] || state.matchScope});
     if (state.month) pills.push({key: 'dates', label: `月份：${state.month} 月`});
     else if (state.dateFrom || state.dateTo) pills.push({key: 'dates', label: `日期：${state.dateFrom || '…'} ~ ${state.dateTo || '…'}`});
     if (state.country) pills.push({key: 'country', label: `地区：${COUNTRY_LABELS[state.country] || state.country}`});
@@ -397,7 +405,7 @@
     if (!detail || detail === '—' || detail === '胜' || detail === '获胜' || detail === '胜法未载') return `${prefix}胜`;
     // Already qualified results are source text; keep them intact, including conflicts.
     if (/^(?:执)?[黑白](?:棋方|棋|方)?/.test(detail) || (winner?.name_zh && detail.includes(winner.name_zh))) return detail;
-    if (/^(?:中盘|半目|[\d.]+(?:目|子))胜$/.test(detail)) return `${prefix}${detail}`;
+    if (/^(?:对手(?:弃权|犯规|超时)|不战|中盘|半目|[\d.]+(?:目|子))胜$/.test(detail)) return `${prefix}${detail}`;
     if (/^\d+\s*[-：:]\s*\d+\s*胜出$/.test(detail) || !detail.endsWith('胜')) return detail;
     return `${prefix}胜（${detail.slice(0, -1)}）`;
   }
@@ -505,6 +513,7 @@
       include_unknown_date: hasDateRange ? '0' : undefined,
       q: state.q || undefined,
       result: state.status || undefined,
+      match_scope: state.matchScope !== 'all' ? state.matchScope : undefined,
       include_scheduled: state.showScheduled ? '1' : '0',
       sgf_only: state.sgf ? '1' : undefined,
       sort: state.sort || 'date_desc',
@@ -521,6 +530,7 @@
       include_unknown_date: hasDateRange ? '0' : undefined,
       q: state.q || undefined,
       status: state.status || undefined,
+      match_scope: state.matchScope !== 'all' ? state.matchScope : undefined,
       include_scheduled: state.showScheduled ? '1' : '0',
       only_with_sgf: state.sgf ? '1' : undefined,
       sort: state.sort || 'date_desc',
@@ -576,7 +586,7 @@
       const key = btn.dataset.annualPreset;
       if (key === 'all') {
         Object.assign(state, {
-          category: '', tournament: '', stage: 'all', month: '', dateFrom: '', dateTo: '',
+          category: '', tournament: '', stage: 'all', matchScope: 'all', month: '', dateFrom: '', dateTo: '',
           country: '', q: '', status: '', showScheduled: false, sgf: false, sort: 'date_desc',
         });
         renderYearControls();
@@ -606,6 +616,7 @@
       if (key === 'category') { state.category = ''; populateTournamentOptions(); }
       else if (key === 'tournament') state.tournament = '';
       else if (key === 'stage') state.stage = 'all';
+      else if (key === 'matchScope') state.matchScope = 'all';
       else if (key === 'dates') { state.month = ''; state.dateFrom = ''; state.dateTo = ''; }
       else if (key === 'country') state.country = '';
       else if (key === 'status') state.status = '';
@@ -630,6 +641,12 @@
     $('annualStage')?.addEventListener('change', event => {
       const val = event.target.value;
       state.stage = VALID_STAGES.has(val) ? val : 'all';
+      applyFilterChange({push: true, resetPage: true});
+    });
+
+    $('annualMatchScope')?.addEventListener('change', event => {
+      const val = event.target.value;
+      state.matchScope = VALID_MATCH_SCOPES.has(val) ? val : 'all';
       applyFilterChange({push: true, resetPage: true});
     });
 
@@ -705,7 +722,7 @@
 
     $('annualReset')?.addEventListener('click', () => {
       Object.assign(state, {
-        category: '', tournament: '', stage: 'all', month: '', dateFrom: '', dateTo: '',
+        category: '', tournament: '', stage: 'all', matchScope: 'all', month: '', dateFrom: '', dateTo: '',
         country: '', q: '', status: '', showScheduled: false, sgf: false, sort: 'date_desc',
         pageSize: DEFAULT_PAGE_SIZE,
       });

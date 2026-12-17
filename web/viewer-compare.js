@@ -123,7 +123,7 @@
     wrap.innerHTML = state.players.map(p => `
       <span class="compare-chip">
         ${flagHtml(p)}
-        <span>${E(p.name_zh || p.id)}</span>
+        <span>${E(p.name_zh || p.id)}</span>${window.GoViewerDeceased.badge(p)}
         <button type="button" class="compare-chip-rm" data-rm="${E(p.id)}" aria-label="移除 ${E(p.name_zh || p.id)}">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
       </span>
     `).join('');
@@ -170,7 +170,7 @@
       const wr = p.by_category?.world_all;
       const strength = p.opponent_strength;
       return `<tr>
-        <td><a class="compare-leader-player" href="player.html?id=${encodeURIComponent(p.id)}">${flagHtml(p)}<span>${E(p.name_zh)}</span></a></td>
+        <td><a class="compare-leader-player" href="player.html?id=${encodeURIComponent(p.id)}">${flagHtml(p)}<span>${E(p.name_zh)}</span></a>${window.GoViewerDeceased.badge(p)}</td>
         <td class="col-num">${ov.total}</td>
         <td class="col-num">${ov.wins}</td>
         <td class="col-num">${ov.losses}</td>
@@ -359,7 +359,7 @@
         return `<tr>
         <td>${flagHtml(p)} ${E(p.name_zh)}</td>
         ${Object.keys(codes).map(code => {
-          const b = p.by_country?.[code];
+          const b = window.GoViewerFlags.opponentRegions(p.by_country, p.by_association_country)?.[code];
           return `<td class="col-num">${decidedHtml(b)}</td>`;
         }).join('')}
         ${hasMainArena ? `<td>${region ? `<span class="arena-warn-badge">${region}国内赛事 ${arena.games}/${arena.total} 局</span>` : '—'}</td>` : ''}
@@ -712,6 +712,10 @@
       };
     });
   }
+
+  window.addEventListener('go:opponent-region-basis-changed', () => {
+    if (lastPayload) renderRegions(lastPayload.players);
+  });
 
   window.addEventListener('DOMContentLoaded', () => {
     window.GoViewerTheme?.init?.();

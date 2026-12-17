@@ -1938,7 +1938,7 @@
         const noColor = !winnerColor && !loserColor;
         const isDecided = Boolean(winId);
         return `<div class="prelim-match${noColor ? ' prelim-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
-          <span class="prelim-match-date">${date}</span>
+          <span class="prelim-match-date">${date}${M.unofficialBadge('', m.statistics_scope)}</span>
           ${playerCell(winner, isDecided, false)}
           ${colorCell(winnerColor)}
           <span class="prelim-method" title="${esc(method)}">${esc(method)}</span>
@@ -2028,7 +2028,7 @@
         const noColor = !winnerColor && !loserColor;
         const isDecided = Boolean(winId);
         return `<div class="main-list-match${noColor ? ' main-list-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-object-table="matches" data-object-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
-          <span class="main-list-match-date">${date}</span>
+          <span class="main-list-match-date">${date}${M.unofficialBadge('', m.statistics_scope)}</span>
           ${playerCell(winner, isDecided, false)}
           ${colorCell(winnerColor)}
           <span class="main-list-method" title="${esc(method)}">${esc(method)}</span>
@@ -2511,7 +2511,7 @@
           const winFlag = hasWinner && winner.nationality ? getFlagSvg(winner, game) : '';
           const winName = hasWinner ? (winner.name_zh || '—') : '—';
           const resultText = hasWinner ? M.winnerLabel(game)
-            : (status === 'no_result' || status === 'scheduled' ? M.statusLabel(game) : '—');
+            : (status === 'pending' ? '—' : M.matchResult(game));
           const foxArchive = allData[currentEditionId]?.tournament?.id === 'fox_popularity_open';
           const label = foxArchive ? M.foxArchiveGameLabel(game) : M.seriesGameLabel(game, i);
           const codeNote = !foxArchive && game.bracket_code && !/^GAME-\d+$/i.test(game.bracket_code) ? `${game.bracket_code} · ` : '';
@@ -3036,12 +3036,12 @@
         const matchCode = extra.finalTitle || (isThirdPlace ? '季军战'
           : gameNumber === null ? (m.draw_group || m.bracket_code || '对局' + (m.match_number || ''))
           : M.seriesGameLabel(m, gameNumber));
-        const statusPill = !isSeries && !hasWinner && (status === 'no_result' || status === 'scheduled')
+        const statusPill = !isSeries && !hasWinner && (M.isDraw(m) || status === 'no_result' || status === 'scheduled')
           ? `<span class="match-status-pill">${esc(M.statusLabel(m))}</span>` : '';
         const quickEdit = !isSeries ? quickEditButton(m) : '';
         const detailsBtn = !isSeries
           ? '<button class="match-details-btn" type="button" aria-label="查看对局详情">详情</button>' : '';
-        card.innerHTML = `<div class="match-top-bar"><span class="match-code">${esc(matchCode)}</span>${statusPill}
+        card.innerHTML = `<div class="match-top-bar"><span class="match-code">${esc(matchCode)}</span>${M.unofficialBadge('', m.statistics_scope)}${statusPill}
           ${extra.finalsScore ? `<strong class="finals-score${extra.finalsScore.length > 6 ? ' is-long' : ''}">${esc(extra.finalsScore)}</strong>` : `<span class="match-date">${gameDateHtml(m)}${!publicMode && M.dateConflictInEdition(m, allData[currentEditionId]) ? ' 待核' : ''}</span>`}${detailsBtn}</div>
           ${players.map(row).join('')}
           ${isSeries && !extra.finalsScore ? `<div class="match-bottom-bar series-footer">${seriesMarks(m)}<span class="series-actions"></span></div>`
@@ -3716,8 +3716,8 @@
           p1Score = m.player_scores?.[0] ?? (isP1Win ? wScore : (isP2Win ? lScore : ''));
           p2Score = m.player_scores?.[1] ?? (isP2Win ? wScore : (isP1Win ? lScore : ''));
         } else {
-          p1Score = isP1Win ? M.winnerLabel(m) : '';
-          p2Score = isP2Win ? M.winnerLabel(m) : '';
+          p1Score = isP1Win ? M.winnerLabel(m) : M.isDraw(m) ? M.matchResult(m) : '';
+          p2Score = isP2Win ? M.winnerLabel(m) : M.isDraw(m) ? M.matchResult(m) : '';
         }
 
         const p1Origin = originBadgeHtml(p1, detailOptions.originMap);
@@ -3735,7 +3735,7 @@
             <td class="wiki-score-td ${isP1Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p1Src || esc(p1Score)}</td>${stoneBox(m,p1,'td')}
           </tr>
           <tr class="wiki-player-row ${isP2Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
-            <td class="wiki-name-td">${p2.id ? getFlagSvg(p2, m) : ''}<span class="wiki-pname">${eventPlayerName(p2, p2Name, m)}</span>${p2Origin}${p2Dst}</td>
+            <td class="wiki-name-td">${p2.id ? getFlagSvg(p2, m) : ''}<span class="wiki-pname">${eventPlayerName(p2, p2Name, m)}</span>${p2Origin}${p2Dst}${M.unofficialBadge('', m.statistics_scope)}</td>
             <td class="wiki-score-td ${isP2Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p2Src || esc(p2Score)}</td>${stoneBox(m,p2,'td')}
           </tr>
         `;
@@ -4105,7 +4105,7 @@
               const winnerName = winnerPlayer?.name_zh || '—';
               const resultNote = winnerId
                 ? (isSeries && m.series_score ? m.series_score : M.winnerLabel(m))
-                : (status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : '');
+                : (status === 'pending' ? '' : M.matchResult(m));
 
               const p1Win = Boolean(winnerId && p1?.id === winnerId);
               const p2Win = Boolean(winnerId && p2?.id === winnerId);
@@ -4891,13 +4891,13 @@ window.showPlayer = function(playerNameOrId) {
             ? (summaryOnly ? '对阵概览 · ' + esc(M.dateLabel(g.date))
               : `番棋概览（比分 ${esc(m.series_score || '')}）· ${esc(M.dateLabel(g.date))}`)
             : `${foxArchive ? esc(M.foxArchiveGameLabel(g)) : esc(M.seriesGameLabel(g, options.gameNumber ?? i))} · ${esc(M.dateLabel(g.date))}${!publicMode && M.dateConflictInEdition(g, data) ? ' · 日期待核' : ''}`;
-          return `<article class="game-detail"><h4>${heading}</h4>
+          return `<article class="game-detail"><h4>${heading}${M.unofficialBadge('', g.statistics_scope)}</h4>
             <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a, g) : ''}${esc(M.participantDisplayName(a) || '待定')}${M.matchRankHtml(g, a, 'games')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b, g) : ''}${esc(M.participantDisplayName(b) || '待定')}${M.matchRankHtml(g, b, 'games')}</p>
             <p>比赛状态：${esc(special ? outcome.label : M.statusLabel(g))}${M.matchStatus(g)==='no_result'?'（不记录胜者）':''}</p>
-            <p>${special ? `赛果：${esc(outcome.label)}` : M.isNoResult(g) ? '赛果：无胜负' : `胜者：${esc(g.winner?.name_zh || '待定')} · ${esc(M.matchResult(g, {full: true}))}`}</p>
+            <p>${special ? `赛果：${esc(outcome.label)}` : !M.winnerId(g) ? `赛果：${esc(M.matchResult(g))}` : `胜者：${esc(g.winner?.name_zh || '待定')} · ${esc(M.matchResult(g))}`}</p>
             ${!publicMode && g.result_format_status === 'color_conflict' ? '<p class="game-note">赛果文字的黑白与胜者记录不一致，待核查。</p>' : ''}
             ${!publicMode && g.result_note ? `<p class="game-note">附注：${esc(g.result_note)}</p>` : ''}
-            ${g.moves_count || g.result_type ? `<p>${[g.moves_count ? `手数：${esc(g.moves_count)}` : '', g.result_type ? `结果：${esc(g.result_type)}` : ''].filter(Boolean).join(' · ')}</p>` : ''}
+            ${g.moves_count ? `<p>手数：${esc(g.moves_count)}</p>` : ''}
             ${editButton('matches', g.id, '编辑本局记录与赛果')}
             ${quickEditButton(g)}
             ${summaryOnly && !exactGames.length ? '<p class="game-note">逐局记录尚未核实，不将对阵概览当作一局棋。</p>' :

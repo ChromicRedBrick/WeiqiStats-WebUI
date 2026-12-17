@@ -15,7 +15,8 @@
   const formatRate = value => value == null ? '—' : formatPercent.format(value);
   const normalize = value => String(value || '').normalize('NFKC').toLowerCase();
   const recent = (a, b) => (b.last_date || '').localeCompare(a.last_date || '');
-  const byCompleted = (a, b) => b.completed - a.completed || b.total - a.total || b.summary_only - a.summary_only;
+  const byCompleted = (a, b) => b.completed - a.completed || b.total - a.total
+    || (b.unofficial_uncounted || 0) - (a.unofficial_uncounted || 0) || b.summary_only - a.summary_only;
   const sorts = {
     total: byCompleted,
     wins: (a, b) => b.a_wins - a.a_wins,
@@ -66,9 +67,13 @@
 
   function opponentRow(opponent) {
     const name = E(playerName(opponent));
-    const identity = opponent.known ? `<a href="${pairLink(opponent, opponent.total ? 'games' : 'series')}">${name}</a>` : name;
+    const unoffUncounted = opponent.unofficial_uncounted || 0;
+    const identity = opponent.known ? `<a href="${pairLink(opponent, (opponent.total || unoffUncounted) ? 'games' : 'series')}">${name}</a>` : name;
     const notes = outcomes.filter(([key]) => opponent[key]).map(([key, label]) =>
       `<span>${label} ${formatNumber.format(opponent[key])}</span>`);
+    if (unoffUncounted) {
+      notes.push(`<span>${opponent.total ? '非正式（不计战绩）' : '仅非正式（不计战绩）'} ${formatNumber.format(unoffUncounted)}</span>`);
+    }
     if (opponent.summary_only) {
       const text = `仅有系列赛摘要 ${formatNumber.format(opponent.summary_only)}`;
       notes.push(opponent.known ? `<span><a href="${pairLink(opponent, 'series')}">${text}</a></span>` : `<span>${text}</span>`);
@@ -76,7 +81,7 @@
     return `<tr role="row">
       <th role="rowheader" scope="row"><div class="opponents-name">
         ${opponent.nationality ? flags.html(opponent) : ''}
-        <div>${identity}${M.currentRankHtml(opponent, 'games')}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
+        <div>${identity}${M.currentRankHtml(opponent, 'games')}${window.GoViewerDeceased.badge(opponent)}${opponent.default_kiin ? `<small>${E(opponent.default_kiin)}</small>` : ''}</div>
       </div></th>
       <td role="cell" data-mobile-label="已完成">${formatNumber.format(opponent.completed)}</td>
       <td role="cell" data-mobile-label="有记录">${formatNumber.format(opponent.total)}</td>
@@ -112,7 +117,7 @@
   function renderOverview(player) {
     const name = playerName(player);
     const title = `${name}的历史交锋`;
-    $('Title').innerHTML = `${player.nationality ? flags.html(player) : ''}<span>${E(title)}</span>`;
+    $('Title').innerHTML = `${player.nationality ? flags.html(player) : ''}<span>${E(title)}</span>${window.GoViewerDeceased.badge(player)}`;
     document.title = `${title} · 经纬·WeiqiStats`;
     let wins = 0, losses = 0, completed = 0;
     for (const item of items) {

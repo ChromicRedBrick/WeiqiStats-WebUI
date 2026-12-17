@@ -48,6 +48,27 @@
     const rank = String(player?.default_rank ?? '').trim();
     return current || (rank === '—' ? '' : formatRank(rank));
   }
+  // 跳段不要求逐级齐全。仅隐藏同一授段体系内已由正式履历覆盖的月榜。
+  function visibleRankHistory(player) {
+    const history = player.rank_history || [];
+    const systems = new Map();
+    for (const row of history) {
+      if (row.rank_system === 'amateur' || !row.authority || !row.date) continue;
+      if (!systems.has(row.authority)) systems.set(row.authority, {ranks: new Set(), observed: new Set()});
+      const system = systems.get(row.authority);
+      if (row.kind === 'entry' || row.kind === 'promotion') {
+        system.ranks.add(row.dan);
+        if (row.kind === 'entry') system.entry = true;
+      } else if (row.kind === 'observation') {
+        system.observed.add(row.dan);
+      }
+    }
+    for (const system of systems.values()) {
+      system.complete = system.entry && [...system.observed].every(dan => system.ranks.has(dan));
+    }
+    return history.filter(row => row.kind !== 'observation' || row.rank_system === 'amateur'
+      || !row.date || !systems.get(row.authority)?.complete);
+  }
   function currentRankHtml(player, scope) {
     const rank = currentRankLabel(player);
     if (!rank) return '';
@@ -787,9 +808,15 @@
   const isNoResult = m => resultMethod(m) !== 'draw' && (resultMethod(m) === 'no_result' ||
     m.match_status === 'no_result' || resultTokens(m, /无胜负|無勝負|无结果|無結果|no result|no_result/));
   const isDraw = m => resultMethod(m) === 'draw' || (!isNoResult(m) && resultTokens(m, /和棋|和局|平局|draw|jigo|持碁/i));
+  const drawLabel = m => /^(无胜负|無勝負)$/.test(String(m.result_detail || m.result_type || '').trim()) ? '无胜负' : '和棋';
   const isForfeit = m => ['forfeit', 'walkover'].includes(resultMethod(m)) || (
     !['resignation', 'points', 'timeout', 'penalty', 'draw', 'no_result'].includes(resultMethod(m)) &&
     resultTokens(m, /弃权|棄權|不战|不戰|不戦|walkover/i));
+  const isWalkover = m => resultMethod(m) === 'walkover' || resultTokens(m, /不[战戰戦]|walkover/i);
+  const forfeitOutcomeLabel = (m, won) => {
+    const walkover = isWalkover(m);
+    return won ? (walkover ? '不战胜' : '对手弃权胜') : (walkover ? '不战负' : '弃权负');
+  };
   const STATUS_LABELS = {scheduled:'待赛', decided:'有胜负', no_result:'无胜负', pending:'赛果待补'};
   const pendingLabel = () => isPublicMode() ? '待定' : '赛果待补';
   const matchStatus = m => isNoResult(m) ? 'no_result'
@@ -797,7 +824,7 @@
     : m.match_status === 'scheduled' ? 'scheduled' : 'pending';
   const statusLabel = m => {
     const status = matchStatus(m);
-    if (isDraw(m)) return '和棋';
+    if (isDraw(m)) return drawLabel(m);
     if (status === 'pending') return pendingLabel();
     return {scheduled: '待赛', decided: '有胜负', no_result: '无胜负'}[status];
   };
@@ -812,11 +839,44 @@
     const known = winner && players.some(p => p?.id === winner);
     return players.map(p => !known || !p?.id ? '' : p.id === winner ? 'winner' : 'loser');
   }
-  const shortenTimeoutText = text => String(text || '')
-    .replace(/^((?:执)?[黑白])(?:棋方|棋|方)?因对手超时获胜/, (_, color) => `${color.replace(/^执/, '')}对手超时胜`)
-    .replace(/因对手超时获胜/g, '对手超时胜');
-  function matchResult(m, options) {
-    if (isDraw(m)) return '和棋';
+  const resultColor = /^(?:执)?([黑白])(?:棋方|棋|方)?/;
+  function formatAdjudicatedResult(text) {
+    const raw = String(text || '').trim();
+    const body = raw.replace(resultColor, '');
+    const cause = /^(?:因)?(?:对手)?(超[时時]|[弃棄][权權]|犯[规規]|[违違][规規]|不[战戰戦])(?:获|獲)?[胜勝]$/.exec(body)?.[1];
+    if (!cause) return raw;
+    const color = raw.match(resultColor)?.[1] || '';
+    if (cause.startsWith('不')) return color + '不战胜';
+    return color + '对手' + (cause.startsWith('超') ? '超时' : /[弃棄]/.test(cause) ? '弃权' : '犯规') + '胜';
+  }
+  function winText(m) {
+    const detail = String(m.result_detail || '').trim();
+    const type = String(m.result_type || '').trim();
+    const generic = value => /^(?:胜|获胜|胜法未载|—)?$/.test(value.replace(resultColor, ''));
+    let text = detail || type;
+    if (generic(text)) {
+      const color = text.match(resultColor)?.[1] || '';
+      const method = resultMethod(m);
+      const fallback = isForfeit(m) ? forfeitOutcomeLabel(m, true)
+        : ({timeout: '对手超时胜', time: '对手超时胜', penalty: '对手犯规胜'})[method];
+      const specific = !generic(type) ? type : fallback;
+      if (specific) text = (resultColor.test(specific) ? '' : color) + specific;
+    }
+    const label = formatAdjudicatedResult(text);
+    // 旧记录有时只在结果类型中保留“不战”，两字段与循环圈采用同一判定。
+    if (isForfeit(m) && /^(?:对手弃权胜|不战胜|弃权|不战|walkover)$/i.test(label.replace(resultColor, ''))) {
+      return (label.match(resultColor)?.[1] || '') + forfeitOutcomeLabel(m, true);
+    }
+    return label;
+  }
+  function playerResultDetail(outcome) {
+    const detail = String(outcome?.detail || '').trim();
+    if (!detail || !['win', 'loss'].includes(outcome?.key)) return detail;
+    const label = formatAdjudicatedResult(detail).replace(resultColor, '').replace(/获胜$/, '胜');
+    return outcome.key === 'loss' ? label.replace(/^(?:因)?(?:对手)+/, '').replace(/胜$/, '负') : label;
+  }
+  function matchResult(m) {
+    if (isDraw(m)) return drawLabel(m);
     switch (matchStatus(m)) {
       case 'no_result': return '无胜负';
       case 'scheduled': return '待赛';
@@ -826,12 +886,9 @@
     if ((m.isSeries || m.series_score) && (!detail || detail === '胜' || detail === `${m.series_score} 胜出`)) {
       return `${m.series_score} 胜出`;
     }
-    const text = detail || m.result_type;
-    return (options?.full ? text : shortenTimeoutText(text)) || '—';
+    return winText(m) || '—';
   }
-  const winnerLabel = m => !m.winner?.id ? ''
-    : (m.isSeries || m.series_score) && (!m.result_detail || m.result_detail === '胜') ? `${m.series_score} 胜出`
-    : shortenTimeoutText(String(m.result_detail || m.result_type || '胜').replace(/^(?:执)?[黑白](?:棋方|棋|方)?/,'')) || '胜';
+  const winnerLabel = m => !winnerId(m) ? '' : matchResult(m).replace(resultColor, '').replace(/^—$/, '胜') || '胜';
   const editionPlayers = data => (data.roster || collectPlayers({edition:data})).slice().sort((a,b)=>a.name_zh.localeCompare(b.name_zh,'zh-CN'));
   const isGroupedPlayerLabel = player => /^(?:(?:[韩韓中日台]|韩国|中国|日本|外援)\s*\d+[-－—]\d+|台第[一二三四五六七八九十]+位|日大三冠)$/.test(player?.name_zh || '');
   function mainStagePlayers(data) {
@@ -1069,7 +1126,7 @@
           : `${dateLabel(subgames[0].date)} ～ ${dateLabel(subgames.at(-1).date)}`,
         next_match_id: winner.id ? finalId : '', subgames,
         tooltip: `${decider ? '挑战者决定战' : '半决赛番棋'} (${score})${round?.series_advantage_note ? ' · ' + round.series_advantage_note : ''}${round?.date_range ? ' · ' + round.date_range : ''}\n` +
-          subgames.map((g, k) => `${seriesGameLabel(g, k)} (${dateLabel(g.date)}): ${g.winner?.name_zh || '胜者待定'} · ${shortenTimeoutText(g.result_detail || g.result_type) || '—'}`).join('\n')
+          subgames.map((g, k) => `${seriesGameLabel(g, k)} (${dateLabel(g.date)}): ${g.winner?.name_zh || '胜者待定'} · ${formatAdjudicatedResult(g.result_detail || g.result_type) || '—'}`).join('\n')
       };
     });
   }
@@ -1111,9 +1168,9 @@
       const status = matchStatus(g);
       const won = samePlayer(g.winner, first);
       const known = participants(g).some(p => samePlayer(p, first)) && participants(g).some(p => samePlayer(p, g.winner));
-      const label = status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛'
+      const label = isDraw(g) || status === 'no_result' ? matchResult(g) : status === 'scheduled' ? '待赛'
         : status === 'decided' && known ? (won ? '胜' : '负') : pendingLabel();
-      const symbol = status === 'no_result' ? '—' : status === 'scheduled' ? '…'
+      const symbol = label === '和棋' ? '和' : label === '无胜负' ? '—' : status === 'scheduled' ? '…'
         : status === 'decided' && known ? (won ? '○' : '×') : '?';
       const dateStr = dateKey(g.date);
       const dateNote = dateStr ? ` (${dateStr})` : '';
@@ -3400,12 +3457,14 @@
     const color = filters.color || 'all';
     const outcome = filters.outcome || 'all';
     const sgfOnly = Boolean(filters.sgfOnly);
+    const year = Number(filters.year);
     const sort = filters.sort === 'asc' ? 'asc' : 'desc';
     return (rows || []).filter(row => {
       if (category !== 'all' && row.category !== category) return false;
       if (color === 'unknown' ? row.color !== '' : (color !== 'all' && row.color !== color)) return false;
       if (outcome === 'forfeit' ? !row.outcome?.forfeit : outcome !== 'all' && row.outcome?.key !== outcome) return false;
       if (sgfOnly && !row.hasSgf) return false;
+      if (year && Number(row.dateKey?.slice(0, 4) || row.year) !== year) return false;
       if (query) {
         const hay = [row.opponent?.name_zh, row.tournament, row.editionMeta, row.roundName, row.displayRound, row.date]
           .filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase();
@@ -3454,17 +3513,15 @@
       const winner = side(match.winner_id, match.winner);
       const review = {key: 'review', label: '统计待核', detail: ''};
       if (['series', 'unit_uncertain'].includes(match.result_unit) || match.result_format_status === 'color_conflict') return review;
-      if (isDraw(match)) return winner.id || winner.name ? review : {key: 'draw', label: '和棋', detail: ''};
+      if (isDraw(match)) return winner.id || winner.name ? review : {key: 'draw', label: drawLabel(match), detail: ''};
       if (!winner.id && !winner.name) return review;
       const won = isPlayer(winner);
       const canon = id => idAliases[id] || id;
       if (!won && winner.id && canon(winner.id) !== canon(opponent.id)) return review;
       if (isForfeit(match)) {
         if ((!opponent.id && !opponent.name) || isPlayer(opponent)) return review;
-        const walkover = resultMethod(match) === 'walkover' || /不战|不戰|不戦|walkover/i.test(
-          [match.result_detail, match.result_type].filter(Boolean).join(' '));
         const label = won ? '胜' : '负';
-        return {key: won ? 'win' : 'loss', label, detail: (walkover ? '不战' : '弃权') + label, forfeit: true};
+        return {key: won ? 'win' : 'loss', label, detail: forfeitOutcomeLabel(match, won), forfeit: true};
       }
       return {key: won ? 'win' : 'loss', label: won ? '胜' : '负',
         detail: winnerLabel(singleGamePresentation(match))};
@@ -3586,12 +3643,12 @@
       ? '<span class="unofficial-badge" aria-label="非正式">非正式</span>' : '';
   }
 
-  const api = {countsForRecord, listedTournament, unofficialBadge, matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+  const api = {winText, playerResultDetail, countsForRecord, listedTournament, unofficialBadge, matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, visibleRankHistory, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
     isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
-    matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, isNationalGames, nationalGamesProjects, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, shortenTimeoutText, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
-    matchStatus, statusLabel, STATUS_LABELS, winnerId, matchPlayerOutcomes, hydrateSnapshot};
+    matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, isNationalGames, nationalGamesProjects, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, formatAdjudicatedResult, isForfeit, forfeitOutcomeLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
+    isDraw, isWalkover, matchStatus, statusLabel, STATUS_LABELS, winnerId, matchPlayerOutcomes, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerModel = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -497,7 +497,7 @@
         <td class="players-col-country"><span class="players-country-box">${flagHtml}</span></td>
         <td class="players-name-cell">
           <div class="players-name-main">
-            <a class="players-name-link" href="${E(href)}">${highlightText(item.nameZh || item.id, q)}</a>
+            <a class="players-name-link" href="${E(href)}">${highlightText(item.nameZh || item.id, q)}</a>${window.GoViewerDeceased.badge(item.raw)}
             ${subName ? `<span class="players-name-sub">${highlightText(subName, q)}</span>` : ''}
           </div>
           ${state.filters.sort.startsWith('entry_') ? `<span class="players-name-sub">入段 ${item.entryDate || '—'}</span>` : ''}

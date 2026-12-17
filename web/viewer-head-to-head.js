@@ -210,7 +210,7 @@
     return `
       <div class="h2h-player-identity">
         ${region?.file || player.default_kiin ? `<span class="h2h-player-flag">${flag(player)}</span>` : ''}
-        <strong data-player-name="${side}">${link}${M.currentRankHtml(player, 'profiles')}</strong>
+        <strong data-player-name="${side}">${link}${M.currentRankHtml(player, 'profiles')}${window.GoViewerDeceased.badge(player)}</strong>
       </div>
       ${meta ? `<p class="h2h-player-meta">${E(meta)}</p>` : ''}
       <button type="button" class="btn h2h-player-change" data-change="${side}" aria-label="${E(changeLabel)}"
@@ -357,7 +357,7 @@
       const tone = winner ? item.winner_side : 'nr';
       const glyph = item.winner_side === 'a' ? mono.a : item.winner_side === 'b' ? mono.b : '—';
       const twoCharCls = Array.from(glyph).length > 1 ? ' is-two-char' : '';
-      const outcome = winner ? `${winner} 胜` : item.outcome === 'no_result' ? '无胜负' : '和棋';
+      const outcome = winner ? `${winner} 胜` : item.result_text || item.outcome_label || '—';
       const tip = [dateText(item), editionText(item), outcome].filter(Boolean).join(' · ');
       return `<span class="recent-form-dot h2h-dot--${tone}${twoCharCls}" role="img" title="${E(tip)}" aria-label="${E(tip)}">${E(glyph)}</span>`;
     }).join('');
@@ -393,9 +393,16 @@
     ].filter(([key]) => summary[key] > 0).map(([key, label, unit]) =>
       `<li data-special="${key}">${label} ${number(summary[key])} ${unit}</li>`).join('');
     const trend = new URLSearchParams({tab: 'trend', players: [a, b].join(','), system: 'goratings', mode: 'multi-rating'});
+    const cov = payload.coverage || {};
+    const onlyUncounted = !summary.completed_games && cov.unofficial_uncounted > 0;
+    const emptyNote = onlyUncounted
+      ? `<p class="h2h-empty-score">仅收录非正式对局 ${number(cov.unofficial_uncounted)} 局，不计入正式交锋胜负</p>`
+      : summary.decided === 0 && cov.unofficial_uncounted > 0
+        ? `<p class="h2h-empty-score">暂无可计入交锋的胜负记录（另有非正式对局 ${number(cov.unofficial_uncounted)} 局）</p>`
+        : '<p class="h2h-empty-score">尚无已完成的单局交锋</p>';
     dom.summaryDetails.innerHTML = `
       ${resultBar([['a', summary.a_wins], ['b', summary.b_wins]], 'h2h-bar')}
-      ${summary.completed_games ? '' : '<p class="h2h-empty-score">尚无已完成的单局交锋</p>'}
+      ${summary.completed_games ? '' : emptyNote}
       ${special ? `<ul class="h2h-special" aria-label="其他交锋记录">${special}</ul>` : ''}
       <div class="h2h-summary-footer">
         ${recentFormHtml(payload.recent_games || [], a, b)}
@@ -615,9 +622,9 @@
       ? `<p class="h2h-review">待核：${E((item.review_labels || []).join('；') || '需人工确认')}</p>` : '';
     const protect = !isPublic && item.protected
       ? '<span class="h2h-badge h2h-badge-protect" title="已锁定记录，按现有赛果展示">保留</span>' : '';
-    const detail = M.shortenTimeoutText(String(item.result_text || '').trim());
+    const detail = M.winText({...item, result_detail: item.result_text || item.result_detail});
     const genericWin = /^(?:(?:执)?[黑白](?:棋方|棋|方)?)?(?:胜|获胜)$|^胜法未载$/.test(detail);
-    const result = item.outcome === 'win'
+    const result = ['win', 'forfeit'].includes(item.outcome)
       ? (!detail || genericWin ? (item.result_method_label || '—') : detail)
       : ['no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
         ? item.outcome_label : (detail || item.outcome_label || '—');
@@ -777,9 +784,14 @@
     const notes = coverage.notes || [];
     const list = notes.map(note => `<li data-note="${E(note.key)}"><strong>${E(note.label)}：${number(note.count)}</strong>
       <span>${E(note.detail)}</span></li>`).join('');
+    const unoffParts = [];
+    if (coverage.unofficial_counted) unoffParts.push(`计入官方战绩的非正式对局 ${number(coverage.unofficial_counted)} 局`);
+    if (coverage.unofficial_uncounted) unoffParts.push(`不计战绩的非正式对局 ${number(coverage.unofficial_uncounted)} 局`);
+    const unoffText = unoffParts.length ? `含${unoffParts.join('、')}。`
+      : coverage.unofficial ? `含非正式对局 ${number(coverage.unofficial)} 局。` : '';
     dom.notes.innerHTML = `
       <h2 id="h2hNotesTitle">资料说明</h2>
-      <p class="h2h-section-note">${coverage.unofficial ? `含非正式对局 ${number(coverage.unofficial)} 局。` : ''}胜率按有胜负的对局计算；番棋总比分单列。</p>
+      <p class="h2h-section-note">${unoffText}胜率按有胜负的对局计算；番棋总比分单列。</p>
       ${list ? `<ul class="h2h-note-list">${list}</ul>` : ''}`;
   }
 

@@ -61,7 +61,8 @@
       for (const [key, label] of Object.entries(tiers)) push('赛事分类', name, label, player.by_tier[key], meta);
       for (const [key, label] of Object.entries(keys)) push('赛事类别', name, label, player.by_category[key], meta);
       for (const [key, label] of Object.entries(color)) push('黑白', name, label, player.by_color[key], meta);
-      for (const [key, bucket] of Object.entries(player.by_country)) push('对手地区', name, nation(key), bucket, meta);
+      const regions = window.GoViewerFlags.opponentRegions(player.by_country, player.by_association_country);
+      for (const [key, bucket] of Object.entries(regions || {})) push('对手地区', name, nation(key), bucket, meta);
       if (player.main_arena) push('主战场', name, nation(player.main_arena.code), {total: player.main_arena.games},
         {...meta, note: '共 ' + player.main_arena.total + ' 局'});
       for (const month of player.by_month) push('月份', name, month.month + '月', month, meta);

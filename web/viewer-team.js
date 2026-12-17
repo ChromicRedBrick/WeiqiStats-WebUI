@@ -242,24 +242,17 @@
     return '';
   }
 
-  function conciseResult(match) {
-    if (!match) return '—';
-    if (M.matchStatus(match) !== 'decided') return M.matchResult(match);
-    return M.shortenTimeoutText(String(match.result_detail || match.result_type || '胜').replace(/^(?:执)?[黑白](?:棋方|棋|方)?/, '')) || '胜';
-  }
+  const relayStatus = g => g.isDraw ? M.matchResult(g.match) : g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : pendingText();
 
   function formatNongshimResult(g) {
     if (!g) return {text: '—', html: '<span>—</span>'};
     if (!g.isDecided) {
-      const text = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : pendingText();
+      const text = relayStatus(g);
       return {text, html: `<span>${esc(text)}</span>`};
     }
-    const rawDetail = M.shortenTimeoutText(g.match?.result_detail || '');
-    const colorLabel = g.color === 'black' ? '黑'
-      : g.color === 'white' ? '白'
-      : (/^(?:执)?黑/.test(rawDetail) ? '黑' : /^(?:执)?白/.test(rawDetail) ? '白' : '');
-    const core = /^(?:执)?[黑白](?:棋方|棋|方)(?:因对手|不战)/.test(rawDetail)
-      ? rawDetail : colorLabel + (g.conciseResult || '胜');
+    const detail = M.winText(g.match || {}) || M.formatAdjudicatedResult(g.conciseResult) || '胜';
+    const colorLabel = g.color === 'black' ? '黑' : g.color === 'white' ? '白' : '';
+    const core = /^(?:执)?[黑白]/.test(detail) ? detail.replace(/^执/, '') : colorLabel + detail;
     const moves = g.movesCount ? `${g.movesCount}手` : '';
     const text = [core, moves].filter(Boolean).join(' · ');
     const html = `${stoneHtml(g.color)}<span>${esc(core)}${moves ? `<span class="nongshim-detail-moves"> · ${esc(moves)}</span>` : ''}</span>`;
@@ -296,10 +289,10 @@
       const teamsPart = [g.team1?.name_zh, g.team2?.name_zh].filter(Boolean).join(' 对 ');
       return `第${g.tieNumber}局${datePart}：${teamsPart ? `${teamsPart} · ` : ''}待赛`;
     }
-    if (g.isNoResult || g.isPending) {
+    if (!g.isDecided) {
       const p1 = g.player1?.name_zh || g.team1?.name_zh || '—';
       const p2 = g.player2?.name_zh || g.team2?.name_zh || '—';
-      const stateText = g.isNoResult ? '无胜负' : pendingText();
+      const stateText = relayStatus(g);
       return `第${g.tieNumber}局${datePart}：${p1} 对 ${p2} · ${stateText}${g.hasSgf ? ' · 有棋谱' : ''}`;
     }
     const colorPart = g.color ? `（执${g.color === 'black' ? '黑' : '白'}）` : ' ';
@@ -358,7 +351,8 @@
       const isNoResult = status === 'no_result';
       const isScheduled = status === 'scheduled';
       const isPending = status === 'pending';
-      const isDecided = !isNoResult && !isScheduled && !isPending;
+      const isDraw = M.isDraw(match);
+      const isDecided = status === 'decided' && !isDraw;
       const pair = M.participants(match);
       const hasSgf = Boolean(match.sgf?.present);
 
@@ -374,7 +368,7 @@
           winnerTeam: null, loserTeam: null, winnerPlayer: null, loserPlayer: null,
           date: match.date || '', color: '', conciseResult: M.matchResult(match),
           movesCount: match.moves_count || null, hasSgf,
-          isNoResult, isPending, isScheduled, isDecided: false,
+          isDraw, isNoResult, isPending, isScheduled, isDecided: false,
           streak: 0, streakId: 0, streakStart: false, streakLength: 0, endsStreak: 0,
           isFinalDecider: false, isChampionStreak: false
         };
@@ -404,7 +398,7 @@
         player1: winnerPlayer, player2: loserPlayer,
         winnerTeam, loserTeam, winnerPlayer, loserPlayer,
         date: match.date || '', color,
-        conciseResult: conciseResult(match),
+        conciseResult: M.winnerLabel(match) || M.matchResult(match),
         movesCount: match.moves_count || null, hasSgf,
         isNoResult: false, isPending: false, isScheduled: false, isDecided: true,
         streak: 1, streakId: 0, streakStart: true, streakLength: 1, endsStreak: 0,
@@ -821,7 +815,7 @@
       parts.push(`<div class="nongshim-lane-stage" style="grid-row:1;grid-column:${firstCol}/${endCol}"><strong>${esc(st.title)}</strong>${st.shortRange ? `<span> · ${esc(st.shortRange)}</span>` : ''}</div>`);
     });
 
-    const voidCols = new Set(model.games.filter(g => g.isNoResult || g.isPending || g.isScheduled).map(g => g.gridCol));
+    const voidCols = new Set(model.games.filter(g => !g.isDecided).map(g => g.gridCol));
     const selClass = n => (selectedGame === n ? ' is-game-selected' : '');
 
     for (const g of model.games) {
@@ -832,10 +826,10 @@
         parts.push(`<div class="nongshim-lane-scheduled${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:3/${endRow}"><span>第${g.tieNumber}局 · 待赛</span></div>`);
         continue;
       }
-      if (g.isNoResult || g.isPending) {
+      if (!g.isDecided) {
         const t1 = g.team1 ? teamById.get(g.team1.id) : null;
         const t2 = g.team2 ? teamById.get(g.team2.id) : null;
-        const label = g.isNoResult ? '无胜负' : '待补';
+        const label = g.isPending ? '待补' : relayStatus(g);
         if (t1 && t2 && t1.gridRow !== t2.gridRow) {
           parts.push(`<div class="nongshim-lane-conn is-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" style="grid-column:${c};grid-row:${Math.min(t1.gridRow, t2.gridRow)}/${Math.max(t1.gridRow, t2.gridRow) + 1}" aria-hidden="true"></div>`);
         }
@@ -938,7 +932,7 @@
           </tr>`);
           continue;
         }
-        if (g.isNoResult || g.isPending) {
+        if (!g.isDecided) {
           const p1Html = g.player1 ? `${flag(g.player1, g.match)}${playerBtn(g.player1)}` : esc(g.team1?.name_zh || '—');
           const p2Html = g.player2 ? `${flag(g.player2, g.match)}${playerBtn(g.player2)}` : esc(g.team2?.name_zh || '—');
           const kifu = g.hasSgf
@@ -1107,7 +1101,7 @@
               const g = col.game;
               if (rIdx === 0) {
                 if (!g.isDecided) {
-                  const resLabel = g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : pendingText();
+                  const resLabel = relayStatus(g);
                   return `<td rowspan="${col.spanRows}" class="nongshim-step-cell"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}><span class="nongshim-step-meta">${esc(resLabel)}</span></td>`;
                 }
                 const title = `第${g.tieNumber}局（${M.dateLabel(g.date)}）：${g.winnerPlayer?.name_zh || '—'} 胜 ${g.loserPlayer?.name_zh || '—'}（${M.matchResult(g.match)}）`;
@@ -1486,12 +1480,12 @@
           const marks = (tie.boards || []).map(b => {
             const g = s.matches.get(b.id), status = g ? M.matchStatus(g) : 'pending';
             const winner = g?.winner?.id || g?.winner_id;
-            const symbol = status === 'no_result' ? '—' : status === 'scheduled' ? '…' : status !== 'decided'
+            const symbol = g && M.isDraw(g) ? (M.matchResult(g) === '和棋' ? '和' : '—') : status === 'no_result' ? '—' : status === 'scheduled' ? '…' : status !== 'decided'
               || ![b.team_1_player_id, b.team_2_player_id].includes(winner) ? '?' : winner === b.team_1_player_id ? '○' : '×';
             const unit = data.edition?.id === 'bw_e_6713437973' ? '局' : '台';
             const board = b.board_number ? `${b.board_number}${unit}` : '';
             const captain = b.is_captain === true;
-            const label = `${board ? '第' + board : ''}${captain ? '主将' : ''}：${status === 'no_result' ? '无胜负' : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
+            const label = `${board ? '第' + board : ''}${captain ? '主将' : ''}：${g && (M.isDraw(g) || status === 'no_result') ? M.matchResult(g) : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
             const useText = typeof document !== 'undefined' && document.body?.dataset?.seriesMarkStyle === 'text';
             const markHtml = (symbol === '○' || symbol === '×')
               ? (useText

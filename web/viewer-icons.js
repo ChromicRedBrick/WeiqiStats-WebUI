@@ -1,5 +1,5 @@
 /* @license Lucide 1.91.0, ISC. See assets/icons/Lucide-LICENSE.txt.
- * Only the listed upstream icon paths are included. All UI icons share this entry point.
+ * The manifest distinguishes local paths from the listed upstream icons.
  */
 (function (root) {
   'use strict';

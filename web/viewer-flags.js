@@ -102,10 +102,19 @@
   }
   function associationCountry(value) {
     const name = String(value || '').trim();
-    if (/海峰棋院|台湾棋院|台灣棋院|臺灣棋院|中国围棋会|中國圍棋會|中華職業圍棋協會/.test(name)) return 'TPE';
-    if (/日本棋院|关西棋院|関西棋院/.test(name)) return 'JPN';
+    if (/海峰棋院|台湾棋院|台灣棋院|臺灣棋院|中国围棋会|中國圍棋會|中華職業圍棋協會|中华职业围棋协会/.test(name)) return 'TPE';
+    if (/日本棋院|关西棋院|関西棋院|關西棋院/.test(name)) return 'JPN';
     if (/韩国棋院|韓國棋院/.test(name)) return 'KOR';
     if (/中国围棋协会|中國圍棋協會|中国棋院|中國棋院/.test(name)) return 'CHN';
+    if (/欧洲围棋联盟|歐洲圍棋聯盟|European Go Federation/i.test(name)) return 'EUR';
+    if (/美国围棋协会|美國圍棋協會|American Go Association/i.test(name)) return 'USA';
+    if (/阿根廷围棋协会|阿根廷圍棋協會/.test(name)) return 'ARG';
+    if (/俄罗斯围棋协会|俄羅斯圍棋協會/.test(name)) return 'RUS';
+    if (/香港围棋协会|香港圍棋協會/.test(name)) return 'HKG';
+    if (/巴西围棋协会|巴西圍棋協會/.test(name)) return 'BRA';
+    if (/马来西亚围棋协会|馬來西亞圍棋協會/.test(name)) return 'MAS';
+    if (/新加坡围棋协会|新加坡圍棋協會/.test(name)) return 'SGP';
+    if (/越南围棋协会|越南圍棋協會/.test(name)) return 'VNM';
     return '';
   }
   function dateBounds(value) {
@@ -135,6 +144,9 @@
   function playerCountry(player, match, when) {
     if (!player) return '';
     if (!match) return associationCountry(player.default_kiin);
+    if (player.id && match.opponent?.id === player.id && match.opponentAssociationCountry) {
+      return match.opponentAssociationCountry;
+    }
     if (Array.isArray(match.subgames) && match.subgames.length) {
       const countries = match.subgames.map(game => playerCountry(player, game));
       return countries[0] && countries.every(code => code === countries[0]) ? countries[0] : '';
@@ -268,6 +280,7 @@
     playerCountry, representation, setBasis,
     getBasis: () => basis, loadHistories,
     getOpponentRegionBasis: () => opponentBasis,
+    opponentRegions: (nationality, association) => opponentBasis === 'association' ? association : nationality,
     setOpponentRegionBasis: value => setOpponentRegionSettings(opponentBasisKey, value),
     getOpponentRegionCaption: () => opponentCaption,
     setOpponentRegionCaption: value => setOpponentRegionSettings(opponentCaptionKey, value ? '1' : '0')};

@@ -254,6 +254,7 @@
       white_id: match.white_player_id,
       black: (match.black_player || {}).name_zh,
       white: (match.white_player || {}).name_zh,
+      result_method: match.result_method,
       result_type: match.result_type,
       result_detail: match.result_detail,
       winner_id: match.winner_id,

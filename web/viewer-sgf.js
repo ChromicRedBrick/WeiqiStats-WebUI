@@ -508,10 +508,8 @@
     let resultStr = '';
     if (g && M.hasResult(g)) {
       resultStr = M.matchResult(g);
-    } else if (match.result_detail || match.result_type) {
-      resultStr = M.shortenTimeoutText(match.result_detail || match.result_type);
-    } else if (sgf?.meta?.result) {
-      resultStr = `${sgf.meta.result}`;
+    } else {
+      resultStr = M.winText(match) || M.formatAdjudicatedResult(sgf?.meta?.result);
     }
 
     return {tournamentName, stageText: stageParts.join(' · '), fullEyebrow, players, dateStr, resultStr, g, match, sgf};
