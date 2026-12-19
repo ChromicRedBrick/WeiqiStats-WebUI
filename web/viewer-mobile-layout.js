@@ -2,14 +2,15 @@
 (() => {
   'use strict';
   const narrow = window.matchMedia('screen and (max-width: 760px)');
+  const publicMode = window.GO_STATS_DATA_MODE === 'public';
   const groups = [
     ['opponent-filters', '.opponents-controls', 'label:has(#opponentsSort), .opponents-all', '排序与显示'],
     ['compare-scope', '.compare-controls', '.compare-filter-controls', '筛选条件'],
     ['compare-exports', '#compareExportActions', 'button:not(.mobile-disclosure)', '复制与导出'],
     ['career-options', '.player-career-heading:has(.player-career-actions)', '.player-career-actions', '矩阵筛选与导出'],
     ['player-opponent-sorts', '.player-h2h-head-actions', '.player-h2h-sorts, .player-h2h-min-wrap', '对手排序'],
-    ['ranking-options', '.ratings-toolbar:has(#selRankingSystem)', 'label:has(#selRankingRegion, #chkValidOnly), .ratings-inactive-filter, #btnExportCurrentMonthCsv', '榜单筛选与导出'],
-    ['rating-compare-options', '.ratings-toolbar:has(#selCompareSystem)', 'label:has(#selCompareCategory), .ratings-inactive-filter, #btnExportCompareCsv', '分类与导出'],
+    ['ranking-options', '.ratings-toolbar:has(#selRankingSystem)', 'label:has(#selRankingRegion, #chkValidOnly), .ratings-inactive-filter, #btnExportCurrentMonthCsv', publicMode ? '榜单筛选' : '榜单筛选与导出'],
+    ['rating-compare-options', '.ratings-toolbar:has(#selCompareSystem)', 'label:has(#selCompareCategory), .ratings-inactive-filter, #btnExportCompareCsv', publicMode ? '分类' : '分类与导出'],
     ['trend-tools', '#chartControlsBar', '.ratings-chart-controls-right, label:has(#selChartStartMonth, #selChartEndMonth), #goratingsDiffAlignWrap', '图区范围、设置与导出'],
   ];
   const state = new Map();

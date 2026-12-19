@@ -184,7 +184,7 @@
         // A group's key and source rounds stay intact for views and standings.
         // League captions and the export must use the same visible round vocabulary.
         const [base, ...detail] = group.label.split(' · ');
-        group.displayLabel = [M.japaneseStageLabel(base, data.tournament?.id, data.edition?.id), ...detail].join(' · ');
+        group.displayLabel = [M.canonicalStageLabel(base, data.tournament?.id, data.edition?.id), ...detail].join(' · ');
         // 第六届最高棋士决定战的原始轮名沿用了“循环赛”。赛事公告确认
         // 16强是四人双败；仅在赛程关系完整吻合时展示推导出的阶段。
         if (data.edition?.id === 'kr_sawpal_06' && group.kind === 'group') {

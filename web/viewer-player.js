@@ -235,7 +235,7 @@
             </div>
           </details>
           <button type="button" class="btn btn-small" id="gamesResetFilters" hidden>重置筛选</button>
-          <button type="button" class="btn btn-small" id="btnExportGamesCsv" title="导出当前页筛选结果为 CSV" disabled>导出本页 CSV</button>
+          ${publicMode ? '' : '<button type="button" class="btn btn-small" id="btnExportGamesCsv" title="导出当前页筛选结果为 CSV" disabled>导出本页 CSV</button>'}
         </div>
         <div class="player-games-active-pills" id="gamesActivePills" hidden></div>
       </div>
@@ -307,7 +307,9 @@
     }
   }, true);
 
-  function syncNavIdentity(scrolledPastHero) {
+  let pastHero = false;
+  function syncNavIdentity(scrolledPastHero = pastHero) {
+    pastHero = scrolledPastHero;
     const label = document.getElementById('playerNavIdentity');
     if (!label) return;
     if (!scrolledPastHero || !activePlayer.name_zh) {
@@ -373,6 +375,7 @@
     const ratingCell = document.querySelector('#playerCareerStats [data-kpi="rating"]');
     if (!payload || payload.status !== 'ok') {
       latestRatingSummary = null;
+      syncNavIdentity();
       if (ratingCell) ratingCell.innerHTML = '<strong>—</strong><span>当前等级分</span>';
       renderHeroSparkline(null);
       return;
@@ -384,6 +387,7 @@
       ? Number(latest.rank) : null;
     const sysName = payload.selected_system?.name || '';
     latestRatingSummary = ratingVal !== null ? {rating: ratingVal, rank: rankVal, system: sysName} : null;
+    syncNavIdentity();
     if (ratingCell) {
       const mainText = ratingVal !== null ? ratingVal.toFixed(1) : '—';
       const subText = [sysName, rankVal !== null ? `第 ${rankVal} 名` : ''].filter(Boolean).join(' · ') || '当前等级分';
@@ -1714,7 +1718,7 @@
         items.push(`<button type="button" class="player-filter-pill" data-clear-pill="${key}" aria-label="清除筛选 ${E(label)}">${E(label)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`);
       };
       if (gamesFilterState.stage !== 'all') {
-        const stageLabel = {main: '本赛', prelim: '预选', exhibition: '热身／表演', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
+        const stageLabel = {main: '本赛', prelim: '预选', side: '附设／排位', exhibition: '热身／表演', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
         addPill('stage', `赛段：${stageLabel}`);
       }
       if (gamesFilterState.match_scope !== 'all') {
@@ -1811,7 +1815,7 @@
       : '';
     return `<tr role="row" data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td role="cell" data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
-      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a>${M.unofficialBadge(row.category, row.statistics_scope)}<small>${E(editionMeta || '—')}</small></td>
+      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a>${M.unofficialBadge(row.category, row.statistics_scope, row.id)}<small>${E(editionMeta || '—')}</small></td>
       <td role="cell" class="match-round" data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
       <td role="cell" class="match-opponent" data-label="对手">${opponent}${opponentRank}</td>
       <td role="cell" data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
@@ -3079,19 +3083,23 @@
   if (typeof IntersectionObserver === 'function') {
     const navLinks = Array.from(document.querySelectorAll('.player-page-nav a[data-section-link]'));
     const visibleSections = new Set();
+    const nav = document.querySelector('.player-page-nav');
     const io = new IntersectionObserver(entries => {
       entries.forEach(entry => {
         if (entry.isIntersecting) visibleSections.add(entry.target);
         else visibleSections.delete(entry.target);
       });
-      const activeId = [...visibleSections].sort((a, b) => a.offsetTop - b.offsetTop)[0]?.id;
+      const top = nav.getBoundingClientRect().bottom;
+      const activeId = [...visibleSections]
+        .filter(section => section.getBoundingClientRect().bottom > top + 12)
+        .sort((a, b) => a.offsetTop - b.offsetTop)[0]?.id;
       navLinks.forEach(link => {
         const active = link.dataset.sectionLink === activeId;
         link.classList.toggle('is-current', active);
         if (active) link.setAttribute('aria-current', 'location');
         else link.removeAttribute('aria-current');
       });
-    }, {rootMargin: `-70px 0px -${Math.round(window.innerHeight / 2)}px 0px`});
+    }, {rootMargin: `-${Math.ceil(nav.offsetHeight) + 12}px 0px -${Math.round(window.innerHeight / 2)}px 0px`});
     navLinks.forEach(link => {
       const target = document.getElementById(link.dataset.sectionLink);
       if (target) io.observe(target);
@@ -3266,6 +3274,7 @@
       intervalCache.clear();
     }
     activePlayer = player;
+    syncNavIdentity();
     if (!career.canShowWomen(activePlayer)) {
       document.querySelector('#gamesCategoryFilter option[value="women_world"]')?.remove();
       if (gamesFilterState.category === 'women_world') {
@@ -3288,15 +3297,7 @@
         `<a href="player.html?id=${encodeURIComponent(member.id)}">${E(member.name_zh)}</a>`).join('、')
         : [window.GoViewerFlags.info(player.nationality).name, player.default_kiin,
         window.GoViewerDeceased.lifeDates(player)].filter(Boolean).map(E).join(' · ');
-      const affiliations = player.affiliations || [];
-      const affiliationLine = affiliations.map(({kiin, role, start_date, end_before}, index) => {
-        const dates = [
-          start_date && `${E(start_date)} 起`,
-          end_before && end_before !== affiliations[index + 1]?.start_date && `${E(end_before)} 前`,
-        ].filter(Boolean).join('，');
-        const details = [role && E(role), dates].filter(Boolean).join('，');
-        return details ? `${E(kiin)}（${details}）` : E(kiin);
-      }).join(' · ');
+      const affiliationLine = window.GoViewerFlags.affiliationLabels(player.affiliations).map(E).join(' · ');
       const rankHistory = M.visibleRankHistory(player).map(record => {
         const amateur = record.rank_system === 'amateur';
         const rank = amateur ? `业余${record.dan}段` : M.formatRank(record.dan, true);
@@ -3318,6 +3319,12 @@
         ${affiliationLine ? `<p class="player-page-note">棋院沿革　${affiliationLine}</p>` : ''}
         ${!publicMode && player.profile_note ? `<p class="player-page-note player-page-profile-note">${E(player.profile_note)}</p>` : ''}
         ${rankHistory ? `<details class="player-page-note"><summary>段位履历</summary><ul>${rankHistory}</ul></details>` : ''}`;
+      if (player.id && !isPair) {
+        const favorite = document.createElement('button');
+        favorite.className = 'btn btn-small';
+        window.GoFavorites.bind(favorite, window.GoFavorites.player(player.name_zh, player.id));
+        headEl.append(favorite);
+      }
     }
     if (loadedOpponents.length) renderOpponentsList();
     if (careerRequested) openCareer();
@@ -3405,11 +3412,23 @@
     Object.values(GAMES_URL_KEYS).some(key => urlParams.has(key)));
   loadOnSectionVisit('playerH2hSection', '#h2h', loadOpponents);
 
-  Promise.all([profileTask, summaryTask]).catch(() => {
+  // The summary above the games can expand after native fragment navigation.
+  const gamesLink = location.hash === '#games' ? new AbortController() : null;
+  if (gamesLink) {
+    const cancel = () => gamesLink.abort();
+    for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) {
+      window.addEventListener(type, cancel, {passive: true, signal: gamesLink.signal});
+    }
+  }
+  Promise.all([profileTask, summaryTask]).then(() => {
+    if (!aborted && gamesLink && !gamesLink.signal.aborted && location.hash === '#games') {
+      document.getElementById('games')?.scrollIntoView({behavior: 'instant', block: 'start'});
+    }
+  }).catch(() => {
     if (!aborted) {
       root.innerHTML = '<h1>棋手档案加载失败</h1><p>请刷新页面后重试。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
     }
-  });
+  }).finally(() => gamesLink?.abort());
 
   // 顶栏快速切换棋手搜索（按 / 聚焦，避免与全局 Ctrl/Cmd+K 命令菜单冲突）
   const quickInput = document.getElementById('playerNavQuickSearch');

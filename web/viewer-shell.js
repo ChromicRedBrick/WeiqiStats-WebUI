@@ -1177,6 +1177,7 @@
         button.setAttribute('aria-expanded', String(open));
         button.textContent = (open ? '隐藏' : '显示') + label;
         // Bracket connectors and responsive charts need their visible dimensions.
+        if (open && target.id === 'viewport') target.dispatchEvent(new Event('go:bracket-revealed'));
         if (open) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
         if (selector === '.sgf-info') {
           target.dispatchEvent(new CustomEvent('go:sgf-spoiler-toggle', {bubbles: true, detail: {unlocked: open}}));

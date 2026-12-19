@@ -145,7 +145,7 @@
     </article>`;
   }
 
-  function bindCardEvents(section, matchById, {showMatch, showPlayer, highlightPlayer}) {
+  function bindCardEvents(section, matchById, {showMatch, showPlayer}) {
     section.addEventListener('click', event => {
       const qual = event.target.closest('.gsl-qual-chip');
       if (qual && qual.dataset.playerId) {
@@ -172,7 +172,7 @@
       if (!target) return;
       event.preventDefault();
       if (target.classList.contains('gsl-player-row')) {
-        if (target.dataset.playerId) showPlayer?.(target.dataset.playerId);
+        target.click();
       } else {
         const matchEl = target.closest('[data-match-id]');
         const game = matchEl ? matchById.get(matchEl.dataset.matchId) : null;
@@ -180,14 +180,9 @@
       }
     });
 
-    section.addEventListener('pointerover', event => {
-      const actor = event.target.closest('.gsl-player-row[data-player-name], .gsl-qual-chip[data-player-name]');
-      const name = actor?.dataset.playerName;
-      if (name) highlightPlayer?.(name);
-    });
   }
 
-  function render({stage, canvas, flag, showMatch, showPlayer, highlightPlayer, collapsed = false, onToggleCollapse}) {
+  function render({stage, canvas, flag, showMatch, showPlayer, collapsed = false, onToggleCollapse}) {
     if (!stage || !canvas) return null;
     const flagHtml = (value, match) => (typeof flag === 'function' ? flag(value, match) : '');
     const matchById = new Map();
@@ -229,7 +224,7 @@
       if (!next) drawConnectors(canvas, stage);
     });
 
-    bindCardEvents(section, matchById, {showMatch, showPlayer, highlightPlayer});
+    bindCardEvents(section, matchById, {showMatch, showPlayer});
     canvas.prepend(section);
     return section;
   }

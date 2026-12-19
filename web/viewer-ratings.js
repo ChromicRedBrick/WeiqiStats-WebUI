@@ -522,7 +522,7 @@ async function renderRankingView() {
           <input type="checkbox" id="chkValidOnly" ${rankingState.validOnly ? 'checked' : ''}> 仅看有效分
         </label>`}
         ${inactiveFilterHtml()}
-        <button class="btn btn-sm" id="btnExportCurrentMonthCsv" type="button" title="导出当前体系该期次等级分 CSV 表" ${isPublicRatings() ? 'disabled' : ''}>${chartIcon('download')} 导出 CSV</button>
+        ${isPublicRatings() ? '' : `<button class="btn btn-sm" id="btnExportCurrentMonthCsv" type="button" title="导出当前体系该期次等级分 CSV 表">${chartIcon('download')} 导出 CSV</button>`}
       </div>
       <div class="ratings-ranking-actions">
         <button class="btn btn-sm" type="button" id="rankSelectMode" aria-controls="rankingCompareTray"></button>
@@ -594,21 +594,9 @@ async function renderRankingView() {
   };
   syncRankingComparison();
 
-  document.getElementById('btnExportCurrentMonthCsv').onclick = () => {
+  const csvButton = document.getElementById('btnExportCurrentMonthCsv');
+  if (csvButton) csvButton.onclick = () => {
     if (!currentMonth) return;
-    if (isPublicRatings()) {
-      if (rankingData?.length) {
-        const columns = [
-          ['当月排名', 'rank'], ['棋手姓名', 'player_clean'], ['段位', 'dan'],
-          ['年龄', 'age'], ['公示等级分', 'public_rating'], ['原始等级分', 'rating'],
-          ['名次变动', 'rank_change'], ['分值变动', 'rating_change']
-        ];
-        downloadRatingsCsv(`等级分_${currentSystem}_${currentMonth}.csv`,
-          columns.map(([label]) => label),
-          rankingData.map(row => columns.map(([, key]) => row[key])));
-      }
-      return;
-    }
     window.open(`/api/ratings/export/month?system=${encodeURIComponent(currentSystem)}&month=${currentMonth}`, '_blank');
   };
 
@@ -705,12 +693,10 @@ function syncRankingComparison() {
 async function fetchAndDisplayRanking() {
   const tableWrap = document.getElementById('rankingTableWrap');
   const summaryBadge = document.getElementById('rankingSnapshotSummary');
-  const exportButton = document.getElementById('btnExportCurrentMonthCsv');
   if (!tableWrap) return;
   rankingData = null;
   rankingComplete = false;
   if (summaryBadge) summaryBadge.textContent = '';
-  if (isPublicRatings() && exportButton) exportButton.disabled = true;
   if (!currentMonth) {
     tableWrap.innerHTML = '<div class="ratings-empty">暂无榜单。</div>';
     return;
@@ -759,7 +745,6 @@ async function fetchAndDisplayRanking() {
     rankingData = entries;
     rankingComplete = true;
     renderSummary();
-    if (isPublicRatings() && exportButton) exportButton.disabled = entries.length === 0;
     displayRanking();
   } catch (err) {
     if (isCurrent()) {
@@ -925,7 +910,7 @@ async function renderCompareView() {
           </select>
         </label>
         ${inactiveFilterHtml()}
-        <button class="btn btn-sm" id="btnExportCompareCsv" type="button" disabled>${chartIcon('download')} 导出对比 CSV</button>
+        ${isPublicRatings() ? '' : `<button class="btn btn-sm" id="btnExportCompareCsv" type="button" disabled>${chartIcon('download')} 导出对比 CSV</button>`}
       </div>
       <div class="view-toggle-group ratings-view-toggle-auto">
         <button class="view-toggle-btn ${compareViewMode === 'charts' ? 'active' : ''}" id="btnCompareToggleCharts" type="button">${chartIcon('chart')} 对比图表</button>
@@ -1008,7 +993,8 @@ async function renderCompareView() {
     compareTableState.page = 1;
     renderComparisonTable();
   };
-  document.getElementById('btnExportCompareCsv').onclick = exportComparisonCsv;
+  const csvButton = document.getElementById('btnExportCompareCsv');
+  if (csvButton) csvButton.onclick = exportComparisonCsv;
   const shortcuts = [...content.querySelectorAll('.btn-compare-span')];
   const updateShortcuts = () => {
     const target = Number(targetSelect.value);
@@ -1140,7 +1126,7 @@ async function runComparison() {
   const cacheKey = `${currentSystem}:${baseVal}:${targetVal}:${inactiveFilterParam()}`;
   const url = ratingReadPath(`compare?system=${encodeURIComponent(currentSystem)}&base=${baseVal}&target=${targetVal}${inactiveFilterParam()}`);
   activeComparison = null;
-  exportButton.disabled = true;
+  if (exportButton) exportButton.disabled = true;
 
   const request = ++comparisonRequest;
   const version = viewVersion;
@@ -1254,7 +1240,8 @@ function renderComparisonTable() {
   const rows = comparisonRows();
   const page = compareTableState.page = Math.max(1, Math.min(compareTableState.page, Math.ceil(rows.length / limit)));
   const offset = (page - 1) * limit;
-  document.getElementById('btnExportCompareCsv').disabled = rows.length === 0;
+  const exportButton = document.getElementById('btnExportCompareCsv');
+  if (exportButton) exportButton.disabled = rows.length === 0;
   const score = value => Number.isFinite(value) ? value.toFixed(1) : '—';
   const rowsHtml = rows.slice(offset, offset + limit).map(r => `
     <tr>
@@ -1874,7 +1861,7 @@ function renderActivePlayerChips() {
       <span class="trend-active-chip"${color ? ` style="--chip-color: ${color};"` : ''} data-player="${esc(name)}">
         ${canColor(player) ? `<button type="button" class="chip-color-dot" aria-label="切换 ${esc(label)} 曲线颜色" title="切换曲线颜色"></button>` : ''}
         <span class="chip-name">${esc(label)}</span>
-        ${player?.history?.length && currentChartData.system_id === currentSystem ? `<button type="button" class="chip-favorite" aria-pressed="${favorite}" aria-label="${favorite ? '取消收藏' : '收藏'} ${esc(label)}" title="${favorite ? '取消收藏' : '收藏'}">${favorite ? '★' : '☆'}</button>` : ''}
+        ${player?.history?.length && currentChartData.system_id === currentSystem ? `<button type="button" class="chip-favorite" data-favorite-action aria-pressed="${favorite}" aria-label="${favorite ? '取消收藏' : '收藏'} ${esc(label)}" title="${favorite ? '取消收藏' : '收藏'}">${favorite ? '★' : '☆'}</button>` : ''}
         ${playerProfileLinkHtml(player?.player_id, label)}
         <button type="button" class="chip-remove-btn" aria-label="移除 ${esc(label)}" title="移出对比">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
       </span>
@@ -1928,7 +1915,7 @@ function renderCandidateChips() {
   if (!listWrap) return;
   const saved = window.GoFavorites.list('player');
   if (!saved.length) {
-    listWrap.textContent = '点击棋手名旁的 ☆ 收藏';
+    listWrap.textContent = '暂无收藏棋手';
     return;
   }
 

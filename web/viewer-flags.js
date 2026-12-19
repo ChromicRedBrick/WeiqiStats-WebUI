@@ -117,6 +117,16 @@
     if (/越南围棋协会|越南圍棋協會/.test(name)) return 'VNM';
     return '';
   }
+  function affiliationLabels(affiliations) {
+    return (affiliations || []).filter(period => period?.kiin).slice()
+      .sort((a, b) => String(a.start_date || '').localeCompare(String(b.start_date || '')))
+      .map(({kiin, role, start_date: start, end_before: end}) => {
+        const range = start && end ? start + ' 至 ' + end + ' 前'
+          : start ? start + ' 起' : end ? end + ' 前' : '';
+        const details = [role, range].filter(Boolean).join('，');
+        return details ? kiin + '（' + details + '）' : kiin;
+      });
+  }
   function dateBounds(value) {
     const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(value || '').trim());
     if (!m) return null;
@@ -277,7 +287,7 @@
     }
   });
   const api = {countries, aliases, normalize, info, html, teamCode, teamHtml, associationCountry, dateBounds, datedAssociations,
-    playerCountry, representation, setBasis,
+    playerCountry, representation, affiliationLabels, setBasis,
     getBasis: () => basis, loadHistories,
     getOpponentRegionBasis: () => opponentBasis,
     opponentRegions: (nationality, association) => opponentBasis === 'association' ? association : nationality,

@@ -142,7 +142,10 @@
     const name = String(item.tournament_short ?? item.tournament ?? item.tournament_name ?? '').trim();
     const smallCompilation = (COMPILATION_TOURNAMENTS.has(tid) && tid !== 'cwql_related')
       || name.includes('小型赛事汇编');
-    const round = japaneseStageLabel(roundName, tid, item.edition_id ?? item.editionId ?? '');
+    const round = canonicalStageLabel(roundName, tid, item.edition_id ?? item.editionId ?? '', {
+      editionNumber: item.edition_number ?? item.editionNumber ?? null,
+      isCompilation: smallCompilation,
+    });
     if (!smallCompilation) return {smallCompilation: false, tournament: name, round};
     const displayRound = String(matchDisplayRound || item.display_round || item.displayRound || '').trim();
     const pieces = round.split(/[｜|]/).map(part => part.trim()).filter(Boolean);
@@ -852,7 +855,8 @@
   function winText(m) {
     const detail = String(m.result_detail || '').trim();
     const type = String(m.result_type || '').trim();
-    const generic = value => /^(?:胜|获胜|胜法未载|—)?$/.test(value.replace(resultColor, ''));
+    const statusMarker = value => /^(?:有)?(?:胜负|勝負)$/.test(value.replace(resultColor, ''));
+    const generic = value => statusMarker(value) || /^(?:胜|获胜|胜法未载|—)?$/.test(value.replace(resultColor, ''));
     let text = detail || type;
     if (generic(text)) {
       const color = text.match(resultColor)?.[1] || '';
@@ -861,6 +865,7 @@
         : ({timeout: '对手超时胜', time: '对手超时胜', penalty: '对手犯规胜'})[method];
       const specific = !generic(type) ? type : fallback;
       if (specific) text = (resultColor.test(specific) ? '' : color) + specific;
+      else if (statusMarker(text) && (color || winnerId(m))) text = color + '胜';
     }
     const label = formatAdjudicatedResult(text);
     // 旧记录有时只在结果类型中保留“不战”，两字段与循环圈采用同一判定。
@@ -1179,7 +1184,7 @@
   }
   // 导入的对局把来源编号写进 bracket_code（SRC-<来源编号>）用于溯源，它不是给人看的编排名；
   // 逐局卡片使用签表中的明确局号，缺少局号时按展示顺序补充。
-  const INTERNAL_BRACKET_CODE = /^SRC-/i;
+  const INTERNAL_BRACKET_CODE = /^(?:SRC-|SLOT-)/i;
   function labelledSeriesOrdinal(value) {
     const text = String(value || '').normalize('NFKC').replace(/第\s*([0-9]+)\s*[/／]\s*[0-9]+\s*局/g, '第$1局')
       .replace(/第\s*([0-9〇零一二两兩三四五六七八九十]+)\s*[戦戰]/g, '第$1局').replace(/兩/g, '两');
@@ -1287,7 +1292,99 @@
     jp_nhk: ['50强', '32强', '16强', '8强', '半决赛'],
     jp_gosei: [null, '16强', '8强', '半决赛'],
   };
-  function japanEditionNumber(tid, editionId) {
+  const JP_CHALLENGE_TITLE_IDS = new Set([
+    'jp_kisei', 'jp_meijin', 'jp_oza', 'jp_tengen', 'jp_gosei', 'jp_jyudan',
+    'jp_fhoninbo', 'jp_fmeijin', 'jp_fkisei', 'jp_aidu',
+  ]);
+  const JP_CHALLENGE_START_EDITION = Object.freeze({
+    jp_oza: 16, jp_honinbo: 2, jp_jyudan: 2, jp_tengen: 2, jp_gosei: 2,
+    jp_kisei: 2, jp_meijin: 2, jp_fhoninbo: 2, jp_fkisei: 2, jp_fmeijin: 2,
+    jp_aidu: 4,
+  });
+  const STAGE_PHASES = Object.freeze(['main', 'prelim', 'side', 'exhibition', 'unclassified']);
+  const STAGE_ROLES = Object.freeze([
+    'normal', 'final', 'title_challenge', 'challenger_decider', 'third_place', 'qualifier_final', 'tiebreak',
+  ]);
+  const STAGE_KIND_LABELS = Object.freeze({
+    knockout: '单败淘汰',
+    double_elim: '双败／败者复活',
+    ladder: '阶梯淘汰',
+    playoff_knockout: '决胜淘汰',
+    final: '决赛',
+    title_challenge: '头衔挑战赛',
+    challenger_decider: '挑战者决定战',
+    third_place: '季军／三四名战',
+    round_robin: '循环赛／循环圈',
+    group_stage: '分组赛',
+    swiss: '瑞士制／积分编排',
+    promotion_league: '升段积分赛',
+    league_regular: '常规赛',
+    league_playoff: '季后赛／总决赛',
+    relegation: '保级／升降级赛',
+    team_match: '团体对抗',
+    relay: '擂台赛',
+    prelim_regional: '地区预选',
+    prelim_open: '统合／综合预选',
+    prelim_tiered: '分级预选',
+    prelim_rep: '复赛／本选',
+    prelim_qualifier: '资格决定战',
+    placement: '排位／名次赛',
+    tiebreak: '加赛／重赛',
+    side_event: '附设／特别赛',
+    exhibition: '热身／表演',
+    compilation_event: '汇编赛事条目',
+    historical_empty: '历史空索引',
+    flow_serial: '流水号待核',
+    pending_container: '待核／日期容器',
+  });
+  const STAGE_CHAR_MAP = Object.freeze({
+    '決': '决', '賽': '赛', '勝': '胜', '負': '负', '準': '准', '戰': '战', '戦': '战',
+    '輪': '轮', '復': '复', '點': '点', '級': '级', '強': '强', '選': '选', '預': '预',
+    '予': '预', '優': '优', '圍': '围', '敗': '败', '雙': '双', '龍': '龙', '場': '场',
+    '會': '会', '長': '长', '門': '门', '總': '总', '數': '数', '單': '单', '區': '区',
+    '東': '东', '廣': '广', '興': '兴', '島': '岛', '體': '体', '歲': '岁', '縣': '县',
+    '蘇': '苏', '陽': '阳', '灣': '湾', '組': '组', '隊': '队', '團': '团', '國': '国',
+    '華': '华', '臺': '台', '韓': '韩', '聯': '联', '環': '环', '對': '对', '際': '际',
+    '亞': '亚', '軍': '军', '頭': '头', '銜': '衔', '殘': '残', '開': '开', '紀': '纪',
+    '親': '亲', '誼': '谊', '熱': '热', '備': '备', '訓': '训', '練': '练', '習': '习',
+    '墊': '垫', '時': '时', '暫': '暂', '歸': '归', '類': '类', '載': '载', '錄': '录',
+    '歷': '历', '無': '无',
+  });
+  const STAGE_EXHIBITION_RE = /热身赛|熱身賽|备战赛|備戰賽|表演赛|表演賽|赛外|賽外|训练赛|訓練賽|非正式|垫场赛|墊場賽|エキシビション|親善対局|イベント[ ]?대국|시범[ ]?대국|연습[ ]?대국|비공식/;
+  const STAGE_DISPLAY_SKIP_RE = /待核|未载|未定|待归类|史料归档|历史索引|弘通补录|补录|其他对局|已并入/;
+  const STAGE_FLOW_SERIAL_RE = /^(?:本赛|本战|本戦)[｜|]?第\s*[0-9〇零一二两兩三四五六七八九十]+\s*局$/;
+  const STAGE_CHALLENGE_TITLE_NAME_RE = /(?:头衔)?挑战赛|冠军挑战赛|挑戦手合|挑战手合/;
+  const STAGE_CHALLENGER_DECIDER_RE = /(?:挑战者|挑戰者|挑戦者).*(?:决定|決定|决赛|決勝)|(?:挑战者|挑戰者|挑戦者)決定戦/;
+  const STAGE_CHALLENGER_LEAGUE_RE = /(?:挑战者|挑戰者|挑戦者)(?:决定|決定)?循环|挑戦者リーグ/;
+  const STAGE_THIRD_PLACE_RE = /三四名|季军|季軍|铜牌赛|銅牌賽|三、四名/;
+  const STAGE_QUARTER_RE = /準々決勝|准々决胜|四分之一决赛|1\/4决赛/;
+  const STAGE_SEMI_RE = /半[决決]赛|準決勝|准决胜|准决赛/;
+  const STAGE_FINAL_EXCLUDE_EXACT_TOURNAMENT_RE = /总决赛.*积分编排/;
+  const STAGE_FINAL_EXCLUDE_RE = /半|準|准|季|三四|四分之一|1\/4|小组|循环|循環|积分编排|瑞士|常规赛|季后赛|保级|升降级|胜者|败者|勝者|敗者|胜部|败部|勝部|敗部|挑战者|挑戰者|挑戦者|总决赛[｜|]?积分/;
+  const STAGE_COMPACT_EVENT_PREFIX_RE = /^第[\d一二三四五六七八九十百]+届.+?(?:杯|赛|战)(?=(?:(?:[男女]子|小|胜者|败者|[A-Z])组)?(?:(?:\d+|[一二三四五六七八九十百]+)强|半决赛|决赛)(?:第[\d一二三四五六七八九十/]+局)?$)/;
+
+  const isExhibitionRound = roundOrName => {
+    const text = typeof roundOrName === 'string' ? roundOrName : (roundOrName?.round_name || '');
+    return STAGE_EXHIBITION_RE.test(text || '');
+  };
+  const normalizeStageSeparators = text => String(text || '').split(/\s*[｜|]\s*/).map(p => p.trim()).filter(Boolean).join('｜');
+  const normalizeStageParens = text => String(text || '').replace(/\(([^\n()]*)\)/g, '（$1）');
+  const translateStageChars = text => String(text || '').replace(/[\s\S]/g, ch => STAGE_CHAR_MAP[ch] || ch);
+  const convertCnRoundNum = text => String(text || '').replace(/第([一二三四五六七八九十]+)(轮|局)/g, (_m, n, unit) => {
+    const num = parseStageIndex(n);
+    return num > 0 ? `第${num}${unit}` : _m;
+  });
+  function isJapaneseDomestic(tournamentId = '', editionId = '') {
+    const eid = String(editionId || '');
+    const tid = tournamentId || (/^(jp_.+)_\d+$/.exec(eid)?.[1] ?? '');
+    const ok = (tid.startsWith('jp_') || tid === 'senko_teen_women' || JP_LEGACY_DOMESTIC.has(tid))
+      && !JP_NON_DOMESTIC.has(tid);
+    return {ok, tid};
+  }
+  function japanEditionNumber(tid, editionId, editionNumber = null) {
+    if (editionNumber !== null && editionNumber !== undefined && /^\d+$/.test(String(editionNumber))) {
+      return Number(editionNumber);
+    }
     const prefix = tid + '_';
     const str = String(editionId || '');
     return str.startsWith(prefix) && /^\d+$/.test(str.slice(prefix.length))
@@ -1332,15 +1429,19 @@
       .replace(/^预选(?:｜预选(?:赛)?)+(?=｜|$)/, '预选');
     // A/B/C is a tier label, not a numbering translation. FT is its
     // own qualifier and one never infers an A/B/C stage from its ordinal.
-    label = label.replace(/^预选｜预选([A-D](?:・[A-D])+)(?=｜.*预选[A-D](?:｜|$))/, '预选');
+    label = label.replace(/^预选｜预选([A-D](?:・[A-D])+)(?=｜.*预选[A-D](?:｜|$))/, '预选')
+      .replace(/^预选｜(预选[A-D])｜\1(?=｜|$)/, '预选｜$1');
     if (/^(?:最终预选|FT预选|[一二三四]次预选|预选[A-D])(?:｜|$)/.test(label)) label = '预选｜' + label;
     if (label === '预选｜预选') label = '预选';
     if (/^预选｜/.test(label)) {
       label = label.replace(/｜(?:本赛出场|本赛进出|本賽出場|本赛资格决定战|本赛出场决定|本赛入围决定战)(?=｜|$)/g, '｜资格决定战')
         .replace(/(?:本赛進出|本赛出場)(?=｜|$)/g, '资格决定战');
       if (/｜决赛$/.test(label)) label = label.replace(/｜决赛$/, '｜资格决定战');
+      label = label.replace(/(预选[A-D])(?=资格决定战)/, '$1｜');
     }
+    label = label.replace(/関西総本部/g, '关西总本部').replace(/女流アマ/g, '女子业余').replace(/プレーオフ/g, '加赛').replace(/変則/g, '变则');
     label = label.replace(/^本赛｜(胜者组|败者组)(?=第|半决赛|8强|决赛)/, '本赛｜$1｜');
+    label = convertCnRoundNum(label);
     // The unqualified historical caption “循环圈” in the open Meijin
     // archives is the league that selects the challenger, not a separate stage.
     if (tid === 'jp_meijin' || tid === 'bw_t_129a4a33a4') {
@@ -1369,6 +1470,7 @@
         .replace(/^([SABC])循环圈(?:赛)?$/, '$1级循环赛')
         .replace(/^挑战者决定淘汰赛｜决定战$/, '挑战者决定战')
         .replace(/^挑战者决定淘汰赛｜(?:变则|変則)?三番(?:勝負|胜负|棋)(.*)$/, '挑战者决定战（变则三番棋）$1')
+        .replace(/[(（]变则三番勝負[)）]/, '（变则三番棋）')
         .replace(/^挑战者决定淘汰赛｜一番(?:勝負|胜负|棋)[(（](阶梯第\d+阶段)[)）]$/, '挑战者决定淘汰赛｜$1（单局）');
     }
     if (tid === 'jp_teikei_s') {
@@ -1382,7 +1484,8 @@
       .replace(/関西トップアマ/g, '关西业余').replace(/関西女流アマ/g, '关西女子业余')
       .replace(/トップアマ/g, '业余选手').replace(/選手名/g, '参赛棋手');
     if (tid === 'jp_ryusei') label = label.replace(/^本赛｜([A-H])(?:组|ブロック)(?=｜|$)/, '本赛｜擂台赛｜$1组')
-      .replace(/^冠军决定淘汰赛(?:｜)?(?=\d+强|半决赛|决赛|第\d+轮)/, '决胜淘汰赛｜');
+      .replace(/^冠军决定淘汰赛(?:｜)?(?=\d+强|半决赛|决赛|第\d+轮)/, '决胜淘汰赛｜')
+      .replace(/^决胜淘汰赛｜優勝$/, '决胜淘汰赛｜决赛');
     const main = /^本赛｜第(\d+)轮$/.exec(label);
     if (main) {
       const steps = tid === 'jp_honinbo' && edition >= 79 ? JP_MAIN_STEPS.jp_oza
@@ -1395,11 +1498,7 @@
     label = label.replace(/^(?:本赛｜)?挑战者决定战(?:第[0-9]+轮)?$/, '本赛｜挑战者决定战');
     // A bare final can be a one-off championship in the early editions.
     // Use documented era boundaries only for compact legacy numbered finals.
-    const usesTitleChallenge = edition >= ({
-      jp_oza: 16, jp_honinbo: 2, jp_jyudan: 2, jp_tengen: 2, jp_gosei: 2,
-      jp_kisei: 2, jp_meijin: 2, jp_fhoninbo: 2, jp_fkisei: 2, jp_fmeijin: 2,
-      jp_aidu: 4,
-    }[tid] ?? Infinity);
+    const usesTitleChallenge = JP_CHALLENGE_START_EDITION[tid] !== undefined && edition >= JP_CHALLENGE_START_EDITION[tid];
     if (usesTitleChallenge) {
       const leg = /^决赛(?:｜)?(第[0-9一二三四五六七八九十]+局)$/.exec(label);
       if (leg) return '头衔挑战赛｜' + leg[1];
@@ -1432,12 +1531,148 @@
     if (r !== undefined) return (l ? vals.indexOf(l) : 1) * 10 + (r ? vals.indexOf(r) : 0);
     return vals.indexOf(value);
   }
+  function canonicalStageLabel(roundName, tournamentId = '', editionId = '', options = {}) {
+    const original = String(roundName || '').trim();
+    if (!original) return '';
+    const isCompilation = Boolean(options?.isCompilation) || COMPILATION_TOURNAMENTS.has(tournamentId);
+    if (/^历史索引[（(]空[）)]$/.test(original)) return '历史索引（空）';
+    if (isCompilation) return normalizeStageSeparators(original.replace(/\s+/g, ' ').replace(/\|/g, '｜'));
+    if (STAGE_DISPLAY_SKIP_RE.test(original)) {
+      return normalizeStageParens(normalizeStageSeparators(original.normalize('NFKC')));
+    }
+    if (isJapaneseDomestic(tournamentId, editionId).ok) {
+      return japaneseStageLabel(original, tournamentId, editionId);
+    }
+    let label = normalizeStageSeparators(original.normalize('NFKC'));
+    label = translateStageChars(label);
+    label = normalizeStageParens(label);
+    label = hideRoundParticipantCount(label);
+    if (!label) return '';
+    if (isExhibitionRound(label)) return label;
+
+    label = label
+      .replace(/^循环赛｜(?=本赛(?:｜|\d+强|半决赛|决赛)|挑战者决定|挑战\d?番棋|冠军挑战赛|头衔挑战赛)/, '')
+      .replace(/^本赛(?:｜本赛)+(?=｜|$)/, '本赛')
+      .replace(/决\s+胜/g, '决胜')
+      .replace(/第第+/g, '第')
+      .replace(/第\s*([0-9一二三四五六七八九十]+)\s*局/g, '第$1局')
+      .replace(/第\s*([0-9一二三四五六七八九十]+)\s*轮/g, '第$1轮')
+      .replace(/第\s*([0-9一二三四五六七八九十]+)\s*组/g, '第$1组')
+      .replace(/(^|[｜・])\s*([0-9一二三四五六七八九十]+)\s*回战(?=｜|$|（)/g,
+        (_whole, sep, n) => sep + '第' + (parseStageIndex(n) || n) + '轮')
+      .replace(/第([0-9一二三四五六七八九十]+)回(?=｜|$|（)/g, '第$1轮');
+    label = convertCnRoundNum(label);
+    label = normalizeStageSeparators(label);
+
+    // Taiwan 勝部/敗部 -> 胜者组/败者组 (confirmed decision #1); preserve 败者复活赛 (SREP)
+    label = label
+      .replace(/败[者部]复活(?:战|赛)?/g, '败者复活赛')
+      .replace(/(?<!败)胜部/g, '胜者组')
+      .replace(/败部/g, '败者组')
+      .replace(/(^|[｜・初复赛组])(\d+)回(?!合)(?=｜|$|（)/g, '$1｜第$2轮');
+    label = normalizeStageSeparators(label)
+      .replace(/(初赛|复赛|本赛|本选|小组|[A-H]组|第\d+组|\d+强|男子|女子|资格赛|决赛|）)(胜者组|败者组|败者复活赛)/g, '$1｜$2')
+      .replace(/(胜者组|败者组)(?=第\d+[轮局]|首轮|半决赛|准决赛|8强|决赛|资格决定战|加赛|补赛)/g, '$1｜')
+      .replace(/(^|｜)准决赛(?=｜|$)/g, '$1半决赛');
+
+    // Preliminary prefix simplification (confirmed decision #2)
+    label = label
+      .replace(/^预选\/复赛｜(复赛|本选)(?:赛)?(?:｜)?/, '$1｜')
+      .replace(/^预选\/复赛｜预选赛(?=｜|$)/, '预选')
+      .replace(/^预选\/复赛｜预选(?:赛)?(?=第|决|组|半决|最终|\d|$|｜)/, '预选｜')
+      .replace(/^预选\/复赛(?:｜|$)/, '预选｜')
+      .replace(/^预选赛(?:｜|$)/, '预选｜')
+      .replace(/^预选(?:｜预选(?:赛)?)+(?=｜|$)/, '预选')
+      .replace(/｜+$/, '');
+    label = normalizeStageSeparators(label)
+      .replace(/^预选｜预选<([^<>]+)>(?=第|决|半决|最终|加赛|补赛|｜|$)/, '预选｜$1｜')
+      .replace(/^预选｜<([^<>]+)>(?=预选|第|决|半决|最终|加赛|补赛|｜|$)/, '预选｜$1｜');
+    if (!/^预选｜预选([A-D](?:・[A-D])*)(?=｜|$)/.test(label)) {
+      label = label.replace(
+        /^预选｜预选(?=第\d+(?:-\d+)?[轮次]|\d+-(?:\d+|决)|半决|最终|决赛|资格决定战|组|女子组|男子组|元老组|新锐组|少年组|青年组|业余组|世界组|职业棋战|瑞士制|分组|加赛|小组|白虎组|青龙组|朱雀组|玄武组)/,
+        '预选｜'
+      );
+    }
+
+    const regionLabel = name => name === '台湾' || name === '中华台北' ? '中华台北' : name;
+    label = label
+      .replace(/^预选｜（(统合|综合)）(?:｜)?/, '预选｜统合预选｜')
+      .replace(/^预选｜（(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
+      .replace(/^预选赛（(统合|综合)）(?:｜)?/, '预选｜统合预选｜')
+      .replace(/^预选赛（(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
+      .replace(/^(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强)/, '预选｜统合预选')
+      .replace(/^预选｜(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强)/, '预选｜统合预选')
+      .replace(/^(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)(?:代表)?(?:预选|选拔)(?:赛)?(?=｜|$|第|\d+组|[A-Z]组)/, (_m, r) => `预选｜${regionLabel(r)}选拔`)
+      .replace(/^预选｜(统合预选|(?:中国|日本|韩国|中华台北|欧洲|北美|海外)选拔)(?=第|决|\d+组|[A-Z]组|\d+强)/, '预选｜$1｜')
+      .replace(/^预选｜(?:本赛出场|本赛进出|资格赛决赛|预选决赛)(重赛|同率重赛|（[^（）]+）)?$/, (_m, s) => `预选｜资格决定战${s || ''}`)
+      .replace(/^(预选｜)(.+)｜预选决赛(（[^（）]+）)?$/, (_m, a, b, s) => `${a}${b}｜资格决定战${s || ''}`)
+      .replace(/^(预选｜.+?)(?<!｜)预选决赛(（[^（）]+）)?$/, (_m, a, s) => `${a}｜资格决定战${s || ''}`)
+      .replace(/^复赛｜$/, '复赛')
+      .replace(/｜+$/, '');
+    label = normalizeStageSeparators(label);
+
+    if (!/^(?:预选|初赛|复赛|本选)/.test(label)) {
+      label = label
+        .replace(/^本战(?=｜|$|第|\d)/, '本赛')
+        .replace(/(^|｜)准々决胜(?=｜|$)/g, '$18强')
+        .replace(/(^|｜)准决胜(?=｜|$)/g, '$1半决赛')
+        .replace(/(^|｜)决胜(?=｜|$)/g, '$1决赛')
+        .replace(/^(?:本赛(?:｜)?)?(?:八强|准々决胜|四分之一决赛|1\/4决赛)(?:赛|战)?$/, '本赛｜8强')
+        .replace(/^(?:本赛(?:｜)?)?(64|50|48|32|30|24|16|8)强(?:赛|战)?$/, '本赛｜$1强')
+        .replace(/^(?:本赛(?:｜)?)?(?:4强|四强|半决赛|准决赛|准决胜)(?:赛|战)?$/, '本赛｜半决赛')
+        .replace(/^(?:本赛(?:｜)?)?(?:决赛|决胜)$/, '决赛')
+        .replace(/^(?:本赛(?:｜)?)?决赛(?:[一三五七13579]番(?:胜负|棋|战))?(?:｜)?(第\d+局)$/, '决赛｜$1')
+        .replace(/^(?:冠军|头衔)?挑战赛(?:[一三五七13579]番(?:胜负|棋|战))?(?:｜)?(第\d+局)$/, '头衔挑战赛｜$1')
+        .replace(/^(?:冠军|头衔)?挑战赛(?:[一三五七13579]番(?:胜负|棋|战))?$/, '头衔挑战赛')
+        .replace(/^(?:本赛(?:｜)?)?挑战者决定战(?:｜)?(第\d+局)$/, '本赛｜挑战者决定战｜$1')
+        .replace(/^(?:本赛(?:｜)?)?挑战者决定战$/, '本赛｜挑战者决定战')
+        .replace(/^(?:本赛(?:｜)?)?(?:三四名决定战|三四名决赛|季军赛|季军战|季军决定战)$/, '三四名决定战')
+        .replace(/^(?:本赛(?:｜)?)?挑战者决定循环圈(?:赛|战)?$/, '挑战者循环赛')
+        .replace(/^循环圈残留决定战$/, '循环赛｜保级附加赛')
+        .replace(/^循环赛(?:｜)?(第\d+轮)$/, '循环赛｜$1')
+        .replace(/^常规赛(?:｜)?(第\d+轮)$/, '常规赛｜$1')
+        .replace(/^季后赛(?:｜)?(第\d+轮)/, '季后赛｜$1')
+        .replace(/^(季后赛｜第\d+轮)(第[一二三四五六七八九十\d]+回合)/, '$1｜$2')
+        .replace(/^团体赛个人对局(?:｜)?(第\d+轮)$/, '团体赛｜$1')
+        .replace(/^积分编排(?:赛)?(?:｜)?(第\d+轮)$/, '本赛｜积分编排｜$1')
+        .replace(/^(胜者组|败者组)｜(第\d+轮|半决赛|8强|决赛)$/, '本赛｜$1｜$2')
+        .replace(/^本赛(?!｜)(?=第\d+轮|\d+强|半决赛|决赛|挑战者|胜者组|败者组|积分编排|瑞士制)/, '本赛｜');
+    } else {
+      label = label
+        .replace(/^(预选)(?=第\d+[轮局次]|男子组|女子组|元老组|新锐组|少年组|青年组|业余组)/, '$1｜')
+        .replace(/^(预选｜)预赛(?!｜)(?=\d+组|第[一二三四五六七八九十\d]+[轮局组阶段])/, '$1预赛｜')
+        .replace(/(第[1-4一二三四]次(?:预选|选拔)?)(?!｜)(?=第\d+[轮局次]|决赛|资格决定战|半决赛|加赛|补赛|[A-Z]组|男子|女子|元老)/g, '$1｜')
+        .replace(/([一二三四]次(?:预选|选拔))(?!｜)(?=第\d+[轮局]|决赛|资格决定战|半决赛|加赛|补赛)/g, '$1｜')
+        .replace(/(男子组|女子组|元老组|新锐组|少年组|青年组|业余组)(?:｜)?预选(?=第\d+[轮局]|｜第\d+[轮局]|$)/g, '$1')
+        .replace(/(男子组|女子组|元老组|新锐组|少年组|青年组|业余组|白虎组|青龙组|朱雀组|玄武组)(?!｜)(?=第\d+[轮局]|决赛|资格决定战|半决赛|加赛|补赛|\d+强)/g, '$1｜')
+        .replace(/([A-Za-z0-9一二三四]组)(?!｜)(?=第\d+(?:-\d+)?[轮局]|决赛|资格决定战|半决赛|准决赛|加赛|补赛|胜者组|败者组|\d+强)/g, '$1｜')
+        .replace(/^(预选｜(?:.+｜)?)决赛(（[^（）]+）)?$/, (_m, a, s) => `${a}资格决定战${s || ''}`)
+        .replace(/^(预选｜)初赛(?!｜)(?=胜者组|败者组|第\d+(?:-\d+)?[轮场]|第\d+组|补赛|\d+强)/, '$1初赛｜')
+        .replace(/^(预选｜.*?)｜(初赛|复赛)(?!｜)(?=胜者组|败者组|第[一二三四五六七八九十\d]+(?:-\d+)?[轮场组]|挑战者|资格决定战|\d+组|\d+强)/, '$1｜$2｜')
+        .replace(/^(初赛|复赛)(?!｜)(?=胜者组|败者组|第[一二三四五六七八九十\d]+(?:-\d+)?[轮场组]|挑战者|资格决定战|\d+组|\d+强)/, '$1｜')
+        .replace(/(资格赛)(?!｜)(?=胜者组|败者组|第\d+[轮局]|半决赛|决赛|资格决定战)/g, '$1｜')
+        .replace(/(积分编排赛)(?!｜)(?=第\d+轮)/g, '$1｜');
+    }
+
+    label = label
+      .replace(/^本赛(?:｜本赛)+(?=｜|$)/, '本赛')
+      .replace(/^预选(?:｜预选)+(?=｜|$)/, '预选');
+    return normalizeStageSeparators(label);
+  }
+  function compactStageLabel(roundName, tournamentId = '', editionId = '', options = {}) {
+    const full = canonicalStageLabel(roundName, tournamentId, editionId, options);
+    return full
+      .replace(LEAGUE_STAGE_PREFIX, '')
+      .replace(/^本赛\s*[｜|]\s*/, '')
+      .replace(/^本赛(?=(?:\d+强|半决赛|决赛|挑战))/, '')
+      .replace(STAGE_COMPACT_EVENT_PREFIX_RE, '');
+  }
   function roundLabelForDisplay(round, tournamentId = '', editionId = '') {
     const tid = tournamentId || round?.tournament_id || '';
     const eid = editionId || round?.edition_id || '';
-    const name = japaneseStageLabel(round?.round_name, tid, eid);
+    const name = canonicalStageLabel(round?.round_name, tid, eid, {editionNumber: round?.edition_number ?? null});
     if (name === '决赛' && round?.source_rounds?.length && round.source_rounds.every(r =>
-      /^头衔挑战赛(?:｜|（|$)/.test(japaneseStageLabel(r.round_name, tid, eid)))) return '头衔挑战赛';
+      /^头衔挑战赛(?:｜|（|$)/.test(canonicalStageLabel(r.round_name, tid, eid, {editionNumber: r?.edition_number ?? null})))) return '头衔挑战赛';
     return hideRoundParticipantCount(name);
   }
   function roundDisplayName(round, tournamentId = '', editionId = '') {
@@ -1448,7 +1683,7 @@
       .replace(/^本赛(?=(?:\d+强|半决赛|决赛|挑战))/, '');
     // The edition page already names the competition. Keep the round and any
     // group/game qualifier; leave unfamiliar source labels intact.
-    return name.replace(/^第[\d一二三四五六七八九十百]+届.+?(?:杯|赛|战)(?=(?:(?:[男女]子|小|胜者|败者|[A-Z])组)?(?:(?:\d+|[一二三四五六七八九十百]+)强|半决赛|决赛)(?:第[\d一二三四五六七八九十/]+局)?$)/, '')
+    return name.replace(STAGE_COMPACT_EVENT_PREFIX_RE, '')
       .replace(/本戦(?:トーナメント)?/g,'本赛').replace(/準々決勝/g,'8强').replace(/準決勝/g,'半决赛')
       .replace(/決勝/g,'决赛').replace(/(\d+)回戦/g,'第$1轮');
   }
@@ -1464,9 +1699,10 @@
     // CWI uses *_pq_* IDs; domestic imports carry an explicit stage prefix.
     // Do not classify by a word anywhere in the title (e.g. 正赛资格赛).
     const name = String(round.round_name || '').trim();
+    if (isExhibitionRound(name)) return false;
     if (/_pq_/.test(round.id || '') || PRELIM_STAGE_PREFIX.test(name) || PARKED_PRELIM_NAME.test(name)) return true;
     if (/^本赛\s*[｜|]/.test(name)) return false;
-    if (/预选|预赛|本选|予選|예선|선발전|选拔|ファースト/.test(name.replace(/\s+/g,''))) return true;
+    if (/预选|预赛|复赛|初赛|本选|予選|予戦|예선|선발전|选拔|ファースト/.test(name.replace(/\s+/g,''))) return true;
     const matches = round.matches || [];
     return matches.length > 0 && !PENDING_ROUND_NAME.test(name)
       && (round.matrix_prelim_origin_only ?? matches.every(m => PRELIM_ORIGIN.test(String(m.notes || ''))));
@@ -1510,11 +1746,119 @@
   // 只在判定头衔赛/决赛时归一到同一写法，避免整段被当普通淘汰轮。
   const FINAL_NAME_VARIANTS = {戰: '战', 賽: '赛'};
   const finalNameVariants = name => String(name || '').replace(/[戰賽]/g, ch => FINAL_NAME_VARIANTS[ch]);
-  function isFinalRound(round) {
-    const name = finalNameVariants(String(round.round_name || '')
+  function isFinalRound(round, options = {}) {
+    const raw = String(round?.round_name || '').trim();
+    if (isExhibitionRound(raw) || isPrelimRound(round) || isSideEventRound(round) || isUnclassifiedRound(round)) return false;
+    if (STAGE_CHALLENGER_DECIDER_RE.test(raw) || STAGE_CHALLENGER_LEAGUE_RE.test(raw)) return false;
+    if (STAGE_FINAL_EXCLUDE_EXACT_TOURNAMENT_RE.test(raw)) return false;
+    const name = finalNameVariants(raw
       .replace(LEAGUE_STAGE_PREFIX, '')
       .replace(/^(?:本戦)?決勝トーナメント[｜|]/, ''));
-    return /决赛|決賽|決勝|(?:^|[｜|])决胜(?:战|赛|局)?$|挑战赛|挑戦手合|挑战\s*\d+\s*番棋|三番战|五番战|七番战/.test(name) && !/半|準|季|三四|小组|循环|循環|胜者|败者|勝者|敗者|胜部|败部|勝部|敗部|挑战者|挑戰者|挑戦者/.test(name);
+    if (!/决赛|決賽|決勝|(?:^|[｜|])决胜(?:战|赛|局)?$|挑战赛|挑戦手合|挑战\s*\d+\s*番棋|三番战|五番战|七番战/.test(name)) return false;
+    if (STAGE_FINAL_EXCLUDE_RE.test(name)) return false;
+    const tid = options?.tournament_id || round?.tournament_id || '';
+    const eid = options?.edition_id || round?.edition_id || '';
+    const edNum = options?.edition_number ?? round?.edition_number ?? (japanEditionNumber(tid, eid) || null);
+    const isJpChallenge = JP_CHALLENGE_TITLE_IDS.has(tid) || (tid === 'jp_honinbo' && Number(edNum) >= 1 && Number(edNum) <= 77);
+    if (isJpChallenge && /^本戦(?:トーナメント)?[｜|]決勝$/.test(raw)) return false;
+    return true;
+  }
+  function classifyStage(roundOrName, options = {}) {
+    const isObj = roundOrName && typeof roundOrName === 'object';
+    const raw = String(isObj ? (roundOrName.round_name || '') : (roundOrName || '')).trim();
+    const rid = String(options?.round_id || (isObj ? (roundOrName.id || '') : ''));
+    const tid = String(options?.tournament_id || (isObj ? (roundOrName.tournament_id || '') : ''));
+    const eid = String(options?.edition_id || (isObj ? (roundOrName.edition_id || '') : ''));
+    const edNum = options?.edition_number ?? (isObj ? roundOrName.edition_number : null) ?? null;
+    const isCompilation = Boolean(options?.is_compilation) || COMPILATION_TOURNAMENTS.has(tid);
+    const synthetic = {id: rid, round_name: raw, tournament_id: tid, edition_id: eid, edition_number: edNum};
+
+    const phase = isExhibitionRound(raw) ? 'exhibition'
+      : isPrelimRound(synthetic) ? 'prelim'
+      : isSideEventRound(synthetic) ? 'side'
+      : (isUnclassifiedRound(synthetic) || isHistoricalEmptyRound(synthetic)) ? 'unclassified'
+      : 'main';
+    const league = isLeagueRound(synthetic);
+    const finalFlag = isFinalRound(synthetic, {tournament_id: tid, edition_id: eid, edition_number: edNum});
+
+    let kind = 'knockout', role = 'normal', confidence = 'fallback';
+    const resolvedEd = edNum !== null && edNum !== undefined && /^\d+$/.test(String(edNum))
+      ? Number(edNum) : japanEditionNumber(tid, eid);
+    const isJpChTitle = JP_CHALLENGE_TITLE_IDS.has(tid) || (tid === 'jp_honinbo' && resolvedEd >= 1 && resolvedEd <= 77);
+    if (isCompilation) { kind = 'compilation_event'; confidence = 'exact'; }
+    else if (phase === 'exhibition') { kind = 'exhibition'; confidence = 'exact'; }
+    else if (phase === 'unclassified') { kind = isHistoricalEmptyRound(synthetic) ? 'historical_empty' : 'pending_container'; confidence = 'exact'; }
+    else if (phase === 'side') { kind = isPlacementRound(synthetic) ? 'placement' : 'side_event'; confidence = 'exact'; }
+    else if (phase === 'prelim') {
+      const prelimBody = raw.replace(/^预选(?:\/复赛|／复赛)?[｜|]/, '');
+      if (/预选决赛|资格决定战|本赛出场|本赛进出/.test(prelimBody)) { kind = 'prelim_qualifier'; role = 'qualifier_final'; confidence = 'exact'; }
+      else if (/统合|综合预选/.test(prelimBody)) { kind = 'prelim_open'; confidence = 'exact'; }
+      else if (/最终预选|最終予選|FT予選|FT预选|ファースト|第?[1-4一二三四]次(?:预选|选拔|[｜第决(（\d]|$)|一次预选|二次预选|三次预选|四次预选|预选第[1-4一二三四]次|予選[A-D]|预选[A-D]|[1-4]차/.test(prelimBody)) { kind = 'prelim_tiered'; confidence = 'exact'; }
+      else if (/复赛|初赛|(?<!日)本选|本選/.test(prelimBody)) { kind = 'prelim_rep'; confidence = 'exact'; }
+      else if (/中国|日本|韩国|中华台北|台湾|北美|欧洲|海外|대표|선발/.test(prelimBody)) { kind = 'prelim_regional'; confidence = 'exact'; }
+      else { kind = 'prelim_regional'; confidence = 'fallback'; }
+    } else if (STAGE_FLOW_SERIAL_RE.test(raw)) { kind = 'flow_serial'; confidence = 'exact'; }
+    else if (/加赛|加賽|重赛|プレーオフ/.test(raw)) { kind = 'tiebreak'; role = 'tiebreak'; confidence = 'exact'; }
+    else if (STAGE_THIRD_PLACE_RE.test(raw)) { kind = 'third_place'; role = 'third_place'; confidence = 'exact'; }
+    else if (/阶梯第\d+阶段|挑战者决定淘汰赛/.test(raw)) { kind = 'ladder'; role = 'challenger_decider'; confidence = 'exact'; }
+    else if (STAGE_CHALLENGER_DECIDER_RE.test(raw) && !STAGE_CHALLENGER_LEAGUE_RE.test(raw)) { kind = 'challenger_decider'; role = 'challenger_decider'; confidence = 'exact'; }
+    else if (STAGE_CHALLENGER_LEAGUE_RE.test(raw)) { kind = 'round_robin'; role = 'challenger_decider'; confidence = 'exact'; }
+    else if (isJpChTitle && /^本戦(?:トーナメント)?[｜|]決勝$/.test(raw)) { kind = 'challenger_decider'; role = 'challenger_decider'; confidence = 'contextual'; }
+    else if (STAGE_CHALLENGE_TITLE_NAME_RE.test(raw)) { kind = 'title_challenge'; role = 'title_challenge'; confidence = 'exact'; }
+    else if (finalFlag) {
+      const startEd = JP_CHALLENGE_START_EDITION[tid];
+      if (JP_TITLE_CHALLENGE.has(tid) && /^决赛(?:｜)?第[0-9一二三四五六七八九十]+局$/.test(raw) && startEd !== undefined && resolvedEd >= startEd) {
+        kind = 'title_challenge'; role = 'title_challenge'; confidence = 'contextual';
+      } else {
+        kind = 'final'; role = 'final'; confidence = 'exact';
+      }
+    } else if (/保级|升降级|残留决定/.test(raw)) { kind = 'relegation'; confidence = 'exact'; }
+    else if (/季后赛|准季后赛|总决赛(?:争冠组|排位组)|총결승|준PO|(?<![A-Za-z])PO(?![A-Za-z])/.test(raw)) { kind = 'league_playoff'; confidence = 'exact'; }
+    else if (/常规赛/.test(raw)) { kind = 'league_regular'; confidence = 'exact'; }
+    else if (/团体赛个人对局|团体对抗|团体赛|多台对抗/.test(raw)) { kind = 'team_match'; confidence = 'exact'; }
+    else if (/擂台|连胜|ブロック/.test(raw)) { kind = 'relay'; confidence = 'exact'; }
+    else if (/胜者组|败者组|勝者組|敗者組|胜部|败部|勝部|敗部|败者复活|敗者復活|双败|雙敗/.test(raw)) { kind = 'double_elim'; confidence = 'exact'; }
+    else if (/優勝決定トーナメント|决胜淘汰赛|冠军决定淘汰赛/.test(raw)) { kind = 'playoff_knockout'; confidence = 'exact'; }
+    else if (/升段积分赛|大手合/.test(raw)) { kind = 'promotion_league'; confidence = 'exact'; }
+    else if (/积分编排|瑞士制|スイス/.test(raw)) { kind = 'swiss'; confidence = 'exact'; }
+    else if (league) {
+      const core = leagueCoreName(synthetic);
+      kind = (GROUP_TABLE_NAME.test(core) || /小组循环|分组赛/.test(core)) ? 'group_stage' : 'round_robin';
+      confidence = 'exact';
+    } else if (/(?<!\d)(?:256|128|64|50|48|32|30|28|24|16|8|4)强|八强|半决赛|準決勝|準々決勝|四分之一决赛|1\/4决赛/.test(raw)) {
+      kind = 'knockout'; confidence = 'exact';
+    } else if (/\d+强|本赛|本戦|本战|本賽|回戦|第\d+轮/.test(raw)) {
+      kind = 'knockout'; confidence = 'contextual';
+    }
+
+    let careerBadge = '本赛';
+    if (phase === 'prelim') careerBadge = '预选';
+    else if (phase === 'unclassified' || phase === 'exhibition') careerBadge = null;
+    else if (finalFlag) careerBadge = '决赛';
+    else if (STAGE_CHALLENGER_DECIDER_RE.test(raw) || (isJpChTitle && /^本戦(?:トーナメント)?[｜|]決勝$/.test(raw))) careerBadge = '挑决';
+    else if (STAGE_SEMI_RE.test(raw)) careerBadge = '4强';
+    else if (STAGE_QUARTER_RE.test(raw)) careerBadge = '8强';
+    else {
+      const size = /(\d+)\s*[强強]/.exec(raw);
+      if (size) careerBadge = `${size[1]}强`;
+      else if (/循环圈|循環圈/.test(raw)) careerBadge = '循环圈';
+      else {
+        const turn = /第\s*(\d+)\s*[轮輪]|(\d+)\s*回戦/.exec(raw.normalize('NFKC'));
+        if (turn) careerBadge = `第${Number(turn[1] || turn[2])}轮`;
+      }
+    }
+
+    return {
+      stage_phase: phase,
+      stage_kind: kind,
+      stage_role: role,
+      is_league: league,
+      is_final: finalFlag,
+      display_full: canonicalStageLabel(raw, tid, eid, {editionNumber: edNum, isCompilation}),
+      display_compact: compactStageLabel(raw, tid, eid, {editionNumber: edNum, isCompilation}),
+      career_badge: careerBadge,
+      confidence,
+    };
   }
   function combineFinalSeriesRounds(rounds) {
     const groups = new Map();
@@ -2396,8 +2740,9 @@
   function prelimTreeGroups(data) {
     const groups = prelimGroups(data).map(group => ({
       ...group,
-      key: `${group.region}::${group.label || ''}`,
-      tree: (data.edition?.id === 'lg_29' ? lg29ChinaPrelimTree(group) : null) || prelimGroupTree(group, {
+      key: group.key || `${group.region}::${group.label || ''}`,
+      tree: /^samsung_\d+$/.test(data.edition?.id) && !group.label && group.region === '预选/复赛'
+        ? null : (data.edition?.id === 'lg_29' ? lg29ChinaPrelimTree(group) : null) || prelimGroupTree(group, {
         showOpeningReplays: data.edition?.id === 'samsung_25',
         verifiedByeFeed: VERIFIED_PRELIM_BYE_FEEDS[group.rounds[0]?.id] || null,
         allowStaggeredFeed: data.tournament?.id === 'kr_stick' && Number(data.edition?.edition_number) === 1,
@@ -2405,28 +2750,115 @@
     }));
     return {groups, hasTrees: groups.some(group => Boolean(group.tree))};
   }
+  const QUALIFIER_REGION_LABELS = Object.freeze({
+    中国: '中国选拔', 日本: '日本选拔', 韩国: '韩国选拔', 中国台湾: '中华台北选拔',
+    综合预选: '统合预选',
+  });
+  const QUALIFIER_CLASS_ORDER = ['公开', '一般', '男子', '种子', '中老年', '元老', '女子', 'U20', '世界', '业余'];
+  function qualifierPresentation(round, editionId, region, label) {
+    const name = String(round.round_name || '').trim();
+    const samsung = /^samsung_\d+$/.test(editionId);
+    const lg = /^lg_\d+$/.test(editionId);
+    const bare = name.replace(PRELIM_STAGE_PREFIX, '').trim();
+    const country = /^(中国(?:台湾)?|日本|韩国|中华台北|台湾)(?:代表)?(?:选拔|预选|予選)/.exec(bare)?.[1];
+    if (country) region = /台湾|台北/.test(country) ? '中国台湾' : country;
+    let phase = '';
+    if (lg) {
+      if (editionId === 'lg_20' && /^预选赛[｜|]20周年新锐挑战者赛/.test(name)) {
+        region = '20周年新锐挑战者赛';
+      }
+      if (region === '中国' && /^lg_2[78]$/.test(editionId)) {
+        phase = /[｜|](第[一二]阶段)[｜|]/.exec(bare)?.[1] || '';
+      }
+      if (/^(?:统合|综合)预选(?:赛)?/.test(bare)) region = '综合预选';
+      if (!label && !/[｜|]/.test(name)) {
+        const group = /^(?:(?:统合|综合)?预选(?:赛)?)[\s（(]*([A-Z]|\d+)组/.exec(name);
+        if (group) label = group[1] + '组';
+      }
+    }
+    if (samsung) {
+      const n = Number(editionId.split('_')[1]);
+      if (n <= 2 && region === '韩国' && /(?:第2次预选|预选第2次)/.test(name)) {
+        // 原始赛历中的「二次预选」是统合阶段；旧目录误加了韩国选拔前缀。
+        region = '综合预选';
+      }
+      if (/^业余[A-Z]组$/.test(label || '') && /业余预选/.test(name) && (n >= 21 && n <= 24 || n >= 29)) {
+        region = '韩国业余选拔';
+      }
+      if (![25, 26, 27, 28].includes(n) && region === '预选/复赛'
+          && (/^综合预选(?:赛)?[｜|]/.test(bare) || /^综合预选(?:赛)?$/.test(bare)
+              || /^(?:[A-Z]组|.+出线组|(?:女子|中老年|元老)[A-Z]组|公开组第\d+组)$/.test(label || ''))) {
+        region = '综合预选';
+      }
+    }
+    return {region, label, phase};
+  }
+  function qualifierGroupOrder(section) {
+    const name = section.label || '';
+    const numbered = /^(.*?)(?:第)?([A-Z]|\d+)组$/.exec(name);
+    if (!numbered || /^(?:U|世界U)$/i.test(numbered[1])) {
+      const named = !!name && name !== '组';
+      const knownRegion = !!QUALIFIER_REGION_LABELS[section.region] && section.region !== '综合预选'
+        || section.region === '韩国业余选拔' || section.region === '20周年新锐挑战者赛';
+      return [named ? 1 : knownRegion ? 2 : 3, 0, 0];
+    }
+    const family = numbered[1].replace(/组第?$|第$/, '');
+    const familyIndex = QUALIFIER_CLASS_ORDER.indexOf(family);
+    return [0, family ? (familyIndex < 0 ? QUALIFIER_CLASS_ORDER.length + 1 : familyIndex + 1) : 0,
+      /^\d+$/.test(numbered[2]) ? Number(numbered[2]) : numbered[2].charCodeAt(0) - 64];
+  }
+  function qualifierTitle(section) {
+    const region = QUALIFIER_REGION_LABELS[section.region] || section.region;
+    if (section.label === '组') return region + ' · 预选组';
+    const label = (section.label || '').replace(/^(一般|男子|女子|中老年|元老)(?:第)?(\d+)组$/, '$1组第$2组');
+    if (label) return (region === '预选/复赛' || region === '其他地区') ? label
+      : [region, section.phase, label].filter(Boolean).join(' · ');
+    if (region === '预选/复赛' || region === '其他地区') return '未细分预选' + (region === '其他地区' ? ' · 其他记录' : '');
+    if (region === '统合预选') return region + ' · 未细分';
+    return region;
+  }
+  // Team fixtures may exist before their individual board games are recorded.
+  function visibleRounds(data) {
+    const ties = new Set((data.team_competition?.ties || []).map(t => t.round_id).filter(Boolean));
+    return (data.rounds || []).filter(r => r.matches?.length || ties.has(r.id));
+  }
+
   function prelimGroups(data) {
     if (guksu2014ClassStages(data)) return [];
+    const editionId = String(data.edition?.id || '');
+    const structured = /^(?:samsung|lg)_\d+$/.test(editionId);
     const sections = new Map();
-    for (const round of (data.rounds || [])) {
+    for (const round of visibleRounds(data)) {
       if (!isPrelimRound(round)) continue;
-      if (/^samsung_(?:2[5-9]|30)$/.test(data.edition?.id) && !round.matches?.length) continue;
       const display = prelimDisplayRound(round);
-      const region = prelimRegionOf(display);
-      const label = prelimGroupOf(display);
-      const key = `${region}::${label || ''}`;
+      const initialRegion = prelimRegionOf(display);
+      const initialLabel = prelimGroupOf(display);
+      const {region, label, phase} = structured ? qualifierPresentation(display, editionId, initialRegion, initialLabel)
+        : {region: initialRegion, label: initialLabel};
+      const key = [region, phase, label || ''].filter((_, index) => index !== 1 || phase).join('::');
       if (!sections.has(key)) {
-        sections.set(key, {region, label, rounds: [], first: round.round_order ?? 0});
+        sections.set(key, {key, region, label, phase, rounds: [], first: round.round_order ?? 0});
       }
       sections.get(key).rounds.push(display);
     }
-    return [...sections.values()]
-      .sort((a, b) => PRELIM_REGION_ORDER.indexOf(a.region) - PRELIM_REGION_ORDER.indexOf(b.region)
-        || a.first - b.first)
-      .map(section => ({
-        region: section.region, label: section.label, rounds: section.rounds,
-        games: section.rounds.reduce((n, r) => n + (r.matches?.length || 0), 0),
-      }));
+    const regionOrder = region => {
+      const index = PRELIM_REGION_ORDER.indexOf(region);
+      return index < 0 ? PRELIM_REGION_ORDER.length : index;
+    };
+    const result = [...sections.values()];
+    for (const section of result) if (structured) section.sortKey = qualifierGroupOrder(section);
+    return result.sort((a, b) => {
+      if (!structured) return regionOrder(a.region) - regionOrder(b.region) || a.first - b.first;
+      const [tierA, familyA, numberA] = a.sortKey;
+      const [tierB, familyB, numberB] = b.sortKey;
+      return tierA - tierB || regionOrder(a.region) - regionOrder(b.region)
+        || Number(a.phase === '第二阶段') - Number(b.phase === '第二阶段')
+        || familyA - familyB || numberA - numberB || a.first - b.first;
+    }).map(section => ({
+      region: section.region, label: section.label, rounds: section.rounds,
+      ...(structured ? {title: qualifierTitle(section), key: section.key} : {}),
+      games: section.rounds.reduce((n, r) => n + (r.matches?.length || 0), 0),
+    }));
   }
   // 只凭对局原轮次判定为预选的赛段，按来源的原始轮次名显示：否则“决赛”
   // 这类本赛名称会出现在预选分组里。
@@ -2545,14 +2977,15 @@
     && [4,5,6,7,8,9,12].includes(Number(data.edition?.edition_number))
     && /^(?:全段争霸战|帕拉马斯战)[｜|]/.test(round?.round_name || '');
 
-  function sourceRoundsForView(data) {
-    // A retired, empty database index is not an advertised competition round.
+  function sourceRoundsForView(data, {checkGaps = false} = {}) {
     const recordedSelection = guksu2014ClassStages(data);
     if (recordedSelection) return { mainRounds: recordedSelection, thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
     const parallelRounds = mungyeong18ClassStages(data) || hwaseong2017ClassStages(data);
     if (parallelRounds) return { mainRounds: parallelRounds.flat(), thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
-    const rounds = (data.rounds || []).filter(round =>
-      !isHistoricalEmptyRound(round));
+    // Validation and published redraw schedules need the gaps hidden in ordinary views.
+    const rounds = checkGaps
+      ? (data.rounds || []).filter(r => !isHistoricalEmptyRound(r))
+      : visibleRounds(data);
     if (isAsianGamesMultiEvent(data) || isYouthAgeGroupEdition(data) || isBeijingMindSportsGames(data) || isChineseMultiSportEdition(data)) return {
       mainRounds: rounds.filter(r => !isPrelimRound(r) && !isSideEventRound(r) && !isUnclassifiedRound(r)),
       thirdPlaceRound: null, prelimRounds: rounds.filter(isPrelimRound).map(prelimDisplayRound),
@@ -3161,7 +3594,7 @@
     if (foxArchiveDrawView(data)) {
       return {mode: 'archive_graph', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'fox_archive_verified_advancement', plan: null};
     }
-    const sourceView = sourceRoundsForView(data);
+    const sourceView = sourceRoundsForView(data, {checkGaps: true});
     const view = roundsForView(data);
     const sourceMain = sourceView.mainRounds || [];
     if (!sourceMain.length || sourceMain.every(r => !(r.matches || []).length)) {
@@ -3207,12 +3640,14 @@
     if ((view.orphanRounds || []).length) return listResult('orphan_matches');
     if (unconfirmedLinks(data).length) return listResult('unconfirmed_links');
     if (hasBadMainRound(sourceMain)) return listResult('vague_or_placeholder_round');
-    if (hasEmptyMiddleRound(sourceMain)) return listResult('empty_middle_round');
-
-    if (data.edition?.draw_policy === 'redraw' && supportsStageDrawView(data)) {
-      const check = resolveBracketLayoutPlan(sourceMain, data, edges, layout, {allowSmallSingle: false, allowLadder: false});
-      return {mode: 'draw', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'draw', plan: check.plan};
+    const redraw = scheduledRedrawRounds(data, sourceView);
+    if (redraw) {
+      return {mode: 'draw', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'draw', plan: null, redraw};
     }
+    if (sourceMain.some(r => (r.matches || []).some(m => drawStartTime(m)))) {
+      return {mode: 'draw', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'published_draw_slots', plan: null};
+    }
+    if (hasEmptyMiddleRound(sourceMain)) return listResult('empty_middle_round');
 
     const check = resolveBracketLayoutPlan(sourceMain, data, edges, layout, {allowSmallSingle: false, allowLadder: false});
     if (!check.ok) return listResult(check.reason);
@@ -3313,21 +3748,54 @@
     }
     return edges;
   }
-  function supportsStageDrawView(data) {
+  // Reservations are presentation-only slots derived from the announced stages.
+  function scheduledRedrawRounds(data, sourceView) {
+    if (data?.edition?.draw_policy !== 'redraw' || foxArchiveDrawView(data)) return null;
+    const {mainRounds, thirdPlaceRound} = sourceView || sourceRoundsForView(data, {checkGaps: true});
+    if (!mainRounds.some(r => r.matches.length) || !supportsStageDrawView(data, mainRounds)) return null;
+    const entrants = Number(data.edition.bracket_size);
+    const finalLimit = {单局: 1, 三番棋: 3, 五番棋: 5, 七番棋: 7, bo3: 3, bo5: 5, bo7: 7}[data.edition.finals_type] || 1;
+    // Skip entirely missing past stages. Partially announced stages can overlap.
+    const lastPublished = mainRounds.reduce((last, r, i) => r.matches.length ? i : last, -1);
+    const rounds = mainRounds.map((round, index) => {
+      const final = isFinalRound(round);
+      const name = String(round.round_name || '').trim().replace(/^(?:本赛|本賽|本戦)\s*[｜|]?\s*/, '')
+        .replace(/^第\d+轮\s*[（(](\d+)[强強][）)]$/, '$1强');
+      const size = Number(/^([1-9]\d*)[强強]$/.exec(name)?.[1] ?? (/^(?:半决赛|準決賽)$/.test(name) ? 4 : 0));
+      const expected = final ? finalLimit : size > 0 && size <= entrants ? Math.floor(size / 2) : 0;
+      const matches = round.matches.slice().sort(compareDrawMatches);
+      const canReserve = (matches.length || index >= lastPublished) && !data.edition.champion_id && round.date_range
+        && !(index === 0 && Number(data.edition.bye_count) > 0);
+      const remaining = canReserve ? Math.max(0, expected - matches.length) : 0;
+      const reservedSlots = Array.from({length: remaining}, (_, index) => {
+        const number = matches.length + index + 1;
+        return {id: round.id + ':reserved:' + number, reservedSlot: true, number,
+          label: final ? '第' + number + '局' : String(number).padStart(2, '0'),
+          status: final && number > Math.ceil(finalLimit / 2) ? '如有需要' : '待抽签'};
+      });
+      const label = size === 4 ? '半决赛' : size ? size + '强' : round.round_name;
+      return {...round, source_round_name: round.source_round_name || round.round_name,
+        round_name: label, matches, reservedSlots};
+    });
+    return {thirdPlaceRound, mainRounds: rounds.filter(r => r.matches.length || r.reservedSlots.length)};
+  }
+  function supportsStageDrawView(data, sourceMain) {
     if (foxArchiveDrawView(data)) return true;
     if (!data || isTeamCompetition(data) || isMixedEliminationDraw(data)) return false;
-    const rawMain = sourceRoundsForView(data).mainRounds || [];
-    if (rawMain.length < 2) return false;
+    const redraw = data.edition?.draw_policy === 'redraw';
+    const rawMain = sourceMain || sourceRoundsForView(data, {checkGaps: redraw}).mainRounds || [];
     const excluded = rawMain.some(r => isLeagueRound(r) || isRyuseiLadderRound(data, r)
       || /双败|雙敗|败者|敗者|胜者组|勝者組|败部|小组|小組/.test(r.round_name || '')
       || (r.matches || []).some(m => m.draw_stage || /^GRP-/.test(m.bracket_code || '')))
       || /三人争夺|三人爭奪|首轮败者|首輪敗者/.test((data.edition?.finals_type || '') + (data.edition?.notes || ''))
       || ['tianfu', 'cjk_ryusei', 'international_ryusei', 'world_meijin'].includes(data.tournament?.id);
     if (excluded) return false;
+    if (rawMain.some(r => (r.matches || []).some(m => drawStartTime(m)))) return true;
+    if (rawMain.length < 2) return false;
+    if (redraw) return rawMain.some(r => r.matches.length);
     const rounds = roundsForView(data).mainRounds || [];
     if (rounds.length < 2) return false;
     const policy = data.edition?.draw_policy;
-    if (policy === 'redraw') return true;
     if (policy === 'fixed') return false;
     const finalId = rounds.find(isFinalRound)?.matches?.[0]?.id;
     return rounds.some((r, idx) => {
@@ -3348,6 +3816,8 @@
     const da = drawMatchDateKey(a) || '9999-99-99';
     const db = drawMatchDateKey(b) || '9999-99-99';
     if (da !== db) return da.localeCompare(db);
+    const ta = drawStartTime(a) || '99:99', tb = drawStartTime(b) || '99:99';
+    if (ta !== tb) return ta.localeCompare(tb);
     const oa = drawOrderValue(a), ob = drawOrderValue(b);
     if (oa !== ob) return oa - ob;
     const ma = Number.isFinite(Number(a?.match_number)) ? Number(a.match_number) : Infinity;
@@ -3355,14 +3825,20 @@
     if (ma !== mb) return ma - mb;
     return String(a?.id || '').localeCompare(String(b?.id || ''));
   }
+  function drawStartTime(m) {
+    const slot = /^SLOT-([01]\d|2[0-3])([0-5]\d)-\d+$/i.exec(m.bracket_code || '');
+    return slot ? slot[1] + ':' + slot[2] : '';
+  }
   function groupRoundMatchesForDrawView(round, matchesOverride = null) {
     const raw = (matchesOverride || round?.matches || []).slice().sort(compareDrawMatches);
     const groups = [];
     const byDate = new Map();
     for (const m of raw) {
-      const key = drawMatchDateKey(m) || '';
+      const day = drawMatchDateKey(m) || '';
+      const startTime = day ? drawStartTime(m) : '';
+      const key = startTime ? day + ' ' + startTime : day;
       if (!byDate.has(key)) {
-        const group = {dateKey: key, label: key || (round?.date_range || '—'), matches: []};
+        const group = {dateKey: day, label: day || (round?.date_range || '—'), startTime, matches: []};
         byDate.set(key, group);
         groups.push(group);
       }
@@ -3574,7 +4050,7 @@
               nationality: person.opponent.nationality,
             },
             color: person.color,
-            stage: isPrelimRound(round) ? 'prelim' : isUnclassifiedRound(round) ? 'unclassified' : 'main',
+            stage: isExhibitionRound(round) ? 'exhibition' : isPrelimRound(round) ? 'prelim' : isSideEventRound(round) ? 'side' : isUnclassifiedRound(round) ? 'unclassified' : 'main',
             outcome: outcome(match, person.opponent),
             hasSgf: Boolean(match.has_sgf || match.sgf?.present),
           });
@@ -3638,15 +4114,23 @@
     return row.counts_for_record === 1 || (!row.statistics_scope && row.category !== 'archive_only');
   }
 
-  function unofficialBadge(category, scope) {
-    return scope === 'unofficial' || category === 'archive_only'
+  // Confirmed post-qualification games with an entry-date gap. Hide the
+  // match badge only; keep statistical scope and archive-only events intact.
+  const QUALIFIED_BEFORE_ENTRY_BADGE_EXCEPTIONS = new Set([
+    'tw_korea_elite_exchange_2026_daily17_r2_m019',
+  ]);
+  function unofficialBadge(category, scope, matchId) {
+    return category === 'archive_only' || (scope === 'unofficial' && !QUALIFIED_BEFORE_ENTRY_BADGE_EXCEPTIONS.has(matchId))
       ? '<span class="unofficial-badge" aria-label="非正式">非正式</span>' : '';
   }
 
   const api = {winText, playerResultDetail, countsForRecord, listedTournament, unofficialBadge, matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, visibleRankHistory, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
-    isPrelimRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
+    visibleRounds, isPrelimRound, isExhibitionRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
+    canonicalStageLabel, compactStageLabel, classifyStage, STAGE_PHASES, STAGE_ROLES, STAGE_KIND_LABELS, STAGE_CHAR_MAP,
+    JP_NON_DOMESTIC: [...JP_NON_DOMESTIC], JP_LEGACY_DOMESTIC: [...JP_LEGACY_DOMESTIC], JP_TITLE_CHALLENGE: [...JP_TITLE_CHALLENGE],
+    JP_CHALLENGE_TITLE_IDS: [...JP_CHALLENGE_TITLE_IDS], JP_CHALLENGE_START_EDITION, JP_MAIN_STEPS,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
-    supportsStageDrawView, compareDrawMatches, groupRoundMatchesForDrawView,
+    scheduledRedrawRounds, supportsStageDrawView, compareDrawMatches, drawStartTime, groupRoundMatchesForDrawView,
     matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, isNationalGames, nationalGamesProjects, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, formatAdjudicatedResult, isForfeit, forfeitOutcomeLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
     isDraw, isWalkover, matchStatus, statusLabel, STATUS_LABELS, winnerId, matchPlayerOutcomes, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

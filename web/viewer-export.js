@@ -446,6 +446,20 @@
     if (source.matches('.team-table-scroll, .league-table-scroll')) Object.assign(copy.style, {height: 'auto', maxHeight: 'none', maxWidth: 'none', overflow: 'visible'});
     if (source.matches('.league-results, .league-export-group')) Object.assign(copy.style, {height: 'auto', maxHeight: 'none'});
   }
+  function appendPrelimLabel(heading, label) {
+    const suffix = document.createElement('span');
+    suffix.textContent = label;
+    const webTitle = heading.querySelector('.banner-edit-title');
+    if (webTitle) webTitle.style.display = 'inline-flex';
+    Object.assign(heading.style, {display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere'});
+    Object.assign(suffix.style, {
+      display: 'inline-block', verticalAlign: 'baseline', marginInlineStart: '0.65em',
+      maxWidth: 'calc(100% - 0.65em)', fontSize: '0.85em', fontWeight: '500',
+      whiteSpace: 'normal', overflowWrap: 'anywhere',
+    });
+    heading.append(suffix);
+  }
+
   function webpageHeader(width) {
     const source = document.querySelector('.banner');
     if (!source) throw new Error('网页标题尚未加载，请稍后重试。');
@@ -621,12 +635,7 @@
     }
     const scope = context.scope || 'main';
     if (scope === 'prelim') {
-      const activeGroup = canvas.querySelector('.prelim-group-tab.is-active, .prelim-group-select option:checked')?.textContent?.trim()
-        || String(context.prelimGroup || '').trim();
-      const cleanGroup = activeGroup && !/^全部(?:预选)?$/.test(activeGroup)
-        ? activeGroup.replace(/（\d+局）$|\(\d+局\)$/, '').trim()
-        : '';
-      return cleanGroup ? `预选赛_${cleanGroup}` : '预选赛';
+      return context.prelimGroup ? `预选赛_${context.prelimGroup}` : '预选赛';
     }
     if (scope === 'side_event') return '附赛';
     if (scope === 'unclassified') return '未归类赛段';
@@ -909,6 +918,11 @@
           });
         }
       }
+      const prelimLabel = context.scope === 'prelim' ? ['预选赛', context.prelimGroup].filter(Boolean).join(' · ') : '';
+      if (prelimLabel) {
+        const heading = header.querySelector(webHeader ? 'h2' : 'h1');
+        appendPrelimLabel(heading, prelimLabel);
+      }
       Object.assign(header.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
       document.body.appendChild(header); const headerHeight = Math.ceil(header.getBoundingClientRect().height); header.remove();
       Object.assign(header.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
@@ -933,7 +947,7 @@
       if (nongshimLanesExport) totalHeight = fitRelaySnapshot(wrapper, crop, padding);
       const serialized = new XMLSerializer().serializeToString(wrapper);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalHeight}" viewBox="0 0 ${width} ${totalHeight}">
-        <title>${escape(context.title)}</title><rect width="100%" height="100%" fill="${background}"/>
+        <title>${escape([context.title, prelimLabel].filter(Boolean).join(' '))}</title><rect width="100%" height="100%" fill="${background}"/>
         <foreignObject x="0" y="0" width="${width}" height="${totalHeight}">${serialized}</foreignObject></svg>`;
       const filename = [
         context.year,

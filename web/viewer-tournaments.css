@@ -399,7 +399,7 @@ body[data-spoiler="hidden"]:not([data-content-view="table"]) .spoiler-opening:no
   .team-results[data-team-lineup] .team-round-select { width: 100%; }
   .team-results[data-team-lineup] :is(.team-nav button, .team-round-controls button, .team-round-select, #btnExpandAll) { min-height: 44px; }
 }
-body:has(#canvas > [data-team-lineup]) #workspaceMore .display-setting-row:has(#orientationToggleGroup, #btnChampionPath, #btnHoverTrack, #settingShowFinalsBadges) { display: none; }
+body:has(#canvas > [data-team-lineup]) #workspaceMore .display-setting-row:has(#orientationToggleGroup, #btnChampionPath, #settingShowFinalsBadges) { display: none; }
 body[data-spoiler="hidden"] .team-round-actions #btnExpandAll { display: none; }
 .export-capture #canvas .team-round-actions { display: none; }
 
@@ -442,18 +442,20 @@ body[data-spoiler="hidden"] .team-round-actions #btnExpandAll { display: none; }
     & .edition-navigation .btn { font-size: 0; }
     & .edition-navigation svg { width: 1rem; height: 1rem; }
     & .workspace-edition-tools { gap: 4px; }
-    & .workspace-toolbar:not(:has(#workspaceLocalMenu)) {
+    & .workspace-toolbar {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
     }
     & .workspace-view-switch { margin-inline-start: auto; }
-    & .workspace-toolbar:not(:has(#workspaceLocalMenu)) .workspace-edition-tools { margin-inline-start: auto; }
+    & .workspace-toolbar .workspace-edition-tools { margin-inline-start: auto; }
     &:not(.mobile-edition-info-open):not(.edit-mode) #bannerChips:not(:has(.banner-team-round-status)) { display: none; }
-    &:not(.mobile-edition-info-open):not(.edit-mode) #editionBanner { padding-block: 5px; }
-    & #canvas:has(> [data-team-lineup]) { padding-block-start: 6px; }
-    & #workspaceMore :is(#toggleEditionInfo, #btnEditionRoster) { min-height: 44px; }
-    & .team-results :is(.team-nav, .team-round-controls) { margin-bottom: 6px; gap: 5px; }
+    &:not(.mobile-edition-info-open):not(.edit-mode) #editionBanner { padding-block: 4px; }
+    & #canvas:has(> [data-team-lineup]) { padding-block-start: 4px; }
+    & #workspaceMore :is(#toggleEditionInfo, #btnEditionRoster, #btnEditMode) { min-height: 44px; }
+    & #workspaceMore .workspace-local-menu[open] { flex-basis: 100%; }
+    & #workspaceMore .workspace-local-panel { position: static; min-width: 0; box-shadow: none; }
+    & .team-results :is(.team-nav, .team-round-controls) { margin-bottom: 5px; gap: 5px; }
     & .team-round-summary { margin-bottom: 8px; }
     & .team-round-meta { overflow-wrap: anywhere; }
     & .team-round-controls button { padding-inline: 6px; }

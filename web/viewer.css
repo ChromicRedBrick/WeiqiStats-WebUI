@@ -11317,7 +11317,7 @@ body[data-spoiler="hidden"]:not([data-content-view="table"]) .spoiler-opening:no
 .spoiler-opening ul { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; padding: 0; margin: .6rem 0 0; }
 .spoiler-opening button { white-space: normal; }
 body[data-spoiler="hidden"] :is(#viewport, #tableView, #bannerPodium, #annualList, #playerCareerStats, #playerRatingsSection, #career, #playerGamesSection, #playerH2hSection, #h2hSummaryDetails, #h2hBody, #compareBody, #ratingsContent, #matchDialogBody, .player-opponents-page main, .sgf-info):not([data-spoiler-unlocked]),
-body[data-spoiler="hidden"] :is(#btnHof, #hofModal, #btnEditionRoster, #rosterDialog, #playerDrawer, #btnChampionPath, #btnHoverTrack, #btnToggleLoserLines, #highlightStatusBar, .board-strip, #editionBanner .banner-meta-primary, #viewerNotice:not([data-edition-load]), #editionBanner .chip-note, #editionBanner .banner-note-toggle, #ongoingEditionsGroup, #editionList .edition-item-sub, #editionList .edition-item-badge, #editionList .catalog-recent-meta, #annualYearStats, #annualStatus, #annualActivePills, #annualStatusFilter, #playerRecentForm, #playerHeroSparkline, #playerIdentityHead .player-page-profile-note, #h2hScore, #h2hStatus, #compareStatus, #compareLegacyActions, #matchDialog .spoiler-full-title, #sgfPanel .sgf-diff-alert, #sgfPanel .sgf-version-note, #sgfPanel #sgfProgressTotal, #sgfPanel #sgfProgressTotalWrap, #sgfPanel #sgfProgressBar, #sgfPanel .sgf-progress-track, #sgfPanel .sgf-jump, #sgfPanel .sgf-layer-jump, #sgfPanel #sgfFindPanel, #sgfPanel .sgf-winner-mark, #sgfPanel [data-sgf-find], #sgfPanel [data-sgf-nav="end"], #sgfPanel [data-sgf-nav="fast-next"], #sgfPanel [data-sgf-nav="next10"], #sgfPanel .sgf-head-actions label, #sgfPanel .sgf-event-eyebrow, #sgfPanel .sgf-match-meta, #sgfPanel .sgf-head-result, #sgfPanel .sgf-message, #sgfPanel .sgf-empty .sgf-footnote, #sgfPanel .sgf-comment-compact:not([data-spoiler-unlocked]), #sgfPanel .sgf-comment-dot),
+body[data-spoiler="hidden"] :is(#btnHof, #hofModal, #btnEditionRoster, #rosterDialog, #playerDrawer, #btnChampionPath, #btnToggleLoserLines, #highlightStatusBar, .board-strip, #editionBanner .banner-meta-primary, #viewerNotice:not([data-edition-load]), #editionBanner .chip-note, #editionBanner .banner-note-toggle, #ongoingEditionsGroup, #editionList .edition-item-sub, #editionList .edition-item-badge, #editionList .catalog-recent-meta, #annualYearStats, #annualStatus, #annualActivePills, #annualStatusFilter, #playerRecentForm, #playerHeroSparkline, #playerIdentityHead .player-page-profile-note, #h2hScore, #h2hStatus, #compareStatus, #compareLegacyActions, #matchDialog .spoiler-full-title, #sgfPanel .sgf-diff-alert, #sgfPanel .sgf-version-note, #sgfPanel #sgfProgressTotal, #sgfPanel #sgfProgressTotalWrap, #sgfPanel #sgfProgressBar, #sgfPanel .sgf-progress-track, #sgfPanel .sgf-jump, #sgfPanel .sgf-layer-jump, #sgfPanel #sgfFindPanel, #sgfPanel .sgf-winner-mark, #sgfPanel [data-sgf-find], #sgfPanel [data-sgf-nav="end"], #sgfPanel [data-sgf-nav="fast-next"], #sgfPanel [data-sgf-nav="next10"], #sgfPanel .sgf-head-actions label, #sgfPanel .sgf-event-eyebrow, #sgfPanel .sgf-match-meta, #sgfPanel .sgf-head-result, #sgfPanel .sgf-message, #sgfPanel .sgf-empty .sgf-footnote, #sgfPanel .sgf-comment-compact:not([data-spoiler-unlocked]), #sgfPanel .sgf-comment-dot),
 body[data-spoiler="hidden"] :is(#btnExportBracket, #exportDialog, #btnExportCareer, #btnExportAnalytics, #playerStatsExportDialog, #btnExportGamesCsv, #compareExportActions, #compareExportDialog, #compareMarkdownDialog, [data-year-export], [data-interval-export]) {
   display: none !important;
 }
@@ -11556,6 +11556,7 @@ body[data-spoiler="hidden"] #sgfPanel .sgf-layout:has(.sgf-info:not([data-spoile
   flex-wrap: nowrap;
   margin: 0;
 }
+html[data-hide-favorite-actions] [data-favorite-action] { display: none; }
 .app-header--global > .favorites-trigger {
   grid-area: 1 / 4;
   display: inline-flex;
@@ -11573,7 +11574,7 @@ body[data-spoiler="hidden"] #sgfPanel .sgf-layout:has(.sgf-info:not([data-spoile
 .app-header--global .command-trigger-label { display: none; }
 .app-header--global .command-trigger-kbd { display: none; }
 .app-header--global :is(.global-search-trigger, .favorites-trigger, #btnSpoilerToggle, #btnUiSettings, .header-menu-trigger) {
-  min-height: 32px;
+  min-height: var(--mast-action-min-height, 32px);
   height: auto;
   color: var(--mast-text);
   background: transparent;
@@ -11627,8 +11628,8 @@ body[data-spoiler="hidden"] #sgfPanel .sgf-layout:has(.sgf-info:not([data-spoile
   .app-header--global:has(.header-menu-trigger[aria-expanded="false"]) > .global-nav { display: none; }
 }
 @media (max-width: 760px) {
-  .app-header.app-header--global { grid-template-columns: minmax(0, 1fr) 44px 44px auto; padding-inline: var(--space-2); gap: var(--space-1); }
-  .app-header--global > :is(.global-search-trigger, .favorites-trigger) { width: 44px; min-height: 44px; }
+  .app-header.app-header--global { --mast-action-min-height: 44px; grid-template-columns: minmax(0, 1fr) 44px 44px auto; padding-inline: var(--space-2); gap: var(--space-1); }
+  .app-header--global > :is(.global-search-trigger, .favorites-trigger) { width: 44px; }
   .app-header--global > :is(.header-menu-trigger, .header-brand) { min-height: 44px; }
   .app-header--global .nav-link { font-size: var(--text-base); padding-inline: var(--space-1); }
   .app-header--global .brand-title { font-size: var(--text-lg); }
@@ -11866,8 +11867,8 @@ body:has(dialog[open], .modal-overlay.open, .ratings-fullscreen-modal.open, .hea
 .favorites-empty span { color: var(--text-muted); font-size: var(--text-sm); }
 #bannerTitle { display: flex; align-items: flex-start; gap: .2rem; }
 #bannerTitle > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.edition-star { display: inline-grid; }
 #bannerTitle .edition-star {
-  display: inline-grid;
   place-items: center;
   flex: none;
   width: 2rem;

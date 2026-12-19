@@ -298,7 +298,7 @@
       const roundText = M.hideRoundParticipantCount(labels.round) || '—';
       const showBoard = board && board !== '—' && !roundText.includes(board);
       return `<tr role="row" data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
-        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)}${M.unofficialBadge(row.meta.category || row.tournament?.category, row.match.statistics_scope)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
+        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)}${M.unofficialBadge(row.meta.category || row.tournament?.category, row.match.statistics_scope, row.match.id)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
         <td role="cell" class="match-round">${E(roundText)}${showBoard ? `<span class="mobile-board"> · ${E(board)}</span>` : ''}</td>
         <td role="cell" class="match-board">${E(board)}</td>
         ${window.GoViewerUI.match.players(m, row.players, colors)}

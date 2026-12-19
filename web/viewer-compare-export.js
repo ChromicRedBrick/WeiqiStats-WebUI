@@ -211,7 +211,9 @@
       label.append(checkbox, ' ' + $(module.getAttribute('aria-labelledby')).textContent);
       controls.append(label);
     }
-    $('btnCompareExportCsv').onclick = () => {
+    const csvButton = $('btnCompareExportCsv');
+    if (window.GoStatsDataClient.isPublic) csvButton?.remove();
+    else if (csvButton) csvButton.onclick = () => {
       const report = current();
       if (report) exportCsv(report);
     };

@@ -22,7 +22,6 @@
       const PRESENTATION_KEY = 'go_bracket_presentation_v1';
       const ORIENTATION_KEY = 'go_bracket_orientation_v1';
       const CHAMPION_PATH_KEY = 'go_bracket_champion_path_v1';
-      const HOVER_TRACK_KEY = 'go_bracket_hover_track_v1';
       const DOUBLE_LOSER_LINES_KEY = 'go_double_loser_lines_v1';
       const SERIES_MARK_STYLE_KEY = 'go_series_mark_style_v1';
       const SHOW_FINALS_BADGES_KEY = 'go_show_finals_badges_v1';
@@ -31,8 +30,6 @@
       let storedPresentation = 'wiki';
       let storedOrientation = 'horizontal';
       let championPathEnabled = true;
-      let hoverTrackEnabled = false;
-      let ignoreHoverUntilNextFrame = false;
       let showLoserLines = true;
       let currentSeriesMarkStyle = 'check';
       let showFinalsBadges = true;
@@ -42,7 +39,6 @@
         storedPresentation = localStorage.getItem(PRESENTATION_KEY) || (legacyMode === 'modern' ? 'modern' : 'wiki');
         storedOrientation = localStorage.getItem(ORIENTATION_KEY) || 'horizontal';
         if (localStorage.getItem(CHAMPION_PATH_KEY) === 'off') championPathEnabled = false;
-        if (localStorage.getItem(HOVER_TRACK_KEY) === 'on') hoverTrackEnabled = true;
         if (localStorage.getItem(DOUBLE_LOSER_LINES_KEY) === 'hover') showLoserLines = false;
         const storedMarkStyle = localStorage.getItem(SERIES_MARK_STYLE_KEY);
         if (storedMarkStyle === 'check' || storedMarkStyle === 'text') currentSeriesMarkStyle = storedMarkStyle;
@@ -63,8 +59,7 @@
       let currentTournamentEditions = [];
       let catalog = null;
       let zoomLevel = 1.0;
-      let activeHighlightPlayer = null;
-      let pinnedTrack = null, trackId = '', showGameDates = false;
+      let pinnedTrack = null, showGameDates = false;
       try { showGameDates = localStorage.getItem('go.bracket.dates') === 'on'; } catch {}
       let activeGroupDouble = null;
       const initialRouteMode = initialRoute ? initialRoute.mode : urlParams.get("mode");
@@ -593,7 +588,8 @@
         const meta = indexList.find(x => x.id === (data?.edition?.id || currentEditionId)) || {};
         const eligibility = data ? mainBracketState(data) : null;
         const isMainListOnly = Boolean(data && currentScope === 'main' && eligibility?.mode === 'list');
-        const isDrawOnly = Boolean(data && currentScope === 'main' && eligibility?.mode === 'draw' && !eligibility?.plan);
+        const isRedrawSchedule = Boolean(currentScope === 'main' && eligibility?.redraw);
+        const isDrawOnly = Boolean(!isRedrawSchedule && data && currentScope === 'main' && eligibility?.mode === 'draw' && !eligibility?.plan);
         const isSideEventScope = currentScope === 'side_event';
         const isUnclassifiedScope = currentScope === 'unclassified';
         const canDraw = Boolean(data && currentScope === 'main' && M.supportsStageDrawView(data));
@@ -633,7 +629,6 @@
 
         const orientGroup = document.getElementById('orientationToggleGroup');
         const champBtn = document.getElementById('btnChampionPath');
-        const hoverTrackBtn = document.getElementById('btnHoverTrack');
         const btnHoriz = document.getElementById('btnOrientHorizontal');
         const btnVert = document.getElementById('btnOrientVertical');
         if (btnHoriz && btnVert) {
@@ -642,7 +637,7 @@
           btnHoriz.setAttribute('aria-pressed', String(currentOrientation === 'horizontal'));
           btnVert.setAttribute('aria-pressed', String(currentOrientation === 'vertical'));
         }
-        if (orientGroup || champBtn || hoverTrackBtn) {
+        if (orientGroup || champBtn) {
           const isTeam = Boolean(data && M.isTeamCompetition(data, meta));
           let isPureLeague = false;
           if (data && !isTeam && window.GoViewerLeague) {
@@ -652,10 +647,9 @@
           }
           const prelimTreeActive = Boolean(data && currentScope === 'prelim' && prelimViewMode === 'tree' && resolvePrelimTreeState(data).hasTrees);
           const hasTrackingBracket = Boolean(data) && (currentScope === 'main' || isSideEventScope || prelimTreeActive) && !isTeam && !isPureLeague;
-          const hideTreeTools = !hasTrackingBracket || currentViewMode === 'draw' || isMainListOnly || isSideEventScope || isDrawOnly;
+          const hideTreeTools = isRedrawSchedule || !hasTrackingBracket || currentViewMode === 'draw' || isMainListOnly || isSideEventScope || isDrawOnly;
           if (orientGroup) orientGroup.hidden = hideTreeTools;
           if (champBtn) champBtn.hidden = hideTreeTools || prelimTreeActive;
-          if (hoverTrackBtn) hoverTrackBtn.hidden = !hasTrackingBracket;
         }
       }
 
@@ -671,23 +665,11 @@
         }
       }
 
-      function applyHoverTrack(enabled, {persist = true} = {}) {
-        hoverTrackEnabled = Boolean(enabled);
-        const btn = document.getElementById('btnHoverTrack');
-        if (btn) {
-          btn.checked = hoverTrackEnabled;
-        }
-        if (!hoverTrackEnabled && activeHighlightPlayer) clearHighlight();
-        if (persist) {
-          try { localStorage.setItem(HOVER_TRACK_KEY, hoverTrackEnabled ? 'on' : 'off'); } catch (_) {}
-        }
-      }
-
       function applyViewMode(mode, options) {
         const opts = options || {};
         const data = allData[currentEditionId];
         const eligibility = data && currentScope === 'main' ? mainBracketState(data) : null;
-        if (eligibility?.mode === 'draw' && !eligibility.plan) {
+        if (eligibility?.mode === 'draw' && !eligibility.plan && !eligibility.redraw) {
           mode = 'draw';
         } else if (mode === 'draw' && (!data || currentScope !== 'main' || !M.supportsStageDrawView(data))) {
           mode = lastStandardViewMode;
@@ -702,7 +684,6 @@
             } catch (_) {}
           }
         }
-        activeHighlightPlayer = pinnedTrack?.name || null;
         document.getElementById('btnHighlightClear').disabled = true;
         const statusBar = document.getElementById('highlightStatusBar');
         if (statusBar) statusBar.hidden = true;
@@ -852,13 +833,12 @@
       }
 
       function prelimGroupTitle(group) {
-        return /^samsung_2[5-8]$/.test(currentEditionId) && group.label && ['中国', '日本', '韩国', '中国台湾'].includes(group.region)
-          ? group.region + ' · ' + group.label : group.label || group.region;
+        return group.title || group.label || group.region;
       }
       function resolvePrelimTreeState(data) {
         if (!data) return {groups: [], hasTrees: false, activeGroup: null, leagues: {groups: [], leagueRounds: []}, nonLeagueData: data};
         const leagues = window.GoViewerLeague
-          ? window.GoViewerLeague.partition(data, (data.rounds || []).filter(M.isPrelimRound))
+          ? window.GoViewerLeague.partition(data, M.visibleRounds(data).filter(M.isPrelimRound))
           : {groups: [], leagueRounds: []};
         const leagueIds = new Set(leagues.leagueRounds.map(r => r.id));
         const nonLeagueData = leagueIds.size ? {...data, rounds: (data.rounds || []).filter(r => !leagueIds.has(r.id))} : data;
@@ -885,13 +865,13 @@
 
       function scopeRounds(data) {
         if (currentScope === 'prelim') {
-          return (data.rounds || []).filter(r => M.isPrelimRound(r));
+          return M.visibleRounds(data).filter(M.isPrelimRound);
         }
         if (currentScope === 'side_event') return M.sourceRoundsForView(data).sideEventRounds || [];
         if (currentScope === 'unclassified') return effectiveUnclassifiedRounds(data);
         const archiveView = M.foxArchiveDrawView(data);
         if (archiveView) return archiveView.mainRounds;
-        return (data.rounds || []).filter(r => !M.isPrelimRound(r) && !M.isSideEventRound(r) && !M.isUnclassifiedRound(r));
+        return M.visibleRounds(data).filter(r => !M.isPrelimRound(r) && !M.isSideEventRound(r) && !M.isUnclassifiedRound(r));
       }
       function scopeSummary(data) {
         const rounds = scopeRounds(data);
@@ -1025,9 +1005,10 @@
           && !['draw', 'bye'].includes(window.GoViewerLeague.outcome(m, M.participants(m)[0]).kind)).length;
         const scheduledGames = rawMatches.filter(m => M.matchStatus(m) === 'scheduled').length;
         const hasTeamTies = data.team_competition?.ties?.length > 0;
-        const isMainListOnly = currentScope === 'main' && mainBracketState(data).mode === 'list';
+        const mainState = currentScope === 'main' ? mainBracketState(data) : null;
+        const isMainListOnly = mainState?.mode === 'list';
         const isSideEventScope = currentScope === 'side_event';
-        const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : ''];
+        const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : mainState?.redraw ? '每轮重新抽签。' : ''];
         document.querySelector('.board-legend').hidden = M.isTeamCompetition(data, meta) || isMainListOnly || isSideEventScope;
         if (scheduledGames) messages.push(`${scheduledGames} 局待赛。`);
         if (!publicMode && pendingGames) messages.push(`${pendingGames} 局赛果未录。`);
@@ -1358,7 +1339,7 @@
         cancelAnimationFrame(drawFrame);
         drawFrame = requestAnimationFrame(() => {
           if (canvas.dataset.mainList === 'true' || canvas.querySelector(':scope > [data-team-lineup]')) {
-            if (activeHighlightPlayer) highlightPlayer(activeHighlightPlayer);
+            if (pinnedTrack) highlightPlayer(pinnedTrack.name);
             return;
           }
           syncLeagueFinalGamesWidth();
@@ -1369,7 +1350,7 @@
             if (currentViewMode === 'wiki') centerWikiMatches();
             if (currentViewMode !== 'draw') alignSingleFeederStages();
           }
-          drawConnectors(); if (activeHighlightPlayer) highlightPlayer(activeHighlightPlayer);
+          drawConnectors(); if (pinnedTrack) highlightPlayer(pinnedTrack.name);
         });
       }
       let lastBracketFontScale = document.documentElement?.style.getPropertyValue('--ui-font-scale') || '1';
@@ -1392,7 +1373,7 @@
         const btn = document.getElementById('btnToggleLoserLines');
         if (btn) {
           btn.setAttribute('aria-pressed', String(showLoserLines));
-          btn.textContent = showLoserLines ? '跌落虚线：显示' : '跌落虚线：仅悬停';
+          btn.textContent = showLoserLines ? '跌落虚线：显示' : '跌落虚线：仅选中';
         }
         if (persist) {
           try { localStorage.setItem(DOUBLE_LOSER_LINES_KEY, showLoserLines ? 'show' : 'hover'); } catch (_) {}
@@ -1500,9 +1481,11 @@
         delete canvas.dataset.binaryTree;
         delete canvas.dataset.doubleElimination;
         delete canvas.dataset.prelimTree;
+        delete canvas.dataset.prelimGroupTitle;
         delete canvas.dataset.bracketOrientation;
         delete canvas.dataset.mainList;
         delete canvas.dataset.archiveGraph;
+        delete canvas.dataset.disconnectedDraw;
         activeGroupDouble = null;
         document.body.dataset.competitionView = M.isTeamCompetition(data, indexList.find(e => e.id === currentEditionId)) ? 'team' : 'bracket';
         const updateLoserToggle = () => {
@@ -1553,6 +1536,7 @@
           if (ps.hasTrees && prelimViewMode === 'tree' && ps.activeGroup?.tree) {
             canvas.querySelectorAll('.prelim-view, .round-col').forEach(el => el.remove());
             canvas.dataset.prelimTree = 'true';
+            canvas.dataset.prelimGroupTitle = prelimGroupTitle(ps.activeGroup);
             canvas.dataset.bracketOrientation = currentOrientation;
             currentEdges = ps.activeGroup.tree.edges;
             svg.innerHTML = '';
@@ -1619,7 +1603,15 @@
         syncViewModeButtons(data);
 
         const foxView = M.foxArchiveDrawView(data);
-        if (foxView && currentScope === 'main') {
+        const redraw = currentScope === 'main' && data.edition?.draw_policy === 'redraw' ? mainBracketState(data).redraw : null;
+        if (redraw) {
+          canvas.dataset.disconnectedDraw = 'true';
+          currentEdges = [];
+          canvas.dataset.bracketOrientation = currentOrientation;
+          if (currentViewMode === 'draw') renderDrawBoardBracket(data, redraw);
+          else if (currentViewMode === 'wiki') renderWikiBracket(data, redraw, false, {disconnected: true});
+          else renderModernBracket(data, redraw, false, {disconnected: true});
+        } else if (foxView && currentScope === 'main') {
           currentEdges = M.foxArchiveEdges(foxView);
           if (currentViewMode === 'draw') {
             renderDrawBoardBracket(data, foxView);
@@ -1671,7 +1663,6 @@
                   flag: getFlagSvg,
                   showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
                   showPlayer: id => window.showPlayer(id),
-                  highlightPlayer,
                   collapsed: collapsedGroupEditions.has(data.edition.id),
                   onToggleCollapse: collapsed => toggleGroupStage(data.edition.id, collapsed),
                 });
@@ -1721,7 +1712,6 @@
                     flag: getFlagSvg,
                     showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
                     showPlayer: id => window.showPlayer(id),
-                    highlightPlayer,
                     collapsed: collapsedGroupEditions.has(data.edition.id),
                     onToggleCollapse: collapsed => toggleGroupStage(data.edition.id, collapsed),
                   });
@@ -1803,7 +1793,7 @@
                   prelimViewMode = 'list';
                   refreshPrelimView();
                   const section = [...canvas.querySelectorAll('.prelim-region')]
-                    .find(el => (el.dataset.group || el.dataset.region) === (group.label || group.region));
+                    .find(el => el.dataset.prelimSection === group.key);
                   if (section) {
                     const origin = viewport.getBoundingClientRect(), target = section.getBoundingClientRect();
                     viewport.scrollTo({left: viewport.scrollLeft + target.left - origin.left - 12, top: viewport.scrollTop + target.top - origin.top - 12});
@@ -1938,7 +1928,7 @@
         const noColor = !winnerColor && !loserColor;
         const isDecided = Boolean(winId);
         return `<div class="prelim-match${noColor ? ' prelim-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
-          <span class="prelim-match-date">${date}${M.unofficialBadge('', m.statistics_scope)}</span>
+          <span class="prelim-match-date">${date}${M.unofficialBadge('', m.statistics_scope, m.id)}</span>
           ${playerCell(winner, isDecided, false)}
           ${colorCell(winnerColor)}
           <span class="prelim-method" title="${esc(method)}">${esc(method)}</span>
@@ -1979,8 +1969,8 @@
         const totalGames = groups.reduce((n, g) => n + g.games, 0);
         wrap.innerHTML = `<div class="prelim-intro">${unknown ? '未明确本赛或预选归属，或暂未接入晋级图；点击对局可查看详情与棋谱。' : '按阶段、地区与组别分组；点击对局可查看详情与棋谱。'}共 ${groups.length} 组 · ${totalGames} 局。</div>` +
           groups.map(g => `
-          <section class="prelim-region" data-region="${esc(g.region)}"${g.label ? ` data-group="${esc(g.label)}"` : ''}>
-            <header class="prelim-region-head"><h3>${esc(M.japaneseStageLabel(g.label || g.region, data?.tournament?.id, data?.edition?.id))}</h3><span>${g.label ? `${esc(g.region)} · ` : ''}${g.rounds.length} 轮 · ${g.games} 局</span></header>
+          <section class="prelim-region" data-region="${esc(g.region)}" data-prelim-section="${esc(g.key || `${g.region}::${g.label || ''}`)}"${g.label ? ` data-group="${esc(g.label)}"` : ''}>
+            <header class="prelim-region-head"><h3>${esc(M.canonicalStageLabel(prelimGroupTitle(g), data?.tournament?.id, data?.edition?.id))}</h3><span>${g.label && !g.title ? `${esc(g.region)} · ` : ''}${g.rounds.length} 轮 · ${g.games} 局</span></header>
             ${g.rounds.map(round => prelimRoundBlock(round, g, data)).join('')}
           </section>`).join('');
         canvas.appendChild(wrap);
@@ -2028,7 +2018,7 @@
         const noColor = !winnerColor && !loserColor;
         const isDecided = Boolean(winId);
         return `<div class="main-list-match${noColor ? ' main-list-match-nocolor' : ''}" data-match-id="${esc(m.id)}" data-object-table="matches" data-object-id="${esc(m.id)}" data-winner-id="${esc(winId)}" role="button" tabindex="0" title="打开对局详情">
-          <span class="main-list-match-date">${date}${M.unofficialBadge('', m.statistics_scope)}</span>
+          <span class="main-list-match-date">${date}${M.unofficialBadge('', m.statistics_scope, m.id)}</span>
           ${playerCell(winner, isDecided, false)}
           ${colorCell(winnerColor)}
           <span class="main-list-method" title="${esc(method)}">${esc(method)}</span>
@@ -2426,7 +2416,6 @@
         }).join(''));
         canvas.appendChild(wrap);
         wrap.querySelectorAll('[data-player-id]').forEach(el => {
-          el.onmouseenter = () => { if (el.dataset.playerName) highlightPlayer(el.dataset.playerName); };
           el.onclick = event => {
             event.stopPropagation();
             if (el.dataset.playerId) window.showPlayer(el.dataset.playerId);
@@ -2499,7 +2488,7 @@
           row.id = (variant === 'wiki' ? 'wiki-series-game-' : 'series-game-') + game.id;
           row.dataset.matchId = game.id;
           const fullDate = exactGameDate(game);
-          const dateText = compactCardDate(fullDate, sharedYear);
+          const dateText = gameDateLabel(game, fullDate, sharedYear);
           const winner = game.winner || {};
           const hasWinner = Boolean(winner.id);
           const status = M.matchStatus(game);
@@ -2514,8 +2503,8 @@
             : (status === 'pending' ? '—' : M.matchResult(game));
           const foxArchive = allData[currentEditionId]?.tournament?.id === 'fox_popularity_open';
           const label = foxArchive ? M.foxArchiveGameLabel(game) : M.seriesGameLabel(game, i);
-          const codeNote = !foxArchive && game.bracket_code && !/^GAME-\d+$/i.test(game.bracket_code) ? `${game.bracket_code} · ` : '';
-          row.title = `${codeNote}${label}${fullDate ? ` · ${fullDate}` : ''}`;
+          const codeNote = !foxArchive && game.bracket_code && !M.drawStartTime(game) && !/^GAME-\d+$/i.test(game.bracket_code) ? `${game.bracket_code} · ` : '';
+          row.title = `${codeNote}${label}${showGameDates && fullDate ? ` · ${fullDate}` : ''}`;
           row.innerHTML = `<div class="series-game-meta"><span class="series-game-num">${esc(label)}</span>`
             + `${fullDate ? `<span class="series-game-date" title="${esc(fullDate)}">${esc(dateText)}</span>` : ''}</div>`
             + `<div class="series-game-main">`
@@ -2636,6 +2625,10 @@
       }
 
       function resolveKnockoutPlan(roundsView, data, opts = {}) {
+        if (opts.disconnected) return {
+          plan: null, roundsMatches: roundsView.mainRounds.map(round => [...round.matches, ...round.reservedSlots]),
+          mainRounds: roundsView.mainRounds, doubleLanes: null, doubleBlocks: null,
+        };
         if (opts.archiveGraph) return {
           plan: null, roundsMatches: roundsView.mainRounds.map(round => round.matches),
           mainRounds: roundsView.mainRounds, doubleLanes: null, doubleBlocks: null,
@@ -2747,6 +2740,7 @@
       }
 
       function roundDateRangeText(round) {
+        if (!showGameDates) return '';
         const raw = String(round?.date_range || '').trim();
         const isDateList = /^\d{4}-\d{2}-\d{2}(?:\s*[、,，/;]\s*\d{4}-\d{2}-\d{2})+$/.test(raw);
         const rawListDates = isDateList ? (raw.match(/\d{4}-\d{2}-\d{2}/g) || []) : [];
@@ -2855,7 +2849,7 @@
           column.className = 'round-col'; column.dataset.roundOrder = round.round_order;
           const dateSpan = roundDateRangeText(round);
           const playedCount = round.matches.filter(m => !m.visualAutoAdvance).length;
-          const countLabel = playedCount + (opts.archiveGraph ? '场对阵' : '局');
+          const countLabel = (playedCount + (round.reservedSlots?.length || 0)) + (opts.archiveGraph ? '场对阵' : '局');
           const roundDateText = dateSpan ? dateSpan + ' · ' + countLabel : countLabel;
           column.innerHTML = `<div class="round-header">
             <div class="round-title" ${round.source_rounds ? '' : `data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0"`} title="${round.source_rounds ? '按赛制合并显示的原始赛段' : '编辑赛段资料'}"><span class="round-step">${String(index + 1).padStart(2,'0')}</span>${esc(M.roundDisplayName(round, data?.tournament?.id, data?.edition?.id))}</div>
@@ -2895,6 +2889,7 @@
               footer.appendChild(details);
               group.appendChild(footer);
             }
+            if (round.reservedSlots?.length) group.appendChild(createReservedSeriesGames(round.reservedSlots));
             if (detachedGames) detachLeagueFinalGames(group);
             stage.appendChild(group);
             nodes.push({id:finalGames[0].id, height:group.offsetHeight, width:group.offsetWidth, element:group});
@@ -2907,7 +2902,8 @@
           } else {
             const nodeExtra = {originMap: index === 0 ? opts?.originMap : null, dropRefs};
             games.forEach(game => {
-              const card = game.visualAutoAdvance ? createAutoAdvanceNode(game, false) : game.isSeries || game.series_score
+              const card = game.reservedSlot ? createReservedSlot(game, 'match-card')
+                : game.visualAutoAdvance ? createAutoAdvanceNode(game, false) : game.isSeries || game.series_score
                 ? createSeriesNode(game, false, 0, false, nodeExtra)
                 : createMatchCard(game, false, false, false, null, nodeExtra);
               const lane = doubleLanes?.[index]?.[game.id] || '';
@@ -2970,10 +2966,16 @@
         return M.dateKey(game.date) || '';
       }
 
+      function gameDateLabel(game, date, year) {
+        const label = compactCardDate(date, year);
+        const time = M.drawStartTime(game);
+        return time && label ? label + ' ' + time : label;
+      }
+
       function gameDateHtml(game) {
         const date = showGameDates && exactGameDate(game);
         if (!date) return '';
-        const label = compactCardDate(date, allData[currentEditionId]?.edition?.year);
+        const label = gameDateLabel(game, date, allData[currentEditionId]?.edition?.year);
         return `<time class="bracket-game-date" datetime="${date}" title="${date}">${esc(label)}</time>`;
       }
 
@@ -3041,14 +3043,13 @@
         const quickEdit = !isSeries ? quickEditButton(m) : '';
         const detailsBtn = !isSeries
           ? '<button class="match-details-btn" type="button" aria-label="查看对局详情">详情</button>' : '';
-        card.innerHTML = `<div class="match-top-bar"><span class="match-code">${esc(matchCode)}</span>${M.unofficialBadge('', m.statistics_scope)}${statusPill}
+        card.innerHTML = `<div class="match-top-bar"><span class="match-code">${esc(matchCode)}</span>${M.unofficialBadge('', m.statistics_scope, m.id)}${statusPill}
           ${extra.finalsScore ? `<strong class="finals-score${extra.finalsScore.length > 6 ? ' is-long' : ''}">${esc(extra.finalsScore)}</strong>` : `<span class="match-date">${gameDateHtml(m)}${!publicMode && M.dateConflictInEdition(m, allData[currentEditionId]) ? ' 待核' : ''}</span>`}${detailsBtn}</div>
           ${players.map(row).join('')}
           ${isSeries && !extra.finalsScore ? `<div class="match-bottom-bar series-footer">${seriesMarks(m)}<span class="series-actions"></span></div>`
             : quickEdit ? `<div class="match-bottom-bar match-edit-bar edit-only">${quickEdit}</div>` : ''}`;
         card.querySelectorAll('.player-row').forEach(el => {
-          const name = el.dataset.playerName, id = el.dataset.playerId;
-          el.onmouseenter = () => id && highlightPlayer(name);
+          const id = el.dataset.playerId;
           el.onclick = event => { if (id) { event.stopPropagation(); window.showPlayer(id); } };
           el.onkeydown = event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); el.click();}};
         });
@@ -3236,7 +3237,7 @@
                 c = prevPositions[0].center;
               }
               positions.push({ offset: c - matchSize / 2, center: c });
-            } else if (prevPositions.length === 2 * matches.length) {
+            } else if (!opts.disconnected && prevPositions.length === 2 * matches.length) {
               // Standard binary fork reduction: center between parent pairs
               for (let j = 0; j < matches.length; j++) {
                 const c = (prevPositions[j * 2].center + prevPositions[j * 2 + 1].center) / 2;
@@ -3288,7 +3289,7 @@
 
           const cleanTitle = M.roundDisplayName(round, data?.tournament?.id, data?.edition?.id) || `第${rIndex + 1}轮`;
 
-          const dateText = formatWikiDate(roundDateRangeText(round), cleanTitle);
+          const dateText = showGameDates ? formatWikiDate(roundDateRangeText(round), cleanTitle) : '';
           const venueText = (rIndex === 0 && data.edition && data.edition.notes && data.edition.notes.includes("举办")) ? '' : '';
 
           const stageStyle = vertical ? `width: ${totalStageExtent}px;` : `height: ${totalStageExtent}px;`;
@@ -3370,6 +3371,7 @@
             const pos = positions[0] || { offset: totalStageExtent / 2 - matchSize / 2 };
             const finalExtra = {originMap: rIndex === 0 ? opts?.originMap : null, dropRefs};
             const node = createWikiFinalsTable(round, meta, data, vertical ? 0 : pos.offset, leagueMode, finalExtra);
+            if (round.reservedSlots?.length) node.appendChild(createReservedSeriesGames(round.reservedSlots));
             if (leagueMode) detachLeagueFinalGames(node);
             stage.appendChild(placeNode(node, pos.offset));
 
@@ -3389,7 +3391,8 @@
             const nodeExtra = {originMap: rIndex === 0 ? opts?.originMap : null, dropRefs, archiveGraph: opts.archiveGraph};
             matches.forEach((m, mIdx) => {
               const pos = positions[mIdx] || { offset: startOffset + mIdx * pitch };
-              const el = m.visualAutoAdvance ? createAutoAdvanceNode(m, true) : m.isSeries || m.series_score
+              const el = m.reservedSlot ? createReservedSlot(m, 'wiki-match-table')
+                : m.visualAutoAdvance ? createAutoAdvanceNode(m, true) : m.isSeries || m.series_score
                 ? createSeriesNode(m, true, vertical ? 0 : pos.offset, false, nodeExtra)
                 : createWikiMatchTable(m, vertical ? 0 : pos.offset, nodeExtra);
               const lane = doubleLanes?.[rIndex]?.[m.id] || '';
@@ -3574,16 +3577,7 @@
           table.appendChild(caption);
         }
 
-        table.querySelectorAll(".wiki-r1-player").forEach(cell => {
-          const pName = cell.dataset.playerName;
-          if (pName && !pName.includes("轮空")) {
-            cell.addEventListener("mouseenter", () => highlightPlayer(pName));
-            cell.addEventListener("click", (e) => {
-              e.stopPropagation();
-              window.showPlayer(cell.dataset.playerId || pName);
-            });
-          }
-        });
+        bindWikiTracking(table);
         slots.forEach(slot => {
           if (!slot.match) return;
           const row = table.querySelector(`tr[data-match-id="${CSS.escape(slot.match.id)}"]`);
@@ -3658,16 +3652,7 @@
         });
         table.appendChild(caption);
 
-        table.querySelectorAll(".wiki-r1-player").forEach(cell => {
-          const pName = cell.dataset.playerName;
-          if (pName && !pName.includes("轮空")) {
-            cell.addEventListener("mouseenter", () => highlightPlayer(pName));
-            cell.addEventListener("click", (e) => {
-              e.stopPropagation();
-              window.showPlayer(cell.dataset.playerId || pName);
-            });
-          }
-        });
+        bindWikiTracking(table);
         [mA, mB].forEach(m => {
           if (!m) return;
           const row = table.querySelector(`tr[data-match-id="${CSS.escape(m.id)}"]`);
@@ -3735,24 +3720,12 @@
             <td class="wiki-score-td ${isP1Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p1Src || esc(p1Score)}</td>${stoneBox(m,p1,'td')}
           </tr>
           <tr class="wiki-player-row ${isP2Win ? 'winner' : (isDecided ? 'is-loser' : '')}" data-player-name="${esc(p2Name)}" data-player-id="${esc(p2.id || '')}">
-            <td class="wiki-name-td">${p2.id ? getFlagSvg(p2, m) : ''}<span class="wiki-pname">${eventPlayerName(p2, p2Name, m)}</span>${p2Origin}${p2Dst}${M.unofficialBadge('', m.statistics_scope)}</td>
+            <td class="wiki-name-td">${p2.id ? getFlagSvg(p2, m) : ''}<span class="wiki-pname">${eventPlayerName(p2, p2Name, m)}</span>${p2Origin}${p2Dst}${M.unofficialBadge('', m.statistics_scope, m.id)}</td>
             <td class="wiki-score-td ${isP2Win ? 'winner-score' : ''}" title="${esc(M.matchResult(m))}">${p2Src || esc(p2Score)}</td>${stoneBox(m,p2,'td')}
           </tr>
         `;
 
-        table.querySelectorAll(".wiki-player-row").forEach(row => {
-          const pName = row.dataset.playerName;
-          if (pName && !pName.includes("轮空")) {
-            row.addEventListener("mouseenter", () => highlightPlayer(pName));
-            const nameCell = row.querySelector('.wiki-name-td');
-            if (nameCell) {
-              nameCell.addEventListener("click", (e) => {
-                e.stopPropagation();
-                if (row.dataset.playerId) window.showPlayer(row.dataset.playerId);
-              });
-            }
-          }
-        });
+        bindWikiTracking(table);
         const dateHtml = gameDateHtml(m);
         if (dateHtml) table.createTFoot().innerHTML = `<tr><td class="wiki-game-day" colspan="${table.rows[0].cells.length}">${dateHtml}</td></tr>`;
         bindWikiDetailsCells(table, '.wiki-score-td, .wiki-stone-cell', m, showOpts);
@@ -3803,19 +3776,7 @@
           </table>
         `;
 
-        container.querySelectorAll(".wiki-player-row").forEach(row => {
-          const pName = row.dataset.playerName;
-          if (pName && !pName.includes("轮空")) {
-            row.addEventListener("mouseenter", () => highlightPlayer(pName));
-            const nameCell = row.querySelector('.wiki-name-td');
-            if (nameCell) {
-              nameCell.addEventListener("click", (e) => {
-                e.stopPropagation();
-                if (row.dataset.playerId) window.showPlayer(row.dataset.playerId);
-              });
-            }
-          }
-        });
+        bindWikiTracking(container);
         bindWikiDetailsCells(container, '.wiki-score-td, .wiki-stone-cell', m);
 
         const thirdTable = container.querySelector('table');
@@ -3906,6 +3867,21 @@
         </${tag}>`;
       }
 
+      function createReservedSlot(slot, className) {
+        const node = document.createElement('div');
+        node.className = className + ' bracket-reserved-slot';
+        node.dataset.reservedSlot = String(slot.number);
+        node.textContent = slot.label + ' · ' + slot.status;
+        return node;
+      }
+
+      function createReservedSeriesGames(slots) {
+        const wrap = document.createElement('div');
+        wrap.className = 'draw-final-games';
+        for (const slot of slots) wrap.appendChild(createReservedSlot(slot, 'draw-final-game-chip'));
+        return wrap;
+      }
+
       function renderDrawBoardBracket(data, roundsView = extractRoundsData(data)) {
         canvas.querySelectorAll('.round-col, .draw-board').forEach(el => el.remove());
         const mainRounds = roundsView.mainRounds || [];
@@ -3942,7 +3918,7 @@
             row.dataset.roundId = round.id;
             row.dataset.roundOrder = round.round_order;
 
-            const finalDate = formatDrawDateLabel(round.date_range || games[0]?.date || '', editionYear);
+            const finalDate = showGameDates && formatDrawDateLabel(round.date_range || games[0]?.date || '', editionYear);
             const finalsType = data.edition?.finals_type || '';
             const plaqueHtml = `<div class="draw-group-plaque draw-final-plaque"${round.source_rounds ? '' : ` data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0"`} title="${round.source_rounds ? '按赛制合并显示的原始赛段' : '编辑赛段资料'}">
               <span class="draw-plaque-round">${esc(cleanTitle)}</span>
@@ -3960,8 +3936,7 @@
 
             const unit = document.createElement('div');
             unit.className = 'draw-final-unit';
-            unit.id = 'draw-match-' + matchId;
-            unit.dataset.matchId = matchId;
+            if (targetMatch) { unit.id = 'draw-match-' + matchId; unit.dataset.matchId = matchId; }
             unit.innerHTML = `
               ${champion?.id ? `<div class="draw-winner-box draw-champion-box is-decided" data-player-name="${esc(championName)}" data-player-id="${esc(champion.id)}">
                 <div class="draw-winner-main">
@@ -3986,7 +3961,7 @@
                   const text = st === 'no_result' ? '无胜负' : st === 'scheduled' ? '待赛' : st === 'pending' ? '—' : (g.winner?.name_zh ? `${g.winner.name_zh}胜` : M.winnerLabel(g));
                   const label = archiveDraw ? M.foxArchiveGameLabel(g)
                     : /^FINAL(?:-\d+)?$/i.test(g.bracket_code || '') ? `第${idx + 1}局` : M.seriesGameLabel(g, idx);
-                  return `<button type="button" class="draw-final-game-chip" data-final-game-id="${esc(g.id)}" data-final-game-index="${idx}" title="${esc(M.dateLabel(g.date))} · ${esc(M.matchResult(g))}">${esc(label)} · ${esc(text)}${gameDateHtml(g)}</button>`;
+                  return `<button type="button" class="draw-final-game-chip" data-final-game-id="${esc(g.id)}" data-final-game-index="${idx}" title="${showGameDates ? esc(M.dateLabel(g.date)) + ' \u00b7 ' : ''}${esc(M.matchResult(g))}">${esc(label)} · ${esc(text)}${gameDateHtml(g)}</button>`;
                 }).join('')}</div>` : ''}
                 ${targetMatch ? `<div class="draw-unit-actions"><button type="button" class="match-details-btn">详情</button></div>` : ''}
               </div>`;
@@ -3995,7 +3970,6 @@
               if (champion?.id) window.showPlayer(champion.id);
             });
             unit.querySelectorAll('[data-player-id]').forEach(el => {
-              el.addEventListener('mouseenter', () => highlightPlayer(el.dataset.playerName));
               el.addEventListener('click', e => { e.stopPropagation(); window.showPlayer(el.dataset.playerId); });
             });
             unit.querySelectorAll('[data-final-game-id]').forEach(btn => {
@@ -4014,6 +3988,8 @@
             const wrap = document.createElement('div');
             wrap.className = 'draw-final-row';
             wrap.append(plaqueHtml ? (() => { const d = document.createElement('div'); d.innerHTML = plaqueHtml; return d.firstElementChild; })() : '', unit);
+
+            if (round.reservedSlots?.length) unit.querySelector('.draw-final-matchup').appendChild(createReservedSeriesGames(round.reservedSlots));
 
             if (thirdPlaceRound?.matches?.length) {
               const tm = thirdPlaceRound.matches[0];
@@ -4042,7 +4018,6 @@
                 </div>
                 <div class="draw-unit-actions"><button type="button" class="match-details-btn">详情</button></div>`;
               thirdBox.querySelectorAll('[data-player-id]').forEach(el => {
-                el.addEventListener('mouseenter', () => highlightPlayer(el.dataset.playerName));
                 el.addEventListener('click', e => { e.stopPropagation(); window.showPlayer(el.dataset.playerId); });
               });
               thirdBox.querySelector('.match-details-btn')?.addEventListener('click', e => { e.stopPropagation(); showMatchDetails(tm); });
@@ -4057,6 +4032,7 @@
             data.tournament?.id === 'fox_popularity_open' && /^FOX-\d+-\d+-SUM$/i.test(m.bracket_code || ''));
           const roundMatches = isSf && !archiveNodes ? aggregateSemifinalMatches(round, finalId) : (round.matches || []);
           const groups = M.groupRoundMatchesForDrawView(round, roundMatches);
+          if (round.reservedSlots?.length) groups.push({label: round.date_range, matches: round.reservedSlots});
           const row = document.createElement('section');
           row.className = 'draw-stage-row' + (isSf ? ' draw-sf-stage' : '');
           row.dataset.roundId = round.id;
@@ -4075,7 +4051,8 @@
             const groupEl = document.createElement('div');
             groupEl.className = 'draw-date-group';
             if (group.matches.length > 8) groupEl.classList.add('is-multi-row');
-            const dateLabel = formatDrawDateLabel(group.label, editionYear);
+            const dayLabel = formatDrawDateLabel(group.label, editionYear);
+            const dateLabel = !showGameDates ? '' : group.startTime ? dayLabel + ' ' + group.startTime + '（北京时间）' : dayLabel;
 
             const plaque = document.createElement('div');
             plaque.className = 'draw-group-plaque';
@@ -4086,7 +4063,7 @@
               plaque.tabIndex = 0;
               plaque.title = '编辑赛段资料';
             }
-            plaque.innerHTML = archiveDraw
+            plaque.innerHTML = archiveDraw && showGameDates
               ? '<span class="draw-plaque-date">' + esc(dateLabel || '日期未公布') + '</span>'
               : `<span class="draw-plaque-round">${esc(cleanTitle)}</span>${dateLabel ? `<span class="draw-plaque-date">${esc(dateLabel)}</span>` : ''}`;
 
@@ -4094,9 +4071,10 @@
             unitsEl.className = 'draw-group-units';
             if (group.matches.length > 8) unitsEl.classList.add('is-multi-row');
 
-            const canReorderGroup = group.matches.length > 1 && group.matches.every(item => !item.isSeries && !item.series_score);
+            const canReorderGroup = group.matches.length > 1 && group.matches.every(item => !item.reservedSlot && !item.isSeries && !item.series_score);
 
             group.matches.forEach((m, idx) => {
+              if (m.reservedSlot) { unitsEl.appendChild(createReservedSlot(m, 'draw-match-unit')); return; }
               const [p1, p2] = M.participants(m);
               const winnerId = m.winner?.id || m.winner_id || '';
               const winnerPlayer = winnerId ? ([p1, p2].find(p => p?.id === winnerId) || m.winner) : null;
@@ -4139,7 +4117,7 @@
                   ${resultNote ? `<div class="draw-winner-result" title="${esc(M.matchResult(m))}">${esc(resultNote)}</div>` : ''}
                   ${isSeries && m.subgames?.length ? `<div class="draw-series-marks">${seriesMarks(m)}</div>` : ''}
                 </div>
-                <svg class="draw-unit-fork" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">${forkPaths}</svg>
+                ${canvas.dataset.disconnectedDraw === 'true' ? '' : `<svg class="draw-unit-fork" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">${forkPaths}</svg>`}
                 <div class="draw-unit-players">
                   ${renderDrawSlip(m, p1, winnerId)}
                   ${renderDrawSlip(m, p2, winnerId)}
@@ -4152,15 +4130,9 @@
                 </div>`;
 
               unit.querySelectorAll('.draw-player-slip').forEach(el => {
-                const pName = el.dataset.playerName;
-                if (pName) el.addEventListener('mouseenter', () => highlightPlayer(pName));
                 if (el.dataset.playerId) {
                   el.addEventListener('click', e => { e.stopPropagation(); window.showPlayer(el.dataset.playerId); });
                 }
-              });
-              unit.querySelector('.draw-winner-box')?.addEventListener('mouseenter', e => {
-                const pName = e.currentTarget.dataset.playerName;
-                if (pName) highlightPlayer(pName);
               });
               unit.querySelector('.match-details-btn')?.addEventListener('click', e => {
                 e.stopPropagation();
@@ -4296,6 +4268,7 @@
 
       // Draw SVG Connectors (Dispatches to Modern, Wiki, or Draw Board)
       function drawConnectors() {
+        if (canvas.dataset.disconnectedDraw === 'true') {svg.replaceChildren(); return;}
         if (currentViewMode === "draw" || canvas.querySelector('.draw-board[data-archive-draw="true"]')) {
           drawDrawBoardConnectors();
         } else if (currentViewMode === "wiki") {
@@ -4527,6 +4500,20 @@
       }
 
       // Highlight Player's Path
+      function bindWikiTracking(root) {
+        root.querySelectorAll('.wiki-r1-player[data-player-id], .wiki-player-row .wiki-name-td').forEach(cell => {
+          const row = cell.closest('[data-player-name]');
+          if (!row?.dataset.playerId) return;
+          cell.tabIndex = 0;
+          cell.setAttribute('role', 'button');
+          cell.onkeydown = event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            cell.click();
+          };
+        });
+      }
+
       function trackSelector(name) {
         return pinnedTrack?.id ? `[data-player-id="${CSS.escape(pinnedTrack.id)}"]`
           : `[data-player-name="${CSS.escape(name)}"]`;
@@ -4534,10 +4521,7 @@
 
       function highlightPlayer(playerName) {
         if (window.GoViewerSpoiler?.isHidden?.()) return;
-        if (pinnedTrack && pinnedTrack.name !== playerName) return;
-        if (!hoverTrackEnabled || ignoreHoverUntilNextFrame) return;
         if (!playerName || playerName === "轮空 / 待定" || playerName.includes("轮空")) return;
-        activeHighlightPlayer = playerName;
         const clearBtn = document.getElementById('btnHighlightClear');
         if (clearBtn) {
           clearBtn.disabled = false;
@@ -4547,10 +4531,7 @@
         }
         const statusBar = document.getElementById('highlightStatusBar');
         const statusText = document.getElementById('highlightStatusText');
-        const pin = document.getElementById('btnPinTrack');
-        pin.textContent = pinnedTrack ? '取消固定' : '固定';
-        pin.setAttribute('aria-pressed', String(Boolean(pinnedTrack)));
-        if (statusText) statusText.textContent = (pinnedTrack ? '已固定：' : '正在追踪：') + playerName;
+        if (statusText) statusText.textContent = '已选中：' + playerName;
         if (statusBar) statusBar.hidden = false;
 
         if (currentViewMode === "draw") {
@@ -4658,8 +4639,6 @@
 
       function clearHighlight() {
         pinnedTrack = null;
-        trackId = '';
-        activeHighlightPlayer = null;
         const clearBtn = document.getElementById('btnHighlightClear');
         if (clearBtn) {
           clearBtn.disabled = true;
@@ -4891,7 +4870,7 @@ window.showPlayer = function(playerNameOrId) {
             ? (summaryOnly ? '对阵概览 · ' + esc(M.dateLabel(g.date))
               : `番棋概览（比分 ${esc(m.series_score || '')}）· ${esc(M.dateLabel(g.date))}`)
             : `${foxArchive ? esc(M.foxArchiveGameLabel(g)) : esc(M.seriesGameLabel(g, options.gameNumber ?? i))} · ${esc(M.dateLabel(g.date))}${!publicMode && M.dateConflictInEdition(g, data) ? ' · 日期待核' : ''}`;
-          return `<article class="game-detail"><h4>${heading}${M.unofficialBadge('', g.statistics_scope)}</h4>
+          return `<article class="game-detail"><h4>${heading}${M.unofficialBadge('', g.statistics_scope, g.id)}</h4>
             <p>${g.black_player_id ? '黑：' : '棋手：'}${a.id ? getFlagSvg(a, g) : ''}${esc(M.participantDisplayName(a) || '待定')}${M.matchRankHtml(g, a, 'games')} ／ ${g.white_player_id ? '白：' : '棋手：'}${b.id ? getFlagSvg(b, g) : ''}${esc(M.participantDisplayName(b) || '待定')}${M.matchRankHtml(g, b, 'games')}</p>
             <p>比赛状态：${esc(special ? outcome.label : M.statusLabel(g))}${M.matchStatus(g)==='no_result'?'（不记录胜者）':''}</p>
             <p>${special ? `赛果：${esc(outcome.label)}` : !M.winnerId(g) ? `赛果：${esc(M.matchResult(g))}` : `胜者：${esc(g.winner?.name_zh || '待定')} · ${esc(M.matchResult(g))}`}</p>
@@ -5012,6 +4991,7 @@ window.showPlayer = function(playerNameOrId) {
         const infoButton = document.getElementById('toggleEditionInfo');
         const rosterSlot = document.getElementById('compactRosterSlot');
         const controlsHome = rosterSlot.nextSibling;
+        const localActions = [...editionTools.querySelectorAll('#workspaceLocalMenu, #btnEditMode')];
         function syncRoundLabels() {
           const select = canvas.querySelector('.team-round-select');
           if (!select) return;
@@ -5041,13 +5021,16 @@ window.showPlayer = function(playerNameOrId) {
           more.setAttribute('aria-expanded', 'false');
           if (mobile) {
             morePanel.prepend(infoButton, rosterSlot);
-            morePanel.append(hof);
+            morePanel.append(hof, ...localActions);
           } else {
             editionTools.insertBefore(infoButton, controlsHome);
             editionTools.insertBefore(rosterSlot, controlsHome);
             hofHome.insertBefore(hof, hofNext);
+            editionTools.append(...localActions);
           }
-          if (focused === more || morePanel.contains(focused) || focused === hof) {
+          if (mobile && morePanel.contains(focused)) {
+            more.focus({preventScroll: true});
+          } else if (focused === more || morePanel.contains(focused) || focused === hof || localActions.some(el => el.contains(focused))) {
             focused.focus({preventScroll: true});
           }
         };
@@ -5097,11 +5080,6 @@ window.showPlayer = function(playerNameOrId) {
         if (btnChampionPath) {
           applyChampionPath(championPathEnabled, {persist: false});
           btnChampionPath.onchange = () => applyChampionPath(btnChampionPath.checked, {persist: true});
-        }
-        const btnHoverTrack = document.getElementById('btnHoverTrack');
-        if (btnHoverTrack) {
-          applyHoverTrack(hoverTrackEnabled, {persist: false});
-          btnHoverTrack.onchange = () => applyHoverTrack(btnHoverTrack.checked, {persist: true});
         }
         const btnToggleLoserLines = document.getElementById('btnToggleLoserLines');
         if (btnToggleLoserLines) {
@@ -5448,38 +5426,31 @@ window.showPlayer = function(playerNameOrId) {
           if (e.target === hofModal) closeHofModal({restoreFocus: true});
         };
 
-        canvas.addEventListener('mouseenter', event => {
-          const row = event.target.closest('[data-player-name]');
-          if (!pinnedTrack && row) trackId = row.dataset.playerId || row.dataset.trackId || '';
-        }, true);
-        function togglePin() {
-          if (!activeHighlightPlayer) return;
-          pinnedTrack = pinnedTrack ? null : {
-            edition: currentEditionId, scope: currentScope, id: trackId, name: activeHighlightPlayer
-          };
-          highlightPlayer(activeHighlightPlayer);
-        }
-        document.getElementById('btnPinTrack').onclick = togglePin;
+        document.getElementById('btnTrackProfile').onclick = () => {
+          if (pinnedTrack) window.showPlayer(pinnedTrack.id);
+        };
         canvas.addEventListener('click', event => {
-          if (!event.shiftKey || !hoverTrackEnabled || window.GoViewerSpoiler?.isHidden?.()) return;
-          const row = event.target.closest('[data-player-name][data-player-id]');
-          if (!row?.dataset.playerId || !row.dataset.playerName) return;
+          const row = event.target.closest('[data-player-name]');
+          if (!row || row.matches('.asian-table-player, .series-game-winner')) return;
+          if (row.matches('.wiki-player-row') && event.target !== row && !event.target.closest('.wiki-name-td')) return;
+          const id = row.dataset.playerId || row.dataset.trackId;
+          const name = row.dataset.playerName;
+          if (!id || !name || name.includes('轮空')) return;
           event.preventDefault();
           event.stopPropagation();
-          if (pinnedTrack?.id === row.dataset.playerId) { togglePin(); return; }
-          pinnedTrack = null;
-          trackId = row.dataset.playerId;
-          highlightPlayer(row.dataset.playerName);
-          togglePin();
+          if (window.GoViewerSpoiler?.isHidden?.()) return;
+          if (pinnedTrack?.id === id) {
+            clearHighlight();
+            return;
+          }
+          pinnedTrack = {edition: currentEditionId, scope: currentScope, id, name};
+          highlightPlayer(name);
         }, true);
         // Clear Highlight
         document.getElementById("btnHighlightClear").onclick = clearHighlight;
         document.getElementById('btnHighlightStatusClear')?.addEventListener('click', () => {
-          // Removing the overlay can expose a different row to the same pointer.
-          ignoreHoverUntilNextFrame = true;
           clearHighlight();
           document.getElementById('btnViewChart').focus({preventScroll: true});
-          requestAnimationFrame(() => { ignoreHoverUntilNextFrame = false; });
         });
         window.addEventListener('go:numbering-decorated', event => {
           const root = event.detail?.root;
@@ -5570,6 +5541,10 @@ window.showPlayer = function(playerNameOrId) {
         window.addEventListener('go:numbering-decorated', requestDraw);
         window.addEventListener('go:ui-style-changed', requestDraw);
         window.addEventListener('go:ui-width-changed', requestDraw);
+        // Hidden cards had zero dimensions when the bracket was first laid out.
+        viewport.addEventListener('go:bracket-revealed', () => {
+          if (allData[currentEditionId]) renderCurrentBracket(allData[currentEditionId]);
+        });
         window.addEventListener('go:spoiler-changed', () => {
           const data = allData[currentEditionId];
           if (!data) return;
@@ -5800,7 +5775,7 @@ window.showPlayer = function(playerNameOrId) {
         return {mode: currentViewMode, orientation: currentOrientation, zoom: zoomLevel, year: meta.year, shortName: meta.tournament_short, editionNumber: meta.edition_number,
           data,
           scope: currentScope,
-          prelimGroup: currentScope === 'prelim' ? (activePrelimGroupKey || '') : '',
+          prelimGroup: currentScope === 'prelim' ? (canvas.dataset.prelimGroupTitle || '') : '',
           prelimView: currentScope === 'prelim' ? prelimViewMode : '',
           title: M.editionTitle(data.edition, meta),
           champion,
@@ -5816,7 +5791,7 @@ window.showPlayer = function(playerNameOrId) {
           league: (() => {
             if (!window.GoViewerLeague) return null;
             const rounds = currentScope === 'prelim'
-              ? (data.rounds || []).filter(M.isPrelimRound)
+              ? M.visibleRounds(data).filter(M.isPrelimRound)
               : M.roundsForView(data).mainRounds;
             const groups = window.GoViewerLeague.partition(data, rounds).groups;
             return groups.length ? {data, groups, scope: currentScope} : null;

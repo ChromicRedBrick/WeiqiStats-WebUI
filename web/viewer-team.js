@@ -1337,7 +1337,7 @@
       const names = new Map();
       const counts = new Map();
       for (const r of s.rounds) {
-        const name = M.hideRoundParticipantCount(r.round_name);
+        const name = M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id);
         names.set(r, name);
         counts.set(name, (counts.get(name) || 0) + 1);
       }
@@ -1378,10 +1378,10 @@
       block.insertAdjacentHTML('beforeend', '<section class="team-round"><h2 class="team-view-title">逐局赛果</h2><div class="team-games-grid"></div></section>');
       const games = block.querySelector('.team-games-grid');
       for (const r of s.rounds) {
-        for (const g of r.matches) appendGame(games, g, M.hideRoundParticipantCount(r.round_name) || '对局');
+        for (const g of r.matches) appendGame(games, g, M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id) || '对局');
       }
     } else if (state.view === 'schedule' && s.schedule.length) {
-      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.hideRoundParticipantCount(r.round_name))}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id))}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'overview') {
       const stats = [['赛段', s.rounds.length], [fieldCoverage ? '场次' : '已录场次', recordedTies(s.ties.length)], [fieldCoverage ? '对局' : '已录对局', s.games.length], ['已录赛果', completed],
         [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];

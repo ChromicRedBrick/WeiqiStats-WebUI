@@ -224,6 +224,7 @@ function show(playerNameOrId, profile = null) {
   drawer.dataset.playerId = pInfo?.id || '';
   drawerStatusMessage = '';
   drawerStatusIsError = false;
+  const affiliations = window.GoViewerFlags.affiliationLabels(pInfo?.affiliations);
   drawerBody.innerHTML = `
     ${pInfo?.id ? `<div class="drawer-top-links"><a class="btn player-full-profile-link" href="player.html?id=${encodeURIComponent(pInfo.id)}">查看完整战绩 →</a><a class="btn player-h2h-link" href="player-opponents.html?id=${encodeURIComponent(pInfo.id)}">历史交锋</a></div>` : ''}
     ${pInfo?.id && window.GoViewerEditor?.enabled() ? '<div class="inline-editor-shell"><div id="playerInlineEditor" class="player-inline-editor"></div><div class="inline-editor-actions"><button class="btn btn-gold" type="button" data-inline-save id="playerInlineSave">保存棋手档案</button><span class="editor-help">修改档案不会影响已收录赛事的历史快照。</span></div></div>' : ''}
@@ -232,6 +233,9 @@ function show(playerNameOrId, profile = null) {
       <div class="drawer-kiin-value">${getFlagSvg(pInfo || {})} ${esc(pInfo?.default_kiin || '—')} · ${esc(window.GoViewerFlags.info(pInfo?.nationality).name)}${M.currentRankHtml(pInfo, 'profiles')}${window.GoViewerDeceased.badge(pInfo)}</div>
     </div>
 
+    ${affiliations.length ? `<section class="profile-birth" aria-label="棋院沿革">
+      <strong>棋院沿革</strong><ul>${affiliations.map(label => `<li>${esc(label)}</li>`).join('')}</ul>
+    </section>` : ''}
     ${M.nativeNameHtml(pInfo)}
     <div class="profile-birth">生日：${esc(pInfo?.birth_date || '—')}</div>
 

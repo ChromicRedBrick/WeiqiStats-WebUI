@@ -424,7 +424,7 @@
     const title = labels.smallCompilation ? (labels.tournament || '—')
       : ([meta.tournament_short, edLabel].filter(Boolean).join(' ') || item.edition_id || '—');
     const href = `tournaments.html?ed=${encodeURIComponent(item.edition_id || '')}`;
-    return `<a class="annual-edition-link" href="${href}">${E(title)}</a>${M.unofficialBadge(item.category, item.statistics_scope)}`;
+    return `<a class="annual-edition-link" href="${href}">${E(title)}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.id)}`;
   }
 
   function renderRows(payload) {

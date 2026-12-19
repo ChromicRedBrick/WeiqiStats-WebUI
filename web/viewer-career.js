@@ -10,15 +10,10 @@
   const CATEGORY_ORDER = {world: 0, women_world: 1, international: 2, domestic: 3};
   const getWorldTier = (meta, data) => typeof M.worldTier === 'function' ? M.worldTier(meta, data) : 0;
   const isStrict = (meta, data) => typeof M.isStrictEvent === 'function' ? M.isStrictEvent(meta, data) : true;
-  const JP_TITLE_IDS = new Set([
-    'jp_kisei', 'jp_meijin', 'jp_oza', 'jp_tengen', 'jp_gosei', 'jp_jyudan',
-    'jp_fhoninbo', 'jp_fmeijin', 'jp_fkisei', 'jp_aidu'
-  ]);
-  const isJpTitleEvent = (tid, edNum) => JP_TITLE_IDS.has(tid) || (tid === 'jp_honinbo' && Number(edNum) <= 77);
   const isTeam = (data, meta) => (meta.category === 'women_world' && Number.isInteger(meta.competition_tier))
     ? meta.competition_tier === 2
     : TEAM_IDS.has(meta.tournament_id) || M.isTeamCompetition(data, meta);
-  const isLeagueRound = round => /循环|循環|リーグ|积分编排/.test(round?.round_name || '');
+  const isLeagueRound = round => M.isLeagueRound(round);
   const winnerId = m => m.winner?.id || m.winner_id || m.series_winner_id;
   const has = (m, player) => M.hasPlayer(m, player) ||
     [m.black_player_id, m.white_player_id, m.participant_1_id, m.participant_2_id].includes(player.id);
@@ -68,11 +63,11 @@
     const name = String(round.round_name || '');
     const tid = meta?.tournament_id || data?.tournament?.id || '';
     const edNum = meta?.edition_number ?? data?.edition?.edition_number;
-    if ((!isLeagueRound(round) && /挑战者决定|挑戰者決定|挑戦者決定/.test(name))
-      || (isJpTitleEvent(tid, edNum) && /^本戦(?:トーナメント)?[｜|]決勝$/.test(name))) {
+    const cls = M.classifyStage(round, {tournament_id: tid, edition_id: meta?.id || data?.edition?.id || '', edition_number: edNum});
+    if (cls.stage_role === 'challenger_decider' && !isLeagueRound(round)) {
       return {label: '挑决', size: 3, turn: 0};
     }
-    if (M.isFinalRound(round)) return {label: '决赛', size: 2, turn: 0};
+    if (cls.is_final) return {label: '决赛', size: 2, turn: 0};
     if (/半决赛|準決勝|准决赛/.test(name)) return {label: '4强', size: 4, turn: 0};
     if (/準々決勝/.test(name)) return {label: '8强', size: 8, turn: 0};
     const size = /(\d+)\s*[强強]/.exec(name);

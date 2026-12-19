@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const key = 'go-stats.favorites.v2';
+  const visibilityKey = 'go-stats.show-favorites';
   const starIcon = () => window.GoViewerIcons.svg('star', {className: 'site-action-icon'});
   const labels = {player: '棋手', game: '棋谱', edition: '赛事届次'};
   function player(name, id, system, available) {
@@ -44,6 +45,7 @@
     return el;
   }
   function bind(button, entry) {
+    button.dataset.favoriteAction = '';
     button.dataset.favoriteType = entry.type;
     button.dataset.favoriteId = entry.id;
     button.type = 'button';
@@ -136,6 +138,14 @@
     document.body.append(dialog);
     dialog.showModal();
   }
+  function actionsVisible() {
+    try { return localStorage.getItem(visibilityKey) !== '0'; }
+    catch { return true; }
+  }
+  function updateVisibility(visible) {
+    document.documentElement.toggleAttribute('data-hide-favorite-actions', !visible);
+  }
+  updateVisibility(actionsVisible());
   function init() {
     const search = document.querySelector('.app-header--global > #btnCommand');
     if (!search || document.getElementById('openFavorites')) return;
@@ -148,10 +158,29 @@
     button.innerHTML = starIcon();
     button.onclick = show;
     search.after(button);
+
+    const advanced = document.getElementById('uiSettingsAdvanced');
+    if (!advanced) return;
+    const row = node('label', '', 'ui-settings-row');
+    const toggleIcon = document.createElement('input');
+    toggleIcon.type = 'checkbox';
+    toggleIcon.className = 'display-setting-switch';
+    toggleIcon.setAttribute('role', 'switch');
+    row.append(node('span', '显示收藏按钮', 'ui-settings-label'), toggleIcon);
+    advanced.before(row);
+    toggleIcon.checked = actionsVisible();
+    toggleIcon.onchange = () => {
+      updateVisibility(toggleIcon.checked);
+      try { localStorage.setItem(visibilityKey, toggleIcon.checked ? '1' : '0'); } catch {}
+    };
+    window.addEventListener('storage', event => {
+      if (event.key === visibilityKey || event.key === null) toggleIcon.checked = actionsVisible();
+    });
   }
   window.GoFavorites = {list, player, has, toggle, bind};
   window.addEventListener('go:favorites', () => document.querySelectorAll('[data-favorite-type]').forEach(sync));
   window.addEventListener('storage', event => {
+    if (event.key === visibilityKey || event.key === null) updateVisibility(actionsVisible());
     if (event.key === key || event.key === null) window.dispatchEvent(new Event('go:favorites'));
   });
   if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', init);

@@ -393,13 +393,7 @@
     ].filter(([key]) => summary[key] > 0).map(([key, label, unit]) =>
       `<li data-special="${key}">${label} ${number(summary[key])} ${unit}</li>`).join('');
     const trend = new URLSearchParams({tab: 'trend', players: [a, b].join(','), system: 'goratings', mode: 'multi-rating'});
-    const cov = payload.coverage || {};
-    const onlyUncounted = !summary.completed_games && cov.unofficial_uncounted > 0;
-    const emptyNote = onlyUncounted
-      ? `<p class="h2h-empty-score">仅收录非正式对局 ${number(cov.unofficial_uncounted)} 局，不计入正式交锋胜负</p>`
-      : summary.decided === 0 && cov.unofficial_uncounted > 0
-        ? `<p class="h2h-empty-score">暂无可计入交锋的胜负记录（另有非正式对局 ${number(cov.unofficial_uncounted)} 局）</p>`
-        : '<p class="h2h-empty-score">尚无已完成的单局交锋</p>';
+    const emptyNote = '<p class="h2h-empty-score">尚无已完成的单局交锋</p>';
     dom.summaryDetails.innerHTML = `
       ${resultBar([['a', summary.a_wins], ['b', summary.b_wins]], 'h2h-bar')}
       ${summary.completed_games ? '' : emptyNote}
@@ -408,7 +402,7 @@
         ${recentFormHtml(payload.recent_games || [], a, b)}
         <details class="h2h-method">
           <summary>口径 <span aria-hidden="true">ⓘ</span></summary>
-          <p>胜率按双方胜局之和计算，含已正式判定胜负的弃权、不战，但不把它们当作实战。和棋、无胜负不计入胜率。</p>
+          <p>勾选「包含非正式对局」时，比分和黑白胜负统计一并计入这些对局，不改变棋手生涯战绩。胜率以双方胜局之和为分母；和棋、无胜负不计入。</p>
         </details>
         <a class="h2h-trend-link" href="ratings.html?${E(trend.toString())}">等级分走势对比 <span aria-hidden="true">→</span></a>
       </div>`;
@@ -635,7 +629,7 @@
     const dateHint = precisionHint(item);
     return `<tr role="row" data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
       <td role="cell" data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
-      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>${M.unofficialBadge(item.category, item.statistics_scope)}
+      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.match_id)}
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
       <td role="cell" class="match-round" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
       <td role="cell" class="match-color" data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
@@ -786,7 +780,7 @@
       <span>${E(note.detail)}</span></li>`).join('');
     const unoffParts = [];
     if (coverage.unofficial_counted) unoffParts.push(`计入官方战绩的非正式对局 ${number(coverage.unofficial_counted)} 局`);
-    if (coverage.unofficial_uncounted) unoffParts.push(`不计战绩的非正式对局 ${number(coverage.unofficial_uncounted)} 局`);
+    if (coverage.unofficial_uncounted) unoffParts.push(`仅在本页计入交锋统计、不计生涯战绩的非正式对局 ${number(coverage.unofficial_uncounted)} 局`);
     const unoffText = unoffParts.length ? `含${unoffParts.join('、')}。`
       : coverage.unofficial ? `含非正式对局 ${number(coverage.unofficial)} 局。` : '';
     dom.notes.innerHTML = `
