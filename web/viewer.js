@@ -1335,6 +1335,31 @@
           }
         });
       }
+      // 轮次标题允许自然换行后，横向排布的同组列头需等高，避免分隔线、日期和下方对局框错位。
+      function syncBracketHeaderHeights(root = canvas) {
+        if (!root || root.dataset.mainList === 'true') return;
+        const headers = [...root.querySelectorAll('.wiki-round-head, .round-header')];
+        if (!headers.length) return;
+        const vertical = currentOrientation === 'vertical';
+        const draw = currentViewMode === 'draw';
+        const groups = new Map();
+        for (const head of headers) {
+          if (head.style.minHeight) head.style.minHeight = '';
+          if (vertical || draw) continue;
+          const group = head.closest('.league-knockout, .stage-knockout, .bracket-canvas') || root;
+          if (!groups.has(group)) groups.set(group, []);
+          groups.get(group).push(head);
+        }
+        if (vertical || draw) return;
+        for (const list of groups.values()) {
+          if (list.length < 2) continue;
+          const maxH = Math.ceil(list.reduce((m, el) => Math.max(m, el.offsetHeight), 0));
+          if (!maxH) continue;
+          const target = `${maxH}px`;
+          for (const el of list) el.style.minHeight = target;
+        }
+      }
+
       function requestDraw() {
         cancelAnimationFrame(drawFrame);
         drawFrame = requestAnimationFrame(() => {
@@ -1345,6 +1370,7 @@
           syncLeagueFinalGamesWidth();
           adaptBracketColumns();
           fitPlayerNames();
+          syncBracketHeaderHeights();
           if (canvas.dataset.archiveGraph === 'true') layoutArchiveGraph();
           else {
             if (currentViewMode === 'wiki') centerWikiMatches();
@@ -1606,7 +1632,8 @@
         const redraw = currentScope === 'main' && data.edition?.draw_policy === 'redraw' ? mainBracketState(data).redraw : null;
         if (redraw) {
           canvas.dataset.disconnectedDraw = 'true';
-          currentEdges = [];
+          // Redrawn rounds stay in announced order; only explicit, verified routes are drawn.
+          currentEdges = M.foxArchiveEdges(redraw, {requireWinnerSlot: true});
           canvas.dataset.bracketOrientation = currentOrientation;
           if (currentViewMode === 'draw') renderDrawBoardBracket(data, redraw);
           else if (currentViewMode === 'wiki') renderWikiBracket(data, redraw, false, {disconnected: true});
@@ -2969,7 +2996,8 @@
       function gameDateLabel(game, date, year) {
         const label = compactCardDate(date, year);
         const time = M.drawStartTime(game);
-        return time && label ? label + ' ' + time : label;
+        const zone = time && M.drawZone(game);
+        return time && label ? label + ' ' + time + (zone && zone !== '北京时间' ? ' (' + zone + ')' : '') : label;
       }
 
       function gameDateHtml(game) {
@@ -4052,7 +4080,7 @@
             groupEl.className = 'draw-date-group';
             if (group.matches.length > 8) groupEl.classList.add('is-multi-row');
             const dayLabel = formatDrawDateLabel(group.label, editionYear);
-            const dateLabel = !showGameDates ? '' : group.startTime ? dayLabel + ' ' + group.startTime + '（北京时间）' : dayLabel;
+            const dateLabel = !showGameDates ? '' : group.startTime ? dayLabel + ' ' + group.startTime + (group.zone ? '（' + group.zone + '）' : '') : dayLabel;
 
             const plaque = document.createElement('div');
             plaque.className = 'draw-group-plaque';
@@ -4174,11 +4202,14 @@
         svg.style.width = width + 'px'; svg.style.height = height + 'px';
 
         const archiveBoard = canvas.querySelector('.draw-board[data-archive-draw="true"]');
-        if (archiveBoard) {
-          const units = [...archiveBoard.querySelectorAll('[data-match-id]')];
+        const redrawBoard = canvas.dataset.disconnectedDraw === 'true' && canvas.querySelector('.draw-board');
+        const explicitBoard = archiveBoard || redrawBoard;
+        if (explicitBoard) {
+          const units = [...explicitBoard.querySelectorAll('[data-match-id]')];
           const targets = new Map(units.map(unit => [unit.dataset.matchId, unit]));
+          const links = new Map(currentEdges.map(edge => [edge.sourceId, edge.targetId]));
           for (const unit of units) {
-            const target = targets.get(unit.dataset.nextMatchId);
+            const target = targets.get(archiveBoard ? unit.dataset.nextMatchId : links.get(unit.dataset.matchId));
             if (!target) continue;
             const fromBox = unit.querySelector('.draw-winner-box') || unit;
             const toBox = target.querySelector('.draw-final-matchup') || target;
@@ -4268,7 +4299,7 @@
 
       // Draw SVG Connectors (Dispatches to Modern, Wiki, or Draw Board)
       function drawConnectors() {
-        if (canvas.dataset.disconnectedDraw === 'true') {svg.replaceChildren(); return;}
+        if (canvas.dataset.disconnectedDraw === 'true' && !currentEdges.length) {svg.replaceChildren(); return;}
         if (currentViewMode === "draw" || canvas.querySelector('.draw-board[data-archive-draw="true"]')) {
           drawDrawBoardConnectors();
         } else if (currentViewMode === "wiki") {
@@ -5801,6 +5832,7 @@ window.showPlayer = function(playerNameOrId) {
       window.prepareBracketExport = function() {
         canvas.querySelectorAll('.is-player-active').forEach(el => el.classList.remove('is-player-active'));
         fitPlayerNames();
+        syncBracketHeaderHeights();
         if (currentViewMode === 'wiki') centerWikiMatches();
         if (canvas.dataset.league === 'true') alignSingleFeederStages();
         drawConnectors();

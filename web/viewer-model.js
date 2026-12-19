@@ -1269,7 +1269,7 @@
   const JP_LEGACY_DOMESTIC = new Set([
     'bw_t_0401559c57', 'bw_t_094fb31764', 'bw_t_129a4a33a4', 'bw_t_15360e19bb', 'bw_t_38b4454c2c',
     'bw_t_4e9fed9ba0', 'bw_t_5174975892', 'bw_t_51874374bf', 'bw_t_520d4ee098', 'bw_t_5c8d302691',
-    'bw_t_6420d3844a', 'bw_t_817cff85e6', 'bw_t_81f4c47aa2', 'bw_t_88eda7323c', 'bw_t_9137a90d94',
+    'bw_t_6420d3844a', 'bw_t_77dd71abb7', 'bw_t_817cff85e6', 'bw_t_81f4c47aa2', 'bw_t_88eda7323c', 'bw_t_9137a90d94',
     'bw_t_955e183166', 'bw_t_a8d47e069f', 'bw_t_a9401174ba', 'bw_t_a98c1612f8', 'bw_t_af327a2e9d',
     'bw_t_b10a38a5a4', 'bw_t_b2c7e78dd2', 'bw_t_b4b638dd8a', 'bw_t_b66952fc18', 'bw_t_b775e0f89c',
     'bw_t_b84817fbbd', 'bw_t_c1be66dbd1', 'bw_t_c48f7f3a6b', 'bw_t_c7239ed126', 'bw_t_c901a921ea',
@@ -1600,8 +1600,8 @@
       .replace(/^预选｜（(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
       .replace(/^预选赛（(统合|综合)）(?:｜)?/, '预选｜统合预选｜')
       .replace(/^预选赛（(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
-      .replace(/^(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强)/, '预选｜统合预选')
-      .replace(/^预选｜(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强)/, '预选｜统合预选')
+      .replace(/^(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强|半决|决)/, '预选｜统合预选')
+      .replace(/^预选｜(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强|半决|决)/, '预选｜统合预选')
       .replace(/^(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)(?:代表)?(?:预选|选拔)(?:赛)?(?=｜|$|第|\d+组|[A-Z]组)/, (_m, r) => `预选｜${regionLabel(r)}选拔`)
       .replace(/^预选｜(统合预选|(?:中国|日本|韩国|中华台北|欧洲|北美|海外)选拔)(?=第|决|\d+组|[A-Z]组|\d+强)/, '预选｜$1｜')
       .replace(/^预选｜(?:本赛出场|本赛进出|资格赛决赛|预选决赛)(重赛|同率重赛|（[^（）]+）)?$/, (_m, s) => `预选｜资格决定战${s || ''}`)
@@ -1612,18 +1612,35 @@
     label = normalizeStageSeparators(label);
 
     if (!/^(?:预选|初赛|复赛|本选)/.test(label)) {
+      const fmtSeries = (prefix, rawN, game, note) => {
+        const mid = rawN ? `｜${parseStageIndex(rawN) || rawN}番棋` : '';
+        const tail = game ? `｜${game}` : '';
+        return `${prefix}${mid}${tail}${note || ''}`;
+      };
       label = label
         .replace(/^本战(?=｜|$|第|\d)/, '本赛')
         .replace(/(^|｜)准々决胜(?=｜|$)/g, '$18强')
         .replace(/(^|｜)准决胜(?=｜|$)/g, '$1半决赛')
         .replace(/(^|｜)决胜(?=｜|$)/g, '$1决赛')
+        .replace(/^本赛(?:｜)?第([一二三四五六七八九十\d]+)阶段/, (_m, n) => `本赛｜第${parseStageIndex(n) || n}阶段`)
+        .replace(/^(循环赛｜)(?:本赛｜?)?(\d{1,2})-(\d{1,2})$/, '$1第$2轮｜第$3场')
+        .replace(/^(本赛｜?)(\d{1,2})-(\d{1,2})$/, '本赛｜第$2轮｜第$3场')
+        .replace(/^(\d{1,2})-(\d{1,2})$/, '第$1轮｜第$2场')
+        .replace(/^([^｜]+?循环圈)(\d{1,2})-(\d{1,2})$/, '$1｜第$2轮｜第$3场')
+        .replace(/^(\d+强)（(胜者|败者)(?:组)?(?:｜)?(第\d+轮)）$/, '本赛｜$1（$2组｜$3）')
+        .replace(/^本赛(?:｜)?(胜者|败者)(?!组)(?=第\d+轮|决赛|半决赛|8强)/, '本赛｜$1组｜')
+        .replace(/^(胜者|败者)(决赛|半决赛|第\d+轮)$/, '本赛｜$1组｜$2')
         .replace(/^(?:本赛(?:｜)?)?(?:八强|准々决胜|四分之一决赛|1\/4决赛)(?:赛|战)?$/, '本赛｜8强')
         .replace(/^(?:本赛(?:｜)?)?(64|50|48|32|30|24|16|8)强(?:赛|战)?$/, '本赛｜$1强')
         .replace(/^(?:本赛(?:｜)?)?(?:4强|四强|半决赛|准决赛|准决胜)(?:赛|战)?$/, '本赛｜半决赛')
         .replace(/^(?:本赛(?:｜)?)?(?:决赛|决胜)$/, '决赛')
-        .replace(/^(?:本赛(?:｜)?)?决赛(?:[一三五七13579]番(?:胜负|棋|战))?(?:｜)?(第\d+局)$/, '决赛｜$1')
-        .replace(/^(?:冠军|头衔)?挑战赛(?:[一三五七13579]番(?:胜负|棋|战))?(?:｜)?(第\d+局)$/, '头衔挑战赛｜$1')
-        .replace(/^(?:冠军|头衔)?挑战赛(?:[一三五七13579]番(?:胜负|棋|战))?$/, '头衔挑战赛')
+        .replace(/^(?:本赛(?:｜)?)?决赛(?:｜)?(?:([一二三四五六七13579])番(?:胜负|棋|战)?)?(?:｜)?(第\d+局|最终局)(（[^（）]+）)?$/, (_m, n, g, s) => fmtSeries('决赛', n, g, s))
+        .replace(/^(?:本赛(?:｜)?)?决赛(?:｜)?([一二三四五六七13579])番(?:胜负|棋|战)?(?:｜)?(（[^（）]+）)?$/, (_m, n, s) => fmtSeries('决赛', n, '', s))
+        .replace(/^(?:本赛(?:｜)?)?半决赛(?:｜)?(?:([一二三四五六七13579])番(?:胜负|棋|战)?)?(?:｜)?(第\d+局|最终局)(（[^（）]+）)?$/, (_m, n, g, s) => fmtSeries('半决赛', n, g, s))
+        .replace(/^(?:本赛(?:｜)?)?半决赛(?:｜)?([一二三四五六七13579])番(?:胜负|棋|战)?(?:｜)?(（[^（）]+）)?$/, (_m, n, s) => fmtSeries('半决赛', n, '', s))
+        .replace(/^(?:本赛(?:｜)?)?(?:冠军|头衔)?挑战赛(?:｜)?(?:([一二三四五六七13579])番(?:胜负|棋|战)?)?(?:｜)?(第\d+局|最终局)(（[^（）]+）)?$/, (_m, n, g, s) => fmtSeries('头衔挑战赛', n, g, s))
+        .replace(/^(?:本赛(?:｜)?)?(?:冠军|头衔)?挑战赛(?:｜)?([一二三四五六七13579])番(?:胜负|棋|战)?(?:｜)?(（[^（）]+）)?$/, (_m, n, s) => fmtSeries('头衔挑战赛', n, '', s))
+        .replace(/^(?:本赛(?:｜)?)?(?:冠军|头衔)?挑战赛$/, '头衔挑战赛')
         .replace(/^(?:本赛(?:｜)?)?挑战者决定战(?:｜)?(第\d+局)$/, '本赛｜挑战者决定战｜$1')
         .replace(/^(?:本赛(?:｜)?)?挑战者决定战$/, '本赛｜挑战者决定战')
         .replace(/^(?:本赛(?:｜)?)?(?:三四名决定战|三四名决赛|季军赛|季军战|季军决定战)$/, '三四名决定战')
@@ -1631,21 +1648,28 @@
         .replace(/^循环圈残留决定战$/, '循环赛｜保级附加赛')
         .replace(/^循环赛(?:｜)?(第\d+轮)$/, '循环赛｜$1')
         .replace(/^常规赛(?:｜)?(第\d+轮)$/, '常规赛｜$1')
-        .replace(/^季后赛(?:｜)?(第\d+轮)/, '季后赛｜$1')
+        .replace(/^季后赛(?:｜)?(第\d+[轮场次])/, '季后赛｜$1')
         .replace(/^(季后赛｜第\d+轮)(第[一二三四五六七八九十\d]+回合)/, '$1｜$2')
         .replace(/^团体赛个人对局(?:｜)?(第\d+轮)$/, '团体赛｜$1')
         .replace(/^积分编排(?:赛)?(?:｜)?(第\d+轮)$/, '本赛｜积分编排｜$1')
         .replace(/^(胜者组|败者组)｜(第\d+轮|半决赛|8强|决赛)$/, '本赛｜$1｜$2')
-        .replace(/^本赛(?!｜)(?=第\d+轮|\d+强|半决赛|决赛|挑战者|胜者组|败者组|积分编排|瑞士制)/, '本赛｜');
+        .replace(/^本赛(?!｜)(?=第\d+轮|第\d+阶段|\d+轮|\d+强|半决赛|决赛|挑战者|胜者组|败者组|积分编排|瑞士制|循环赛|循环圈|连胜赛|准季后赛|季后赛|[A-H]组)/, '本赛｜')
+        .replace(/^本赛｜(\d+)轮$/, '本赛｜第$1轮')
+        .replace(/^本赛｜([A-H]组)(?!｜)(?=第\d+轮|决赛|半决赛)/, '本赛｜$1｜');
     } else {
       label = label
+        .replace(/^(一次|二次|三次|四次|最终)预选/, '预选｜$1预选')
         .replace(/^(预选)(?=第\d+[轮局次]|男子组|女子组|元老组|新锐组|少年组|青年组|业余组)/, '$1｜')
         .replace(/^(预选｜)预赛(?!｜)(?=\d+组|第[一二三四五六七八九十\d]+[轮局组阶段])/, '$1预赛｜')
         .replace(/(第[1-4一二三四]次(?:预选|选拔)?)(?!｜)(?=第\d+[轮局次]|决赛|资格决定战|半决赛|加赛|补赛|[A-Z]组|男子|女子|元老)/g, '$1｜')
         .replace(/([一二三四]次(?:预选|选拔))(?!｜)(?=第\d+[轮局]|决赛|资格决定战|半决赛|加赛|补赛)/g, '$1｜')
         .replace(/(男子组|女子组|元老组|新锐组|少年组|青年组|业余组)(?:｜)?预选(?=第\d+[轮局]|｜第\d+[轮局]|$)/g, '$1')
         .replace(/(男子组|女子组|元老组|新锐组|少年组|青年组|业余组|白虎组|青龙组|朱雀组|玄武组)(?!｜)(?=第\d+[轮局]|决赛|资格决定战|半决赛|加赛|补赛|\d+强)/g, '$1｜')
-        .replace(/([A-Za-z0-9一二三四]组)(?!｜)(?=第\d+(?:-\d+)?[轮局]|决赛|资格决定战|半决赛|准决赛|加赛|补赛|胜者组|败者组|\d+强)/g, '$1｜')
+        .replace(/([A-Za-z0-9一二三四]组)(?!｜)(?=第\d+(?:-\d+)?[轮局]|决赛|资格决定战|半决赛|准决赛|加赛|补赛|胜者组|败者组|\d+强|八强)/g, '$1｜')
+        .replace(/^预选｜(.+?)组(?!｜)(?=第\d+[轮局场]|决赛|资格决定战|半决赛|8强|八强)/, '预选｜$1组｜')
+        .replace(/^预选｜([^｜]+?(?:赛|选拔|区|阶段))(?!｜)(?=第\d+[轮局场]|决赛|资格决定战|半决赛)/, '预选｜$1｜')
+        .replace(/^(预选｜)复赛(?!｜)(?=第\d+轮（)/, '$1复赛｜')
+        .replace(/^(预选｜(?:.+｜)?)八强$/, '$18强')
         .replace(/^(预选｜(?:.+｜)?)决赛(（[^（）]+）)?$/, (_m, a, s) => `${a}资格决定战${s || ''}`)
         .replace(/^(预选｜)初赛(?!｜)(?=胜者组|败者组|第\d+(?:-\d+)?[轮场]|第\d+组|补赛|\d+强)/, '$1初赛｜')
         .replace(/^(预选｜.*?)｜(初赛|复赛)(?!｜)(?=胜者组|败者组|第[一二三四五六七八九十\d]+(?:-\d+)?[轮场组]|挑战者|资格决定战|\d+组|\d+强)/, '$1｜$2｜')
@@ -3644,7 +3668,7 @@
     if (redraw) {
       return {mode: 'draw', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'draw', plan: null, redraw};
     }
-    if (sourceMain.some(r => (r.matches || []).some(m => drawStartTime(m)))) {
+    if (data.edition?.draw_policy !== 'fixed' && sourceMain.some(r => (r.matches || []).some(m => legacyDrawTime(m)))) {
       return {mode: 'draw', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'published_draw_slots', plan: null};
     }
     if (hasEmptyMiddleRound(sourceMain)) return listResult('empty_middle_round');
@@ -3731,7 +3755,7 @@
     const number = (game?.notes || '').match(/第([\d一二三四五六七八九十]+)局/)?.[1];
     return number ? '第' + number + '局' : '局次未注明';
   }
-  function foxArchiveEdges(view) {
+  function foxArchiveEdges(view, {requireWinnerSlot = false} = {}) {
     if (!view) return [];
     const rows = new Map();
     view.mainRounds.forEach((round, stage) => {
@@ -3743,6 +3767,13 @@
       if (!next || next.stage <= stage) continue;
       const winnerId = match.winner?.id || match.winner_id || match.series_winner_id;
       if (!winnerId || !participants(next.match).some(player => player?.id === winnerId)) continue;
+      if (requireWinnerSlot) {
+        const slot = match.next_slot;
+        const ids = {participant_1: 'participant_1_id', participant_2: 'participant_2_id',
+          black: 'black_player_id', white: 'white_player_id'};
+        if (next.stage !== stage + 1 || !ids[slot]
+          || (next.match[ids[slot]] || next.match[slot]?.id) !== winnerId) continue;
+      }
       edges.push({sourceId: match.id, targetId: next.match.id,
         player: match.winner?.name_zh || '', kind: 'winner'});
     }
@@ -3790,9 +3821,10 @@
       || /三人争夺|三人爭奪|首轮败者|首輪敗者/.test((data.edition?.finals_type || '') + (data.edition?.notes || ''))
       || ['tianfu', 'cjk_ryusei', 'international_ryusei', 'world_meijin'].includes(data.tournament?.id);
     if (excluded) return false;
-    if (rawMain.some(r => (r.matches || []).some(m => drawStartTime(m)))) return true;
+    if (data.edition?.draw_policy !== 'fixed' && rawMain.some(r => (r.matches || []).some(m => legacyDrawTime(m)))) return true;
+    if (redraw) return rawMain.some(r => r.matches.length) &&
+      (rawMain.length >= 2 || rawMain.some(r => r.matches.some(m => drawStartTime(m))));
     if (rawMain.length < 2) return false;
-    if (redraw) return rawMain.some(r => r.matches.length);
     const rounds = roundsForView(data).mainRounds || [];
     if (rounds.length < 2) return false;
     const policy = data.edition?.draw_policy;
@@ -3816,8 +3848,8 @@
     const da = drawMatchDateKey(a) || '9999-99-99';
     const db = drawMatchDateKey(b) || '9999-99-99';
     if (da !== db) return da.localeCompare(db);
-    const ta = drawStartTime(a) || '99:99', tb = drawStartTime(b) || '99:99';
-    if (ta !== tb) return ta.localeCompare(tb);
+    const ta = startOrder(a, da), tb = startOrder(b, db);
+    if (ta !== tb) return ta - tb;
     const oa = drawOrderValue(a), ob = drawOrderValue(b);
     if (oa !== ob) return oa - ob;
     const ma = Number.isFinite(Number(a?.match_number)) ? Number(a.match_number) : Infinity;
@@ -3826,6 +3858,39 @@
     return String(a?.id || '').localeCompare(String(b?.id || ''));
   }
   function drawStartTime(m) {
+    if (m?.start_time == null) return legacyDrawTime(m);
+    return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(m.start_time) ? m.start_time : '';
+  }
+  const drawZones = new Map([['Asia/Shanghai', '北京时间'], ['Asia/Seoul', '韩国时间'],
+    ['Asia/Tokyo', '日本时间'], ['Asia/Taipei', '台北时间'], ['Etc/GMT-8', 'UTC+8']]);
+  const zoneClocks = new Map();
+  function drawTimeZone(m) {
+    return m?.start_timezone || (m?.start_time == null && legacyDrawTime(m) ? 'Asia/Shanghai' : '');
+  }
+  function drawZone(m) {
+    const zone = drawTimeZone(m);
+    return drawZones.get(zone) || zone;
+  }
+  function startOrder(m, day) {
+    const time = drawStartTime(m);
+    if (!time) return Infinity;
+    const local = Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    const zone = drawTimeZone(m);
+    // Keep unknown zones separate from comparable instants within a calendar day.
+    if (!zone || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return 3000 + local;
+    try {
+      if (!zoneClocks.has(zone)) zoneClocks.set(zone, new Intl.DateTimeFormat('en-GB', {
+        timeZone: zone, timeZoneName: 'longOffset',
+      }));
+      const offset = zoneClocks.get(zone).formatToParts(new Date(day + 'T' + time + ':00Z'))
+        .find(part => part.type === 'timeZoneName')?.value;
+      if (offset === 'GMT') return local;
+      const parts = /^GMT([+-])(\d\d):(\d\d)$/.exec(offset);
+      if (parts) return local - (parts[1] === '+' ? 1 : -1) * (60 * Number(parts[2]) + Number(parts[3]));
+    } catch { /* Older browsers and unrecognized time zones retain wall-clock order. */ }
+    return 3000 + local;
+  }
+  function legacyDrawTime(m) {
     const slot = /^SLOT-([01]\d|2[0-3])([0-5]\d)-\d+$/i.exec(m.bracket_code || '');
     return slot ? slot[1] + ':' + slot[2] : '';
   }
@@ -3836,9 +3901,10 @@
     for (const m of raw) {
       const day = drawMatchDateKey(m) || '';
       const startTime = day ? drawStartTime(m) : '';
-      const key = startTime ? day + ' ' + startTime : day;
+      const zone = startTime ? drawZone(m) : '';
+      const key = startTime ? day + ' ' + startTime + ' ' + zone : day;
       if (!byDate.has(key)) {
-        const group = {dateKey: day, label: day || (round?.date_range || '—'), startTime, matches: []};
+        const group = {dateKey: day, label: day || (round?.date_range || '—'), startTime, zone, matches: []};
         byDate.set(key, group);
         groups.push(group);
       }
@@ -4130,7 +4196,7 @@
     JP_NON_DOMESTIC: [...JP_NON_DOMESTIC], JP_LEGACY_DOMESTIC: [...JP_LEGACY_DOMESTIC], JP_TITLE_CHALLENGE: [...JP_TITLE_CHALLENGE],
     JP_CHALLENGE_TITLE_IDS: [...JP_CHALLENGE_TITLE_IDS], JP_CHALLENGE_START_EDITION, JP_MAIN_STEPS,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
-    scheduledRedrawRounds, supportsStageDrawView, compareDrawMatches, drawStartTime, groupRoundMatchesForDrawView,
+    scheduledRedrawRounds, supportsStageDrawView, compareDrawMatches, drawStartTime, drawZone, groupRoundMatchesForDrawView,
     matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, isNationalGames, nationalGamesProjects, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, formatAdjudicatedResult, isForfeit, forfeitOutcomeLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
     isDraw, isWalkover, matchStatus, statusLabel, STATUS_LABELS, winnerId, matchPlayerOutcomes, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

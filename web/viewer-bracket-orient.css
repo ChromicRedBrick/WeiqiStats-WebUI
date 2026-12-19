@@ -11,6 +11,7 @@
 .wiki-round-head {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
 }
 
 body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .bracket-canvas,
