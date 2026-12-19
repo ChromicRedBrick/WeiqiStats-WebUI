@@ -3,6 +3,7 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[ch]);
+  const regionDisplayText = value => String(value ?? '').replace(/中[华華][台臺]北/g, '中国台湾');
   const raw = value => ({__html: String(value ?? '')});
   const renderHtmlValue = value => {
     if (value === null || value === undefined || value === false) return '';
@@ -147,7 +148,7 @@
       isCompilation: smallCompilation,
     });
     if (!smallCompilation) return {smallCompilation: false, tournament: name, round};
-    const displayRound = String(matchDisplayRound || item.display_round || item.displayRound || '').trim();
+    const displayRound = regionDisplayText(matchDisplayRound || item.display_round || item.displayRound).trim();
     const pieces = round.split(/[｜|]/).map(part => part.trim()).filter(Boolean);
     const candidate = pieces[0] || '';
     const generic = /^(?:本赛|本賽|本戦|预赛|預賽|预选赛|預選賽|选拔赛|決賽|决赛|半决赛|準決賽|循环赛|循環賽|男子|女子|男子组|女子组|男子个人|女子个人|男子团体|女子团体|男子团体赛|女子团体赛|围棋|国家队|国家集训队|隊内|队内|赛果记录|待归类赛段|赛段待核|未知|其他|第[一二三四五六七八九十\d]+(?:轮|輪|局|回)|\d+强)$/;
@@ -179,7 +180,7 @@
       {region:'中国', title:'原选拔', id:'bw_e_3cdaf47b1e', games:180, year:'2022'},
       {region:'中国', title:'延期后重新选拔', id:'bw_e_c5d693bdc6', games:199, year:'2023'},
       {region:'韩国', title:'代表选拔', id:'bw_e_6d59fee619', games:193, year:'2022–2023'},
-      {region:'中华台北', title:'代表选拔 · 第三阶段第二期', id:'asian_games_tpe_select_2022', games:82, year:'2022'},
+      {region:'中国台湾', title:'代表选拔 · 第三阶段第二期', id:'asian_games_tpe_select_2022', games:82, year:'2022'},
     ],
   });
   function asianGamesQualifiers(data) {
@@ -188,9 +189,9 @@
     const rounds = (data.rounds || []).filter(r => isPrelimRound(r) && r.matches?.length).map(r => {
       const parts = String(r.round_name || '').split(/[｜|]/).slice(1);
       const lead = parts.shift() || '';
-      const prefix = /^(中国香港|中华台北|中国|韩国|日本)/.exec(lead);
+      const prefix = /^(中国香港|中国台湾|中[华華][台臺]北|中国|韩国|日本)/.exec(lead);
       const label = [prefix ? lead.slice(prefix[0].length) : lead, ...parts].filter(Boolean).join('｜');
-      return {...r, round_name: ['预选/复赛', prefix?.[0] || '其他代表队', label || '选拔'].join('｜')};
+      return {...r, round_name: ['预选/复赛', regionDisplayText(prefix?.[0]) || '其他代表队', label || '选拔'].join('｜')};
     });
     return {related, rounds};
   }
@@ -206,7 +207,7 @@
     }
     function teamSide(id) {
       const item = teamById.get(id);
-      return item ? {id, name_zh:item.name_zh?.replace(/^[^｜]+｜/,''), nationality:item.region} : {id, name_zh:'—'};
+      return item ? {id, name_zh:regionDisplayText(item.name_zh?.replace(/^[^｜]+｜/,'')), nationality:item.region} : {id, name_zh:'—'};
     }
     function stageFor(label) {
       if (/(?:^|｜)(?:八强|1\/4决赛)$/.test(label)) return 'quarter';
@@ -388,7 +389,7 @@
       loss.add(ids.find(id=>id!==w)); ids.forEach(id=>seen.add(id));
     }
     const playoff=rounds.filter(r=>/^六强淘汰赛[｜|](?:首轮|半决赛)/.test(r.round_name || '')).flatMap(r=>r.matches||[]);
-    const trials=rounds.filter(r=>/^决赛第[123]局$/.test(r.round_name || '')).flatMap(r=>r.matches||[]);
+    const trials=rounds.filter(r=>/^决赛(?:[｜|]\d+番棋[｜|]|[｜|])?第[123]局$/.test(r.round_name || '')).flatMap(r=>r.matches||[]);
     const playoffPlayers=new Set(playoff.flatMap(entrants));
     const finalPlayers=trials.length ? entrants(trials[0]) : [];
     const fp=new Set(finalPlayers);
@@ -1023,7 +1024,7 @@
     return Number.isFinite(year) && year >= Number(current.slice(0, 4));
   }
   function editionChampionText(item, today) {
-    if (editionHasChampion(item)) return (typeof item.champion === 'string' ? item.champion : item.champion?.name_zh) || '—';
+    if (editionHasChampion(item)) return regionDisplayText(typeof item.champion === 'string' ? item.champion : item.champion?.name_zh) || '—';
     return editionOngoing(item, today) ? '进行中 · 冠军待定' : '—';
   }
   function isMainOngoing(item, allData, today = new Date().toISOString().slice(0, 10)) {
@@ -1594,16 +1595,16 @@
       );
     }
 
-    const regionLabel = name => name === '台湾' || name === '中华台北' ? '中华台北' : name;
+    const regionLabel = name => ['台湾', '中国台湾', '中华台北'].includes(name) ? '中华台北' : name;
     label = label
       .replace(/^预选｜（(统合|综合)）(?:｜)?/, '预选｜统合预选｜')
-      .replace(/^预选｜（(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
+      .replace(/^预选｜（(中国台湾|中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
       .replace(/^预选赛（(统合|综合)）(?:｜)?/, '预选｜统合预选｜')
-      .replace(/^预选赛（(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
+      .replace(/^预选赛（(中国台湾|中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)）(?:｜)?/, (_m, r) => `预选｜${regionLabel(r)}选拔｜`)
       .replace(/^(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强|半决|决)/, '预选｜统合预选')
       .replace(/^预选｜(统合|综合)预选(?:赛)?(?=｜|$|第|[A-Z0-9]组|\d+强|半决|决)/, '预选｜统合预选')
-      .replace(/^(中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)(?:代表)?(?:预选|选拔)(?:赛)?(?=｜|$|第|\d+组|[A-Z]组)/, (_m, r) => `预选｜${regionLabel(r)}选拔`)
-      .replace(/^预选｜(统合预选|(?:中国|日本|韩国|中华台北|欧洲|北美|海外)选拔)(?=第|决|\d+组|[A-Z]组|\d+强)/, '预选｜$1｜')
+      .replace(/^(中国台湾|中国|日本|韩国|中华台北|台湾|欧洲|北美|海外)(?:代表)?(?:预选|选拔)(?:赛)?(?=｜|$|第|\d+组|[A-Z]组)/, (_m, r) => `预选｜${regionLabel(r)}选拔`)
+      .replace(/^预选｜(统合预选|(?:中国台湾|中国|日本|韩国|中华台北|欧洲|北美|海外)选拔)(?=第|决|\d+组|[A-Z]组|\d+强)/, '预选｜$1｜')
       .replace(/^预选｜(?:本赛出场|本赛进出|资格赛决赛|预选决赛)(重赛|同率重赛|（[^（）]+）)?$/, (_m, s) => `预选｜资格决定战${s || ''}`)
       .replace(/^(预选｜)(.+)｜预选决赛(（[^（）]+）)?$/, (_m, a, b, s) => `${a}${b}｜资格决定战${s || ''}`)
       .replace(/^(预选｜.+?)(?<!｜)预选决赛(（[^（）]+）)?$/, (_m, a, s) => `${a}｜资格决定战${s || ''}`)
@@ -1684,7 +1685,7 @@
     return normalizeStageSeparators(label);
   }
   function compactStageLabel(roundName, tournamentId = '', editionId = '', options = {}) {
-    const full = canonicalStageLabel(roundName, tournamentId, editionId, options);
+    const full = regionDisplayText(canonicalStageLabel(roundName, tournamentId, editionId, options));
     return full
       .replace(LEAGUE_STAGE_PREFIX, '')
       .replace(/^本赛\s*[｜|]\s*/, '')
@@ -1697,7 +1698,7 @@
     const name = canonicalStageLabel(round?.round_name, tid, eid, {editionNumber: round?.edition_number ?? null});
     if (name === '决赛' && round?.source_rounds?.length && round.source_rounds.every(r =>
       /^头衔挑战赛(?:｜|（|$)/.test(canonicalStageLabel(r.round_name, tid, eid, {editionNumber: r?.edition_number ?? null})))) return '头衔挑战赛';
-    return hideRoundParticipantCount(name);
+    return hideRoundParticipantCount(regionDisplayText(name));
   }
   function roundDisplayName(round, tournamentId = '', editionId = '') {
     const name = roundLabelForDisplay(round, tournamentId, editionId)
@@ -2519,35 +2520,50 @@
       data,
     };
   }
+  // 同类组别按组号排列，不同赛段、男女组等沿用首次出现顺序。
+  const groupCollator = new Intl.Collator('zh-CN', {numeric: true, sensitivity: 'base'});
+  function sortGroupLabels(groups, labelOf) {
+    const families = new Map();
+    for (const group of groups) {
+      const label = (labelOf(group) || '').normalize('NFKC');
+      const family = label.replace(/第?(?:[A-Z]+\d*|\d+)(?=组$|循环圈$|循環圈$|リーグ$|$)/i, '#');
+      if (!families.has(family)) families.set(family, []);
+      families.get(family).push(group);
+    }
+    return [...families.values()].flatMap(items =>
+      items.sort((a, b) => groupCollator.compare(labelOf(a), labelOf(b))));
+  }
   function prelimRegionOf(round) {
-    const name = round.round_name || '';
+    const name = String(round?.round_name || '').trim();
     if (PRELIM_STAGE_PREFIX.test(name)) {
-      if (/^中华台北预选｜代表选拔组/.test(name.replace(PRELIM_STAGE_PREFIX, ''))) return '中国台湾';
-      const region = /^(中国|韩国|日本)(?:选拔|预选)/.exec(name.replace(PRELIM_STAGE_PREFIX, ''));
+      const bare = name.replace(PRELIM_STAGE_PREFIX, '').trim();
+      if (/^(?:统合|综合)预选(?:赛)?(?:[｜|]|$)/.test(bare)) return '综合预选';
+      if (/^(?:中国台湾|中[华華][台臺]北|台湾)(?:代表)?(?:选拔|预选|予選|[｜|]|$)/.test(bare)) return '中国台湾';
+      const region = /^(中国|韩国|日本)(?:代表)?(?:选拔|预选|予選|[｜|]|$)/.exec(bare);
       return region?.[1] || '预选/复赛';
     }
-    if (name === '统合预选') return '综合预选';
+    if (/^(?:统合|综合)预选(?:赛)?$/.test(name)) return '综合预选';
     const m = /预选赛（([^）]+)）/.exec(name);
     if (!m) return '其他地区';
     const word = m[1];
     if (word === '中国') return '中国';
     if (word === '日本') return '日本';
     if (word === '韩国') return '韩国';
-    if (word === '中华台北') return '中国台湾';
+    if (['中国台湾', '台湾'].includes(regionDisplayText(word))) return '中国台湾';
     if (word === '统合') return '综合预选';
     return '其他地区';
   }
   // 预选赛段可以再按组别分节：轮名末段可以是组名或「组别＋轮次」（如
   // 「预选/复赛｜综合预选｜公开组第1组第1轮」「预选/复赛｜世界组第5轮」），
   // 取出组别名作为分节标题；「中国预选第1轮」这类地区写法不含组别，仍按地区分节。
-  const PRELIM_GROUP_TAIL = /(?:首轮|八强前一轮|第[\d一二三四五六七八九十百]+轮|决赛|決勝|半决赛|準決勝|[\d一二三四五六七八九十百]+强赛?|第[\d一二三四五六七八九十/]+局)$/;
+  const PRELIM_GROUP_TAIL = /(?:首轮|八强前一轮|资格决定战|决胜轮|出线决胜轮|出线战|最终轮|第[\d一二三四五六七八九十百]+轮|第[\d一二三四五六七八九十百]+场|第[\d一二三四五六七八九十百]+次|决赛|決勝|半决赛|準決勝|[\d一二三四五六七八九十百]+强赛?|第[\d一二三四五六七八九十/]+局|加赛|快棋加赛|胜者组|败者组|勝者組|敗者組)$/;
+  const PRELIM_PURE_STAGE_SEG = /^(?:(?:胜者组|败者组|勝者組|敗者組)?(?:首轮|八强前一轮|资格决定战|决胜轮|出线决胜轮|出线战|最终轮|第[\d一二三四五六七八九十百]+轮(?:第[\d一二三四五六七八九十百]+局)?|第[\d一二三四五六七八九十百]+场|第[\d一二三四五六七八九十百]+次|决赛|決勝|半决赛|準決勝|[\d一二三四五六七八九十百]+强赛?|第[\d一二三四五六七八九十/]+局|加赛(?:第?\d+(?:局|场)?)?|快棋加赛|预选[A-Z0-9]?)|胜者组|败者组|勝者組|敗者組)(?:[（(][^()（）]+[）)])?$/;
+  const PRELIM_LANE_GROUP_SEG = /^(?:胜者组|败者组|勝者組|敗者組)$/;
   const PRELIM_GROUP_PARENTHETICAL = /[（(]([^()（）]{1,9}组)[）)]$/;
   const PRELIM_GROUP_WORDS = ['预选赛', '预选', '预赛', '予選', '初赛', '复赛'];
-  function prelimGroupOf(round) {
-    const name = String(round.round_name || '').trim();
-    if (/^预选\/复赛｜中国选拔赛｜先期对阵｜/.test(name)) return '先期对阵';
-    if (!/[｜|]/.test(name)) return null;
-    const last = name.split(/[｜|]/).pop().trim();
+  function prelimGroupLabelFromSegment(seg) {
+    const last = String(seg || '').trim();
+    if (!last) return null;
     const parenthetical = PRELIM_GROUP_PARENTHETICAL.exec(last);
     let label = parenthetical?.[1] || last.replace(PRELIM_GROUP_TAIL, '').replace(/(?:预选|予選|本战)$/, '').trim();
     if (!label) return null;
@@ -2557,8 +2573,25 @@
     for (const word of PRELIM_GROUP_WORDS) cut = Math.max(cut, label.lastIndexOf(word));
     if (cut >= 0) label = label.slice(cut);
     label = label.replace(/^(?:预选赛|预选|预赛|予選|初赛|复赛)赛?/, '').replace(/组组$/, '组').trim();
-    if (!label.endsWith('组') || label.length > 10) return null;
+    if (!label.endsWith('组') || PRELIM_LANE_GROUP_SEG.test(label) || label.length > 12) return null;
     return label;
+  }
+  function prelimGroupOf(round) {
+    const name = String(round.round_name || '').trim();
+    if (/^预选(?:[\/／]复赛)?｜中国选拔赛｜先期对阵｜/.test(name)) return '先期对阵';
+    if (!/[｜|]/.test(name)) return null;
+    const parts = name.split(/[｜|]/).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) return null;
+    // 新规范把「组别」与「轮次」拆成两段（「预选｜统合预选｜A组｜第1轮」）；
+    // 从右向左跳过纯轮次/败者胜者分支段，兼容新旧两种格式。
+    for (let i = parts.length - 1; i >= 1; i--) {
+      const seg = parts[i];
+      if (PRELIM_LANE_GROUP_SEG.test(seg)) continue;
+      const candidate = prelimGroupLabelFromSegment(seg);
+      if (candidate) return candidate;
+      if (!PRELIM_PURE_STAGE_SEG.test(seg)) return null;
+    }
+    return null;
   }
   function prelimRoundTailLabel(round, groupLabel) {
     let label = String(round?.round_name || '').replace('（统合）', '').trim();
@@ -2577,8 +2610,7 @@
     label = label.replace(PRELIM_STAGE_PREFIX, '').replace(/^(?:综合预选|统合预选)\s*[｜|]\s*/, '').trim();
     return label || roundDisplayName(round);
   }
-  function prelimGroupTree(group, {allowStaggeredFeed = false, showOpeningReplays = false, verifiedByeFeed = null} = {}) {
-    const rawRounds = group?.rounds || [];
+  function buildPrelimGroupTree(rawRounds, groupLabel, {allowStaggeredFeed = false, showOpeningReplays = false, verifiedByeFeed = null} = {}) {
     if (rawRounds.length < 2) return null;
     if (rawRounds.some(round => !(round?.matches || []).length)) return null;
     const lastRound = rawRounds[rawRounds.length - 1];
@@ -2671,7 +2703,7 @@
     const rounds = rawRounds.map(round => ({
       ...round,
       source_round_name: round.source_round_name || round.round_name,
-      round_name: prelimRoundTailLabel(round, group.label),
+      round_name: prelimRoundTailLabel(round, groupLabel),
       matches: round.matches.filter(match => !replayedDrawIds.has(match.id)),
     }));
     const finalMatch = lastRound.matches[0];
@@ -2685,6 +2717,60 @@
       qualifier: finalMatch?.winner?.id ? finalMatch.winner : null,
       allExplicit: true,
     };
+  }
+  function prelimGroupTree(group, opts = {}) {
+    const rawRounds = group?.rounds || [];
+    const direct = buildPrelimGroupTree(rawRounds, group?.label, opts);
+    if (direct) return direct;
+    // 部分历史预选组除已核实至资格决定战的主树外，还附带同名无连线的平行档案轮次。
+    // 仅当存在唯一显式终点且其余轮次与主树完全脱节时分层展示，不丢失任何记录。
+    if (rawRounds.length < 3) return null;
+    const matchById = new Map();
+    const roundByMatchId = new Map();
+    const inDeg = new Map();
+    const outDeg = new Map();
+    const feeders = new Map();
+    for (const round of rawRounds) {
+      for (const m of (round?.matches || [])) {
+        if (!m?.id) continue;
+        matchById.set(m.id, m);
+        roundByMatchId.set(m.id, round);
+        inDeg.set(m.id, 0);
+        outDeg.set(m.id, 0);
+      }
+    }
+    for (const m of matchById.values()) {
+      if (m.next_match_id && matchById.has(m.next_match_id)) {
+        outDeg.set(m.id, outDeg.get(m.id) + 1);
+        inDeg.set(m.next_match_id, inDeg.get(m.next_match_id) + 1);
+        if (!feeders.has(m.next_match_id)) feeders.set(m.next_match_id, []);
+        feeders.get(m.next_match_id).push(m.id);
+      }
+    }
+    const sinks = [...matchById.keys()].filter(id => inDeg.get(id) > 0 && outDeg.get(id) === 0);
+    if (sinks.length !== 1) return null;
+    const keptMatchIds = new Set();
+    const queue = [sinks[0]];
+    while (queue.length) {
+      const id = queue.pop();
+      if (keptMatchIds.has(id)) continue;
+      keptMatchIds.add(id);
+      for (const srcId of (feeders.get(id) || [])) queue.push(srcId);
+    }
+    if (keptMatchIds.size < 2) return null;
+    const keptRoundSet = new Set([...keptMatchIds].map(id => roundByMatchId.get(id)));
+    const treeRounds = rawRounds.filter(r => keptRoundSet.has(r));
+    // Require every match inside treeRounds to belong to the connected tree or be a no-result/draw inside a linked round.
+    if (treeRounds.some(r => (r.matches || []).some(m => !keptMatchIds.has(m.id) && (m.winner?.id || m.winner_id || m.next_match_id)))) return null;
+    const archiveRounds = rawRounds.filter(r => !keptRoundSet.has(r) && (r.matches || []).length > 0);
+    if (!archiveRounds.length) return null;
+    // Detached archive records must not link into the tree.
+    if (archiveRounds.some(r => (r.matches || []).some(m => m.next_match_id && keptMatchIds.has(m.next_match_id)))) return null;
+    const tree = buildPrelimGroupTree(treeRounds, group?.label, {
+      ...opts,
+      verifiedByeFeed: opts.verifiedByeFeed || VERIFIED_PRELIM_BYE_FEEDS[treeRounds[0]?.id] || null,
+    });
+    return tree ? {...tree, archiveRounds} : null;
   }
   // Only source-confirmed byes may skip a recorded stage. Never extend this
   // rule to a similarly sized group whose bracket might merely be incomplete.
@@ -2761,6 +2847,123 @@
       round_name: labels[i], matches: ordered[i] || round.matches}));
     return {rounds, edges, qualifiers, allExplicit: false};
   }
+  // 海峰棋院 2025-10-15 初选、10-28 决选公告。两天各下两轮，不能按录入顺序连线。
+  // https://www.haifong.org/news/content/61614CA153A1B408525A06EC2C2E51A2
+  // https://www.haifong.org/news/content/C808E420CD4E5A6524D5D9754B8AD28B
+  const shinhanTaiwanStages = [
+    ['初选第1轮', ['64','66','69','70','72','wpq_9981c3c2fae327c3bb','tw_shinhan01_qual_41103','tw_shinhan01_qual_41102']],
+    ['初选第2轮', ['65','67','68','71','73','74','75','tw_shinhan01_qual_41104']],
+    ['决选8强', ['76','79','80','81']], ['决选半决赛', ['77','78']], ['决选决赛', ['82']],
+  ];
+  // 原轮名省去了赛区，按原始赛名和分组赛果归位（公开7组两名胜者会师决胜轮）。
+  const qualifyingOrigins = new Map([
+    ...['529348','529513','529576','529584','529601'].map(id => ['bw_m_' + id, '韩国']),
+    ['bw_m_531793', '中国'], ['hotongo_m_214999', '综合预选'], ['wpq_290bd37c90478ab3c7', '综合预选'],
+  ]);
+  // 烂柯杯、棋仙战部分预选按日期或赛区归档，同一轮可能有多个出线口。
+  // 只在展示副本中沿胜者的下一次出场连线，原始轮次仍用于列表和编辑。
+  function regionalQualifyingTrees(data, groups) {
+    const main = new Set(visibleRounds(data).filter(r => !isPrelimRound(r))
+      .flatMap(r => r.matches.flatMap(m => participants(m).map(p => p.id))));
+    const pools = new Map(), used = new Set(), trees = [];
+    for (const group of groups) {
+      if (group.tree) continue;
+      for (const round of group.rounds) {
+        const name = round.round_name;
+        if (/败者组|循环|积分编排/.test(name)) continue;
+        let region = group.region, label = group.label;
+        const unified = /(?:综合|统合)预选赛?[｜|]?((?:公开|女子|中年|常青)\d*组)?/.exec(name);
+        if (unified) {
+          region = '综合预选';
+          label = unified[1] || label;
+        } else if (/韩国[一二]次预选/.test(name)) {
+          region = '韩国';
+          label = /女子组|元老组/.exec(name)?.[0] || label;
+        } else if (/东南亚预选|欧洲预选/.test(name)) {
+          region = /东南亚预选|欧洲预选/.exec(name)[0];
+        } else if (/北美选拔｜胜者组/.test(name)) region = '北美选拔';
+        const ordinal = Number(/第(\d+)[轮场]/.exec(name)?.[1] || (/半决赛|4强/.test(name) ? 8 : /决赛|决胜轮/.test(name) ? 9 : 0));
+        for (const match of round.matches) {
+          const origin = qualifyingOrigins.get(match.id) || region;
+          if (origin === '预选/复赛' || origin === '其他地区') continue;
+          const category = qualifyingOrigins.has(match.id) ? null : label;
+          const key = origin === '综合预选' ? origin : origin + ':' + (category || '');
+          if (!pools.has(key)) pools.set(key, []);
+          const day = dateKey(match.date), ids = participants(match).map(p => p.id);
+          const win = match.winner?.id || match.winner_id;
+          if (!day || !ids[0] || !ids[1] || ids[0] === ids[1] || !ids.includes(win)) continue;
+          const stage = data.edition.id === 'shinhan_01' && origin === '中国台湾'
+            ? shinhanTaiwanStages.findIndex(([, list]) => list.includes(match.id.replace(/^shinhan_01_m/, ''))) : -1;
+          const step = stage < 0 ? ordinal : stage + 1;
+          const phase = /[一二]次预选/.exec(name)?.[0]
+            || (origin === '韩国' && qualifyingOrigins.has(match.id) ? '一次预选' : '');
+          const tail = /第\d+[轮场]$/.exec(name)?.[0] || name.split('｜').pop().replace(/^台湾选拔/, '');
+          const caption = stage >= 0 ? shinhanTaiwanStages[stage][0] : phase + tail;
+          pools.get(key).push({region: origin, label: category, round, match, ids, win, day, step, caption, feeds: []});
+        }
+      }
+    }
+    for (const pool of pools.values()) {
+      const history = new Map();
+      for (const node of pool) for (const id of node.ids) {
+        if (!history.has(id)) history.set(id, []);
+        history.get(id).push(node);
+      }
+      for (const [id, games] of history) {
+        games.sort((a,b) => a.day.localeCompare(b.day) || a.step - b.step);
+        for (let i = 0; i + 1 < games.length; i++) {
+          const a = games[i], b = games[i+1];
+          if (a.win !== id) continue;
+          if (a.match.next_match_id) {
+            if (a.match.next_match_id !== b.match.id) continue;
+          } else {
+            const ambiguous = (x,y) => x && y && x.day === y.day && (!x.step || !y.step || x.step === y.step);
+            if (ambiguous(games[i-1],a) || ambiguous(a,b) || ambiguous(b,games[i+2])) continue;
+            if (a.label && b.label && a.label !== b.label) continue;
+          }
+          a.target = b;
+          b.feeds.push(a);
+        }
+      }
+      for (const root of pool) {
+        if (root.target || !root.feeds.length || root.match.next_match_id) continue;
+        const levels = [[root]];
+        while (levels.at(-1).some(n => n.feeds.length)) levels.push(levels.at(-1).flatMap(n => n.feeds));
+        const nodes = levels.flat(), labels = new Set(nodes.map(n => n.label).filter(Boolean));
+        if (labels.size > 1 || new Set(nodes.flatMap(n => n.ids)).size !== nodes.length + 1) continue;
+        const label = [...labels][0], region = root.region;
+        const rounds = levels.reverse().map((level, i) => {
+          const dates = [...new Set(level.map(n => n.day))].sort();
+          const names = [...new Set(level.map(n => n.caption))];
+          return {id: root.match.id + '_stage_' + i, round_order: i + 1, source_rounds: [...new Set(level.map(n => n.round))],
+            round_name: names.length === 1 && /轮|场|强|决赛/.test(names[0]) ? names[0] : '第' + (i + 1) + '轮',
+            date_range: dates.join(' / '), matches: level.map(n => n.target
+              ? {...n.match, next_match_id: n.target.match.id} : n.match)};
+        });
+        const tree = buildPrelimGroupTree(rounds, label);
+        if (!tree) continue;
+        tree.allExplicit = nodes.every(n => !n.target || n.match.next_match_id);
+        if (!main.has(root.win)) tree.qualifier = null;
+        const title = QUALIFIER_REGION_LABELS[region] || region;
+        const branch = root.match.winner?.name_zh || root.day;
+        trees.push({key: 'qualifying::' + root.match.id, region, label, rounds, games: nodes.length,
+          namedByWinner: !label && Boolean(tree.qualifier),
+          title: [title, label || (tree.qualifier ? branch + '晋级组' : branch + '分支')].join(' · '), tree});
+        for (const n of nodes) used.add(n.match.id);
+      }
+    }
+    const remaining = groups.flatMap(g => {
+      if (g.tree) return [g];
+      const rounds = g.rounds.map(r => ({...r, matches: r.matches.filter(m => !used.has(m.id))})).filter(r => r.matches.length);
+      if (!rounds.length) return [];
+      const games = rounds.reduce((count,r) => count + r.matches.length, 0);
+      const title = games === g.games ? g.title : (g.title || g.label || g.region) + ' · 其他对局';
+      return [{...g, title, rounds, games}];
+    });
+    const order = [...PRELIM_REGION_ORDER, '北美选拔', '东南亚预选', '欧洲预选'];
+    return sortGroupLabels([...remaining, ...trees].sort((a,b) =>
+      Number(!a.tree) - Number(!b.tree) || order.indexOf(a.region) - order.indexOf(b.region)), g => g.title || g.key);
+  }
   function prelimTreeGroups(data) {
     const groups = prelimGroups(data).map(group => ({
       ...group,
@@ -2772,10 +2975,12 @@
         allowStaggeredFeed: data.tournament?.id === 'kr_stick' && Number(data.edition?.edition_number) === 1,
       }),
     }));
-    return {groups, hasTrees: groups.some(group => Boolean(group.tree))};
+    const display = /^(?:lanke_0[1-4]|shinhan_0[12])$/.test(data.edition?.id)
+      ? regionalQualifyingTrees(data, groups) : groups;
+    return {groups: display, hasTrees: display.some(group => Boolean(group.tree))};
   }
   const QUALIFIER_REGION_LABELS = Object.freeze({
-    中国: '中国选拔', 日本: '日本选拔', 韩国: '韩国选拔', 中国台湾: '中华台北选拔',
+    中国: '中国选拔', 日本: '日本选拔', 韩国: '韩国选拔', 中国台湾: '中国台湾选拔',
     综合预选: '统合预选',
   });
   const QUALIFIER_CLASS_ORDER = ['公开', '一般', '男子', '种子', '中老年', '元老', '女子', 'U20', '世界', '业余'];
@@ -2784,9 +2989,9 @@
     const samsung = /^samsung_\d+$/.test(editionId);
     const lg = /^lg_\d+$/.test(editionId);
     const bare = name.replace(PRELIM_STAGE_PREFIX, '').trim();
-    const country = /^(中国(?:台湾)?|日本|韩国|中华台北|台湾)(?:代表)?(?:选拔|预选|予選)/.exec(bare)?.[1];
-    if (country) region = /台湾|台北/.test(country) ? '中国台湾' : country;
-    let phase = '';
+    const country = /^(中国(?:台湾)?|日本|韩国|中华台北|台湾)(?:代表)?[｜|]?((?:第?[一二三123]次)?预选|选拔|予選)/.exec(bare);
+    if (country) region = /台湾|台北/.test(country[1]) ? '中国台湾' : country[1];
+    let phase = label && country?.[2].endsWith('次预选') ? country[2] : '';
     if (lg) {
       if (editionId === 'lg_20' && /^预选赛[｜|]20周年新锐挑战者赛/.test(name)) {
         region = '20周年新锐挑战者赛';
@@ -2810,7 +3015,7 @@
         region = '韩国业余选拔';
       }
       if (![25, 26, 27, 28].includes(n) && region === '预选/复赛'
-          && (/^综合预选(?:赛)?[｜|]/.test(bare) || /^综合预选(?:赛)?$/.test(bare)
+          && (/^(?:统合|综合)预选(?:赛)?[｜|]/.test(bare) || /^(?:统合|综合)预选(?:赛)?$/.test(bare)
               || /^(?:[A-Z]组|.+出线组|(?:女子|中老年|元老)[A-Z]组|公开组第\d+组)$/.test(label || ''))) {
         region = '综合预选';
       }
@@ -2857,8 +3062,7 @@
       const display = prelimDisplayRound(round);
       const initialRegion = prelimRegionOf(display);
       const initialLabel = prelimGroupOf(display);
-      const {region, label, phase} = structured ? qualifierPresentation(display, editionId, initialRegion, initialLabel)
-        : {region: initialRegion, label: initialLabel};
+      const {region, label, phase} = qualifierPresentation(display, editionId, initialRegion, initialLabel);
       const key = [region, phase, label || ''].filter((_, index) => index !== 1 || phase).join('::');
       if (!sections.has(key)) {
         sections.set(key, {key, region, label, phase, rounds: [], first: round.round_order ?? 0});
@@ -2871,16 +3075,20 @@
     };
     const result = [...sections.values()];
     for (const section of result) if (structured) section.sortKey = qualifierGroupOrder(section);
-    return result.sort((a, b) => {
+    result.sort((a, b) => {
       if (!structured) return regionOrder(a.region) - regionOrder(b.region) || a.first - b.first;
       const [tierA, familyA, numberA] = a.sortKey;
       const [tierB, familyB, numberB] = b.sortKey;
       return tierA - tierB || regionOrder(a.region) - regionOrder(b.region)
         || Number(a.phase === '第二阶段') - Number(b.phase === '第二阶段')
         || familyA - familyB || numberA - numberB || a.first - b.first;
-    }).map(section => ({
+    });
+    const ordered = structured ? result : sortGroupLabels(result, s => s.key);
+    return ordered.map(section => ({
       region: section.region, label: section.label, rounds: section.rounds,
-      ...(structured ? {title: qualifierTitle(section), key: section.key} : {}),
+      ...(structured || section.phase ? {key: section.key} : {}),
+      ...(structured || (section.label && QUALIFIER_REGION_LABELS[section.region] && section.region !== '综合预选')
+        ? {title: qualifierTitle(section)} : {}),
       games: section.rounds.reduce((n, r) => n + (r.matches?.length || 0), 0),
     }));
   }
@@ -3759,25 +3967,63 @@
     if (!view) return [];
     const rows = new Map();
     view.mainRounds.forEach((round, stage) => {
-      for (const match of round.matches) rows.set(match.id, {match, stage});
+      for (const match of round.matches) rows.set(match.id, {match, stage, round});
     });
     const edges = [];
-    for (const {match, stage} of rows.values()) {
-      const next = rows.get(match.next_match_id);
-      if (!next || next.stage <= stage) continue;
+    for (const {match, stage, round} of rows.values()) {
       const winnerId = match.winner?.id || match.winner_id || match.series_winner_id;
-      if (!winnerId || !participants(next.match).some(player => player?.id === winnerId)) continue;
-      if (requireWinnerSlot) {
-        const slot = match.next_slot;
-        const ids = {participant_1: 'participant_1_id', participant_2: 'participant_2_id',
-          black: 'black_player_id', white: 'white_player_id'};
-        if (next.stage !== stage + 1 || !ids[slot]
-          || (next.match[ids[slot]] || next.match[slot]?.id) !== winnerId) continue;
+      if (match.next_match_id) {
+        const next = rows.get(match.next_match_id);
+        if (!next || next.stage <= stage) continue;
+        if (!winnerId || !participants(next.match).some(player => player?.id === winnerId)) continue;
+        if (requireWinnerSlot) {
+          const slot = match.next_slot;
+          if (next.stage !== stage + 1) continue;
+          // Announced participant slots are actual seats. Legacy black/white
+          // values can instead be seed positions recorded before colors were set.
+          if (slot === 'participant_1' || slot === 'participant_2') {
+            if ((next.match[slot + '_id'] || next.match[slot]?.id) !== winnerId) continue;
+          } else if (slot && slot !== 'black' && slot !== 'white') continue;
+          if (participants(next.match).filter(player => player?.id === winnerId).length !== 1) continue;
+        }
+        edges.push({sourceId: match.id, targetId: next.match.id,
+          player: match.winner?.name_zh || participants(next.match).find(p => p?.id === winnerId)?.name_zh || '',
+          playerId: winnerId, kind: 'winner'});
+      } else if (requireWinnerSlot && winnerId && !match.reservedSlot && !match.visualAutoAdvance
+          && !isLeagueRound(round) && !isFinalRound(round)) {
+        // 显式下局编号缺失时，仅在已决胜者唯一出现在下一轮实有对阵（或同一决赛番棋）时补线；
+        // 不跨轮次猜测，不覆盖冲突的显式指向，不连待抽签空位。
+        const nextRound = view.mainRounds[stage + 1];
+        if (!nextRound || isLeagueRound(nextRound)) continue;
+        const srcDate = dateKey(match.date);
+        let candidates = (nextRound.matches || []).filter(n => {
+          if (n.reservedSlot || n.visualAutoAdvance) return false;
+          if (participants(n).filter(p => p?.id === winnerId).length !== 1) return false;
+          const dstDate = dateKey(n.date);
+          if (srcDate && dstDate && dstDate < srcDate) return false;
+          return true;
+        });
+        if (candidates.length > 1 && isFinalRound(nextRound)) {
+          const pairKeys = new Set(candidates.map(n => participants(n).map(p => p?.id || '').sort().join('|')));
+          if (pairKeys.size === 1) candidates = [candidates[0]];
+        }
+        if (candidates.length !== 1) continue;
+        const target = candidates[0];
+        edges.push({sourceId: match.id, targetId: target.id,
+          player: match.winner?.name_zh || participants(target).find(p => p?.id === winnerId)?.name_zh || '',
+          playerId: winnerId, kind: 'winner'});
       }
-      edges.push({sourceId: match.id, targetId: next.match.id,
-        player: match.winner?.name_zh || '', kind: 'winner'});
     }
-    return edges;
+    if (!requireWinnerSlot) return edges;
+    const feeders = new Map();
+    for (const edge of edges) {
+      if (!feeders.has(edge.targetId)) feeders.set(edge.targetId, []);
+      feeders.get(edge.targetId).push(edge);
+    }
+    return edges.filter(edge => {
+      const group = feeders.get(edge.targetId);
+      return group.length <= 2 && new Set(group.map(item => item.playerId)).size === group.length;
+    });
   }
   // Reservations are presentation-only slots derived from the announced stages.
   function scheduledRedrawRounds(data, sourceView) {
@@ -4128,9 +4374,53 @@
     return rows;
   }
 
+  function romanizedDisplayName(value) {
+    const rawName = String(value ?? '').trim();
+    // The single-letter GoRatings suffix distinguishes IDs, not display names.
+    const name = rawName.replace(/^([\p{Script=Latin}\p{M} .’'-]+?)\s+\((?:[bfms]|\d{1,2})\)$/iu, '$1');
+    // Some archives store an all-caps surname followed by a comma.
+    const archiveName = /^([A-ZÀ-ÖØ-ÞĀĒĪŌŪ’'-]+)\s*,\s*(\p{Script=Latin}[\p{Script=Latin}\p{M} .’'-]*)$/u.exec(name);
+    if (!archiveName) return name;
+    const surname = archiveName[1].toLowerCase().replace(/(^|[-’'])\p{L}/gu, part => part.toUpperCase());
+    return surname + ' ' + archiveName[2];
+  }
+
+  function playerRomanizationSearchOnly(p = {}) {
+    const language = String(p.name_native_language || '').trim().toLowerCase();
+    const country = String(p.nationality || p.country || '').trim().toUpperCase();
+    if (/^(?:日语|日文|日本語|ja(?:[-_].*)?)$/.test(language)
+        || /^(?:JP|JPN|JAPAN|日本)$/.test(country)) return true;
+    const displayName = p.name_zh || p.player_clean || '';
+    return /\p{Script=Han}/u.test(displayName)
+      && (/^(?:中文(?:[（(].*[）)])?|汉语|普通话|简体中文|繁体中文|zh(?:[-_].*)?)$/i.test(language)
+        || /^(?:CN|CHN|CHINA|TW|TWN|TPE|TAIWAN|HK|HKG|HONG KONG|MO|MAC|MACAO|MACAU|中国|中國|中国台湾|中华台北|中華台北|台湾|臺灣|台灣|中国香港|香港|中国澳门|澳门|澳門)$/.test(country));
+  }
+
+  function pinyinQueryKey(value) {
+    const key = String(value || '').normalize('NFKC').toLowerCase().normalize('NFD')
+      .replace(/u\u0308/g, 'v').replace(/\p{M}/gu, '').replace(/[\s\-'’·.]+/gu, '');
+    return /^[a-z]{2,64}$/.test(key) ? key : '';
+  }
+
+  function nativePlayerDisplayName(p = {}) {
+    const original = String(p.name_native || '').trim();
+    if (!/\p{Script=Hangul}/u.test(original)) return original;
+    return original.replace(/\s*(?:[（(]\s*(?:大|대)\s*[）)]|大)$/u, '(대)');
+  }
+
+  function supplementaryPlayerNames(p = {}) {
+    const native = nativePlayerDisplayName(p);
+    const shownNative = native.normalize('NFKC') === String(p.name_zh || '').trim().normalize('NFKC') ? '' : native;
+    const romanized = playerRomanizationSearchOnly(p)
+      ? '' : romanizedDisplayName(p.name_romanized || p.romanized);
+    return [shownNative, romanized !== native && romanized !== p.name_zh ? romanized : ''].filter(Boolean);
+  }
+
   function matchesPlayerQuery(p, query, aliases = {}) {
     const q = String(query || '').normalize('NFKC').toLocaleLowerCase();
-    return [p.id, p.name_zh, p.name_native, p.name_romanized, p.name_en, p.name_ko, p.name_ja,
+    const pinyin = pinyinQueryKey(query);
+    if (pinyin && p.name_pinyin?.includes(pinyin)) return true;
+    return [p.id, p.name_zh, p.name_native, nativePlayerDisplayName(p), p.name_romanized, romanizedDisplayName(p.name_romanized), p.name_en, p.name_ko, p.name_ja,
       ...Object.keys(aliases.ids || {}).filter(id => aliases.ids[id] === p.id), ...(aliases.names?.[p.id] || [])]
       .some(n => n && String(n).normalize('NFKC').toLocaleLowerCase().includes(q));
   }
@@ -4145,14 +4435,17 @@
     const language = p.name_native_language || '语言待核';
     const languageKey = language.normalize('NFKC').trim().toLowerCase();
     if (p.name_native && ['中文(简体)', '简体中文', 'zh-hans', 'zh-cn', 'zh-sg'].includes(languageKey)) return '';
+    const native = nativePlayerDisplayName(p);
+    if (playerRomanizationSearchOnly(p) && native && !supplementaryPlayerNames(p).length) return '';
     const pending = Boolean(p.name_native_status && /待核/.test(p.name_native_status));
-    const value = p.name_native || '待核';
+    const value = native || '待核';
     const source = String(p.name_native_source || '');
     const link = /^https?:\/\/[^\s]+$/.test(source)
       ? ` <a class="profile-name-source" href="${escape(source)}" target="_blank" rel="noopener noreferrer">查看来源</a>` : '';
     const note = p.name_native_note ? `<div class="profile-name-note">${escape(p.name_native_note)}</div>` : '';
-    const spelling = p.name_romanized && p.name_romanized !== p.name_native
-      ? `<div class="profile-name-note">原记录国际拼写：${escape(p.name_romanized)}</div>` : '';
+    const romanized = playerRomanizationSearchOnly(p) ? '' : romanizedDisplayName(p.name_romanized);
+    const spelling = romanized && romanized !== native
+      ? `<div class="profile-name-note">罗马字：${escape(romanized)}</div>` : '';
     return `<div class="profile-native-name"><span>原名（${escape(language)}）：</span><strong>${escape(value)}</strong>${pending && p.name_native ? ' <span class="profile-name-note">（待核）</span>' : ''}${link}${spelling}${note}</div>`;
   }
   function editionIdentityMatch(edition, query) {
@@ -4190,14 +4483,15 @@
       ? '<span class="unofficial-badge" aria-label="非正式">非正式</span>' : '';
   }
 
-  const api = {winText, playerResultDetail, countsForRecord, listedTournament, unofficialBadge, matchListGameLabel, editionIdentityMatch, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, visibleRankHistory, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+  const api = {winText, playerResultDetail, countsForRecord, listedTournament, unofficialBadge, matchListGameLabel, editionIdentityMatch, regionDisplayText, escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml, visibleRankHistory, matchRank, matchRankHtml, hasPlayer, dateKey, dateLabel, editionYearLabel, editionTitle, editionTournamentTitle, editionLabel, editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing, dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds,
+    sortGroupLabels,
     visibleRounds, isPrelimRound, isExhibitionRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound, isLeagueRound, isGroupTableRound, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree, prelimTreeGroups, PRELIM_REGION_ORDER, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     canonicalStageLabel, compactStageLabel, classifyStage, STAGE_PHASES, STAGE_ROLES, STAGE_KIND_LABELS, STAGE_CHAR_MAP,
     JP_NON_DOMESTIC: [...JP_NON_DOMESTIC], JP_LEGACY_DOMESTIC: [...JP_LEGACY_DOMESTIC], JP_TITLE_CHALLENGE: [...JP_TITLE_CHALLENGE],
     JP_CHALLENGE_TITLE_IDS: [...JP_CHALLENGE_TITLE_IDS], JP_CHALLENGE_START_EDITION, JP_MAIN_STEPS,
     aggregateSeries, finalSeries, seriesOutcomes, orderSeriesGames, seriesGameOrdinal, seriesGameLabel, singleGamePresentation, isFinalRound, stageNodesForRounds, isConfirmedLadder, isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout, hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks, collectPlayers, doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination,
     scheduledRedrawRounds, supportsStageDrawView, compareDrawMatches, drawStartTime, drawZone, groupRoundMatchesForDrawView,
-    matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, isNationalGames, nationalGamesProjects, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, formatAdjudicatedResult, isForfeit, forfeitOutcomeLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
+    romanizedDisplayName, nativePlayerDisplayName, supplementaryPlayerNames, playerRomanizationSearchOnly, pinyinQueryKey, matchesPlayerQuery, findPlayer, sameDayStageOrders, matchOrderFields, compareSameDayMatches, comparePlayerGames, filterPlayerGames, playerGameRows, nativeNameHtml, isWorld, isCoreWorld, worldTier, isStrictEvent, WORLD_BOUNDARY_TOURNAMENTS, WORLD_TEAM_TOURNAMENTS, COMPILATION_TOURNAMENTS, isCompilationTournament, japaneseStageLabel, roundLabelForDisplay, isRegionalCompetitionCollection, isAsianGamesMultiEvent, asianGamesProjects, asianGamesQualifiers, isYouthAgeGroupEdition, isBeijingMindSportsGames, isChineseMultiSportEdition, isNationalGames, nationalGamesProjects, matchListLabels, isTeamCompetition, isSingleGameFinal, editionFormatChip, categoryLabel, formatAdjudicatedResult, isForfeit, forfeitOutcomeLabel, matchResult, winnerLabel, isNoResult, hasResult, bracketEdgesForView, editionPlayers, mainStagePlayers, isGroupedPlayerLabel,
     isDraw, isWalkover, matchStatus, statusLabel, STATUS_LABELS, winnerId, matchPlayerOutcomes, hydrateSnapshot};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerModel = api;

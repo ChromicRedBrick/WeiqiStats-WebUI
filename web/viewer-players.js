@@ -148,7 +148,8 @@
     return (players || []).map(p => {
       const nameZh = String(p.name_zh || '').trim();
       const nameNative = String(p.name_native || '').trim();
-      const nameRomanized = String(p.name_romanized || '').trim();
+      const rawRomanized = String(p.name_romanized || '').trim();
+      const nameRomanized = M.romanizedDisplayName(rawRomanized);
       const normNameZh = normText(nameZh);
       const normNative = normText(nameNative);
       const normRomanized = normText(nameRomanized);
@@ -166,8 +167,12 @@
 
       for (const a of (namesMap[p.id] || [])) pushAlias(a);
       for (const a of parseNameAliasesField(p.name_aliases)) pushAlias(a);
-      if (nameNative && nameNative !== nameZh) pushAlias(nameNative);
-      if (nameRomanized && nameRomanized !== nameZh && nameRomanized !== nameNative) pushAlias(nameRomanized);
+      if (nameNative && nameNative !== nameZh) {
+        pushAlias(nameNative);
+        pushAlias(M.nativePlayerDisplayName(p));
+      }
+      if (rawRomanized && rawRomanized !== nameZh && rawRomanized !== nameNative) pushAlias(rawRomanized);
+      if (nameRomanized !== rawRomanized) pushAlias(nameRomanized);
       for (const extra of [p.name_en, p.name_ko, p.name_ja]) {
         if (extra) pushAlias(extra);
       }
@@ -204,7 +209,7 @@
         id: String(p.id || ''),
         nameZh,
         nameNative,
-        nameRomanized,
+        namePinyin: p.name_pinyin || '',
         normNameZh,
         normNameZhCompact: normNameZh.replace(/\s/g, ''),
         normNameZhSpaced: normText(splitCamel(nameZh)),
@@ -227,6 +232,10 @@
   }
 
   function scoreEntry(entry, qNorm) {
+    const pinyin = M.pinyinQueryKey(qNorm);
+    if (pinyin && entry.namePinyin.includes(pinyin)) {
+      return {score: entry.namePinyin === pinyin ? 75 : entry.namePinyin.startsWith(pinyin) ? 60 : 35, matchedAlias: ''};
+    }
     const compact = qNorm.replace(/\s/g, '');
     if (!entry.haystack.includes(qNorm) && !entry.haystack.includes(compact)) return null;
 
@@ -488,9 +497,11 @@
       const flagHtml = (item.countryCode && item.countryCode !== 'UNK' || item.raw.default_kiin) && Flags
         ? Flags.html(item.raw)
         : '<span class="players-country-empty" aria-label="地区未填">—</span>';
-      const subName = item.nameNative && item.nameNative !== item.nameZh
-        ? item.nameNative
-        : (item.nameRomanized && item.nameRomanized !== item.nameZh ? item.nameRomanized : '');
+      const subName = M.supplementaryPlayerNames(item.raw)[0] || '';
+      const alias = String(item._matchedAlias || '');
+      const latinAlias = /\p{Script=Latin}/u.test(alias) && /^[\p{Script=Latin}\p{M}\d\s(),.’'-]+$/u.test(alias);
+      const matchedAlias = M.playerRomanizationSearchOnly(item.raw) && latinAlias
+        ? '' : M.romanizedDisplayName(M.nativePlayerDisplayName({name_native: alias}));
       const statusInfo = STATUS_META[item.statusKey] || STATUS_META.unverified;
 
       return `<tr data-player-href="${E(href)}" data-row-index="${idx}">
@@ -501,7 +512,7 @@
             ${subName ? `<span class="players-name-sub">${highlightText(subName, q)}</span>` : ''}
           </div>
           ${state.filters.sort.startsWith('entry_') ? `<span class="players-name-sub">入段 ${item.entryDate || '—'}</span>` : ''}
-          ${item._matchedAlias ? `<span class="players-alias-hit">匹配的其他姓名写法：${highlightText(item._matchedAlias, q)}</span>` : ''}
+          ${matchedAlias && matchedAlias !== subName ? `<span class="players-alias-hit">匹配的其他姓名写法：${highlightText(matchedAlias, q)}</span>` : ''}
         </td>
         <td data-label="所属棋院" class="${item.kiin ? '' : 'players-cell-muted'}">${item.kiin ? E(item.kiin) : '—'}</td>
         <td data-label="当前段位" data-current-rank="profiles" class="players-rank-cell ${item.rank ? '' : 'players-cell-muted'}">${item.rank ? E(item.rank) : '—'}</td>

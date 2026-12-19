@@ -3,7 +3,7 @@
   'use strict';
   const M = typeof module !== 'undefined' && module.exports ? require('./viewer-model.js') : root.GoViewerModel;
   const TEAM_IDS = new Set(['nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'jinlongcheng_team']);
-  const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TWN: '中华台北'};
+  const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TWN: '中国台湾'};
   const COUNTRY_ORDER = ['CHN', 'KOR', 'JPN', 'TWN'];
   const ASIAN_PROJECTS = {mens_individual: '男子个人', mens_team: '男子团体', womens_team: '女子团体'};
   const ASIAN_AWARDS = {1: ['金牌', 'champion'], 2: ['银牌', 'runner'], 3: ['铜牌', 'third'], 4: ['第4名', 'fourth']};
@@ -55,7 +55,7 @@
     if (['CHN', 'CN', 'HKG', 'HK', '中国', '中國', '香港', '中国香港', '中國香港'].includes(n)) return 'CHN';
     if (['JPN', 'JP', '日本'].includes(n)) return 'JPN';
     if (['KOR', 'KR', '韩国', '韓國'].includes(n)) return 'KOR';
-    if (['TPE', 'TWN', 'TW', '中华台北', '中華台北', '中国台北', '中國台北', '台湾', '台灣', '臺灣'].includes(n)) return 'TWN';
+    if (['TPE', 'TWN', 'TW', '中国台湾', '中國台灣', '中國臺灣', '中华台北', '中华臺北', '中華臺北', '中華台北', '中国台北', '中國台北', '台湾', '台灣', '臺灣'].includes(n)) return 'TWN';
     return null;
   }
 

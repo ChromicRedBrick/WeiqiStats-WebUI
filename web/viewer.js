@@ -146,7 +146,7 @@
         }
         const teamByPlayer=new Map();
         for(const t of data.team_competition?.teams||[]){
-          for(const p of t.players||[]) if(p?.id && !teamByPlayer.has(p.id)) teamByPlayer.set(p.id, t.name_zh);
+          for(const p of t.players||[]) if(p?.id && !teamByPlayer.has(p.id)) teamByPlayer.set(p.id, M.regionDisplayText(t.name_zh));
         }
         const activePlayers=rosterScope==='all'?allPlayers:mainPlayers;
         const shown=activePlayers.filter(p=>M.matchesPlayerQuery(p,query,playerAliases));
@@ -1108,7 +1108,7 @@
                     <div class="podium-label">${rankTitles[rank - 1]}（${entry.wins}胜${entry.losses}负）</div>
                     <div class="podium-name">
                       ${window.GoViewerFlags.teamHtml(data, entry.team)}
-                      ${esc(entry.team.name_zh)}
+                      ${esc(M.regionDisplayText(entry.team.name_zh))}
                     </div>
                   </div>
                 </div>
@@ -1371,7 +1371,7 @@
           adaptBracketColumns();
           fitPlayerNames();
           syncBracketHeaderHeights();
-          if (canvas.dataset.archiveGraph === 'true') layoutArchiveGraph();
+          if (canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true') layoutArchiveGraph();
           else {
             if (currentViewMode === 'wiki') centerWikiMatches();
             if (currentViewMode !== 'draw') alignSingleFeederStages();
@@ -1512,6 +1512,7 @@
         delete canvas.dataset.mainList;
         delete canvas.dataset.archiveGraph;
         delete canvas.dataset.disconnectedDraw;
+        delete canvas.dataset.redrawTree;
         activeGroupDouble = null;
         document.body.dataset.competitionView = M.isTeamCompetition(data, indexList.find(e => e.id === currentEditionId)) ? 'team' : 'bracket';
         const updateLoserToggle = () => {
@@ -1572,6 +1573,27 @@
             const prelimView = {mainRounds: ps.activeGroup.tree.rounds, thirdPlaceRound: null};
             if (currentViewMode === 'wiki') renderWikiBracket(ps.nonLeagueData, prelimView, false, {prelimTree: true});
             else renderModernBracket(ps.nonLeagueData, prelimView, false, {prelimTree: true});
+            if (ps.activeGroup.tree.archiveRounds?.length) {
+              const archiveWrap = document.createElement('div');
+              archiveWrap.className = 'prelim-view prelim-archive-tail';
+              const archiveGames = ps.activeGroup.tree.archiveRounds.reduce((n, r) => n + (r.matches?.length || 0), 0);
+              archiveWrap.innerHTML = `<section class="prelim-region" data-region="${esc(ps.activeGroup.region)}" data-prelim-archive="true">
+                <header class="prelim-region-head"><h3>未挂线档案记录</h3><span>${ps.activeGroup.tree.archiveRounds.length} 轮 · ${archiveGames} 局</span></header>
+                ${ps.activeGroup.tree.archiveRounds.map(round => prelimRoundBlock(round, ps.activeGroup, data)).join('')}
+              </section>`;
+              canvas.appendChild(archiveWrap);
+              archiveWrap.querySelectorAll('[data-player-id]').forEach(el => {
+                el.onclick = event => { event.stopPropagation(); if (el.dataset.playerId) window.showPlayer(el.dataset.playerId); };
+              });
+              archiveWrap.querySelectorAll('.prelim-match').forEach(el => {
+                const open = () => {
+                  const match = (data.rounds || []).flatMap(r => r.matches).find(x => x.id === el.dataset.matchId);
+                  if (match) showMatchDetails(match);
+                };
+                el.onclick = open;
+                el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } };
+              });
+            }
             if (!ps.selection && ps.leagues.groups.length) renderLeagues(data, ps.leagues.groups);
             renderRoundNav();
             window.GoNumbering?.decorate?.(canvas);
@@ -1632,8 +1654,10 @@
         const redraw = currentScope === 'main' && data.edition?.draw_policy === 'redraw' ? mainBracketState(data).redraw : null;
         if (redraw) {
           canvas.dataset.disconnectedDraw = 'true';
-          // Redrawn rounds stay in announced order; only explicit, verified routes are drawn.
-          currentEdges = M.foxArchiveEdges(redraw, {requireWinnerSlot: true});
+          // The draw board is the announced schedule. Bracket views show the
+          // same matches placed by their verified advancement relationships.
+          currentEdges = currentViewMode === 'draw' ? [] : M.foxArchiveEdges(redraw, {requireWinnerSlot: true});
+          if (currentEdges.length) canvas.dataset.redrawTree = 'true';
           canvas.dataset.bracketOrientation = currentOrientation;
           if (currentViewMode === 'draw') renderDrawBoardBracket(data, redraw);
           else if (currentViewMode === 'wiki') renderWikiBracket(data, redraw, false, {disconnected: true});
@@ -1809,7 +1833,7 @@
               btn.dataset.prelimGroup = group.key;
               btn.setAttribute('aria-pressed', String(isSelected));
               const titleText = prelimGroupTitle(group);
-              const subText = group.tree?.qualifier?.name_zh ? `${group.tree.qualifier.name_zh} 出线` : `${group.games}局`;
+              const subText = !group.namedByWinner && group.tree?.qualifier?.name_zh ? `${group.tree.qualifier.name_zh} 出线` : `${group.games}局`;
               btn.innerHTML = `${esc(titleText)}<small>${esc(subText)}</small>`;
               btn.onclick = () => {
                 if (group.tree) {
@@ -2392,7 +2416,7 @@
           if (!roundTies.length) return round.matches.map(m => mainListMatchRow(m)).join('');
           const matches = new Map(round.matches.map(m=>[m.id,m]));
           const blocks = roundTies.slice().sort((a,b) => a.tie_number-b.tie_number).map(tie => {
-            const teamName = id => (projectTeams.get(id)?.name_zh || '').split('｜').slice(1).join('｜') || '—';
+            const teamName = id => M.regionDisplayText(projectTeams.get(id)?.name_zh).split('｜').slice(1).join('｜') || '—';
             const pairResult = String(tie.notes || '').match(/^赛果：([^；]+)/)?.[1];
             const heading = opts.hideProjectResults
               ? esc(teamName(tie.team_1_id))+' 对 '+esc(teamName(tie.team_2_id))
@@ -2674,6 +2698,8 @@
             : Number(data.edition?.bye_count) > 0);
         const plan = hasDoubleElimination ? null
           : window.GoViewerLayout.orderKnockoutStages(stageNodes, currentEdges, {allowByeTargets, entrantCount: isPrelimTree ? null : bracketSize});
+        // 分阶段选拔可能中途加入种子，非完整二叉树按实际连线给各分支留位。
+        if (isPrelimTree && !plan && roundsView.mainRounds.some(r => r.source_rounds)) canvas.dataset.redrawTree = 'true';
         const roundsMatches = plan ? plan.stages : stageNodes;
         const mainRounds = plan ? roundsView.mainRounds.map((round, i) => (
           !isPrelimTree && isFinalRoundName(round) && M.finalSeries(round, data)
@@ -2691,7 +2717,7 @@
       // 只在整段都是单线接力时对齐：轮空或晋级来源缺失的对局也只有一个前驱，
       // 但它在多场的赛段里已有自己的位置，硬挪会压到相邻对局框。
       function alignSingleFeederStages() {
-        if (!currentEdges.length || canvas.dataset.doubleElimination === 'true' || canvas.dataset.archiveGraph === 'true') return;
+        if (!currentEdges.length || canvas.dataset.doubleElimination === 'true' || canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true') return;
         const vertical = currentOrientation === 'vertical';
         const prefix = currentViewMode === 'wiki' ? 'wiki-match-' : 'match-';
         const canvasRect = canvas.getBoundingClientRect();
@@ -2745,15 +2771,28 @@
         const scale = canvas.getBoundingClientRect().width / canvas.offsetWidth || zoomLevel || 1;
         const nodes = stages.map(stage => [...stage.children].map(element => {
           const anchor = element.classList.contains('series-node') ? element.firstElementChild : element;
-          const id = element.dataset.seriesId || anchor.id.replace(/^(?:wiki-)?match-/, '');
+          const id = element.dataset.seriesId || element.dataset.layoutId || anchor.id.replace(/^(?:wiki-)?match-/, '');
           const box = element.getBoundingClientRect(), target = connectorAnchor(anchor);
           const anchorOffset = vertical
             ? (target.left + target.width / 2 - box.left) / scale
             : (target.top + target.height / 2 - box.top) / scale;
           return {id, element, width: element.offsetWidth, height: element.offsetHeight, anchorOffset};
         }));
-        const layout = window.GoViewerLayout.arrangeArchiveForest(nodes, currentEdges, vertical ? 24 : 30,
-          vertical ? 'horizontal' : 'vertical');
+        const arrange = (rows, edges) => window.GoViewerLayout.arrangeArchiveForest(
+          rows, edges, vertical ? 24 : 30, vertical ? 'horizontal' : 'vertical');
+        const redraw = canvas.dataset.redrawTree === 'true';
+        const linkedIds = new Set(currentEdges.flatMap(edge => [edge.sourceId, edge.targetId]));
+        const linkedStage = nodes.map(stage => !redraw || stage.some(node => linkedIds.has(node.id)));
+        const layout = arrange(nodes.map((stage, index) => linkedStage[index] ? stage : []), currentEdges);
+        const size = vertical ? 'width' : 'height';
+        const pos = vertical ? 'left' : 'top';
+        const standalone = nodes.map((stage, index) => linkedStage[index] ? null : arrange([stage], []));
+        layout[size] = Math.max(layout[size], ...standalone.map(stage => stage?.[size] || 0));
+        standalone.forEach((stage, index) => {
+          if (!stage) return;
+          const offset = (layout[size] - stage[size]) / 2;
+          layout.stages[index] = stage.stages[0].map(node => ({...node, [pos]: node[pos] + offset}));
+        });
         layout.stages.forEach((placed, index) => {
           for (const node of placed) {
             if (vertical) { node.element.style.left = node.left + 'px'; node.element.style.top = '0px'; }
@@ -3112,13 +3151,13 @@
         if (mainRounds.length === 0) return;
 
         // Detect 32-player bracket (16 matches in R1, 8 in R2)
-        const is32PlayerCompact = !opts.archiveGraph && !isPrelimTree && !vertical && !plan && !doubleLanes && mainRounds[0]?.matches.length === 16 && mainRounds[1]?.matches.length === 8 &&
+        const is32PlayerCompact = !opts.disconnected && !opts.archiveGraph && !isPrelimTree && !vertical && !plan && !doubleLanes && mainRounds[0]?.matches.length === 16 && mainRounds[1]?.matches.length === 8 &&
           mainRounds[0].matches.every((m, i) => currentEdges.some(e => e.sourceId === m.id && e.kind === 'winner' && e.targetId === mainRounds[1].matches[Math.floor(i / 2)].id));
 
         // Detect 24-player or 48-player bracket where Round 1 has byes feeding Round 2
         // 24-player: R1 has 8 matches, R2 has 8 matches (8 players bye)
         // 48-player: R1 has 16 matches, R2 has 16 matches (16 players bye)
-        const is24Or48Compact = !opts.archiveGraph && !isPrelimTree && !vertical && !is32PlayerCompact && !doubleLanes && (function() {
+        const is24Or48Compact = !opts.disconnected && !opts.archiveGraph && !isPrelimTree && !vertical && !is32PlayerCompact && !doubleLanes && (function() {
           if (mainRounds.length < 2) return false;
           const isGroupStage = (mainRounds[0]?.matches || []).some(m => /^GRP-/.test(m.bracket_code || ''));
           if (isGroupStage) return false;
@@ -3899,6 +3938,7 @@
         const node = document.createElement('div');
         node.className = className + ' bracket-reserved-slot';
         node.dataset.reservedSlot = String(slot.number);
+        node.dataset.layoutId = slot.id;
         node.textContent = slot.label + ' · ' + slot.status;
         return node;
       }
@@ -4202,14 +4242,11 @@
         svg.style.width = width + 'px'; svg.style.height = height + 'px';
 
         const archiveBoard = canvas.querySelector('.draw-board[data-archive-draw="true"]');
-        const redrawBoard = canvas.dataset.disconnectedDraw === 'true' && canvas.querySelector('.draw-board');
-        const explicitBoard = archiveBoard || redrawBoard;
-        if (explicitBoard) {
-          const units = [...explicitBoard.querySelectorAll('[data-match-id]')];
+        if (archiveBoard) {
+          const units = [...archiveBoard.querySelectorAll('[data-match-id]')];
           const targets = new Map(units.map(unit => [unit.dataset.matchId, unit]));
-          const links = new Map(currentEdges.map(edge => [edge.sourceId, edge.targetId]));
           for (const unit of units) {
-            const target = targets.get(archiveBoard ? unit.dataset.nextMatchId : links.get(unit.dataset.matchId));
+            const target = targets.get(unit.dataset.nextMatchId);
             if (!target) continue;
             const fromBox = unit.querySelector('.draw-winner-box') || unit;
             const toBox = target.querySelector('.draw-final-matchup') || target;
@@ -4513,7 +4550,7 @@
             const y2 = (b.top - canvasRect.top) / actualZoom;
             const mid = canvas.dataset.archiveGraph === 'true' ? y2 - Math.min(12, (y2 - y1) / 2) : (y1 + y2) / 2;
             path.setAttribute('d', Math.abs(x2 - x1) < 0.75 ? `M ${x1} ${y1} V ${y2}` :
-              wiki || canvas.dataset.binaryTree === 'true' || canvas.dataset.archiveGraph === 'true' ? roundedOrthogonalPath([[x1, y1], [x1, mid], [x2, mid], [x2, y2]], 4) :
+              wiki || canvas.dataset.binaryTree === 'true' || canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true' ? roundedOrthogonalPath([[x1, y1], [x1, mid], [x2, mid], [x2, y2]], 4) :
               `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`);
           } else {
             const x1 = (a.right - canvasRect.left) / actualZoom;
@@ -4523,7 +4560,7 @@
             const mid = canvas.dataset.archiveGraph === 'true' ? x2 - Math.min(12, (x2 - x1) / 2) : (x1 + x2) / 2;
             // 单线接力的两端对齐后直接横连，不再画一段无意义的台阶。
             path.setAttribute('d', Math.abs(y2 - y1) < 0.75 ? `M ${x1} ${y1} H ${x2}` :
-              wiki || canvas.dataset.binaryTree === 'true' || canvas.dataset.archiveGraph === 'true' ? roundedOrthogonalPath([[x1, y1], [mid, y1], [mid, y2], [x2, y2]], 4) :
+              wiki || canvas.dataset.binaryTree === 'true' || canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true' ? roundedOrthogonalPath([[x1, y1], [mid, y1], [mid, y2], [x2, y2]], 4) :
               `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`);
           }
           appendConnector(path, edge, plan.isChampion);
@@ -5780,7 +5817,7 @@ window.showPlayer = function(playerNameOrId) {
         let statusText = !champion && ongoing ? '进行中' : '';
         if (window.GoViewerTeam?.hasNongshimTies?.(data) && window.GoViewerTeam?.nongshimModel) {
           const ns = window.GoViewerTeam.nongshimModel(data);
-          const formatTeam = entry => entry ? `${entry.team.name_zh}（${entry.wins}胜${entry.losses}负）` : '';
+          const formatTeam = entry => entry ? `${M.regionDisplayText(entry.team.name_zh)}（${entry.wins}胜${entry.losses}负）` : '';
           const first = ns.teams.find(t => t.team.finish_rank === 1);
           const second = ns.teams.find(t => t.team.finish_rank === 2);
           const third = ns.teams.find(t => t.team.finish_rank === 3);

@@ -397,14 +397,17 @@
     }
 
     function playerFields(player) {
-      return [player.name_zh, player.name_native, player.name_romanized, player.romanized,
+      return [player.name_zh, player.name_native, M.nativePlayerDisplayName(player), player.name_romanized, player.romanized,
+        M.romanizedDisplayName(player.name_romanized || player.romanized),
         player.matched_alias, ...(Array.isArray(player.aliases) ? player.aliases : [])]
         .filter(Boolean).map(value => normalize(value).trim());
     }
 
     function playerScore(player, query) {
       const fields = playerFields(player);
-      if (fields.includes(query)) return 0;
+      const pinyin = M.pinyinQueryKey(query);
+      if (fields.includes(query) || (pinyin && player.name_pinyin === pinyin)) return 0;
+      if (pinyin && player.name_pinyin?.startsWith(pinyin)) return 1;
       if (fields.some(value => value.startsWith(query))) return 1;
       return 2;
     }
@@ -442,9 +445,7 @@
             label: player.name_zh || player.id,
             playerId: player.id,
             exact: player.id === exactPlayerId,
-            meta: [player.name_native && player.name_native !== player.name_zh ? player.name_native : '',
-              player.name_romanized && player.name_romanized !== player.name_native ? player.name_romanized : '',
-              flags.info(player.nationality).name || ''].filter(Boolean).join(' · '),
+            meta: [...M.supplementaryPlayerNames(player), flags.info(player.nationality).name || ''].filter(Boolean).join(' · '),
             iconHtml: player.nationality ? flags.html({nationality: player.nationality}) : svg('person'),
             run: () => {
               if (standalone || spoilerHidden()) location.href = window.GoViewerSpoiler.href('player.html?id=' + encodeURIComponent(player.id));
@@ -930,8 +931,8 @@
         <div class="ui-settings-row">
           <span class="ui-settings-label">棋手旗帜</span>
           <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋手旗帜">
-            <button class="view-toggle-btn" type="button" data-flag-basis="association" title="按当时棋院显示，缺少棋院时使用国籍">棋院</button>
-            <button class="view-toggle-btn" type="button" data-flag-basis="nationality">国籍</button>
+            <button class="view-toggle-btn" type="button" data-flag-basis="association" title="按当时棋院显示，缺少棋院时使用原籍">棋院</button>
+            <button class="view-toggle-btn" type="button" data-flag-basis="nationality">原籍</button>
             <button class="view-toggle-btn" type="button" data-flag-basis="hidden">不显示</button>
           </div>
         </div>`);
@@ -952,8 +953,8 @@
         <div class="ui-settings-row">
           <span class="ui-settings-label">对手地区统计</span>
           <div class="view-toggle-group ui-settings-group" role="group" aria-label="对手地区统计">
-            <button class="view-toggle-btn" type="button" data-opp-region-basis="association" title="按对局当时所属棋院归类；不确定时用国籍">棋院</button>
-            <button class="view-toggle-btn" type="button" data-opp-region-basis="nationality">国籍</button>
+            <button class="view-toggle-btn" type="button" data-opp-region-basis="association" title="按对局当时所属棋院归类；不确定时用原籍">棋院</button>
+            <button class="view-toggle-btn" type="button" data-opp-region-basis="nationality">原籍</button>
           </div>
         </div>`);
       const flags = window.GoViewerFlags;

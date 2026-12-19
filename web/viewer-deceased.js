@@ -350,6 +350,7 @@
     ['pro_f9983ae0e3b14f59', ''], // 李豫川
     ['pro_fabb84227110b458', ''], // 水野弘士
     ['pro_fd6103c2ac83c0b6', ''], // 横地进
+    ['pro_fd97a0b4b9145885', '2017'], // 田中莳子：野狐围棋记卒年；日本棋院列入物故准棋士
     ['pro_ff30d07f1e2a7059', ''], // 加田克司
     ['shiraishi_yutaka', ''], // 白石裕
     ['wang_dongliang', '2024-05-04'], // 王东亮 · 中文维基百科/王东亮
@@ -366,5 +367,14 @@
     if (death) return `卒于 ${death}`;
     return birth ? `生于 ${birth}` : '';
   }
-  root.GoViewerDeceased = {badge, lifeDates};
+  // 追赠不按卒年推测，只收录棋院明确注明的段位与日期精度。
+  const rankAwards = new Map([
+    ['pro_fd97a0b4b9145885', [2017, 4]], // https://www.nihonkiin.or.jp/player/others/
+  ]);
+  function isPosthumousRank(player, record) {
+    const award = rankAwards.get(player?.id);
+    return Boolean(award && record?.kind === 'promotion'
+      && +record.dan === award[1] && +String(record.date).slice(0, 4) === award[0]);
+  }
+  root.GoViewerDeceased = {badge, lifeDates, isPosthumousRank};
 })(typeof window === 'undefined' ? globalThis : window);

@@ -6,7 +6,7 @@
   const esc = M.escape, states = new Map();
   const clean = name => String(name || '').normalize('NFKC').trim().replace(/\s+/g, '').replace(/\|/g, '｜');
   const STAGE_PREFIX = /^循环赛[｜|]/;
-  const SELECTION = /^预选\/复赛｜中国选拔赛｜(?:积分编排｜[男女]子组|先期对阵｜)第\d+轮$/;
+  const SELECTION = /^预选(?:[\/／]复赛)?｜中国选拔赛｜(?:积分编排｜[男女]子组｜?|先期对阵｜)第\d+轮$/;
   const SWISS_FINAL = /^本赛[｜|]瑞士制积分编排[｜|]第[1-9]\d*轮$/;
   const GROUP_NAME = /^(?:\d+强)?[A-H]组(?:\d+[场局轮])?$/;
   const NOT_LEAGUE = /→|->|积分编排|瑞士|スイス|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽|(?:32|16|8|4)强|番棋第\d+局/;
@@ -24,9 +24,9 @@
   function groupLabel(round) {
     return clean(round.round_name)
       .replace(STAGE_PREFIX, '')
-      .replace(/^预选\/复赛｜中国选拔赛｜积分编排｜/, '中国选拔·')
-      .replace(/^预选\/复赛｜中国选拔赛｜先期对阵｜/, '中国先期对阵')
-      .replace(/^本赛[｜|](?=瑞士制积分编排)/, '')
+      .replace(/^预选(?:[\/／]复赛)?｜中国选拔赛｜积分编排｜/, '中国选拔·')
+      .replace(/^预选(?:[\/／]复赛)?｜中国选拔赛｜先期对阵｜/, '中国先期对阵')
+      .replace(/^本赛[｜|](?=瑞士制积分编排|[AB]组第\d+局$)/, '')
       .replace(/第[\d一二三四五六七八九十百]+(?:\/\d+)?[轮輪局]/g, '')
       .replace(/最终[轮輪]|最終[轮輪]/g, '')
       .replace(/([A-H]组)\d+[场局]$/, '$1')
@@ -158,7 +158,7 @@
     for (const round of rounds) {
       // Source-verified two-group league (Korea Ki-in 1506), also documented
       // by viewer-model.js; its imported labels omit the word "循环".
-      const inauguralFuture = data.edition?.id === 'kr_future_01' && /^本赛[AB]组第\d+局$/.test(clean(round.round_name));
+      const inauguralFuture = data.edition?.id === 'kr_future_01' && /^本赛[｜|]?[AB]组[｜|]?第\d+局$/.test(clean(round.round_name));
       if (!isLeagueRound(round) && !inauguralFuture) {rest.push(round); continue;}
       leagueRounds.push(round);
       for (const game of round.matches || []) {
@@ -177,8 +177,8 @@
     for (const match of rest[0]?.matches || []) {
       for (const p of M.participants(match)) if (p && p.id) qualifiers.add(p.id);
     }
-    return {groups: [...groups.values()].sort((a, b) => grade(a) - grade(b)
-      || (/^B[12]循环圈/.test(a.label) && /^B[12]循环圈/.test(b.label) ? a.label.localeCompare(b.label) : 0))
+    const graded = [...groups.values()].sort((a, b) => grade(a) - grade(b));
+    return {groups: M.sortGroupLabels(graded, g => grade(g) + ':' + g.label)
       .map(group => {
         buildGroup(group, data, qualifiers);
         // A group's key and source rounds stay intact for views and standings.

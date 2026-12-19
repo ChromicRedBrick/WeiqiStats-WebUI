@@ -135,8 +135,8 @@
           if (associationMode && kiinCountry !== shownCountry) continue;
           const name = player.name_zh || '';
           if (!name) continue;
-          const displayed = associationMode ? `所属棋院（${association}）` : `国籍（${nation.name}）`;
-          const note = `${name}国籍（${nation.name}）与所属棋院（${association}）不一致，晋级图中表示的是其${displayed}。`;
+          const displayed = associationMode ? `所属棋院（${association}）` : `原籍（${nation.name}）`;
+          const note = `${name}原籍（${nation.name}）与所属棋院（${association}）不一致，晋级图中表示的是其${displayed}。`;
           notes.set(`${player.id}\u0000${country}\u0000${association}`, note);
         }
       }

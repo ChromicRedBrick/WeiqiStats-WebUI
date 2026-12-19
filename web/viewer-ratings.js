@@ -779,11 +779,14 @@ function displayRanking() {
   const offset = (rankingPage - 1) * rankingLimit;
   const pendingPage = !rankingComplete && (pendingCriteria || offset >= rows.length);
   const rowsHtml = (pendingPage ? [] : rows.slice(offset, offset + rankingLimit)).map(e => {
+    const romanized = isGoRatings && !window.GoViewerModel.playerRomanizationSearchOnly(e)
+      ? window.GoViewerModel.romanizedDisplayName(e.name_en) : '';
+    const displayName = isGoRatings ? window.GoViewerModel.romanizedDisplayName(e.player_clean) : e.player_clean;
     const flagHtml = (isGoRatings && e.country && window.GoViewerFlags?.html)
       ? window.GoViewerFlags.html({nationality: e.country}) + ' '
       : (isGoRatings && e.country ? `<span class="player-orig-sub">[${esc(e.country)}]</span> ` : '');
-    const subName = isGoRatings && e.name_en && e.name_en !== e.player_clean
-      ? `<span class="player-orig-sub" title="英文名">${esc(e.name_en)}</span>`
+    const subName = isGoRatings
+      ? (romanized && romanized !== displayName ? `<span class="player-orig-sub" title="英文名">${esc(romanized)}</span>` : '')
       : (e.player_orig && e.player_orig !== e.player_clean ? `<span class="player-orig-sub" title="榜单原文">${esc(e.player_orig)}</span>` : '');
     const rankNum = Number(e.rank);
     const rankHtml = Number.isInteger(rankNum) && rankNum >= 1 && rankNum <= 3
@@ -793,9 +796,9 @@ function displayRanking() {
     <tr role="row">
       <td role="cell" class="cell-rank">${rankHtml}</td>
       <td role="cell" class="cell-player">${flagHtml} ${rankingSelecting
-        ? `<button type="button" class="player-link rank-pick" data-player="${esc(e.player_clean)}">${esc(e.player_clean)}</button>`
-        : e.player_id ? `<a class="player-link player-profile-link" href="${esc(buildPlayerProfileHref(e.player_id))}">${esc(e.player_clean)}</a>`
-        : `<span class="player-link">${esc(e.player_clean)}</span>`}${subName}</td>
+        ? `<button type="button" class="player-link rank-pick" data-player="${esc(e.player_clean)}">${esc(displayName)}</button>`
+        : e.player_id ? `<a class="player-link player-profile-link" href="${esc(buildPlayerProfileHref(e.player_id))}">${esc(displayName)}</a>`
+        : `<span class="player-link">${esc(displayName)}</span>`}${subName}</td>
       ${isGoRatings ? '' : `<td role="cell" class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
       <td role="cell" class="cell-age col-age" data-mobile-label="年龄">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
       <td role="cell" class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
@@ -1544,8 +1547,8 @@ async function renderTrendView(targetPlayer = '') {
       return (result.players || []).map(player => ({
         id: player.goratings_id ? String(player.goratings_id) : null,
         value: player.name_zh || player.name_en,
-        label: player.name_zh || player.name_en,
-        detail: [player.name_zh ? player.name_en : '', player.country].filter(Boolean).join(' · ')
+        label: player.name_zh || window.GoViewerModel.romanizedDisplayName(player.name_en),
+        detail: [...window.GoViewerModel.supplementaryPlayerNames({...player, romanized: player.name_en}), player.country].filter(Boolean).join(' · ')
       }));
     },
     addPlayers, signal
@@ -1745,7 +1748,7 @@ async function searchPlayerDirectory(query, signal) {
     label: player.name_zh || player.name_native || player.romanized,
     id: player.id,
     detail: [
-      player.romanized || player.name_native,
+      ...window.GoViewerModel.supplementaryPlayerNames(player),
       player.nationality && (window.GoViewerFlags?.info(player.nationality)?.name || player.nationality),
       window.GoViewerModel.currentRankLabel(player),
       player.birth_date

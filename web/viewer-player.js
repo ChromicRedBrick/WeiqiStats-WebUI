@@ -1545,10 +1545,10 @@
     const otherHonorsHtml = honorRows.length ? `<section class="player-page-titles">
       <div class="titles-ledger-head"><h2>其他优胜</h2><small class="titles-ledger-sub">不计入个人冠军总数</small></div>
       <div class="titles-ledger-scroll"><table class="titles-ledger-table data-table"><tbody>
-      ${honorRows.map(({honor: t, editions}) => `<tr><td class="titles-ledger-name">${E(t.tournament_short)}${t.team_name ? `（${E(t.team_name)}）` : ''}</td>
+      ${honorRows.map(({honor: t, editions}) => `<tr><td class="titles-ledger-name">${E(t.tournament_short)}${t.team_name ? `（${E(M.regionDisplayText(t.team_name))}）` : ''}</td>
         <td class="titles-ledger-tag"><span class="titles-region-badge">${E(t.honor_kind)}</span></td>
         <td class="titles-ledger-years">${editions.map(it =>
-          `<a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(it.edition_id)}"${it.team_name ? ` title="${E(it.team_name)}" aria-label="${E(honorEditionLabel(it))}，${E(it.team_name)}"` : ''}>${E(honorEditionLabel(it))}</a>`
+          `<a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(it.edition_id)}"${it.team_name ? ` title="${E(M.regionDisplayText(it.team_name))}" aria-label="${E(honorEditionLabel(it))}，${E(M.regionDisplayText(it.team_name))}"` : ''}>${E(honorEditionLabel(it))}</a>`
         ).join('')}</td></tr>`).join('')}
       </tbody></table></div></section>` : '';
     const titlesEl = document.getElementById('playerCareerTitles');
@@ -2778,13 +2778,13 @@
     chartCheckbox.checked = false;
     statsExportDialog.querySelector('h3').textContent = title;
     statsExportDialog.querySelector('#playerStatsExportHint').textContent = byAssociation
-      ? '说明对手地区按对局时所属棋院统计，无法确认时使用国籍。'
-      : '当前按国籍统计，不附棋院图注。';
+      ? '说明对手地区按对局时所属棋院统计，无法确认时使用原籍。'
+      : '当前按原籍统计，不附棋院图注。';
     onStatsExport = runExport;
     statsExportControl.open(trigger);
   }
 
-  const OPPONENT_REGION_CAPTION = '对手地区按棋院计算（例如：中国-中国围棋协会，韩国-韩国棋院，日本-日本棋院/关西棋院，中华台北：海峰棋院/台湾棋院），若不确定所属棋院，则采用所属国籍。';
+  const OPPONENT_REGION_CAPTION = '对手地区按棋院计算（例如：中国-中国围棋协会，韩国-韩国棋院，日本-日本棋院/关西棋院，中国台湾：海峰棋院/台湾棋院），若不确定所属棋院，则采用原籍。';
 
   function analyticsExportWidth(source, svg) {
     // 月度分布与主要赛事并排，给 12 个月的胜负数字留足列宽。
@@ -3303,7 +3303,8 @@
         const rank = amateur ? `业余${record.dan}段` : M.formatRank(record.dan, true);
         if (!rank) return '';
         const dates = record.through ? `${E(record.date)} 至 ${E(record.through)}` : E(record.date);
-        const label = amateur ? '业余段位记录' : record.superseded_professional_rank ? '职业榜单旧段位'
+        const label = window.GoViewerDeceased.isPosthumousRank(player, record) ? '追赠'
+          : amateur ? '业余段位记录' : record.superseded_professional_rank ? '职业榜单旧段位'
           : record.kind === 'observation' ? '等级分月榜'
           : record.kind === 'entry' ? '入段' : '升段';
         const authority = record.authority || label;

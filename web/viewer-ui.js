@@ -115,7 +115,9 @@
     ];
     const matches = new Map();
     for (const item of candidates) {
-      if (item?.id && names(item).some(name => normalizedPlayerName(name) === query)) {
+      const pinyin = root.GoViewerModel?.pinyinQueryKey(query);
+      if (item?.id && (names(item).some(name => normalizedPlayerName(name) === query)
+          || (pinyin && item.name_pinyin === pinyin))) {
         matches.set(item.id, item);
       }
     }

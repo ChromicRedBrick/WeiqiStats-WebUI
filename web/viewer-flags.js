@@ -4,7 +4,7 @@
     ARG:'阿根廷', BRA:'巴西', CAN:'加拿大', CHN:'中国', CZE:'捷克', FRA:'法国', GBR:'英国',
     GER:'德国', HKG:'中国香港', INA:'印度尼西亚', ISR:'以色列', JPN:'日本', KOR:'韩国',
     MAS:'马来西亚', NED:'荷兰', POL:'波兰', ROM:'罗马尼亚', RUS:'俄罗斯', SGP:'新加坡',
-    SVK:'斯洛伐克', THA:'泰国', TPE:'中华台北', UKR:'乌克兰', USA:'美国', VNM:'越南',
+    SVK:'斯洛伐克', THA:'泰国', TPE:'中国台湾', UKR:'乌克兰', USA:'美国', VNM:'越南',
     AUS:'澳大利亚', AUT:'奥地利', AZE:'阿塞拜疆', BEL:'比利时', BIH:'波黑', BLR:'白俄罗斯',
     BRN:'文莱', BUL:'保加利亚', CHI:'智利', CRC:'哥斯达黎加', CRO:'克罗地亚', DEN:'丹麦',
     ECU:'厄瓜多尔', ESP:'西班牙', EUR:'欧洲', FIN:'芬兰', HUN:'匈牙利', IND:'印度', IRL:'爱尔兰',
@@ -24,7 +24,7 @@
     KP:'PRK', ZA:'RSA', ZAF:'RSA', SI:'SLO', SVN:'SLO', RS:'SRB', CH:'SUI', CHE:'SUI',
     SE:'SWE', VE:'VEN',
     '中国':'CHN', '中國':'CHN', '韩国':'KOR', '韓國':'KOR', '日本':'JPN',
-    '中华台北':'TPE', '中華台北':'TPE', '中国台北':'TPE', '中國台北':'TPE', '台湾':'TPE', '台灣':'TPE', '臺灣':'TPE',
+    '中国台湾':'TPE', '中國台灣':'TPE', '中國臺灣':'TPE', '中华台北':'TPE', '中华臺北':'TPE', '中華臺北':'TPE', '中華台北':'TPE', '中国台北':'TPE', '中國台北':'TPE', '台湾':'TPE', '台灣':'TPE', '臺灣':'TPE',
     '香港':'HKG', '中国香港':'HKG', '中國香港':'HKG', '美国':'USA', '美國':'USA',
     '新加坡':'SGP', '马来西亚':'MAS', '馬來西亞':'MAS', '印尼':'INA', '印度尼西亚':'INA',
     '欧洲':'EUR', '歐洲':'EUR', 'EUROPE':'EUR'
@@ -74,7 +74,7 @@
     if (Object.hasOwn(textLabels, code)) return {code, name:textLabels[code],
       title:code === 'AI' ? '围棋 AI' : textLabels[code]};
     if (name) return {code, name, file:`assets/flags/${code}.svg`,
-      title: code === 'TPE' ? '中华台北' : name};
+      title: name};
     return {code:code || 'UNK', name:code && code !== 'UNK' ? code : '—', title:'地区未知'};
   }
   const preferenceKey = 'go_player_flag_basis_v1';

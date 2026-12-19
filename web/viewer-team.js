@@ -286,12 +286,12 @@
   function gameTooltip(g) {
     const datePart = g.date ? ` ${M.dateLabel(g.date)}` : '';
     if (g.isScheduled) {
-      const teamsPart = [g.team1?.name_zh, g.team2?.name_zh].filter(Boolean).join(' 对 ');
+      const teamsPart = [g.team1?.name_zh, g.team2?.name_zh].map(M.regionDisplayText).filter(Boolean).join(' 对 ');
       return `第${g.tieNumber}局${datePart}：${teamsPart ? `${teamsPart} · ` : ''}待赛`;
     }
     if (!g.isDecided) {
-      const p1 = g.player1?.name_zh || g.team1?.name_zh || '—';
-      const p2 = g.player2?.name_zh || g.team2?.name_zh || '—';
+      const p1 = g.player1?.name_zh || M.regionDisplayText(g.team1?.name_zh) || '—';
+      const p2 = g.player2?.name_zh || M.regionDisplayText(g.team2?.name_zh) || '—';
       const stateText = relayStatus(g);
       return `第${g.tieNumber}局${datePart}：${p1} 对 ${p2} · ${stateText}${g.hasSgf ? ' · 有棋谱' : ''}`;
     }
@@ -731,7 +731,7 @@
         ? `<span class="nongshim-out-badge">第${t.eliminatedAtGame}局出局</span>` : '';
       return `<div class="nongshim-team-card is-lanes${t.team.finish_rank === 1 ? ' is-champion' : ''}${t.allEliminated ? ' is-team-out' : ''}" style="--tc:${t.colorCss}">
         <div class="nongshim-team-head">
-          <span class="nongshim-team-name">${teamBadge(model, t.team)}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}<span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
+          <span class="nongshim-team-name">${teamBadge(model, t.team)}<strong>${esc(M.regionDisplayText(t.team.name_zh))}</strong>${teamEditButton(t.team)}<span class="nongshim-team-record">${t.wins}胜${t.losses}负</span>${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}${outBadge}</span>
           ${leftHtml}
         </div>
         <ol class="nongshim-roster-pips${t.order.length <= (model.teams.length === 2 ? 6 : 5) ? ' is-single-row' : ''}">${pipsHtml || '<li class="nongshim-roster-empty">—</li>'}</ol>
@@ -802,7 +802,7 @@
     model.teams.forEach((t, idx) => {
       parts.push(`<div class="nongshim-lane-bg${idx % 2 ? ' is-alt' : ''}" style="grid-row:${t.gridRow}" aria-hidden="true"></div>`);
       const champMark = t.team.finish_rank === 1 ? '<span class="nongshim-champ-badge">冠军</span>' : '';
-      parts.push(`<div class="nongshim-lane-name${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="grid-row:${t.gridRow};--tc:${t.colorCss}"><span class="nongshim-lane-accent" aria-hidden="true"></span>${teamBadge(model, t.team)}<span class="nongshim-lane-team">${esc(t.team.name_zh.replace(/队$/, ''))}</span>${champMark}</div>`);
+      parts.push(`<div class="nongshim-lane-name${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="grid-row:${t.gridRow};--tc:${t.colorCss}"><span class="nongshim-lane-accent" aria-hidden="true"></span>${teamBadge(model, t.team)}<span class="nongshim-lane-team">${esc(M.regionDisplayText(t.team.name_zh).replace(/队$/, ''))}</span>${champMark}</div>`);
     });
 
     model.stages.forEach((st, sIdx) => {
@@ -875,7 +875,7 @@
       }
       if (segStart <= lastCol) segments.push({start: segStart, end: lastCol + 1});
 
-      const tip = `${s.player?.name_zh || '—'}（${s.team?.name_zh || ''}）${s.length >= 2 ? `${s.length}连胜` : '1胜'}`;
+      const tip = `${s.player?.name_zh || '—'}（${M.regionDisplayText(s.team?.name_zh) || ''}）${s.length >= 2 ? `${s.length}连胜` : '1胜'}`;
       segments.forEach((seg, segIdx) => {
         const isLastSeg = segIdx === segments.length - 1;
         const badge = isLastSeg && s.length >= 2 ? `<span class="nongshim-streak-badge">${s.continues ? '续 ↓' : s.length + '连胜'}</span>` : '';
@@ -921,7 +921,7 @@
         const zebra = stageRowIdx++ % 2 === 1 ? ' is-zebra' : '';
         const dateCell = esc(g.date ? M.dateLabel(g.date) : '—');
         if (g.isScheduled) {
-          const pairText = [g.team1?.name_zh, g.team2?.name_zh].filter(Boolean).join(' 对 ') || '—';
+          const pairText = [g.team1?.name_zh, g.team2?.name_zh].map(M.regionDisplayText).filter(Boolean).join(' 对 ') || '—';
           const res = formatNongshimResult(g);
           rows.push(`<tr class="nongshim-detail-row is-scheduled${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
@@ -933,8 +933,8 @@
           continue;
         }
         if (!g.isDecided) {
-          const p1Html = g.player1 ? `${flag(g.player1, g.match)}${playerBtn(g.player1)}` : esc(g.team1?.name_zh || '—');
-          const p2Html = g.player2 ? `${flag(g.player2, g.match)}${playerBtn(g.player2)}` : esc(g.team2?.name_zh || '—');
+          const p1Html = g.player1 ? `${flag(g.player1, g.match)}${playerBtn(g.player1)}` : esc(M.regionDisplayText(g.team1?.name_zh) || '—');
+          const p2Html = g.player2 ? `${flag(g.player2, g.match)}${playerBtn(g.player2)}` : esc(M.regionDisplayText(g.team2?.name_zh) || '—');
           const kifu = g.hasSgf
             ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
             : '<span class="nongshim-kifu-none">无</span>';
@@ -1024,7 +1024,7 @@
         }).join('');
         return `<div class="nongshim-team-card${t.team.finish_rank === 1 ? ' is-champion' : ''}" style="--tc:${t.colorCss}">
           <div class="nongshim-team-head">
-            <span class="nongshim-team-name">${teamBadge(model, t.team)}<strong>${esc(t.team.name_zh)}</strong>${teamEditButton(t.team)}${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
+            <span class="nongshim-team-name">${teamBadge(model, t.team)}<strong>${esc(M.regionDisplayText(t.team.name_zh))}</strong>${teamEditButton(t.team)}${rankTag ? `<span class="nongshim-rank-badge${t.team.finish_rank === 1 ? ' is-champion' : ''}">${esc(rankTag)}</span>` : ''}</span>
             <span class="nongshim-team-score">${esc(scoreText)}</span>
           </div>
           <ol class="nongshim-roster-list">${playersList || '<li class="nongshim-roster-empty">—</li>'}</ol>
@@ -1212,9 +1212,9 @@
     return FINAL_RANK_LABELS[value] || `第${value}名`;
   }
   function teamLabel(team, withNative = false) {
-    const zh = String(team?.name_zh || '').trim();
+    const zh = M.regionDisplayText(team?.name_zh).trim();
     if (!zh) return '—';
-    const native = String(team?.name_native || '').trim();
+    const native = M.regionDisplayText(team?.name_native).trim();
     return withNative && native && native !== zh ? `${zh}（${native}）` : zh;
   }
   function teamEditButton(team) {
@@ -1224,9 +1224,9 @@
   }
 
   function teamLabelHtml(team, withNative = false) {
-    const zh = String(team?.name_zh || '').trim();
+    const zh = M.regionDisplayText(team?.name_zh).trim();
     if (!zh) return '—';
-    const native = String(team?.name_native || '').trim();
+    const native = M.regionDisplayText(team?.name_native).trim();
     if (withNative && native && native !== zh) {
       return `<span class="team-name-zh">${esc(zh)}</span><span class="team-name-native">（${esc(native)}）</span>`;
     }

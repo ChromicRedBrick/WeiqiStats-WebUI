@@ -9,7 +9,7 @@
     mixed: '混合／男子赛', other: '其他赛事'};
   const HEAT_TIER_UPPER = {t1: 30, t2: 50, t3: 60, t4: 75, t5: 90};
   const MIN_PEAK_DECIDED = 3;
-  const GROUP_LABELS = {nationality: '按国籍', generation: '按世代', custom: '自定义'};
+  const GROUP_LABELS = {nationality: '按原籍', generation: '按世代', custom: '自定义'};
 
   const state = {
     players: [],       // [{id, name_zh, nationality}]
@@ -404,7 +404,7 @@
       return year == null ? '出生年份未知' : year >= 2005 ? '2005年及以后'
         : year >= 2000 ? '00–04年' : year >= 1995 ? '95–99年' : '1995年前';
     }
-    return player.nationality ? window.GoViewerFlags.info(player.nationality).name : '国籍未知';
+    return player.nationality ? window.GoViewerFlags.info(player.nationality).name : '原籍未知';
   }
 
   function groupReport(data) {

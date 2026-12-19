@@ -80,8 +80,8 @@
     const groupNames = field => groups.filter(g => g[field])
       .map(g => `${g.group_label}：${g[field]}`).join('；');
     const teamName = team => {
-      const zh = team?.name_zh || '';
-      const native = team?.name_native || '';
+      const zh = (root.GoViewerModel?.regionDisplayText(team?.name_zh) ?? team?.name_zh ?? '');
+      const native = (root.GoViewerModel?.regionDisplayText(team?.name_native) ?? team?.name_native ?? '');
       return zh && native && zh !== native ? `${zh}（${native}）` : zh || native;
     };
     return {
