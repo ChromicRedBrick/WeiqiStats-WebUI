@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const trigger = document.getElementById('btnCommand');
+  const heroTrigger = document.getElementById('homeSearchTrigger');
   const settings = document.getElementById('uiSettingsMenu');
   window.GoViewerTheme?.init({buttonsRoot: settings});
   window.GoViewerUiStyle?.init();
@@ -14,6 +15,11 @@
   trigger.title = '全站搜索（' + osKey + '）';
   trigger.setAttribute('aria-keyshortcuts', (osKey === '⌘K' ? 'Meta+K' : 'Control+K') + ' /');
   trigger.hidden = false;
+  if (heroTrigger) {
+    const kbd = heroTrigger.querySelector('kbd');
+    if (kbd) kbd.textContent = osKey;
+    heroTrigger.title = '全站搜索（' + osKey + '）';
+  }
   const asset = name => {
     const url = new URL(name, source);
     url.search = source.search;
@@ -45,7 +51,11 @@
   status.hidden = true;
   trigger.after(status);
   function openSearch() {
-    if (opening || window.GoViewerCommand) return;
+    if (window.GoViewerCommand) {
+      window.GoViewerCommand.open();
+      return;
+    }
+    if (opening) return;
     status.hidden = true;
     trigger.setAttribute('aria-busy', 'true');
     opening = (async () => {
@@ -77,5 +87,6 @@
     openSearch();
   }
   trigger.addEventListener('click', openSearch);
+  if (heroTrigger) heroTrigger.addEventListener('click', openSearch);
   window.addEventListener('keydown', shortcut);
 })();

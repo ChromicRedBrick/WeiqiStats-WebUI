@@ -617,8 +617,30 @@
           btnDraw.classList.toggle('active', currentViewMode === 'draw');
           btnDraw.setAttribute('aria-pressed', String(currentViewMode === 'draw'));
         }
+        const isTeam = Boolean(data && M.isTeamCompetition(data, meta));
+        const isNongshim = Boolean(data && window.GoViewerTeam?.hasNongshimTies?.(data));
+        let isPureLeague = false;
+        if (data && !isTeam && window.GoViewerLeague) {
+          const view = M.roundsForView(data);
+          const leagues = window.GoViewerLeague.partition(data, view.mainRounds);
+          isPureLeague = leagues.groups.length > 0 && leagues.rest.length === 0;
+        }
+        const isOverviewChart = (isTeam && !isNongshim) || isPureLeague;
+        const btnViewChart = document.getElementById('btnViewChart');
+        if (btnViewChart) btnViewChart.textContent = isOverviewChart ? '赛事概览' : '对阵图';
+        const btnDisplaySettings = document.getElementById('btnDisplaySettings');
+        if (btnDisplaySettings) btnDisplaySettings.textContent = isOverviewChart ? '显示设置' : '对阵图设置';
         const btnExport = document.getElementById('btnExportBracket');
-        if (btnExport) btnExport.hidden = isMainListOnly || isSideEventScope || isUnclassifiedScope;
+        if (btnExport) {
+          btnExport.hidden = isMainListOnly || isSideEventScope || isUnclassifiedScope;
+          const exportText = isOverviewChart ? '导出视图' : '导出对阵图';
+          const svg = btnExport.querySelector('svg');
+          if (svg) {
+            btnExport.replaceChildren(svg, document.createTextNode(exportText));
+          } else {
+            btnExport.textContent = exportText;
+          }
+        }
         const mainEl = document.getElementById("mainView");
         if (mainEl) {
           mainEl.dataset.viewMode = currentViewMode;
@@ -638,13 +660,6 @@
           btnVert.setAttribute('aria-pressed', String(currentOrientation === 'vertical'));
         }
         if (orientGroup || champBtn) {
-          const isTeam = Boolean(data && M.isTeamCompetition(data, meta));
-          let isPureLeague = false;
-          if (data && !isTeam && window.GoViewerLeague) {
-            const view = M.roundsForView(data);
-            const leagues = window.GoViewerLeague.partition(data, view.mainRounds);
-            isPureLeague = leagues.groups.length > 0 && leagues.rest.length === 0;
-          }
           const prelimTreeActive = Boolean(data && currentScope === 'prelim' && prelimViewMode === 'tree' && resolvePrelimTreeState(data).hasTrees);
           const hasTrackingBracket = Boolean(data) && (currentScope === 'main' || isSideEventScope || prelimTreeActive) && !isTeam && !isPureLeague;
           const hideTreeTools = isRedrawSchedule || !hasTrackingBracket || currentViewMode === 'draw' || isMainListOnly || isSideEventScope || isDrawOnly;
@@ -809,14 +824,12 @@
           zoomLevel = Math.max(0.85, Math.min(1, (viewport.clientWidth - 40) / canvas.offsetWidth));
         } else if (currentViewMode === 'wiki' && currentOrientation === 'horizontal') {
           const roundCols = canvas.querySelectorAll('.round-col').length;
+          const fitW = (viewport.clientWidth - 48) / Math.max(1, canvas.scrollWidth);
+          const fitH = (viewport.clientHeight - 48) / Math.max(1, canvas.scrollHeight);
           if (roundCols >= 4) {
-            const naturalWidth = Math.max(1, canvas.scrollWidth);
-            const fit = (viewport.clientWidth - 48) / naturalWidth;
-            zoomLevel = Math.max(0.85, Math.min(1.2, fit));
+            zoomLevel = Math.max(0.85, Math.min(1.25, fitW, Math.max(1, fitH)));
           } else if (roundCols >= 1 && viewport.clientWidth >= 1400) {
-            const fitW = (viewport.clientWidth - 96) / Math.max(1, canvas.scrollWidth);
-            const fitH = (viewport.clientHeight - 72) / Math.max(1, canvas.scrollHeight);
-            zoomLevel = Math.max(1, Math.min(1.15, fitW, fitH));
+            zoomLevel = Math.max(1, Math.min(1.25, fitW, fitH));
           } else {
             zoomLevel = 1;
           }
@@ -830,6 +843,33 @@
           : 0;
         viewport.scrollTop = currentViewMode === 'modern' && currentOrientation === 'horizontal' && !isStaticBoard && !canvas.dataset.groupDouble
           ? Math.max(0, (canvas.scrollHeight * zoomLevel - viewport.clientHeight) / 2) : 0;
+      }
+
+      function renderGroupDoubleWithKnockout(data, groupDouble, bridgeLabel = null) {
+        const columns = [...canvas.querySelectorAll('.round-col')];
+        let bridge = null;
+        let knockout = null;
+        if (columns.length) {
+          knockout = document.createElement('section');
+          knockout.className = 'stage-knockout';
+          knockout.setAttribute('aria-label', '单败淘汰赛');
+          knockout.append(...columns);
+          canvas.appendChild(knockout);
+          const firstKoName = M.roundDisplayName(groupDouble.knockoutRounds[0]) || '淘汰赛';
+          bridge = document.createElement('div');
+          bridge.className = 'stage-bridge';
+          bridge.innerHTML = `<span class="stage-bridge-label">${esc(bridgeLabel || (firstKoName + " · " + groupDouble.groups.length + " 组前两名晋级"))}</span>`;
+        }
+        window.GoViewerGroupDouble?.render({
+          stage: groupDouble,
+          canvas,
+          flag: getFlagSvg,
+          showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
+          showPlayer: id => window.showPlayer(id),
+          collapsed: collapsedGroupEditions.has(data.edition.id),
+          onToggleCollapse: collapsed => toggleGroupStage(data.edition.id, collapsed),
+        });
+        if (bridge && knockout) canvas.insertBefore(bridge, knockout);
       }
 
       function prelimGroupTitle(group) {
@@ -1008,8 +1048,10 @@
         const mainState = currentScope === 'main' ? mainBracketState(data) : null;
         const isMainListOnly = mainState?.mode === 'list';
         const isSideEventScope = currentScope === 'side_event';
-        const messages = [M.isTeamCompetition(data, meta) ? (hasTeamTies ? '本届为团体对抗赛，团体冠军不计入棋手个人冠军。' : '本届为团体赛。') : hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : mainState?.redraw ? '每轮重新抽签。' : ''];
-        document.querySelector('.board-legend').hidden = M.isTeamCompetition(data, meta) || isMainListOnly || isSideEventScope;
+        const isTeamComp = M.isTeamCompetition(data, meta);
+        const teamMetaNote = isTeamComp ? (hasTeamTies ? '团体对抗赛 · 团体冠军不计入个人冠军' : '团体赛') : '';
+        const messages = [isTeamComp || hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : mainState?.redraw ? '每轮重新抽签。' : ''];
+        document.querySelector('.board-legend').hidden = isTeamComp || isMainListOnly || isSideEventScope;
         if (scheduledGames) messages.push(`${scheduledGames} 局待赛。`);
         if (!publicMode && pendingGames) messages.push(`${pendingGames} 局赛果未录。`);
         if (!publicMode && conflicts) messages.push(`${conflicts} 条对局日期冲突，待核。`);
@@ -1052,6 +1094,7 @@
           sponsorLabel ? `<span class="banner-meta-item banner-meta-sponsor"${sponsorTooltip ? ` title="${esc(sponsorTooltip)}"` : ''}>${esc(sponsorLabel)}</span>` : '',
           periodChip ? `<span class="banner-meta-item">${esc(periodChip)}</span>` : '',
           formatChip ? `<span class="banner-meta-item">${esc(formatChip)}</span>` : '',
+          teamMetaNote ? `<span class="banner-meta-item">${esc(teamMetaNote)}</span>` : '',
         ];
         const ruleItems = [
           ruleChip ? `<span class="banner-meta-item">${ruleChip}</span>` : '',
@@ -1129,6 +1172,7 @@
         } else {
           const finalRound = (data.rounds || []).find(round => M.isFinalRound(round) && round.matches?.length);
           const finalMatch = finalRound ? (M.finalSeries(finalRound, data) || finalRound.matches[0]) : {};
+          const podiumScore = M.displayFinalsScore(meta, data);
           const groupPodium = {...meta, tournament_id: data.tournament?.id || meta.tournament_id,
             group_podium: data.group_podium || meta.group_podium};
           const podiumFlag = (teamKey, player, fallbackRegion) => {
@@ -1144,7 +1188,7 @@
             <div class="podium-box">
               <div class="podium-icon podium-icon--rank-1">01</div>
               <div>
-                <div class="podium-label">${M.isCoreWorld(meta, data) ? '世界冠军' : (meta.category === 'domestic' ? '本届冠军' : '冠军')}</div>
+                <div class="podium-label">冠军</div>
                 <div class="podium-name${!groupedChampion && data.champion.id ? ' is-clickable' : ''}" onclick="${!groupedChampion && data.champion.id ? `window.showPlayer('${data.champion.id}')` : ''}">
                   ${groupedChampion || (meta.champion ? podiumFlag('champion', data.champion, meta.champion_nat) : '')}
                   ${groupedChampion ? '' : esc(meta.champion || (M.editionOngoing(meta) ? '进行中' : '—'))}
@@ -1154,7 +1198,7 @@
             <div class="podium-box">
               <div class="podium-icon podium-icon--rank-2">02</div>
               <div>
-                <div class="podium-label">亚军${meta.finals_score ? ' (' + esc(meta.finals_score) + ')' : ''}</div>
+                <div class="podium-label">亚军${podiumScore ? ' (' + esc(podiumScore) + ')' : ''}</div>
                 <div class="podium-name${!groupedRunner && data.runner_up.id ? ' is-clickable' : ''}" onclick="${!groupedRunner && data.runner_up.id ? `window.showPlayer('${data.runner_up.id}')` : ''}">
                   ${groupedRunner || (meta.runner_up ? podiumFlag('runner_up', data.runner_up, meta.runner_up_nat) : '')}
                   ${groupedRunner ? '' : esc(meta.runner_up || (M.editionOngoing(meta) ? '进行中' : '—'))}
@@ -1565,14 +1609,22 @@
             canvas.dataset.prelimTree = 'true';
             canvas.dataset.prelimGroupTitle = prelimGroupTitle(ps.activeGroup);
             canvas.dataset.bracketOrientation = currentOrientation;
-            currentEdges = ps.activeGroup.tree.edges;
+            const tree = ps.activeGroup.tree;
+            const groupDouble = tree.groupDouble && window.GoViewerGroupDouble ? tree.groupDouble : null;
+            currentEdges = groupDouble ? [] : tree.edges;
+            if (groupDouble) {
+              activeGroupDouble = groupDouble;
+              canvas.dataset.groupDouble = 'true';
+            }
             svg.innerHTML = '';
             svg.removeAttribute('width'); svg.removeAttribute('height');
             svg.style.width = '0px'; svg.style.height = '0px';
             syncViewModeButtons(data);
-            const prelimView = {mainRounds: ps.activeGroup.tree.rounds, thirdPlaceRound: null};
-            if (currentViewMode === 'wiki') renderWikiBracket(ps.nonLeagueData, prelimView, false, {prelimTree: true});
-            else renderModernBracket(ps.nonLeagueData, prelimView, false, {prelimTree: true});
+            const prelimView = {mainRounds: groupDouble ? groupDouble.knockoutRounds : tree.rounds, thirdPlaceRound: null};
+            const opts = {prelimTree: true, originMap: groupDouble?.qualifierOriginMap};
+            if (currentViewMode === 'wiki') renderWikiBracket(ps.nonLeagueData, prelimView, false, opts);
+            else renderModernBracket(ps.nonLeagueData, prelimView, false, opts);
+            if (groupDouble) renderGroupDoubleWithKnockout(data, groupDouble, '第二阶段 · 本赛资格战 · 8 进 4');
             if (ps.activeGroup.tree.archiveRounds?.length) {
               const archiveWrap = document.createElement('div');
               archiveWrap.className = 'prelim-view prelim-archive-tail';
@@ -1743,30 +1795,7 @@
                   else renderModernBracket(data, knockoutView, !groupDouble && leagues.groups.length > 0, renderOpts);
                 }
                 if (groupDouble) {
-                  const columns = [...canvas.querySelectorAll('.round-col')];
-                  let bridge = null;
-                  let knockout = null;
-                  if (columns.length) {
-                    knockout = document.createElement('section');
-                    knockout.className = 'stage-knockout';
-                    knockout.setAttribute('aria-label', '单败淘汰赛');
-                    knockout.append(...columns);
-                    canvas.appendChild(knockout);
-                    const firstKoName = M.roundDisplayName(groupDouble.knockoutRounds[0]) || '淘汰赛';
-                    bridge = document.createElement('div');
-                    bridge.className = 'stage-bridge';
-                    bridge.innerHTML = `<span class="stage-bridge-label">${esc(firstKoName)} · ${groupDouble.groups.length} 组前两名晋级</span>`;
-                  }
-                  window.GoViewerGroupDouble?.render({
-                    stage: groupDouble,
-                    canvas,
-                    flag: getFlagSvg,
-                    showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true}),
-                    showPlayer: id => window.showPlayer(id),
-                    collapsed: collapsedGroupEditions.has(data.edition.id),
-                    onToggleCollapse: collapsed => toggleGroupStage(data.edition.id, collapsed),
-                  });
-                  if (bridge && knockout) canvas.insertBefore(bridge, knockout);
+                  renderGroupDoubleWithKnockout(data, groupDouble);
                 } else if (leagues.groups.length) {
                   const columns = [...canvas.querySelectorAll('.round-col')];
                   if (columns.length) {
@@ -3998,7 +4027,7 @@
             const champion = data.champion?.id ? data.champion
               : (summary?.isFinalSeries || M.isSingleGameFinal(data) ? summary?.winner : null);
             const championName = champion?.name_zh || '';
-            const scoreLabel = data.edition?.finals_score || summary?.series_score || '';
+            const scoreLabel = M.displayFinalsScore({finals_score: summary?.series_score}, data);
             const pairPlayers = targetMatch ? M.participants(targetMatch) : [{}, {}];
             const matchId = targetMatch?.id || round.id;
 
@@ -5353,9 +5382,10 @@ window.showPlayer = function(playerNameOrId) {
           if (matchedEditions.length) {
             html += '<div class="search-group">赛事届次</div>';
             matchedEditions.slice(0, 6).forEach(ed => {
+              const score = M.displayFinalsScore(ed);
               html += item(`<div><span class="search-name">${esc(M.editionListTitle(ed))}</span>
                 <span class="search-side">${ed.year ? ed.year + '年' : ''}</span></div>
-                <span class="search-tag">${esc(ed.champion || '—')}${ed.finals_score ? ` (${esc(ed.finals_score)})` : ''}</span>`,
+                <span class="search-tag">${esc(ed.champion || '—')}${score ? ` (${esc(score)})` : ''}</span>`,
                 () => window.GoViewerEditor?.enabled() ? window.GoViewerEditor.open('editions', ed.id) : loadEdition(ed.id, {push: true, clearMatch: true, openTournament: true}));
             });
           }
@@ -5531,10 +5561,9 @@ window.showPlayer = function(playerNameOrId) {
         const bannerEl = document.querySelector('.banner');
         if (compactBannerBtn && bannerEl) {
           const moveRoster = () => {
-            const compact = bannerEl.classList.contains('banner--compact') || mobileMedia.matches;
-            const target = document.getElementById(compact ? 'compactRosterSlot' : 'bannerActions');
+            const target = document.getElementById(mobileMedia.matches ? 'compactRosterSlot' : 'bannerActions');
             const button = document.getElementById('btnEditionRoster');
-            if (button.parentElement === target) return;
+            if (!target || !button || button.parentElement === target) return;
             const wasFocused = document.activeElement === button;
             target.prepend(button);
             if (wasFocused) button.focus();
@@ -5812,7 +5841,7 @@ window.showPlayer = function(playerNameOrId) {
         };
         let champion = teamTitleName(data.team_competition?.champion) || data.champion?.name_zh || meta.champion || (ongoing ? '' : '—');
         let runner = teamTitleName(data.team_competition?.runner_up) || data.runner_up?.name_zh || meta.runner_up || (ongoing ? '' : '—');
-        let score = data.edition.finals_score || (ongoing ? '' : '—');
+        let score = M.displayFinalsScore(meta, data) || (ongoing || M.isSingleGameFinal(data, meta) ? '' : '—');
         let scoreLabel = data.team_competition && data.edition.edition_number != null && data.edition.edition_number < 3 ? '团体总局分' : '决赛总比分';
         let statusText = !champion && ongoing ? '进行中' : '';
         if (window.GoViewerTeam?.hasNongshimTies?.(data) && window.GoViewerTeam?.nongshimModel) {

@@ -66,22 +66,6 @@
 }
 
 @font-face {
-  font-family: "Noto Sans SC Subset";
-  src: url("assets/fonts/NotoSansSC-Regular.34ce5ebedf7c3cb3.woff2") format("woff2");
-  font-weight: 400 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Noto Sans SC Subset";
-  src: url("assets/fonts/NotoSansSC-Bold.f3a0a5d3203673c9.woff2") format("woff2");
-  font-weight: 600 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
   font-family: "Noto Serif SC Subset";
   src: url("assets/fonts/NotoSerifSC-Bold.5b7f12850345ac46.woff2") format("woff2");
   font-weight: 600 700;
@@ -230,6 +214,7 @@
   --mast-sky: #a9d3fa;
   --bracket-scale: max(1, var(--ui-font-scale, 1));
   --draw-text-compact: calc(0.625rem * var(--ui-font-scale));
+  --text-icon-caption: calc(0.6875rem * var(--ui-font-scale)); /* 11px：宽屏顶栏图标短字 */
   --text-2xs: calc(0.75rem * var(--ui-font-scale));   /* 12px：辅助标签（全站最小字号） */
   --text-xs: calc(0.75rem * var(--ui-font-scale));    /* 12px：状态、元数据 */
   --text-sm: calc(0.8125rem * var(--ui-font-scale));  /* 13px：控件、次要正文 */
@@ -480,6 +465,7 @@ body {
   --board-surface: #dcb878;
   --board-line: #2d2418;
   --stone-black-fill: #141414;
+  --stone-marker-stroke: var(--stone-black-stroke);
   --stone-black-stroke: #000000;
   --stone-white-fill: #f8f8f4;
   --stone-white-stroke: #747474;
@@ -690,6 +676,7 @@ body[data-theme="dark"]:not(.export-force-light) {
   --board-surface: #3b3327;
   --board-line: #e9dec8;
   --stone-black-fill: #0d0d0d;
+  --stone-marker-stroke: var(--gray-7);
   --stone-black-stroke: #000000;
   --stone-white-fill: #f3f1e8;
   --stone-white-stroke: #8c8678;

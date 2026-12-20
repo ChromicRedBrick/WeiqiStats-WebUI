@@ -51,7 +51,7 @@
       if (VALID_TONES.indexOf(v2.tone) >= 0) uiTone = v2.tone;
       if (v2.width !== null && v2.width !== undefined) {
         var pw = parseInt(v2.width, 10);
-        if (isFinite(pw) && pw >= 60 && pw <= 100) uiWidth = String(pw);
+        if (isFinite(pw) && pw >= 40 && pw <= 100) uiWidth = String(pw);
       }
       if (VALID_ACCENTS.indexOf(v2.accent) >= 0) uiAccent = v2.accent;
       if (v2.mast === 'indigo' || v2.mast === 'obsidian') mast = v2.mast;
@@ -89,7 +89,7 @@
       }
 
       var storedWidth = parseInt(localStorage.getItem('go_viewer_ui_width_v1'), 10);
-      if (isFinite(storedWidth) && storedWidth >= 60 && storedWidth <= 100) uiWidth = String(storedWidth);
+      if (isFinite(storedWidth) && storedWidth >= 40 && storedWidth <= 100) uiWidth = String(storedWidth);
 
       if (localStorage.getItem('go_viewer_spoiler_v1') === 'hidden') spoiler = 'hidden';
 
@@ -171,7 +171,7 @@
     uiWidth = '';
   } else if (qWidth !== null) {
     var parsedWidth = parseInt(qWidth, 10);
-    if (isFinite(parsedWidth) && parsedWidth >= 60 && parsedWidth <= 100) uiWidth = String(parsedWidth);
+    if (isFinite(parsedWidth) && parsedWidth >= 40 && parsedWidth <= 100) uiWidth = String(parsedWidth);
   }
 
   var qSpoiler = params.get('spoiler');

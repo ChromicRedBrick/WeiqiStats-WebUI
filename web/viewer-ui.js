@@ -458,11 +458,11 @@
     let locate, sgf;
     if (links) {
       const href = matchHref(editionId, match.id);
-      locate = `<a class="btn btn-sm" href="${href}">定位</a>`;
+      locate = `<a class="btn btn-sm" href="${href}" title="在对阵图中查看该局">对阵图</a>`;
       sgf = `<a class="btn btn-sm" href="${href}&amp;tab=sgf" data-sgf-link="1">棋谱</a>`;
     } else {
       const id = escape(match.id), edition = escape(editionId);
-      locate = `<button class="btn table-locate" type="button" data-locate-match="${id}" data-locate-edition="${edition}">定位</button>`;
+      locate = `<button class="btn table-locate" type="button" data-locate-match="${id}" data-locate-edition="${edition}" title="在对阵图中查看该局">对阵图</button>`;
       sgf = `<button class="btn table-sgf" type="button" data-sgf-match="${id}" data-sgf-edition="${edition}">棋谱</button>`;
     }
     return `<td role="cell" class="table-actions" data-label="操作">${locate} ${hasSgf ? sgf : ''}</td>`;

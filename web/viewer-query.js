@@ -290,6 +290,11 @@
     const pages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
     page = Math.min(Math.max(0, page), pages - 1);
     const slice = serverTotal == null ? list.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE) : list;
+    const hasBoardValues = slice.some(row => {
+      const b = M.matchListGameLabel(row.match, row.roundName, row.edition, row.boardNumber);
+      return Boolean(b && b !== '—');
+    });
+    $('matchesTable')?.classList.toggle('hide-board-col', !hasBoardValues);
     $('matchesTableBody').innerHTML = slice.map(row => {
       const m = row.match;
       const labels = M.matchListLabels({...row.meta, edition_id: row.editionId ?? row.meta?.edition_id}, row.roundName, m.display_round);
@@ -307,6 +312,7 @@
         ${window.GoViewerUI.match.actions(m, row.editionId)}</tr>`;
     }).join('') || `<tr role="row"><td role="cell" colspan="8" class="table-empty">没有符合筛选条件的对局。</td></tr>`;
     $('tableCount').textContent = `共 ${totalCount.toLocaleString('zh-CN')} 局`;
+    $('tablePrev').closest('.table-pager').hidden = pages <= 1;
     window.GoViewerUI.pager.update({prev: $('tablePrev'), next: $('tableNext'), info: $('tablePageInfo')}, {
       page: page + 1, pages,
       onPageChange(target) { page = target - 1; render(); },

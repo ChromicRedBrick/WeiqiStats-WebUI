@@ -105,31 +105,31 @@ body.annual-page {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .15rem .3rem;
+  gap: var(--space-1-5);
 }
 
 .annual-preset-chip {
   height: var(--control-sm);
-  padding: 0 .5rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  padding: 0 .65rem;
+  border: 1px solid transparent;
+  border-radius: var(--ui-chip-radius);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-sm);
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .annual-preset-chip:hover:not(:disabled) {
-  border-bottom-color: var(--border-light);
+  background: var(--bg-tertiary);
   color: var(--text-main);
 }
 
 .annual-preset-chip.is-active {
-  border-bottom-color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
@@ -190,6 +190,9 @@ body.annual-page {
 .annual-filter-actions .btn {
   min-height: var(--control-sm);
   padding: .2rem .55rem;
+  border-color: var(--input-border);
+  background: var(--bg-secondary);
+  color: var(--text-main);
   font-size: var(--text-xs);
 }
 
@@ -328,6 +331,13 @@ body.annual-page {
   gap: .3rem;
 }
 
+@media (width > 760px) {
+  .annual-table :is(.match-player-first, .match-player-second),
+  .annual-table .annual-player-link {
+    white-space: nowrap;
+  }
+}
+
 .annual-table .annual-player-link.is-winner {
   color: var(--result-win);
   font-weight: 700;
@@ -369,8 +379,7 @@ body.annual-page {
   font-variant-numeric: tabular-nums;
 }
 
-.annual-table .btn,
-.annual-filter-actions .btn {
+.annual-table .btn {
   border-color: transparent;
   background: transparent;
   color: var(--text-secondary);

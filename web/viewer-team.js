@@ -1385,7 +1385,10 @@
     } else if (state.view === 'overview') {
       const stats = [['赛段', s.rounds.length], [fieldCoverage ? '场次' : '已录场次', recordedTies(s.ties.length)], [fieldCoverage ? '对局' : '已录对局', s.games.length], ['已录赛果', completed],
         [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
-      block.insertAdjacentHTML('beforeend', `<h2 class="team-view-title">赛季总览</h2><div class="team-season-stats">${stats.map(([label, value]) => `<div class="${value === 0 || value === '—' ? 'is-zero' : ''}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
+      const activeStats = stats.filter(([, value]) => value !== 0 && value !== '—');
+      const zeroStats = stats.filter(([, value]) => value === 0 || value === '—');
+      block.insertAdjacentHTML('beforeend', `<h2 class="team-view-title">赛季总览</h2><div class="team-season-stats">${(activeStats.length ? activeStats : stats).map(([label, value]) => `<div class="${value === 0 || value === '—' ? 'is-zero' : ''}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
+        ${activeStats.length && zeroStats.length ? `<p class="team-zero-stats">${zeroStats.map(([label, value]) => `${label} ${value}`).join(' · ')}</p>` : ''}
         ${s.loose.length ? `<p class="team-scope-note">${s.loose.length} 局未归入团体场次，可在对应轮次查看。</p>` : ''}`);
       const snapshots = data.team_competition?.standings || [];
       const phases = [...new Set(snapshots.map(r => r.phase))].sort((a, b) => Number(b === 'regular') - Number(a === 'regular'));

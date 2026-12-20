@@ -251,7 +251,7 @@
 }
 
 .sgf-stone-dot.black {
-  border: 1px solid var(--stone-black-stroke);
+  border: 1px solid var(--stone-marker-stroke);
   background: var(--sgf-stone-dot-black-bg);
   box-shadow: var(--sgf-stone-dot-black-shadow);
 }
@@ -435,13 +435,13 @@
   fill: var(--board-line-local);
   font-family: var(--font-ui);
   font-size: 1.75px;
-  font-weight: 550;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-anchor: middle;
   dominant-baseline: central;
   opacity: .92;
 }
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .sgf-coord { font-size: 1.95px; }
 }
 .sgf-stone { filter: url(#sgfStoneShadow); }
@@ -603,6 +603,14 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.sgf-captures {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .sgf-progress-track {
@@ -1189,9 +1197,14 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
    6. 试下研究与按落点查找
    ========================================================================== */
 
-.btn-trial,
+.btn-trial:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
 .sgf-trial-btn-exit {
   border-color: var(--research-fill);
+  background: var(--research-bg);
   color: var(--research-fill);
   font-weight: 600;
 }
@@ -1215,7 +1228,7 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
   min-height: 1.5em;
   line-height: 1.5;
 }
-@media (max-width: 899px), (max-height: 500px) {
+@media (width < 900px), (max-height: 500px) {
   .sgf-trial-banner .sgf-trial-btn-exit { display: none; }
 }
 
@@ -1503,15 +1516,11 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
   }
 
   .sgf-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(20rem, 24vw, 22.5rem);
+    display: flex;
+    flex-direction: column;
     gap: var(--space-3);
     min-height: 0;
     overflow: hidden;
-  }
-
-  .match-dialog.sgf-sidebar-collapsed .sgf-layout {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .match-dialog.sgf-sidebar-collapsed .sgf-side-slot {
@@ -1520,6 +1529,7 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
 
   .sgf-side-slot {
     display: flex;
+    flex: 0 0 clamp(14rem, 26dvh, 26rem);
     flex-direction: column;
     min-width: 0;
     min-height: 0;
@@ -1560,7 +1570,36 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
   }
 }
 
-@media (min-width: 1120px) and (min-height: 501px) {
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 501px) {
+  .sgf-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 24vw, 22.5rem);
+  }
+
+  .match-dialog.sgf-sidebar-collapsed .sgf-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sgf-side-slot {
+    flex: auto;
+  }
+}
+
+body[data-theme="dark"] .sgf-control-group--nav .btn:disabled {
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+  opacity: .65;
+}
+
+@media (orientation: portrait) and (width > 760px) {
+  .sgf-controls { flex-wrap: wrap; }
+  .sgf-desktop-deck-tools { display: inline-flex; }
+  .sgf-desktop-deck-tools .sgf-number-group { display: inline-flex; }
+}
+@media (orientation: portrait) and (760px < width < 900px) {
+  .sgf-desktop-deck-tools [data-sgf-open-layer] { display: none; }
+}
+@media (min-width: 1150px) and (min-height: 501px) {
   .sgf-desktop-deck-tools .sgf-number-group {
     display: inline-flex;
   }

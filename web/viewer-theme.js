@@ -257,7 +257,7 @@
   'use strict';
 
   const WIDTH_KEY = 'go_viewer_ui_width_v1';
-  const MIN_WIDTH = 60;
+  const MIN_WIDTH = 40;
   const MAX_WIDTH = 100;
   const DEFAULT_WIDTH = 70;
   let currentWidth = null;

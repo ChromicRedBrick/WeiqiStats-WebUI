@@ -60,7 +60,9 @@
 
 .opponents-controls label { display: flex; align-items: center; gap: .5rem; }
 .opponents-controls label:first-child { flex: 1 1 16rem; }
-.opponents-controls input[type="search"] { width: 100%; min-width: 0; }
+.opponents-controls label:first-child > span { white-space: nowrap; flex-shrink: 0; }
+.opponents-controls input[type="search"] { flex: 1; min-width: 0; }
+.opponents-outcomes:empty::after { content: '—'; }
 .opponents-controls :is(input[type="search"], select) {
   height: 1.75rem;
   padding: .18rem .45rem;
@@ -92,13 +94,14 @@
 }
 
 .opponents-table :is(th, td) { padding: .6rem .75rem; }
-.opponents-table thead { background: var(--bg-tertiary); color: var(--text-secondary); }
+.opponents-table thead { background: var(--table-head-bg); color: var(--text-main); }
 .opponents-table tbody tr { border-top: 1px solid var(--border-color); }
 .opponents-table tbody tr:hover { background: var(--bg-tertiary); }
 .opponents-table :is(th, td):nth-child(n+2):nth-child(-n+6) { text-align: right; white-space: nowrap; }
 .opponents-table :is(th, td):last-child { white-space: nowrap; }
 .opponents-table tbody th { font-weight: 600; }
-.opponents-table a { color: var(--accent); text-underline-offset: .18em; }
+.opponents-table a { color: var(--text-main); text-decoration: none; text-underline-offset: .18em; }
+.opponents-table a:hover, .opponents-table a:focus-visible { color: var(--accent); text-decoration: underline; }
 .opponents-name { display: flex; align-items: center; gap: .45rem; }
 .opponents-name small { display: block; color: var(--text-muted); font-weight: 400; }
 .opponents-outcomes { color: var(--text-secondary); font-size: var(--text-sm); }
@@ -112,6 +115,6 @@
     background: var(--bg-secondary);
     border-right: 1px solid var(--border-color);
   }
-  .opponents-table thead th:first-child { background: var(--bg-tertiary); }
+  .opponents-table thead th:first-child { background: var(--table-head-bg); }
 }
 } /* end @layer page */

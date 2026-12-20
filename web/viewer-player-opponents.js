@@ -88,7 +88,7 @@
       <td role="cell" data-mobile-label="胜">${formatNumber.format(opponent.a_wins)}</td>
       <td role="cell" data-mobile-label="负">${formatNumber.format(opponent.b_wins)}</td>
       <td role="cell" data-mobile-label="胜率">${formatRate(opponent.a_win_rate)}</td>
-      <td role="cell" class="opponents-outcomes">${notes.join('') || '—'}</td>
+      <td role="cell" class="opponents-outcomes">${notes.join('')}</td>
       <td role="cell">${E(opponent.last_date_label || '—')}</td>
     </tr>`;
   }
@@ -162,7 +162,9 @@
       if (includeUnofficial !== unofficial.checked) page = 1;
       includeUnofficial = unofficial.checked;
       profile.href = `player.html?id=${encodeURIComponent(playerId)}${includeUnofficial ? '' : '&include_unofficial=0'}#h2h`;
+      profile.textContent = payload.player.name_zh || playerId;
       profile.hidden = false;
+      $('ProfileSep').hidden = false;
       items = payload.items.map(item => ({...item, searchText: [item.id, item.name_zh,
         item.name_native, item.romanized, ...(item.aliases || [])].map(normalize).join('\n')}));
       if (showAll !== loadAll) page = 1;

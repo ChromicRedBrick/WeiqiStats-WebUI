@@ -77,10 +77,19 @@
   }
 
   function shouldCollapseSidebarForWidth() {
-    if (!isDesktopTwoCol()) return false;
+    if (!isDesktopTwoCol() || window.innerWidth <= window.innerHeight) return false;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const sidebarPx = Math.min(22.5 * rem, Math.max(20 * rem, window.innerWidth * 0.24));
     return (window.innerWidth - sidebarPx - 36) < 480;
+  }
+
+  function treeHasComments(tree) {
+    const nodes = tree?.nodes;
+    if (!nodes) return false;
+    for (const id of Object.keys(nodes)) {
+      if (nodes[id]?.comment && String(nodes[id].comment).trim()) return true;
+    }
+    return false;
   }
 
   function effectiveDesktopSidebarOpen() {
@@ -445,6 +454,7 @@
       data = tree && tree !== sgf.tree ? {...result, sgf: {...sgf, tree}} : result;
       nodeId = tree?.root || null;
       navigator = tree ? new engine.Navigator(sgf.board_size, tree, sgf.meta?.handicap) : null;
+      sidebarTab = treeHasComments(tree) ? 'comment' : 'info';
       loadedFor = id;
       renderShell();
       focusBoard();
@@ -565,7 +575,7 @@
         ${backBtnHtml}
         ${!compactOnly && sgf && !trialSession ? `<button id="sgfBtnTrial" class="btn btn-trial sgf-desktop-only" type="button" data-sgf-trial title="以当前局面进入试下研究">${svgIcon('trial')}<span>试下</span></button>` : ''}
         ${!compactOnly && sgf && trialSession ? `<button id="sgfBtnExitTrialHead" class="btn sgf-trial-btn-exit sgf-desktop-only" type="button" data-sgf-trial-exit title="退出试下研究并返回原谱">返回原谱</button>` : ''}
-        ${!compactOnly && sgf ? `<button id="sgfBtnToggleSidebar" class="btn sgf-desktop-only${sidebarOpenNow ? ' active' : ''}" type="button" data-sgf-toggle-sidebar aria-expanded="${sidebarOpenNow}" aria-controls="sgfInfoPanel" title="展开或收起右侧栏">${svgIcon('sidebar')}<span>${sidebarOpenNow ? '收起侧栏' : '展开侧栏'}</span></button>` : ''}
+        ${!compactOnly && sgf ? `<button id="sgfBtnToggleSidebar" class="btn sgf-desktop-only${sidebarOpenNow ? ' active' : ''}" type="button" data-sgf-toggle-sidebar aria-expanded="${sidebarOpenNow}" aria-controls="sgfInfoPanel" title="展开或收起棋谱信息">${svgIcon('sidebar')}<span>${sidebarOpenNow ? '收起信息' : '展开信息'}</span></button>` : ''}
         ${!compactOnly && sgf ? `<button id="sgfBtnMoreHead" class="btn sgf-desktop-only${activeOverlay === 'more' ? ' active' : ''}" type="button" data-sgf-open-layer="more" aria-expanded="${activeOverlay === 'more'}" title="更多操作">${svgIcon('more')}<span>更多</span></button>` : ''}
         ${!compactOnly && sgf ? `<button id="sgfBtnInfoMobile" class="btn sgf-icon-btn sgf-mobile-only${activeOverlay === 'info-drawer' ? ' active' : ''}" type="button" data-sgf-open-layer="info-drawer" aria-label="棋谱资料" aria-expanded="${activeOverlay === 'info-drawer'}" title="棋谱资料">${svgIcon('info')}</button>` : ''}
         ${!isPublicMode() && !compactOnly && !sgf && editable ? `<button class="btn btn-gold" type="button" data-sgf-import>导入 SGF</button>` : ''}
@@ -588,8 +598,10 @@
       <span${mismatches.some(m => m.field === 'result') ? ' class="sgf-result-value"' : ''}>元数据差异：${E(mismatches.map(m => m.message).join('；'))}</span>
     </div>` : '';
 
+    const moves = sgf.stats?.main_line_moves ?? sgf.tree?.mainline?.filter(id => sgf.tree.nodes?.[id]?.move).length;
+    const brief = [sgf.board_size && `${sgf.board_size} 路`, moves != null && `${moves} 手`].filter(Boolean).join(' · ');
     return `${diffHtml}<details class="sgf-tech-details" id="sgfTechDetails">
-      <summary><span>棋谱详情</span></summary>
+      <summary><span>棋谱详情</span><span>${E(brief)}</span></summary>
       <div class="sgf-tech-body">
         <div class="sgf-tech-group">
           <h5>对局与规则</h5>
@@ -599,7 +611,7 @@
             <div><dt>赛果</dt><dd class="sgf-meta-result">${E(ctx.resultStr || '—')}</dd></div>
             <div><dt>执色来源</dt><dd>${E(colorOrigin)}</dd></div>
             <div><dt>棋盘路数</dt><dd>${E(sgf.board_size)} 路</dd></div>
-            <div><dt>主线手数</dt><dd>${E(sgf.stats?.main_line_moves || 0)} 手</dd></div>
+            <div><dt>主线手数</dt><dd>${moves == null ? '—' : `${E(moves)} 手`}</dd></div>
             <div><dt>比赛规则</dt><dd>${E(meta.rules || '—')}</dd></div>
             <div><dt>贴目</dt><dd>${E(meta.komi ?? '—')}</dd></div>
             <div><dt>让子</dt><dd>${E(meta.handicap ?? '—')}</dd></div>
@@ -783,6 +795,7 @@
               <span class="sgf-spoiler-move-prefix">第 </span><strong id="sgfProgressCurrent">0</strong><span class="sgf-spoiler-move-suffix"> 手</span><span id="sgfProgressTotalWrap"> / <span id="sgfProgressTotal">0</span></span>
             </button>
             <span class="sgf-move-brief" id="sgfMoveBrief">开局</span>
+            <span class="sgf-captures" id="sgfCaptures" aria-label="双方提子数">提子 黑 0 / 白 0</span>
           </div>
           <div class="sgf-progress-track">
             <input type="range" id="sgfProgressBar" class="sgf-progress-slider" min="0" max="0" value="0" step="1" aria-label="棋谱手数进度条">
@@ -925,7 +938,7 @@
       toggleBtn.classList.toggle('active', sidebarOpen);
       toggleBtn.setAttribute('aria-expanded', String(sidebarOpen));
       const span = toggleBtn.querySelector('span');
-      if (span) span.textContent = sidebarOpen ? '收起侧栏' : '展开侧栏';
+      if (span) span.textContent = sidebarOpen ? '收起信息' : '展开信息';
     }
   }
 
@@ -2035,6 +2048,12 @@
     const moveBrief = panel.querySelector('#sgfMoveBrief');
     if (moveBrief) {
       moveBrief.textContent = !bounds.isMainline ? `${moveCoordText} · 分支` : moveCoordText;
+    }
+    const capturesEl = panel.querySelector('#sgfCaptures');
+    if (capturesEl) {
+      const bCap = state.captures?.B || 0;
+      const wCap = state.captures?.W || 0;
+      capturesEl.textContent = `提子 黑 ${bCap} / 白 ${wCap}`;
     }
 
     const heading = panel.querySelector('#sgfCurrentHeading');

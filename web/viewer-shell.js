@@ -283,7 +283,7 @@
     </div>
     <div class="command-search">
       ${window.GoViewerIcons.svg('search')}
-      <input id="commandInput" type="text" role="combobox" aria-label="搜索命令、棋手、赛事或对局" aria-autocomplete="list" aria-expanded="true" aria-controls="commandList" aria-activedescendant="" placeholder="搜棋手、赛事、对局，或输入快捷操作…" autocomplete="off" spellcheck="false">
+      <input id="commandInput" type="text" role="combobox" aria-label="搜索命令、棋手、赛事或对局" aria-autocomplete="list" aria-expanded="true" aria-controls="commandList" aria-activedescendant="" placeholder="搜棋手、赛事、对局，或“棋手A 棋手B”查交锋…" autocomplete="off" spellcheck="false">
     </div>
     <div class="command-list" id="commandList" role="listbox" aria-label="搜索结果与快捷操作"></div>
     <div class="command-foot">
@@ -301,8 +301,12 @@
     if (!dialog || !input || !list || !trigger) return;
     let items = [], active = -1, lastFocus = null, explicitSelection = false, enterQuery = null, composing = false;
     let exactPlayerId = null;
-    let remoteQuery = '', remotePlayersConfirmed = false, remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
+    let remoteQuery = '', remotePlayersConfirmed = false, remotePairPlayers = new Map(), remotePairConfirmed = false, remoteSearchFailed = false;
+    let remoteMatches = [], remotePlayers = [], remoteEditions = [], remoteTimer = 0, remoteToken = 0;
+    let pendingRemoteSearch = null, remoteController = null, remoteContextPending = false;
+    let localMatcher = null;
     const standalone = !document.getElementById('mainView');
+    const searchQuery = value => normalize(value).trim().replace(/\s+/g, ' ');
     const spoilerHidden = () => window.GoViewerSpoiler?.isHidden?.() || document.body.dataset.spoiler === 'hidden';
     const safeEditionMatch = M.editionIdentityMatch;
     const settingsCommand = {
@@ -396,24 +400,104 @@
       return haystack.includes(query);
     }
 
-    function playerFields(player) {
-      return [player.name_zh, player.name_native, M.nativePlayerDisplayName(player), player.name_romanized, player.romanized,
-        M.romanizedDisplayName(player.name_romanized || player.romanized),
-        player.matched_alias, ...(Array.isArray(player.aliases) ? player.aliases : [])]
-        .filter(Boolean).map(value => normalize(value).trim());
+    function playerScore(player, query, currentAliases = aliases) {
+      return M.playerSearchScore(player, query, currentAliases);
     }
 
-    function playerScore(player, query) {
-      const fields = playerFields(player);
-      const pinyin = M.pinyinQueryKey(query);
-      if (fields.includes(query) || (pinyin && player.name_pinyin === pinyin)) return 0;
-      if (pinyin && player.name_pinyin?.startsWith(pinyin)) return 1;
-      if (fields.some(value => value.startsWith(query))) return 1;
-      return 2;
+    function headToHeadHref(playerA, playerB) {
+      const url = 'head-to-head.html?' + new URLSearchParams({a: playerA.id, b: playerB.id});
+      return window.GoViewerSpoiler?.href ? window.GoViewerSpoiler.href(url) : url;
+    }
+
+    function headToHeadSideDetail(player, disambiguate) {
+      const rawRegion = player?.nationality ? flags.info(player.nationality).name : '';
+      const region = rawRegion && rawRegion !== '—' ? rawRegion : '';
+      const kiin = player?.default_kiin ? String(player.default_kiin).trim() : '';
+      const parts = [];
+      if (region) parts.push(region);
+      if (kiin && kiin !== region && (disambiguate || !region)) parts.push(kiin);
+      if (disambiguate) {
+        parts.push(...M.supplementaryPlayerNames(player));
+        const birth = String(player.birth_date || '').trim();
+        if (/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(birth)) parts.push(`${birth} 生`);
+      }
+      return parts.join('·');
+    }
+
+    function headToHeadDetails(players) {
+      const byName = new Map();
+      for (const player of players) {
+        const name = player.name_zh || player.id;
+        if (!byName.has(name)) byName.set(name, new Map());
+        byName.get(name).set(player.id, player);
+      }
+      const details = new Map();
+      for (const group of byName.values()) {
+        const entries = [...group.values()].map(player => [player.id, headToHeadSideDetail(player, group.size > 1)]);
+        for (const [id, detail] of entries) {
+          const collision = entries.some(([other, text]) => other !== id && text === detail);
+          details.set(id, {
+            text: collision ? [detail, `编号 ${id}`].filter(Boolean).join('·') : detail,
+            disambiguate: group.size > 1,
+          });
+        }
+      }
+      return details;
+    }
+
+    function headToHeadMeta(detailA, detailB) {
+      if (!detailA && !detailB) return '查看双方交锋';
+      return `${detailA || '—'} / ${detailB || '—'} · 查看双方交锋`;
+    }
+
+    function mergePlayers(...lists) {
+      const players = new Map();
+      for (const list of lists) for (const player of Array.isArray(list) ? list : []) {
+        if (player?.id) players.set(player.id, {...players.get(player.id), ...player});
+      }
+      return [...players.values()];
+    }
+
+    function playerResponseOk(result) {
+      return result?.status === 'fulfilled' && Array.isArray(result.value?.items);
+    }
+
+    function playerResponseComplete(result, limit) {
+      if (!playerResponseOk(result)) return false;
+      const {items, total} = result.value;
+      return Number.isFinite(total) ? total <= items.length : items.length < limit;
+    }
+
+    function cancelRemoteSearch() {
+      clearTimeout(remoteTimer);
+      pendingRemoteSearch = null;
+      remoteController?.abort();
+      remoteController = null;
+      remoteToken += 1;
+      if (remoteContextPending) remoteQuery = '';
+      remoteContextPending = false;
+    }
+
+    function startPendingSearch() {
+      if (!pendingRemoteSearch) return;
+      clearTimeout(remoteTimer);
+      const start = pendingRemoteSearch;
+      pendingRemoteSearch = null;
+      start();
+    }
+
+    function matchLocalPlayers(players, currentAliases) {
+      if (!players.length) return () => [];
+      if (!localMatcher || localMatcher.players !== players || localMatcher.length !== players.length
+          || localMatcher.first !== players[0] || localMatcher.ids !== currentAliases.ids || localMatcher.names !== currentAliases.names) {
+        localMatcher = {players, length: players.length, first: players[0], ids: currentAliases.ids, names: currentAliases.names,
+          find: M.createPlayerQueryMatcher(players, currentAliases)};
+      }
+      return localMatcher.find;
     }
 
     function collect(query) {
-      const q = normalize(query).trim();
+      const q = searchQuery(query);
       const groups = [];
       exactPlayerId = null;
       const definitions = commandDefinitions().filter(item => matchesCommand(item, q));
@@ -430,14 +514,41 @@
           ids: window.PLAYER_ID_ALIASES || aliases.ids || {},
           names: window.PLAYER_NAME_ALIASES || aliases.names || {},
         };
-        const currentPlayers = [...new Map([
-          ...localPlayers.filter(p => M.matchesPlayerQuery(p, q, currentAliases)),
-          ...(remoteQuery === q ? remotePlayers : []),
-        ].filter(p => p?.id).map(p => [p.id, p])).values()];
-        const exactPlayers = currentPlayers.filter(player => playerScore(player, q) === 0);
+        const localCandidates = matchLocalPlayers(localPlayers, currentAliases);
+        const currentPlayers = mergePlayers(localCandidates(q),
+          remoteQuery === q ? remotePlayers : []);
+        const exactPlayers = currentPlayers.filter(player => playerScore(player, q, currentAliases) === 0);
         if (exactPlayers.length === 1) exactPlayerId = exactPlayers[0].id;
+        const pairMatches = M.resolveHeadToHeadPairs(
+          q,
+          term => mergePlayers(localCandidates(term),
+            remoteQuery === q ? (remotePairPlayers.get(term) || []) : []),
+          {hasFullPlayerMatch: currentPlayers.length > 0, exactFullPlayerCount: exactPlayers.length, aliases: currentAliases, limit: 6}
+        );
+        if (pairMatches.length) {
+          const detailsA = headToHeadDetails(pairMatches.map(pair => pair.playerA));
+          const detailsB = headToHeadDetails(pairMatches.map(pair => pair.playerB));
+          const matchedHeadToHead = pairMatches.map(pair => {
+            const nameA = pair.playerA.name_zh || pair.playerA.id;
+            const nameB = pair.playerB.name_zh || pair.playerB.id;
+            const detailA = detailsA.get(pair.playerA.id), detailB = detailsB.get(pair.playerB.id);
+            return {
+              kind: 'head-to-head',
+              label: `${nameA} 对 ${nameB}`,
+              playerAId: pair.playerA.id,
+              playerBId: pair.playerB.id,
+              exact: pair.exact && (!window.GoStatsDataClient || (remoteQuery === q && remotePairConfirmed)),
+              meta: headToHeadMeta(detailA.text, detailB.text),
+              disambiguate: detailA.disambiguate || detailB.disambiguate,
+              badge: '对手交锋',
+              icon: 'users',
+              run: () => { location.href = headToHeadHref(pair.playerA, pair.playerB); }
+            };
+          });
+          groups.push({key: 'head-to-head', label: '对手交锋', items: matchedHeadToHead});
+        }
         const matchedPlayers = currentPlayers
-          .map(player => ({player, score: playerScore(player, q)}))
+          .map(player => ({player, score: playerScore(player, q, currentAliases)}))
           .sort((a, b) => a.score - b.score || String(a.player.name_zh || '').localeCompare(String(b.player.name_zh || ''), 'zh-CN'))
           .slice(0, 6)
           .map(({player}) => ({
@@ -525,27 +636,94 @@
         if (matchedMatches.length) groups.push({key: 'matches', label: '对局', items: matchedMatches});
 
         const dataClient = window.GoStatsDataClient;
-        if (dataClient && (typeof dataClient.search === 'function' || typeof dataClient.catalogSearch === 'function') && remoteQuery !== q) {
-          clearTimeout(remoteTimer);
-          const token = ++remoteToken;
-          remoteTimer = setTimeout(async () => {
-            const term = query.trim().slice(0, 40);
+        if (dataClient && (typeof dataClient.search === 'function' || typeof dataClient.catalogSearch === 'function' || typeof dataClient.searchPlayers === 'function' || typeof dataClient.searchComparePlayers === 'function') && remoteQuery !== q) {
+          cancelRemoteSearch();
+          const token = remoteToken;
+          const sideSplits = M.parseHeadToHeadQuery(query, {preserveCase: true});
+          const sideTerms = [...new Set(sideSplits.flat())];
+          const searchSide = typeof dataClient.searchComparePlayers === 'function'
+            ? dataClient.searchComparePlayers.bind(dataClient)
+            : typeof dataClient.searchPlayers === 'function'
+              ? dataClient.searchPlayers.bind(dataClient)
+              : null;
+          const candidateLimit = 50;
+          const pairSearch = sideTerms.length > 0 && Boolean(searchSide);
+          pendingRemoteSearch = async () => {
+            const term = Array.from(String(query).normalize('NFKC').trim().replace(/\s+/g, ' ')).slice(0, 40).join('');
+            const controller = new AbortController();
+            remoteController = controller;
+            remoteContextPending = true;
+            const options = {signal: controller.signal};
+            const loadContext = () => Promise.allSettled([
+              !hideContext && typeof dataClient.search === 'function'
+                ? dataClient.search({q: term, page: 1, page_size: 6, sort: 'date_desc'}, options)
+                : Promise.resolve({items: []}),
+              typeof dataClient.catalogSearch === 'function'
+                ? dataClient.catalogSearch(term, 6, options)
+                : Promise.resolve({editions: [], items: []}),
+            ]);
+            const updateResults = () => {
+              if (!dialog.open || token !== remoteToken || searchQuery(input.value) !== q) return;
+              render(input.value);
+              if (enterQuery === q) {
+                enterQuery = null;
+                submit(false);
+              }
+            };
             try {
-              const reqMatches = !hideContext && typeof dataClient.search === 'function'
-                ? dataClient.search({q: term, page: 1, page_size: 6, sort: 'date_desc'})
-                : Promise.resolve({items: []});
-              const reqPlayers = typeof dataClient.searchPlayers === 'function'
-                ? dataClient.searchPlayers(term, 20)
-                : Promise.resolve({items: []});
-              const reqCatalog = typeof dataClient.catalogSearch === 'function'
-                ? dataClient.catalogSearch(term, 6)
-                : Promise.resolve({editions: [], items: []});
-              const [matches, players, catalog] = await Promise.allSettled([reqMatches, reqPlayers, reqCatalog]);
+              // 明确按回车查交锋时，先核对身份；普通搜索及浏览候选仍并行读取赛事、对局。
+              let contextTask = pairSearch && enterQuery === q ? null : loadContext();
+              let fullIdentity, pairResults;
+              if (pairSearch) {
+                const terms = [term, ...sideTerms];
+                const results = typeof dataClient.searchComparePlayerTerms === 'function'
+                  ? await dataClient.searchComparePlayerTerms(terms, candidateLimit, options)
+                  : await Promise.allSettled(terms.map(value => searchSide(value, candidateLimit, options)));
+                [fullIdentity, ...pairResults] = results;
+              } else {
+                [fullIdentity] = await Promise.allSettled([typeof dataClient.searchPlayers === 'function'
+                  ? dataClient.searchPlayers(term, 20, options) : Promise.resolve({items: []})]);
+                pairResults = [];
+              }
               if (token !== remoteToken) return;
               remoteQuery = q;
+              remoteMatches = [];
+              remoteEditions = [];
+              const fullSearchSucceeded = playerResponseOk(fullIdentity);
+              const fullIdentityComplete = playerResponseComplete(fullIdentity, pairSearch ? candidateLimit : 20);
+              remotePlayersConfirmed = fullSearchSucceeded && (!sideTerms.length || fullIdentityComplete);
+              remotePlayers = fullIdentity?.value?.items || [];
+              const nextPairPlayers = new Map();
+              const completeTerms = new Set();
+              for (let i = 0; i < sideTerms.length; i += 1) {
+                const key = normalize(sideTerms[i]);
+                if (playerResponseOk(pairResults[i])) {
+                  nextPairPlayers.set(key, pairResults[i].value.items);
+                }
+                if (playerResponseComplete(pairResults[i], candidateLimit)) completeTerms.add(key);
+              }
+              remotePairPlayers = nextPairPlayers;
+              const sidesConfirmed = pairResults.length === sideTerms.length && pairResults.every(playerResponseOk);
+              remoteSearchFailed = !fullSearchSucceeded || !sidesConfirmed;
+              const noExactPlayer = term => {
+                const candidates = mergePlayers(localCandidates(term), nextPairPlayers.get(term) || []);
+                return candidates.every(p => playerScore(p, term, currentAliases) !== 0);
+              };
+              // 一个切分已确定有一侧没有精确姓名时，另一侧即使返回满页也不会产生精确配对。
+              const splitsComplete = sideSplits.every(parts => {
+                const [left, right] = parts.map(normalize);
+                return (completeTerms.has(left) && completeTerms.has(right))
+                  || (completeTerms.has(left) && noExactPlayer(left))
+                  || (completeTerms.has(right) && noExactPlayer(right));
+              });
+              remotePairConfirmed = remotePlayersConfirmed && sideTerms.length > 0 && sidesConfirmed
+                && splitsComplete;
+              updateResults();
+              if (token !== remoteToken) return;
+              contextTask ||= loadContext();
+              const [matches, catalog] = await contextTask;
+              if (token !== remoteToken) return;
               remoteMatches = matches.value?.items || [];
-              remotePlayersConfirmed = players.status === 'fulfilled';
-              remotePlayers = players.value?.items || [];
               const cat = catalog.value || {};
               const eds = Array.isArray(cat.editions) && cat.editions.length ? cat.editions : [];
               remoteEditions = eds.length ? eds : (cat.items || [])
@@ -561,17 +739,27 @@
                   seq: 0,
                 } : it)
                 .filter(it => it && it.id && it.kind !== 'tournament');
-              if (dialog.open && normalize(input.value).trim() === q) {
-                render(input.value);
-                if (enterQuery === q) {
-                  enterQuery = null;
-                  submit();
-                }
-              }
+              remoteContextPending = false;
+              remoteController = null;
+              updateResults();
             } catch (_) {
-              if (token === remoteToken) { remoteQuery = q; enterQuery = null; }
+              if (token === remoteToken) {
+                remoteQuery = q;
+                remoteMatches = [];
+                remoteEditions = [];
+                remotePlayers = [];
+                remotePlayersConfirmed = false;
+                remotePairPlayers = new Map();
+                remotePairConfirmed = false;
+                remoteSearchFailed = true;
+                remoteContextPending = false;
+                remoteController = null;
+                enterQuery = null;
+                if (dialog.open && searchQuery(input.value) === q) render(input.value);
+              }
             }
-          }, 120);
+          };
+          remoteTimer = setTimeout(startPendingSearch, 120);
         }
       }
 
@@ -605,7 +793,7 @@
     function render(query) {
       const selected = explicitSelection ? items[active] : null;
       const groups = collect(query);
-      const order = ['nav', 'players', 'editions', 'matches', 'studies', 'view'];
+      const order = ['nav', 'head-to-head', 'players', 'editions', 'matches', 'studies', 'view'];
       groups.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
       items = [];
       let index = 0;
@@ -617,7 +805,7 @@
           item.domId = `command-option-${index}`;
           item.index = index;
           items.push(item);
-          markup += `<div class="command-option" role="option" id="${item.domId}" tabindex="-1" data-command-index="${index}" aria-selected="false">` +
+          markup += `<div class="command-option${item.disambiguate ? ' command-option-disambiguated' : ''}" role="option" id="${item.domId}" tabindex="-1" data-command-index="${index}" aria-selected="false">` +
             `<span class="command-option-icon" aria-hidden="true">${iconHtml(item)}</span>` +
             `<span class="command-option-text"><span class="command-option-label">${text(item.label)}</span>` +
             `${item.meta ? `<span class="command-option-meta">${text(item.meta)}</span>` : ''}</span>` +
@@ -627,22 +815,42 @@
         markup += '</div>';
       }
       list.innerHTML = markup || '<div class="command-empty"><strong>没有匹配的结果</strong><p>试试姓名、赛事简称、年份，或输入“研究”“待核”“设置”。</p></div>';
-      if (count) count.textContent = `${items.length} 项`;
-      const selectedIndex = selected ? items.findIndex(item => item.kind === selected.kind && item.label === selected.label && item.meta === selected.meta) : -1;
+      if (count) count.textContent = remoteQuery === searchQuery(query) && remoteSearchFailed ? '部分搜索失败，按 Enter 重试' : `${items.length} 项`;
+      const selectedIndex = selected ? items.findIndex(item => {
+        if (item.kind !== selected.kind) return false;
+        if (item.kind === 'head-to-head') return item.playerAId === selected.playerAId && item.playerBId === selected.playerBId;
+        if (item.kind === 'player') return item.playerId === selected.playerId;
+        return item.label === selected.label && item.meta === selected.meta;
+      }) : -1;
       explicitSelection = selectedIndex >= 0;
+      const exactHeadToHead = items.filter(item => item.kind === 'head-to-head' && item.exact);
       const exactPlayers = items.filter(item => item.kind === 'player' && item.exact);
-      active = selectedIndex >= 0 ? selectedIndex : exactPlayers.length === 1 ? items.indexOf(exactPlayers[0]) : items.length ? 0 : -1;
+      active = selectedIndex >= 0
+        ? selectedIndex
+        : exactHeadToHead.length === 1
+          ? items.indexOf(exactHeadToHead[0])
+          : exactPlayers.length === 1
+            ? items.indexOf(exactPlayers[0])
+            : items.length ? 0 : -1;
       setActive(active, false);
     }
 
-    window.addEventListener('go:spoiler-changed', () => {
-      clearTimeout(remoteTimer);
-      ++remoteToken;
+    function invalidateSearch() {
+      cancelRemoteSearch();
+      localMatcher = null;
       remoteQuery = '';
+      remotePlayers = [];
+      remotePlayersConfirmed = false;
+      remotePairPlayers = new Map();
+      remotePairConfirmed = false;
+      remoteSearchFailed = false;
       remoteMatches = [];
       remoteEditions = [];
       if (dialog.open) render(input.value);
-    });
+    }
+    window.addEventListener('go:spoiler-changed', invalidateSearch);
+    window.addEventListener('go-stats:version-changed', invalidateSearch);
+    window.addEventListener('go:edition-changed', invalidateSearch);
 
     function setActive(next, scroll = true) {
       if (!items.length) {
@@ -671,9 +879,13 @@
     function close(restore = true) {
       if (!dialog.open) return;
       dialog.close();
-      clearTimeout(remoteTimer);
-      remoteToken += 1;
+      cancelRemoteSearch();
+      localMatcher = null;
       enterQuery = null;
+      if (remoteSearchFailed) {
+        remoteQuery = '';
+        remoteSearchFailed = false;
+      }
       if (restore && lastFocus instanceof HTMLElement && lastFocus.isConnected) {
         lastFocus.focus({preventScroll: true});
       }
@@ -700,8 +912,8 @@
       try { item.run(); } catch (error) { console.error('命令执行失败', error); }
     }
 
-    function submit() {
-      const q = normalize(input.value).trim();
+    function submit(retry = true) {
+      const q = searchQuery(input.value);
       if (explicitSelection || !q) {
         if (active >= 0) execute(items[active]);
         return;
@@ -709,19 +921,33 @@
       if (window.GoStatsDataClient && remoteQuery !== q) {
         enterQuery = q;
         if (count) count.textContent = '正在搜索…';
+        startPendingSearch();
         return;
       }
+      const exactHeadToHead = items.filter(item => item.kind === 'head-to-head' && item.exact);
       const exact = items.filter(item => item.kind === 'player' && item.exact);
       const choices = items.filter(item => item.kind !== 'all-matches');
-      if (exact.length === 1 && (!window.GoStatsDataClient || remotePlayersConfirmed)) execute(exact[0]);
-      else if (choices.length === 1 && choices[0].kind === 'command') execute(choices[0]);
-      else if (count && choices.length) count.textContent = '请先选择一项';
+      if (exactHeadToHead.length === 1 && (!window.GoStatsDataClient || remotePairConfirmed)) execute(exactHeadToHead[0]);
+      else if (exact.length === 1 && (!window.GoStatsDataClient || remotePlayersConfirmed)) execute(exact[0]);
+      else if (remoteContextPending) {
+        enterQuery = q;
+        if (count) count.textContent = '正在搜索…';
+      } else if (choices.length === 1 && choices[0].kind === 'command') execute(choices[0]);
+      else if (remoteSearchFailed) {
+        if (retry) {
+          remoteQuery = '';
+          remoteSearchFailed = false;
+          render(input.value);
+          enterQuery = q;
+          if (count) count.textContent = '正在搜索…';
+          startPendingSearch();
+        } else if (count) count.textContent = '部分搜索失败，按 Enter 重试';
+      } else if (count && choices.length) count.textContent = '请先选择一项';
     }
     const refresh = () => {
       explicitSelection = false;
       enterQuery = null;
-      remoteToken += 1;
-      clearTimeout(remoteTimer);
+      cancelRemoteSearch();
       render(input.value);
     };
     input.addEventListener('compositionstart', () => { composing = true; enterQuery = null; });
@@ -822,7 +1048,7 @@
           <div class="ui-settings-row ui-settings-row--width">
             <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
             <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
+              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="40" max="100" step="1" value="70" aria-label="横向宽度">
               <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
               <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
             </div>

@@ -234,7 +234,7 @@
               <label><span>每页</span><select id="gamesPageSize"><option value="25">25 局</option><option value="50">50 局</option><option value="100">100 局</option></select></label>
             </div>
           </details>
-          <button type="button" class="btn btn-small" id="gamesResetFilters" hidden>重置筛选</button>
+          <button type="button" class="btn btn-small" id="gamesResetFilters" hidden>重置</button>
           ${publicMode ? '' : '<button type="button" class="btn btn-small" id="btnExportGamesCsv" title="导出当前页筛选结果为 CSV" disabled>导出本页 CSV</button>'}
         </div>
         <div class="player-games-active-pills" id="gamesActivePills" hidden></div>
@@ -1152,6 +1152,9 @@
     attachIntervalStats(container, years);
     const chartWrap = container.querySelector('.career-annual-chart-wrap');
     const scrollEl = container.querySelector('.career-annual-scroll');
+    if (scrollEl && scrollEl.scrollWidth > scrollEl.clientWidth) {
+      scrollEl.scrollLeft = scrollEl.scrollWidth;
+    }
     const tipEl = document.getElementById('careerAnnualTooltip');
     const detailEl = document.getElementById('careerYearDetail');
 
@@ -1556,19 +1559,29 @@
       if (!allTitles.length) {
         titlesEl.innerHTML = otherHonorsHtml;
       } else {
-        const regionLabel = (code, category) => {
-          if (code === 'CROSS') return '跨地区';
-          const short = {KOR: '韩', CHN: '中', JPN: '日', TPE: '台', TWN: '台'}[code];
-          if (short) return short;
-          const region = window.GoViewerFlags?.info(code);
-          if (region && region.name && region.name !== '—' && region.name !== code) return region.name;
-          return category === 'domestic' ? '地区待核' : '国';
+        const titleCategoryTag = g => {
+          if (g.isMajor) return {label: '世赛', title: '世界大赛'};
+          const code = String(g.region || '').toUpperCase();
+          if (g.category === 'domestic') {
+            const domesticMap = {CHN: '中国', JPN: '日本', KOR: '韩国', TPE: '中国台湾', TWN: '中国台湾'};
+            if (domesticMap[code]) return {label: domesticMap[code], title: domesticMap[code]};
+            const region = window.GoViewerFlags?.info(code);
+            const detail = code === 'CROSS' ? '跨地区'
+              : (region && region.name && region.name !== '—' && region.name !== code ? region.name : '');
+            return {label: '其他', title: detail || '其他'};
+          }
+          if (['world', 'intl', 'international'].includes(g.category) || code === 'INTL' || code === 'CROSS') {
+            return {label: '国际', title: code === 'CROSS' ? '跨地区国际赛事' : '其他国际赛事'};
+          }
+          return {label: '其他', title: '其他'};
         };
         const bucketOf = t => t.is_world_major ? 'world' : (t.category === 'domestic' ? 'domestic' : 'intl');
         const counts = {all: allTitles.length, world: 0, intl: 0, domestic: 0};
         for (const t of allTitles) counts[bucketOf(t)] += 1;
 
         let activeScope = 'all';
+        let titlesExpanded = false;
+        const TITLES_DEFAULT_LIMIT = 8;
         const renderTitlesLedger = () => {
           const filtered = activeScope === 'all' ? allTitles : allTitles.filter(t => bucketOf(t) === activeScope);
           const grouped = new Map();
@@ -1587,17 +1600,21 @@
             }
             grouped.get(key).items.push(t);
           }
-          const rowsHtml = [...grouped.values()]
-            .sort((a, b) => (b.isMajor - a.isMajor) || (b.items.length - a.items.length) || ((a.items[0]?.year || 0) - (b.items[0]?.year || 0)))
+          const sortedGroups = [...grouped.values()]
+            .sort((a, b) => (b.isMajor - a.isMajor) || (b.items.length - a.items.length) || ((a.items[0]?.year || 0) - (b.items[0]?.year || 0)));
+          const visibleGroups = titlesExpanded || sortedGroups.length <= TITLES_DEFAULT_LIMIT
+            ? sortedGroups
+            : sortedGroups.slice(0, TITLES_DEFAULT_LIMIT);
+          const rowsHtml = visibleGroups
             .map(g => {
-              const tagLabel = g.isMajor ? '世界' : regionLabel(g.region, g.category);
+              const tag = titleCategoryTag(g);
               const tagCls = g.isMajor ? ' is-major' : (g.category === 'domestic' ? ' is-dom' : ' is-intl');
               const yearsHtml = g.items.map(it =>
-                `<a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(it.edition_id)}" title="${E(`${g.fullName} ${it.edition_label}${it.finals_score ? `（${it.finals_score}）` : ''}`)}">${E(it.year_label || it.year)}</a>`
+                `<a class="title-year-link" href="tournaments.html?ed=${encodeURIComponent(it.edition_id)}" title="${E(`${g.fullName} ${it.edition_label}${M.displayFinalsScore(it) ? `（${it.finals_score}）` : ''}`)}">${E(it.year_label || it.year)}</a>`
               ).join('');
               return `<tr class="${g.isMajor ? 'is-major-row' : ''}">
                 <td class="titles-ledger-name" title="${E(g.fullName)}">${E(g.name)}</td>
-                <td class="titles-ledger-tag"><span class="titles-region-badge${tagCls}">${E(tagLabel)}</span></td>
+                <td class="titles-ledger-tag"><span class="titles-region-badge${tagCls}" title="${E(tag.title)}">${E(tag.label)}</span></td>
                 <td class="titles-ledger-count">${g.items.length}次</td>
                 <td class="titles-ledger-years">${yearsHtml}</td>
               </tr>`;
@@ -1620,6 +1637,9 @@
           if (counts.intl) summaryParts.push(`其他国际 ${counts.intl}`);
           if (counts.domestic) summaryParts.push(`国内 ${counts.domestic}`);
           const subText = summaryParts.length ? `（${summaryParts.join(' · ')}）` : '';
+          const moreBtnHtml = sortedGroups.length > TITLES_DEFAULT_LIMIT
+            ? `<div class="titles-ledger-more"><button type="button" class="btn btn-sm" id="btnToggleAllTitles">${titlesExpanded ? '收起列表' : `展开全部 ${sortedGroups.length} 项`}</button></div>`
+            : '';
 
           titlesEl.innerHTML = `<section class="player-page-titles">
             <div class="titles-ledger-head">
@@ -1631,12 +1651,18 @@
                 <tbody>${rowsHtml}</tbody>
               </table>
             </div>
+            ${moreBtnHtml}
           </section>${otherHonorsHtml}`;
           titlesEl.querySelectorAll('[data-title-scope]').forEach(btn => {
             btn.addEventListener('click', () => {
               activeScope = btn.dataset.titleScope || 'all';
+              titlesExpanded = false;
               renderTitlesLedger();
             });
+          });
+          titlesEl.querySelector('#btnToggleAllTitles')?.addEventListener('click', () => {
+            titlesExpanded = !titlesExpanded;
+            renderTitlesLedger();
           });
         };
         renderTitlesLedger();
@@ -3035,7 +3061,7 @@
         }
         const titleLinks = titles.map(r => {
           const meta = indexById.get(r.editionId);
-          return `<a href="tournaments.html?ed=${encodeURIComponent(meta.id)}"><strong>${E(meta.tournament_short)}</strong><span>${E(M.editionLabel(meta))} · ${E(M.editionYearLabel(meta))}年</span><small>${E(meta.finals_score || '')}</small></a>`;
+          return `<a href="tournaments.html?ed=${encodeURIComponent(meta.id)}"><strong>${E(meta.tournament_short)}</strong><span>${E(M.editionLabel(meta))} · ${E(M.editionYearLabel(meta))}年</span><small>${E(M.displayFinalsScore(meta))}</small></a>`;
         }).join('');
         const titlesEl = document.getElementById('playerCareerTitles');
         if (titlesEl && titleLinks) {
@@ -3319,12 +3345,14 @@
         <p class="player-page-meta">${metaLine}</p>
         ${affiliationLine ? `<p class="player-page-note">棋院沿革　${affiliationLine}</p>` : ''}
         ${!publicMode && player.profile_note ? `<p class="player-page-note player-page-profile-note">${E(player.profile_note)}</p>` : ''}
-        ${rankHistory ? `<details class="player-page-note"><summary>段位履历</summary><ul>${rankHistory}</ul></details>` : ''}`;
+        <div class="player-identity-actions" id="playerIdentityActions">
+          ${rankHistory ? `<details class="player-page-note"><summary>段位履历</summary><ul>${rankHistory}</ul></details>` : ''}
+        </div>`;
       if (player.id && !isPair) {
         const favorite = document.createElement('button');
         favorite.className = 'btn btn-small';
         window.GoFavorites.bind(favorite, window.GoFavorites.player(player.name_zh, player.id));
-        headEl.append(favorite);
+        (headEl.querySelector('#playerIdentityActions') || headEl).prepend(favorite);
       }
     }
     if (loadedOpponents.length) renderOpponentsList();
@@ -3456,7 +3484,7 @@
       setSearching(false);
       const rating = document.querySelector('#playerNavIdentity .player-nav-rating');
       if (rating && latestRatingSummary) rating.textContent = navRatingText(latestRatingSummary);
-      quickInput.placeholder = window.GoViewerUI.mobile.matches ? '切换棋手' : '切换棋手（按 / 聚焦）';
+      quickInput.placeholder = '切换棋手';
     };
     window.GoViewerUI.mobile.addEventListener('change', updateQuickPlaceholder);
     updateQuickPlaceholder();

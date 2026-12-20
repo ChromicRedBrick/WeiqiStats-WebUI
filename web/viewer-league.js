@@ -34,6 +34,7 @@
   }
   function outcome(game, player) {
     const pair = M.participants(game), winner = game.winner?.id || game.winner_id;
+    if (game.result_method === 'double_loss' && !winner) return {kind: 'loss', label: '双方判负'};
     if (M.isNoResult(game)) return {kind: 'no-result', label: M.matchResult(game)};
     if (M.isDraw(game)) return {kind: 'draw', label: M.matchResult(game)};
     if (game.match_status === 'bye' || game.result_method === 'bye' || game.result_type === '轮空') return {kind: 'bye', label: '轮空'};
@@ -99,6 +100,7 @@
       const entries = pairs.get([a.player.id, b.player.id].sort().join('\0')) || [];
       let score = 0;
       for (const entry of entries) {
+        if (entry.game.result_method === 'double_loss') continue;
         const result = outcome(entry.game, a.player);
         if (result.kind === 'win') score++;
         else if (result.kind === 'loss') score--;

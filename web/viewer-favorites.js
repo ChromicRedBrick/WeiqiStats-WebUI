@@ -62,14 +62,14 @@
       button.title = active ? '取消收藏' : '收藏';
       button.setAttribute('aria-label', '收藏此届赛事');
     } else {
-      const label = button.querySelector('[data-favorite-label]');
+      let label = button.querySelector('[data-favorite-label]');
       const caption = (active ? '已收藏' : '收藏') + labels[type];
-      if (label) {
-        label.textContent = caption;
-        button.querySelector('svg[data-icon="star"]')?.setAttribute('fill', active ? 'currentColor' : 'none');
-      } else {
-        button.textContent = (active ? '★ ' : '☆ ') + caption;
+      if (!label) {
+        button.innerHTML = starIcon() + '<span data-favorite-label></span>';
+        label = button.querySelector('[data-favorite-label]');
       }
+      if (label) label.textContent = caption;
+      button.querySelector('svg[data-icon="star"]')?.setAttribute('fill', active ? 'currentColor' : 'none');
     }
     button.setAttribute('aria-pressed', String(active));
   }
@@ -155,7 +155,7 @@
     button.title = '我的收藏';
     button.setAttribute('aria-label', button.title);
     button.setAttribute('aria-haspopup', 'dialog');
-    button.innerHTML = starIcon();
+    button.innerHTML = starIcon() + '<span class="header-icon-caption" aria-hidden="true">收藏</span>';
     button.onclick = show;
     search.after(button);
 

@@ -35,6 +35,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  #matchesTable.hide-board-col :is(th:nth-child(3), td.match-board) {
+    display: none;
+  }
+
   .matches-table .btn {
     border-color: transparent;
     background: transparent;
@@ -156,6 +160,11 @@ body[data-table-query="global"][data-edition-state="selected"] .crumb-sep:has(+ 
   gap: var(--space-3);
   margin-inline-start: auto;
 }
+body:has(#canvas > [data-team-view="overview"]) :is(#workspaceMore .view-toggle-group, #displaySettingsMenu),
+body:has(#canvas > [data-team-view="teams"]) :is(#workspaceMore .view-toggle-group, #displaySettingsMenu) {
+  display: none;
+}
+
 .bracket-local-controls {
   flex: none;
   padding: var(--space-1) var(--space-5);
@@ -404,7 +413,7 @@ body[data-spoiler="hidden"] .team-round-actions #btnExpandAll { display: none; }
 .export-capture #canvas .team-round-actions { display: none; }
 
 .mobile-board { display: none; }
-@media screen and (min-width: 761px) {
+@media screen and (width > 760px) {
   #matchesTable .match-board { white-space: nowrap; }
   #matchesTable .match-result { min-width: 6em; text-wrap: pretty; }
 }

@@ -126,14 +126,17 @@
     syncPlayerLinks();
   }
 
-  function syncPlayerLinks() {
+  function syncPlayerLinks(playerName) {
     const id = state.a || state.b;
     const backPlayer = $('h2hBackPlayer');
+    const backPlayerSep = $('h2hBackPlayerSep');
     const allOpponents = $('h2hAllOpponents');
     backPlayer.hidden = allOpponents.hidden = !id;
+    if (backPlayerSep) backPlayerSep.hidden = !id;
     if (!id) return;
     const suffix = encodeURIComponent(id) + (state.includeUnofficial ? '' : '&include_unofficial=0');
     backPlayer.href = 'player.html?id=' + suffix;
+    if (playerName) backPlayer.textContent = playerName;
     allOpponents.href = 'player-opponents.html?id=' + suffix;
   }
 
@@ -200,10 +203,11 @@
     const playerLabel = player.known !== false && player.name_zh ? player.name_zh : `${position}棋手`;
     const changeLabel = state[side] ? `更换${playerLabel}` : `选择棋手（${position}）`;
     const region = player.nationality && F.info(player.nationality);
-    const meta = [...new Set([
-      region?.name !== '—' && region?.name,
-      player.default_kiin,
-    ].filter(Boolean))].join(' · ');
+    const nation = region?.name !== '—' ? region?.name : '';
+    const kiin = player.default_kiin || '';
+    const meta = nation && nation !== kiin && region?.file && kiin
+      ? '<span class="h2h-meta-country">' + E(nation) + ' · </span>' + E(kiin)
+      : E(kiin || (region?.file ? nation : ''));
     const link = player.id && player.known !== false
       ? `<a href="player.html?id=${encodeURIComponent(player.id)}" class="h2h-player-link">${E(name)}</a>`
       : `<span class="h2h-player-name">${E(name)}</span>`;
@@ -212,7 +216,7 @@
         ${region?.file || player.default_kiin ? `<span class="h2h-player-flag">${flag(player)}</span>` : ''}
         <strong data-player-name="${side}">${link}${M.currentRankHtml(player, 'profiles')}${window.GoViewerDeceased.badge(player)}</strong>
       </div>
-      ${meta ? `<p class="h2h-player-meta">${E(meta)}</p>` : ''}
+      ${meta ? `<p class="h2h-player-meta">${meta}</p>` : ''}
       <button type="button" class="btn h2h-player-change" data-change="${side}" aria-label="${E(changeLabel)}"
         aria-controls="h2hPicker${side.toUpperCase()}" aria-expanded="${picking[side]}">${state[side] ? '更换' : '选择棋手'}</button>
       <div class="h2h-picker" id="h2hPicker${side.toUpperCase()}" data-picker="${side}" ${picking[side] ? '' : 'hidden'}>
@@ -606,8 +610,8 @@
     const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const a = payload.players?.a || {};
     const b = payload.players?.b || {};
-    const colorText = item.color_a === 'black' ? `${E(a.name_zh)} 执黑`
-      : item.color_a === 'white' ? `${E(a.name_zh)} 执白` : '黑白未知';
+    const colorText = item.color_a === 'black' ? `${a.name_zh || ''}执黑`
+      : item.color_a === 'white' ? `${a.name_zh || ''}执白` : '黑白未知';
     const winner = item.winner_side === 'a' ? a : item.winner_side === 'b' ? b : null;
     const withFlag = (player, label) => player?.id
       ? '<span class="h2h-game-player">' + F.html(player, item) + E(label) + '</span>'
@@ -620,7 +624,7 @@
     const genericWin = /^(?:(?:执)?[黑白](?:棋方|棋|方)?)?(?:胜|获胜)$|^胜法未载$/.test(detail);
     const result = ['win', 'forfeit'].includes(item.outcome)
       ? (!detail || genericWin ? (item.result_method_label || '—') : detail)
-      : ['no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
+      : ['double_loss', 'no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
         ? item.outcome_label : (detail || item.outcome_label || '—');
     const reviewDetail = item.outcome === 'review' && detail && detail !== result && !genericWin
       ? `<small>${E(detail)}</small>` : '';
@@ -632,14 +636,13 @@
       <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.match_id)}
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
       <td role="cell" class="match-round" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
-      <td role="cell" class="match-color" data-label="黑白"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" title="${E(colorText)}">${item.color_a === 'black' ? '黑' : item.color_a === 'white' ? '白' : '—'}</span>
-        <small>${item.color_a ? withFlag(a, colorText) : E(colorText)}</small></td>
+      <td role="cell" class="match-color" data-label="黑白"><span class="h2h-color-cell" title="${E(colorText)}"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" aria-hidden="true"></span><span class="h2h-color-label">${E(colorText)}</span></span></td>
       <td role="cell" class="match-winner" data-label="胜者"><span class="h2h-winner-${item.winner_side || 'none'}">${withFlag(winner, winner?.name_zh || '—')}</span></td>
       <td role="cell" class="match-result" data-label="赛果"><span class="h2h-status-chip h2h-status-${E(item.outcome)}">${E(result)}</span>${reviewDetail}${protect}</td>
-      <td role="cell" data-label="棋谱" class="h2h-actions">
+      <td role="cell" data-label="操作" class="h2h-actions">
         ${item.has_sgf
           ? `<a class="btn h2h-btn-sgf" href="${sgfHref}" data-sgf-link="1">棋谱</a>`
-          : '<span class="h2h-no-sgf" title="本库尚未关联该局棋谱">无棋谱</span>'}
+          : ''}
         <a class="btn" href="${edition}">查看赛事</a>
       </td>
     </tr>${review ? `<tr role="row" class="h2h-review-row"><td role="cell" colspan="7">${review}</td></tr>` : ''}`;
@@ -658,7 +661,7 @@
       <table role="table" class="mobile-game-table h2h-table h2h-games-table data-table">
         <caption class="h2h-visually-hidden">逐局交锋记录，最新在前</caption>
         <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">日期</th><th role="columnheader" scope="col">赛事／届次</th><th role="columnheader" scope="col">轮次</th>
-          <th role="columnheader" scope="col">黑白</th><th role="columnheader" scope="col">胜者</th><th role="columnheader" scope="col">赛果</th><th role="columnheader" scope="col">记录</th></tr></thead>
+          <th role="columnheader" scope="col">黑白</th><th role="columnheader" scope="col">胜者</th><th role="columnheader" scope="col">赛果</th><th role="columnheader" scope="col">操作</th></tr></thead>
         <tbody role="rowgroup">${items.map(item => gameRow(item, payload)).join('')}</tbody>
       </table></div>`;
   }
@@ -762,6 +765,7 @@
     const navigate = page => { state.page = page; writeUrl(true); load(); };
     window.GoViewerUI.pager.render(dom.pager, {
       ...pagination, total, pageSize: state.size, pageSizes: SIZE_OPTIONS,
+      hideSingle: true,
       ids: {prev: 'h2hPrev', next: 'h2hNext', size: 'h2hPageSize'},
       classes: {info: 'h2h-page-info', size: 'h2h-page-size'},
       labels: {
@@ -801,6 +805,7 @@
     if (payload.players?.a?.id && payload.players.a.id !== state.a) state.a = payload.players.a.id;
     if (payload.players?.b?.id && payload.players.b.id !== state.b) state.b = payload.players.b.id;
     writeUrl(false);
+    syncPlayerLinks(payload.players?.a?.name_zh || payload.players?.b?.name_zh);
     renderPlayers(payload.players);
     renderSummary(payload);
     renderColors(payload);

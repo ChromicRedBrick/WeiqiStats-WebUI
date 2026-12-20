@@ -62,7 +62,7 @@
           <div class="ui-settings-row ui-settings-row--width">
             <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
             <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
+              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="40" max="100" step="1" value="70" aria-label="横向宽度">
               <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
               <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
             </div>
@@ -262,7 +262,10 @@
               <button class="btn" id="btnHof" type="button">冠军榜</button>
             </div>
           </div>
-          <div class="banner-chips" id="bannerChips"></div>
+          <div class="banner-meta-row">
+            <div class="banner-chips" id="bannerChips"></div>
+            <span class="board-round-summary" id="boardRoundSummary"></span>
+          </div>
 
         </div>
         <div class="banner-podium" id="bannerPodium"></div>
@@ -276,7 +279,6 @@
             <button class="view-toggle-btn" id="btnScopeUnclassified" data-scope="unclassified" type="button">待归类赛段</button>
             <span class="segment-indicator" aria-hidden="true"></span>
           </div>
-          <span class="board-round-summary" id="boardRoundSummary"></span>
         </div>
         <nav class="bracket-rounds" id="bracketRoundNav" aria-label="跳转到轮次" hidden></nav>
         <button class="btn workspace-more-toggle" id="workspaceMoreToggle" type="button" aria-controls="workspaceMore" aria-expanded="false">更多</button>
@@ -382,9 +384,11 @@
           </select></label>
           <label>起始日期<input type="text" id="tableDateFrom" placeholder="YYYY-MM-DD" class="table-date-input" autocomplete="off"></label>
           <label>截止日期<input type="text" id="tableDateTo" placeholder="YYYY-MM-DD" class="table-date-input" autocomplete="off"></label>
-          <label class="table-checkbox-label"><input type="checkbox" id="tableDateUnknown" checked>含未知日期</label>
-          <label class="table-checkbox-label"><input type="checkbox" id="tableSgfOnly">仅看有棋谱</label>
-          <button class="btn" id="tableReset" type="button">重置筛选</button>
+          <div class="table-filter-options">
+            <label class="table-checkbox-label"><input type="checkbox" id="tableDateUnknown" checked>含未知日期</label>
+            <label class="table-checkbox-label"><input type="checkbox" id="tableSgfOnly">仅看有棋谱</label>
+            <button class="btn" id="tableReset" type="button">重置</button>
+          </div>
 
           <span id="tableCount" class="table-count" role="status" aria-live="polite"></span>
         </div>

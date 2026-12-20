@@ -17,9 +17,14 @@
 <body class="h2h-page player-opponents-page" data-standalone-page="h2h">
   <script src="viewer-theme-boot.js"></script>
 
-  <nav class="subpage-bar h2h-nav" aria-label="历史交锋导航">
-    <span class="h2h-nav-title">历史交锋</span>
-    <a id="opponentsProfile" href="player.html" hidden>← 返回人物档案</a>
+  <nav class="subpage-bar context-bar h2h-nav" aria-label="历史交锋导航">
+    <div class="context-breadcrumb">
+      <a href="players.html">人物档案</a>
+      <span class="context-breadcrumb-sep" aria-hidden="true">/</span>
+      <a id="opponentsProfile" href="player.html" hidden></a>
+      <span id="opponentsProfileSep" class="context-breadcrumb-sep" aria-hidden="true" hidden>/</span>
+      <span class="context-breadcrumb-current" aria-current="page">历史交锋</span>
+    </div>
   </nav>
 
   <main class="h2h-main">

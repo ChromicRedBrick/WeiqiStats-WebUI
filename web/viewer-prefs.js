@@ -41,7 +41,7 @@
   const VALID_SPOILERS = ['visible', 'hidden'];
   const VALID_PRESENTATIONS = ['table', 'cards', 'board'];
   const VALID_ORIENTATIONS = ['horizontal', 'vertical'];
-  const MIN_WIDTH = 60;
+  const MIN_WIDTH = 40;
   const MAX_WIDTH = 100;
   const MIN_SCALE = 0.9;
   const MAX_SCALE = 1.25;

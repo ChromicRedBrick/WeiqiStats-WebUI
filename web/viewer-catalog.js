@@ -376,6 +376,8 @@
         year: meta?.year ?? data?.edition?.year ?? null,
         champion: meta?.champion || data?.champion?.name_zh || '',
         champion_nat: meta?.champion_nat || data?.champion?.nationality || null,
+        finals_type: meta?.finals_type || data?.edition?.finals_type,
+        competition_type: meta?.competition_type,
         finals_score: meta?.finals_score || data?.edition?.finals_score || null,
       };
       const next = [entry, ...readRecent().filter(item => item.id !== edId)].slice(0, MAX_RECENT);
@@ -784,6 +786,8 @@
         return;
       }
       const currentEd = typeof getCurrentEditionId === 'function' ? getCurrentEditionId() : '';
+      const distinctTiers = new Set(items.map(item => item.competition_tier_label || ''));
+      const showPerEditionTier = distinctTiers.size > 1 || ![...distinctTiers].every(t => !t || t === '核心个人赛');
       const fragment = document.createDocumentFragment();
       // Explicit edition order can intentionally differ from period dates.
       const years = items.map(item => Number(item.year)).filter(Boolean);
@@ -807,9 +811,9 @@
           <span>
             <span class="edition-item-title">${esc(M.editionListTitle(item))}${!groupByYear && item.edition_number != null && item.year ? ' (' + esc(item.year) + ')' : ''}</span>
             <span class="edition-item-sub">${championHtml(item)}</span>
-            ${item.competition_tier_label ? `<span class="edition-item-tier">${esc(item.competition_tier_label)}</span>` : ''}
+            ${showPerEditionTier && item.competition_tier_label ? `<span class="edition-item-tier">${esc(item.competition_tier_label)}</span>` : ''}
           </span>
-          <span class="edition-item-badge">${esc(item.finals_score || '')}</span>
+          <span class="edition-item-badge">${esc(root.GoViewerModel.displayFinalsScore(item))}</span>
         `;
         fragment.appendChild(btn);
       });
@@ -886,7 +890,7 @@
                 <span class="edition-item-sub">${championHtml(ed)}</span>
                 ${ed.competition_tier_label ? `<span class="edition-item-tier">${esc(ed.competition_tier_label)}</span>` : ''}
               </span>
-              <span class="edition-item-badge">${esc(ed.finals_score || '')}</span>
+              <span class="edition-item-badge">${esc(root.GoViewerModel.displayFinalsScore(ed))}</span>
             </button>
           `;
         }).join('');

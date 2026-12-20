@@ -55,7 +55,7 @@
           <div class="ui-settings-row ui-settings-row--width">
             <label class="ui-settings-label" for="rngUiWidth">横向宽度</label>
             <div class="ui-settings-slider-wrap">
-              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="60" max="100" step="1" value="70" aria-label="横向宽度">
+              <input class="ui-settings-range" id="rngUiWidth" data-ui-width-range type="range" min="40" max="100" step="1" value="70" aria-label="横向宽度">
               <span class="ui-settings-value" id="valUiWidth" data-ui-width-value>默认</span>
               <button class="btn btn-sm ui-settings-reset" id="btnUiWidthReset" data-ui-width-reset type="button" title="恢复默认宽度" disabled>重置</button>
             </div>
@@ -135,8 +135,15 @@
         <path d="M0 0h19 M0 1h19 M0 2h19 M0 3h19 M0 4h19 M0 5h19 M0 6h19 M0 7h19 M0 8h19 M0 9h19 M0 10h19 M0 11h19 M0 12h19 M0 13h19 M0 14h19 M0 15h19 M0 16h19 M0 17h19 M0 18h19 M0 19h19" />
       </svg>
       <div class="home-masthead-copy">
-        <h1>经纬围棋·<wbr>WeiqiStats</h1>
-        <p class="home-intro">查阅围棋赛事、历届对局、棋手档案和等级分</p>
+        <div>
+          <h1>经纬围棋·<wbr>WeiqiStats</h1>
+          <p class="home-intro">查阅围棋赛事、历届对局、棋手档案和等级分</p>
+        </div>
+        <button class="home-search-bar" id="homeSearchTrigger" type="button" aria-haspopup="dialog">
+          <svg data-icon="search" aria-hidden="true"></svg>
+          <span>搜索棋手、赛事、届次或交锋…</span>
+          <kbd class="home-search-kbd">Ctrl K</kbd>
+        </button>
       </div>
     </div>
     <nav class="home-entries" aria-label="资料入口">
@@ -157,6 +164,19 @@
       <a class="home-card home-card--tool" href="head-to-head.html"><strong>对手交锋</strong><span>查两位棋手的交手记录</span></a>
       <a class="home-card home-card--tool" href="compare.html"><strong>多棋手对比</strong><span>比较多位棋手的战绩</span></a>
     </nav>
+    <section class="home-shortcuts" aria-label="常用直达">
+      <div class="home-shortcuts-head">
+        <h2>常用直达</h2>
+        <button type="button" class="home-shortcuts-meta" data-about-data aria-haspopup="dialog">查看收录规模与更新时间 →</button>
+      </div>
+      <div class="home-shortcuts-grid">
+        <a class="home-shortcut-chip" href="ratings.html?system=china">中国等级分月榜</a>
+        <a class="home-shortcut-chip" href="ratings.html?system=korea">韩国等级分月榜</a>
+        <a class="home-shortcut-chip" href="ratings.html?system=goratings">GoRatings 世界排名</a>
+        <a class="home-shortcut-chip" href="annual.html?category=world">年度世界大赛对局</a>
+        <a class="home-shortcut-chip" href="annual.html?sgf=1">有棋谱对局检索</a>
+      </div>
+    </section>
   </main>
   <footer class="site-footer" aria-label="站点信息">
     <div class="site-footer-inner">

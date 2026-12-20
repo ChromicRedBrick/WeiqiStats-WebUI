@@ -16,8 +16,12 @@
 </head>
 <body class="player-profile-page" data-standalone-page="player">
   <script src="viewer-theme-boot.js"></script>
-  <nav class="subpage-bar player-page-nav" aria-label="棋手页内导航">
-    <span class="subpage-bar-label" id="playerNavIdentity">棋手资料</span>
+  <nav class="subpage-bar context-bar player-page-nav" aria-label="棋手页内导航">
+    <div class="context-breadcrumb player-nav-crumb">
+      <a class="player-nav-crumb-prefix" href="players.html">人物档案</a>
+      <span class="context-breadcrumb-sep player-nav-crumb-prefix" aria-hidden="true">/</span>
+      <span class="subpage-bar-label context-breadcrumb-current" id="playerNavIdentity">棋手资料</span>
+    </div>
     <div class="player-section-links">
       <a id="playerOverviewNav" href="#overview" data-section-link="playerOverviewSection">概览</a>
       <a id="playerRatingsNav" href="#ratings" data-section-link="playerRatingsSection">等级分</a>
@@ -26,7 +30,7 @@
       <a id="playerH2hNav" href="#h2h" data-section-link="playerH2hSection">对手交锋</a>
     </div>
     <div class="player-nav-switcher">
-      <input type="search" id="playerNavQuickSearch" class="player-nav-quick-input" placeholder="切换棋手（按 / 聚焦）" aria-label="快速切换棋手" autocomplete="off">
+      <input type="search" id="playerNavQuickSearch" class="player-nav-quick-input" placeholder="切换棋手" title="切换棋手（按 / 聚焦）" aria-label="快速切换棋手" autocomplete="off">
       <div id="playerNavQuickResults" class="player-nav-quick-results" role="listbox" aria-label="棋手快速切换候选" hidden></div>
     </div>
   </nav>

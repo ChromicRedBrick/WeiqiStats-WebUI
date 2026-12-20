@@ -329,10 +329,20 @@
   }
 
   const phoneFilters = window.GoViewerUI.mobile;
-  const primaryFields = [...document.querySelectorAll('.annual-filter-bar .annual-inline-field, .annual-filter-bar .annual-filter-actions')];
+  const primaryFields = [...document.querySelectorAll('.annual-filter-bar .annual-inline-field')];
+  const resetBtn = $('annualReset');
+  const filterActions = document.querySelector('.annual-filter-bar .annual-filter-actions');
   function placeAnnualFields() {
-    if (phoneFilters.matches) $('annualFilterBody').prepend(...primaryFields);
-    else document.querySelector('.annual-filter-bar').append(...primaryFields);
+    if (phoneFilters.matches) {
+      $('annualFilterBody').prepend(...primaryFields);
+      if (resetBtn) $('annualFilterBody').append(resetBtn);
+    } else {
+      const bar = document.querySelector('.annual-filter-bar');
+      if (bar && filterActions) {
+        for (const el of primaryFields) bar.insertBefore(el, filterActions);
+        if (resetBtn) filterActions.append(resetBtn);
+      }
+    }
   }
   placeAnnualFields();
   phoneFilters.addEventListener('change', () => {
@@ -471,6 +481,7 @@
     }
 
     if (countEl) countEl.textContent = `共 ${formatNumber(total)} 局`;
+    $('annualPager').hidden = pages <= 1;
     window.GoViewerUI.pager.update({prev: prevBtn, next: nextBtn, info: pageInfo}, {
       page: currentPage, pages, total,
       onPageChange(page) {

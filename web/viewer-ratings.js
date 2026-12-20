@@ -29,7 +29,8 @@ let currentMonth = null;
 let includeInactive = false;
 let systemsList = [];
 let rankingPage = 1;
-let rankingLimit = 50;
+const ratingPageSizes = [50, 100];
+let rankingLimit = ratingPageSizes[0];
 const rankingState = {system: '', month: null, search: '', validOnly: true, region: '', sort: {key: 'rank', direction: 1}};
 const rankingRegions = [['CHN', '中国'], ['KOR', '韩国'], ['JPN', '日本'], ['TPE', '中国台北']];
 let rankingData = null;
@@ -177,7 +178,7 @@ function bindTableSort(table, sort, render) {
 function renderRatingsPager(pager, {page, limit, total}, update) {
   const ranking = pager.id === 'rankingPager';
   window.GoViewerUI.pager.render(pager, {
-    page, pageSize: limit, total, pageSizes: [50, 100], mode: 'jump',
+    page, pageSize: limit, total, pageSizes: ratingPageSizes, mode: 'jump',
     ids: {prev: ranking ? 'btnRankPrev' : 'btnComparePrev', next: ranking ? 'btnRankNext' : 'btnCompareNext'},
     classes: {button: 'btn btn-sm', info: 'pager-info'},
     labels: {jump: '跳转页码', info: (_page, _pages, total) => '共 ' + total + ' 条'},
@@ -722,13 +723,12 @@ async function fetchAndDisplayRanking() {
     const renderSummary = () => {
       if (!summaryBadge || !snap) return;
       const notes = (!isPublicRatings() && getRatingsAdmin()?.snapshotNoteHtml) ? getRatingsAdmin().snapshotNoteHtml(snap) : '';
-      const unitLabel = currentSystem === 'goratings' ? '本期收录' : '本月收录';
-      const hidden = data.inactive_hidden ? ` · 已隐藏 <strong>${data.inactive_hidden}</strong> 位不活跃棋手` : '';
+      const hidden = data.inactive_hidden ? `，另有 <strong>${data.inactive_hidden}</strong> 位不活跃棋手已隐藏` : '';
       const validCount = snap.summary?.valid_entries ?? entries.filter(entry => Number.isFinite(entry.public_rating) && entry.public_rating > 0).length;
       const totalEntries = snap.summary?.total_entries ?? data.total_entries;
       summaryBadge.innerHTML = isPublicRatings()
-        ? `${unitLabel} <strong>${totalEntries}</strong> 人${hidden}`
-        : `${unitLabel} <strong>${totalEntries}</strong> 人（有效 <strong>${validCount}</strong> 人）${hidden}${notes}`;
+        ? `显示 <strong>${totalEntries}</strong> 人${hidden}`
+        : `显示 <strong>${totalEntries}</strong> 人（有效 <strong>${validCount}</strong> 人）${hidden}${notes}`;
     };
 
     if (pages > 1) {
@@ -801,12 +801,12 @@ function displayRanking() {
         : `<span class="player-link">${esc(displayName)}</span>`}${subName}</td>
       ${isGoRatings ? '' : `<td role="cell" class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
       <td role="cell" class="cell-age col-age" data-mobile-label="年龄">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
-      <td role="cell" class="cell-rating"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
+      <td role="cell" class="cell-rating" data-label="${isGoRatings ? 'WHR' : '公示分'}"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
       <td role="cell" class="cell-diff cell-rating-change" data-mobile-label="分值">${formatDiff(e.rating_change, false)}</td>
       <td role="cell" class="cell-diff cell-rank-change" data-mobile-label="名次">${formatDiff(e.rank_change, true)}</td>
       <td role="cell" class="cell-rank-actions">${rankingSelecting
         ? `<button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(e.player_clean)}">选择</button>`
-        : `<button type="button" class="btn btn-sm rank-trend" data-player="${esc(e.player_clean)}" aria-label="查看${esc(e.player_clean)}走势">走势</button>`}</td>
+        : `<button type="button" class="btn btn-sm rank-trend" data-player="${esc(e.player_clean)}" title="查看${esc(e.player_clean)}等级分走势" aria-label="查看${esc(e.player_clean)}走势">↗</button>`}</td>
     </tr>
   `;
   }).join('');
@@ -852,6 +852,10 @@ function displayRanking() {
   });
   if (!rankingComplete) {
     pager.textContent = '正在读取其余名次…';
+    return;
+  }
+  if (rows.length <= ratingPageSizes[0]) {
+    pager.textContent = '共 ' + rows.length + ' 条';
     return;
   }
   renderRatingsPager(pager, {page: rankingPage, limit: rankingLimit, total: rows.length}, (page, limit) => {

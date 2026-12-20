@@ -166,7 +166,7 @@
     const nongshimStreak = team && meta.tournament_id === 'nongshim' && Object.hasOwn(meta.matrix_nongshim_win_streaks || {}, player.id)
       ? meta.matrix_nongshim_win_streaks[player.id] : 0;
     return {editionId: meta.id, year: Number(meta.year), label, tone, ongoing, zeroWins, team, relayFinisher, nongshimStreak,
-      detail: [detail, relayFinisher ? '终结：赢下夺冠一局' : '', nongshimStreak >= 5 ? `${nongshimStreak}连胜` : '', noResults && !team ? `${noResults}局无胜负` : '', preserved, edition.finals_score && (podium || groupPodium) ? `决赛 ${edition.finals_score}` : ''].filter(Boolean).join('；')};
+      detail: [detail, relayFinisher ? '终结：赢下夺冠一局' : '', nongshimStreak >= 5 ? `${nongshimStreak}连胜` : '', noResults && !team ? `${noResults}局无胜负` : '', preserved, M.displayFinalsScore(meta, data) && (podium || groupPodium) ? `决赛 ${M.displayFinalsScore(meta, data)}` : ''].filter(Boolean).join('；')};
   }
 
   function resolveDomestic(index, allData, player, today = new Date().toISOString().slice(0, 10)) {

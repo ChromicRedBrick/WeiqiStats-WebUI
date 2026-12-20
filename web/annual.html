@@ -22,10 +22,6 @@
       <select id="annualYearSelect" aria-label="选择年份"></select>
     </div>
     <div class="annual-year-stats context-meta" id="annualYearStats" aria-live="polite"></div>
-    <button type="button" class="btn annual-filter-toggle" id="annualFilterToggle" aria-expanded="false" aria-controls="annualFilterBody">
-      <svg data-icon="list-filter" aria-hidden="true"></svg>
-      <span>更多筛选</span>
-    </button>
   </div>
 
   <main class="annual-main" id="annualMain">
@@ -34,7 +30,7 @@
 
     <section class="annual-card annual-filters" id="annualFilters" aria-label="筛选条件">
       <div class="annual-filter-bar">
-        <div class="annual-quick-presets context-switch" id="annualQuickPresets" role="group" aria-label="快捷筛选">
+        <div class="annual-quick-presets" id="annualQuickPresets" role="group" aria-label="快捷筛选">
           <button type="button" class="annual-preset-chip is-active" data-annual-preset="all" aria-pressed="true">全部</button>
           <button type="button" class="annual-preset-chip" data-annual-preset="world" aria-pressed="false">世界大赛</button>
           <button type="button" class="annual-preset-chip" data-annual-preset="main" aria-pressed="false">本赛</button>
@@ -56,6 +52,10 @@
           </select>
         </label>
         <div class="annual-filter-actions">
+          <button type="button" class="btn annual-filter-toggle" id="annualFilterToggle" aria-expanded="false" aria-controls="annualFilterBody">
+            <svg data-icon="list-filter" aria-hidden="true"></svg>
+            <span>更多筛选</span>
+          </button>
           <button type="button" class="btn" id="annualReset">重置</button>
         </div>
       </div>

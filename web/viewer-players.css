@@ -174,7 +174,7 @@
 .players-pill.is-active {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: transparent;
+  border-color: var(--accent-border);
   font-weight: 600;
 }
 
@@ -202,6 +202,12 @@
 
 .players-kbd-hint {
   opacity: 0.85;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .players-kbd-hint {
+    display: none;
+  }
 }
 
 /* ---------- 结构化数据表 ---------- */

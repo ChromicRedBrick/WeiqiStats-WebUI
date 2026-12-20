@@ -16,10 +16,13 @@
 <body class="compare-page" data-standalone-page="compare">
   <script src="viewer-theme-boot.js"></script>
 
-  <nav class="subpage-bar compare-nav" aria-label="多棋手对比导航">
-    <span class="compare-nav-title">多棋手对比</span>
-    <a href="players.html">人物档案</a>
-    <div class="compare-export-actions" id="compareExportActions" hidden>
+  <nav class="subpage-bar context-bar compare-nav" aria-label="多棋手对比导航">
+    <div class="context-breadcrumb">
+      <a href="players.html">人物档案</a>
+      <span class="context-breadcrumb-sep" aria-hidden="true">/</span>
+      <span class="compare-nav-title context-breadcrumb-current">多棋手对比</span>
+    </div>
+    <div class="compare-export-actions context-actions" id="compareExportActions" hidden>
       <button type="button" class="btn btn-sm" id="btnCompareCopyMd">复制 Markdown</button>
       <button type="button" class="btn btn-sm" id="btnCompareExportCsv">导出 CSV</button>
       <button type="button" class="btn btn-sm" id="btnCompareExportPng">导出长图</button>
@@ -39,23 +42,25 @@
               <option value="">全部年份</option>
             </select>
           </label>
-          <div class="compare-scope-group" id="compareScopeGroup" role="group" aria-label="对局范围">
-            <button type="button" class="btn btn-sm is-active" data-scope="all" aria-pressed="true">全部对局</button>
-            <button type="button" class="btn btn-sm" data-scope="internal" aria-pressed="false">棋手互战</button>
-            <button type="button" class="btn btn-sm" data-scope="external" aria-pressed="false">对阵其他棋手</button>
+          <div class="compare-scope-group context-switch" id="compareScopeGroup" role="group" aria-label="对局范围">
+            <button type="button" class="is-active" data-scope="all" aria-pressed="true">全部对局</button>
+            <button type="button" data-scope="internal" aria-pressed="false">棋手互战</button>
+            <button type="button" data-scope="external" aria-pressed="false">对阵其他棋手</button>
           </div>
           <label class="compare-strict-label" title="仅计个人赛，不含团体赛与非公认世界赛">
             <input type="checkbox" id="compareStrictToggle">
             <span>严格口径</span>
           </label>
-          <button type="button" class="btn btn-sm" id="compareClearPlayers">清空棋手</button>
         </div>
       </div>
       <div class="compare-filter-controls compare-dates" role="group" aria-label="自定义日期区间">
         <label>起始日期 <input type="text" id="compareFrom" maxlength="10" placeholder="YYYY-MM-DD"></label>
         <label>截止日期 <input type="text" id="compareTo" maxlength="10" placeholder="YYYY-MM-DD"></label>
       </div>
-      <div class="compare-chips" id="compareSelectedChips" aria-label="已选对比棋手" hidden></div>
+      <div class="compare-chips-bar">
+        <div class="compare-chips" id="compareSelectedChips" aria-label="已选对比棋手" hidden></div>
+        <button type="button" class="btn btn-sm compare-clear-btn" id="compareClearPlayers">清空棋手</button>
+      </div>
     </section>
 
     <p class="compare-status" id="compareStatus" role="status" aria-live="polite">请添加 2–12 位棋手开始对比。</p>

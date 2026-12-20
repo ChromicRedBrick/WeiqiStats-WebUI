@@ -11,17 +11,11 @@ body.compare-page {
 }
 
 .compare-nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  padding: 0.45rem clamp(0.75rem, 2vw, 1.5rem);
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary);
+  gap: 0.5rem 1rem;
 }
 
 .compare-nav-title {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-main);
 }
 
@@ -131,7 +125,6 @@ body.compare-page {
 .compare-export-frame .compare-table-scroll { overflow: visible; max-width: none; }
 .compare-export-frame .compare-card { min-width: 0; }
 .compare-export-frame .compare-dumbbell-list { display: grid; }
-.compare-export-frame .heat-cell-link.heat-t6 { color: var(--on-accent); }
 
 .compare-main {
   max-width: none;
@@ -206,6 +199,12 @@ body.compare-page {
   font-size: var(--text-sm);
 }
 
+.compare-search-input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft-strong);
+  outline-offset: 0;
+}
+
 .compare-search-results {
   position: absolute;
   left: 0;
@@ -270,14 +269,6 @@ body.compare-page {
 
 .compare-scope-group {
   display: inline-flex;
-  gap: 0.25rem;
-}
-
-.compare-scope-group .btn.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
 }
 
 .compare-strict-label {
@@ -287,11 +278,29 @@ body.compare-page {
   cursor: pointer;
 }
 
-.compare-chips {
+.compare-chips-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  align-items: center;
+  gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.compare-chips {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.compare-clear-btn {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+
+.compare-clear-btn:hover {
+  color: var(--tone-danger-text);
+  border-color: var(--tone-danger-border);
 }
 
 .compare-chips[hidden] {
@@ -397,6 +406,14 @@ body.compare-page {
 
 .compare-table-scroll {
   overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--surface-card) 30%, transparent),
+    linear-gradient(to left, var(--surface-card) 30%, transparent) 100% 0,
+    radial-gradient(farthest-side at 0 50%, var(--border-strong), transparent),
+    radial-gradient(farthest-side at 100% 50%, var(--border-strong), transparent) 100% 0;
+  background-repeat: no-repeat;
+  background-size: 2rem 100%, 2rem 100%, 0.65rem 100%, 0.65rem 100%;
+  background-attachment: local, local, scroll, scroll;
 }
 
 #compareBody .compare-table-scroll {
@@ -409,7 +426,7 @@ body.compare-page {
 #compareBody .compare-table-scroll :is(th, td):first-child {
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: var(--z-raised);
   font-weight: 600;
   box-shadow: 1px 0 var(--table-divider);
 }
@@ -499,7 +516,7 @@ body.compare-page {
 .dumbbell-axis-row,
 .dumbbell-row {
   display: grid;
-  grid-template-columns: 7.5rem minmax(10rem, 1fr) 14.5rem;
+  grid-template-columns: clamp(10rem, 18%, 15rem) minmax(10rem, 1fr) 14.5rem;
   align-items: center;
   gap: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -540,9 +557,8 @@ body.compare-page {
   align-items: center;
   gap: 0.35rem;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .dumbbell-track {
@@ -629,7 +645,7 @@ body.compare-page {
 .heat-t3 { background: var(--bg-tertiary); color: var(--text-secondary); }
 .heat-t4 { background: color-mix(in srgb, var(--stat-win) 14%, var(--surface-card)); color: var(--stat-win); }
 .heat-t5 { background: color-mix(in srgb, var(--stat-win) 26%, var(--surface-card)); color: var(--stat-win); font-weight: 700; }
-.heat-t6 { background: var(--stat-win); color: var(--on-accent); font-weight: 700; }
+.heat-t6, .compare-heat-table .heat-cell-link.heat-t6 { background: var(--stat-win); color: var(--on-accent); font-weight: 700; }
 
 .compare-heat-table th,
 .compare-heat-table td,
@@ -658,7 +674,6 @@ body.compare-page {
   gap: 0.05rem;
   padding: 0.22rem 0.3rem;
   border-radius: var(--radius-xs);
-  color: inherit;
   text-decoration: none;
   line-height: 1.2;
 }
@@ -669,7 +684,6 @@ body.compare-page {
 
 .heat-cell-pct {
   font-size: var(--text-2xs);
-  opacity: 0.78;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -736,6 +750,10 @@ body.compare-page {
 }
 
 @media (max-width: 760px) {
+  .compare-leaders-grid:not(.compare-export-frame *) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow-wrap: anywhere;
+  }
   .dumbbell-axis-row:not(.compare-export-frame *),
   .dumbbell-row:not(.compare-export-frame *) {
     grid-template-columns: minmax(0, 1fr);

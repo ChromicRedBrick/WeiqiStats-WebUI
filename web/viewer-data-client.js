@@ -812,6 +812,37 @@
       return PUBLIC ? request('/head-to-head/players', params, options)
         : requestPageData('/api/head-to-head/players', params, options);
     },
+    async searchComparePlayerTerms(terms, limit, options) {
+      const chunks = [];
+      let chunk = [];
+      for (const term of new Set(terms)) {
+        if (chunk.length >= 32 || JSON.stringify([...chunk, term]).length > 1000) {
+          chunks.push(chunk);
+          chunk = [];
+        }
+        chunk.push(term);
+      }
+      if (chunk.length) chunks.push(chunk);
+      const batches = await Promise.all(chunks.map(async queries => {
+        const params = {terms: JSON.stringify(queries), limit};
+        try {
+          const payload = PUBLIC ? await request('/head-to-head/players/batch', params, options)
+            : await requestPageData('/api/head-to-head/players/batch', params, options);
+          const byQuery = new Map((payload?.results || []).map(result => [result.query, result]));
+          return queries.map(term => byQuery.has(term)
+            ? {status: 'fulfilled', value: byQuery.get(term)}
+            : {status: 'rejected', reason: new Error('棋手查询缺少结果。')});
+        } catch (error) {
+          if (error.status === 404 || error.status === 405) {
+            return Promise.allSettled(queries.map(term => this.searchComparePlayers(term, limit, options)));
+          }
+          return queries.map(() => ({status: 'rejected', reason: error}));
+        }
+      }));
+      const settled = batches.flat();
+      const results = new Map(chunks.flat().map((term, index) => [term, settled[index]]));
+      return terms.map(term => results.get(term));
+    },
     headToHead: params => backend.headToHead(params),
     playerCompare: (params, options) => backend.playerCompare(params, options),
     ratingArchive: (params, options) => backend.ratingArchive(params, options),
