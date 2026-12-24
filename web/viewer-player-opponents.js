@@ -68,11 +68,11 @@
   function opponentRow(opponent) {
     const name = E(playerName(opponent));
     const unoffUncounted = opponent.unofficial_uncounted || 0;
-    const identity = opponent.known ? `<a href="${pairLink(opponent, (opponent.total || unoffUncounted) ? 'games' : 'series')}">${name}</a>` : name;
+    const identity = opponent.known ? `<a href="${pairLink(opponent, opponent.total ? 'games' : 'series')}">${name}</a>` : name;
     const notes = outcomes.filter(([key]) => opponent[key]).map(([key, label]) =>
       `<span>${label} ${formatNumber.format(opponent[key])}</span>`);
     if (unoffUncounted) {
-      notes.push(`<span>${opponent.total ? '非正式（不计战绩）' : '仅非正式（不计战绩）'} ${formatNumber.format(unoffUncounted)}</span>`);
+      notes.push(`<span>非正式（不计生涯） ${formatNumber.format(unoffUncounted)}</span>`);
     }
     if (opponent.summary_only) {
       const text = `仅有系列赛摘要 ${formatNumber.format(opponent.summary_only)}`;

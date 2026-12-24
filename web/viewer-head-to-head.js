@@ -675,6 +675,8 @@
     const total = summary.total || 0;
     const detail = [
       summary.draws ? number(summary.draws) + ' 场战平' : '',
+      summary.scheduled ? number(summary.scheduled) + ' 场待赛' : '',
+      summary.in_progress ? number(summary.in_progress) + ' 场进行中' : '',
       summary.unresolved ? number(summary.unresolved) + ' 场胜负待核' : '',
     ].filter(Boolean).join(' · ');
     return `<section class="h2h-series-summary" aria-labelledby="h2hSeriesSummaryTitle">
@@ -692,11 +694,13 @@
     const winner = entry.winner_side === 'a' ? a : entry.winner_side === 'b' ? b : '';
     const pairedScore = Number.isInteger(entry.left_score) && Number.isInteger(entry.right_score);
     const oldScore = Object.hasOwn(entry, 'left_score') ? '' : entry.declared_score;
-    const status = entry.winner_confirmed && winner ? winner + ' 胜' : entry.series_outcome === 'draw' ? '战平' : '胜负待核';
+    const seriesLabels = {draw: '战平', scheduled: '待赛', in_progress: '进行中'};
+    const status = entry.winner_confirmed && winner ? winner + ' 胜' : (seriesLabels[entry.series_outcome] || '胜负待核');
     const gamesLink = 'tournaments.html?ed=' + encodeURIComponent(entry.edition_id);
     const sample = entry.sample_match_id ? '&amp;match=' + encodeURIComponent(entry.sample_match_id) : '';
     const rounds = Array.isArray(entry.game_results) ? entry.game_results : [];
-    const gameLabels = {left_win: a + '胜', right_win: b + '胜', draw: '和棋', no_result: '无胜负', unknown: '待核'};
+    const gameLabels = {left_win: a + '胜', right_win: b + '胜', draw: '和棋', no_result: '无胜负',
+      scheduled: '待赛', pending: '赛果待补', unknown: '待核'};
     const gameSides = {left_win: 'a', right_win: 'b'};
 
     const sequence = rounds.map(g => {
@@ -709,7 +713,8 @@
     const subtitle = [M.hideRoundParticipantCount(M.matchListLabels(entry, entry.round_name).round),
       entry.finals_type, entry.date_label].filter(Boolean).join(' · ');
     const scoreHelp = pairedScore ? a + ' ' + entry.left_score + ' 比 ' + entry.right_score + ' ' + b
-      : oldScore || '总比分待核';
+      : oldScore || (entry.series_outcome === 'scheduled' ? '待赛'
+        : entry.series_outcome === 'in_progress' ? '番棋进行中' : '总比分待核');
 
     return `<article class="h2h-series" data-series-id="${E(entry.series_id)}">
       <header>

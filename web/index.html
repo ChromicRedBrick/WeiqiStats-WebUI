@@ -165,16 +165,28 @@
       <a class="home-card home-card--tool" href="compare.html"><strong>多棋手对比</strong><span>比较多位棋手的战绩</span></a>
     </nav>
     <section class="home-shortcuts" aria-label="常用直达">
-      <div class="home-shortcuts-head">
-        <h2>常用直达</h2>
-        <button type="button" class="home-shortcuts-meta" data-about-data aria-haspopup="dialog">查看收录规模与更新时间 →</button>
-      </div>
-      <div class="home-shortcuts-grid">
-        <a class="home-shortcut-chip" href="ratings.html?system=china">中国等级分月榜</a>
-        <a class="home-shortcut-chip" href="ratings.html?system=korea">韩国等级分月榜</a>
-        <a class="home-shortcut-chip" href="ratings.html?system=goratings">GoRatings 世界排名</a>
-        <a class="home-shortcut-chip" href="annual.html?category=world">年度世界大赛对局</a>
-        <a class="home-shortcut-chip" href="annual.html?sgf=1">有棋谱对局检索</a>
+      <nav aria-labelledby="homeRatings">
+        <h2 id="homeRatings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20h18M5 16v-6h3v6M11 16V4h3v12M17 16v-3h3v3"/></svg>等级分榜单</h2>
+        <div class="home-links">
+          <a href="ratings.html?system=china">中国月榜</a>
+          <a href="ratings.html?system=korea">韩国月榜</a>
+          <a href="ratings.html?system=goratings">GoRatings 世界排名</a>
+        </div>
+      </nav>
+      <nav aria-labelledby="homeGames">
+        <h2 id="homeGames"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>对局检索</h2>
+        <div class="home-links">
+          <a href="annual.html?category=world">年度世界大赛</a>
+          <a href="annual.html?sgf=1">有棋谱对局</a>
+        </div>
+      </nav>
+      <div class="home-overview">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v13c0 4 16 4 16 0V5M4 11c0 4 16 4 16 0"/></svg>数据概览</h2>
+        <!-- home-counts -->
+        <div class="home-meta">
+          <!-- home-date -->
+          <button type="button" data-about-data aria-haspopup="dialog">查看详情 →</button>
+        </div>
       </div>
     </section>
   </main>

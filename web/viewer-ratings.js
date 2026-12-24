@@ -665,7 +665,7 @@ function syncRankingComparison() {
   openButton.disabled = rankingComparePlayers.length < 2;
   openButton.textContent = `查看走势对比（${rankingComparePlayers.length} 人）`;
   const chips = document.getElementById('rankingCompareChips');
-  chips.innerHTML = rankingComparePlayers.map(({player_clean: name}, index) =>
+  chips.innerHTML = rankingComparePlayers.map(({displayName: name}, index) =>
     `<button type="button" class="trend-active-chip" data-remove="${index}" aria-label="移除 ${esc(name)}">${esc(name)} ${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>`).join('');
   chips.querySelectorAll('button').forEach(button => {
     button.onclick = () => {
@@ -772,7 +772,7 @@ function displayRanking() {
       const code = window.GoViewerFlags?.normalize(row.country) || row.country;
       if (region === 'OTHER' ? rankingRegions.some(([key]) => key === code) : code !== region) return false;
     }
-    return !search || [row.player_clean, row.player_orig, row.name_en].some(name =>
+    return !search || [row.display_name_zh, row.player_clean, row.player_orig, row.name_en].some(name =>
       String(name || '').toLowerCase().includes(search));
   }), sort);
   if (rankingComplete) rankingPage = Math.max(1, Math.min(rankingPage, Math.ceil(rows.length / rankingLimit)));
@@ -781,7 +781,7 @@ function displayRanking() {
   const rowsHtml = (pendingPage ? [] : rows.slice(offset, offset + rankingLimit)).map(e => {
     const romanized = isGoRatings && !window.GoViewerModel.playerRomanizationSearchOnly(e)
       ? window.GoViewerModel.romanizedDisplayName(e.name_en) : '';
-    const displayName = isGoRatings ? window.GoViewerModel.romanizedDisplayName(e.player_clean) : e.player_clean;
+    const displayName = isGoRatings ? window.GoViewerModel.romanizedDisplayName(e.display_name_zh || e.player_clean) : e.player_clean;
     const flagHtml = (isGoRatings && e.country && window.GoViewerFlags?.html)
       ? window.GoViewerFlags.html({nationality: e.country}) + ' '
       : (isGoRatings && e.country ? `<span class="player-orig-sub">[${esc(e.country)}]</span> ` : '');
@@ -805,8 +805,8 @@ function displayRanking() {
       <td role="cell" class="cell-diff cell-rating-change" data-mobile-label="分值">${formatDiff(e.rating_change, false)}</td>
       <td role="cell" class="cell-diff cell-rank-change" data-mobile-label="名次">${formatDiff(e.rank_change, true)}</td>
       <td role="cell" class="cell-rank-actions">${rankingSelecting
-        ? `<button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(e.player_clean)}">选择</button>`
-        : `<button type="button" class="btn btn-sm rank-trend" data-player="${esc(e.player_clean)}" title="查看${esc(e.player_clean)}等级分走势" aria-label="查看${esc(e.player_clean)}走势">↗</button>`}</td>
+        ? `<button type="button" class="btn btn-sm btn-rank-add-compare" data-player="${esc(e.player_clean)}" data-player-id="${esc(e.player_id || '')}" aria-label="选择 ${esc(displayName)}">选择</button>`
+        : `<button type="button" class="btn btn-sm rank-trend" data-player="${esc(e.player_clean)}" title="查看${esc(displayName)}等级分走势" aria-label="查看${esc(displayName)}走势">↗</button>`}</td>
     </tr>
   `;
   }).join('');
@@ -840,7 +840,9 @@ function displayRanking() {
       const name = button.dataset.player;
       const index = rankingComparePlayers.findIndex(player => player.player_clean === name);
       if (index >= 0) rankingComparePlayers.splice(index, 1);
-      else rankingComparePlayers.push({player_clean: name, player_id: button.dataset.playerId});
+      else rankingComparePlayers.push({
+        player_clean: name, player_id: button.dataset.playerId, displayName: button.closest('tr').querySelector('.rank-pick').textContent,
+      });
       syncRankingComparison();
     };
   });

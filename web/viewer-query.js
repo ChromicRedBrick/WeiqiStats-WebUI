@@ -110,8 +110,7 @@
       }
       for (const round of data.rounds || []) {
         for (const match of round.matches || []) {
-          if (match.statistics_scope === 'archive_only' ||
-              (archived && match.statistics_scope !== 'unofficial')) continue;
+          if (!M.listedMatch(match, archived)) continue;
           rows.push({
             id: match.id, editionId, meta, edition: data.edition, tournament: data.tournament,
             ...M.matchOrderFields(round, match, stageOrders),

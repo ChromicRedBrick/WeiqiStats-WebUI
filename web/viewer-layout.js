@@ -390,6 +390,23 @@
   // place R0 matches by their target order and target player slots. A 1-to-1
   // title tail (挑战者决定战 → 挑战手合) may follow either shape.
   function orderKnockoutStages(stages, edges, options = {}) {
+    // The model has already verified all original indexed positions, actual
+    // winners, target seats and empty intermediate ancestors. Reuse the
+    // existing sparse multi-stage bye placement rather than compacting away
+    // the original draw slots or adding synthetic matches.
+    if (options.indexedPrelimBye || options.indexedDraw) {
+      const stageSlots = stages.slice(0, -1).map(stage =>
+        new Map(stage.map(node => [node.id, node.draw_order - 1])));
+      const ordered = stages.map(stage => stage.slice().sort((a,b) => a.draw_order - b.draw_order));
+      if (stages.length >= 3 && ordered.at(-1).length === 1
+          && stageSlots.every((slots,i) => slots.size === stages[i].length
+            && [...slots.values()].every(pos => Number.isInteger(pos) && pos >= 0
+              && pos < 2 ** (stages.length-i-1)))) {
+        return {stages: ordered, hasByeFirstRound: false, r0Slots: null, byeCompact: false,
+          mergeIdx: stages.length - 1, stageSlots};
+      }
+      return null;
+    }
     const full = orderBinaryStages(stages, edges);
     if (full) return {stages: full, hasByeFirstRound: false, r0Slots: null, byeCompact: false};
     // Some early title archives preserve only a group winners' play-off and
@@ -462,7 +479,7 @@
         const center = oneToOne ? prev[j].center
           : right ? (left.center + right.center) / 2
           : left ? left.center : fallbackCenter(j);
-        return {...node, [posKey]: center - extent(node) / 2, center};
+        return {...node, [posKey]: center - nodeAnchor(node, extent(node)), center};
       }));
     }
   }
@@ -489,7 +506,7 @@
     const sizeKey = axis === 'horizontal' ? 'width' : 'height';
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
-    const baseSizes = [...stages[0], ...(stages[1] || [])].map(extent);
+    const baseSizes = [...stages[0], ...(stages[1] || [])].map(n => 2 * Math.max(nodeAnchor(n, extent(n)), extent(n) - nodeAnchor(n, extent(n))));
     const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
     const pitch = slotExtent + gap;
     const placements = [];
@@ -497,14 +514,14 @@
     placements.push(stages[0].map(node => {
       const slot = r0Slots.get(node.id) ?? 0;
       const e = extent(node);
-      const pos = slot * pitch + (slotExtent - e) / 2;
-      return {...node, [posKey]: pos, center: pos + e / 2};
+      const center = slot * pitch + slotExtent / 2;
+      return {...node, [posKey]: center - nodeAnchor(node, e), center};
     }));
 
     if (stages.length > 1) placements.push(stages[1].map((node, j) => {
       const e = extent(node);
       const center = (2 * j + 0.5) * pitch + slotExtent / 2;
-      return {...node, [posKey]: center - e / 2, center};
+      return {...node, [posKey]: center - nodeAnchor(node, e), center};
     }));
 
     appendRelayStages(stages, placements, extent, posKey, j => (2 * j + 0.5) * pitch + slotExtent / 2);
@@ -515,7 +532,7 @@
     const sizeKey = axis === 'horizontal' ? 'width' : 'height';
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
-    const baseSizes = (stages[0] || []).map(extent);
+    const baseSizes = (stages[0] || []).map(n => 2 * Math.max(nodeAnchor(n, extent(n)), extent(n) - nodeAnchor(n, extent(n))));
     const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
     const pitch = slotExtent + gap;
     const placements = [];
@@ -527,7 +544,7 @@
         const s = slotMap.get(node.id) ?? 0;
         const e = extent(node);
         const center = (s * span + (span - 1) / 2) * pitch + slotExtent / 2;
-        return {...node, [posKey]: center - e / 2, center};
+        return {...node, [posKey]: center - nodeAnchor(node, e), center};
       }));
     }
 
@@ -535,7 +552,7 @@
     placements.push((stages[mergeIdx] || []).map((node, j) => {
       const e = extent(node);
       const center = (j * mergeSpan + (mergeSpan - 1) / 2) * pitch + slotExtent / 2;
-      return {...node, [posKey]: center - e / 2, center};
+      return {...node, [posKey]: center - nodeAnchor(node, e), center};
     }));
 
     appendRelayStages(stages, placements, extent, posKey, j => (2 * j + 0.5) * pitch + slotExtent / 2);
@@ -546,15 +563,15 @@
     const sizeKey = axis === 'horizontal' ? 'width' : 'height';
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
-    const baseSizes = (stages[0] || []).map(extent);
+    const baseSizes = (stages[0] || []).map(n => 2 * Math.max(nodeAnchor(n, extent(n)), extent(n) - nodeAnchor(n, extent(n))));
     const slotExtent = baseSizes.length ? Math.max(...baseSizes) : 0;
     const pitch = slotExtent + gap;
     const placements = [];
 
     placements.push((stages[0] || []).map((node, j) => {
       const e = extent(node);
-      const pos = j * pitch + (slotExtent - e) / 2;
-      return {...node, [posKey]: pos, center: pos + e / 2};
+      const center = j * pitch + slotExtent / 2;
+      return {...node, [posKey]: center - nodeAnchor(node, e), center};
     }));
 
     appendRelayStages(stages, placements, extent, posKey, j => j * pitch + slotExtent / 2);
@@ -569,25 +586,41 @@
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const extent = n => n[sizeKey] ?? n.height ?? n.width ?? 0;
     const base = stages[1] || [];
-    const slotExtent = Math.max(0, ...stages[0].map(extent), ...base.map(extent));
+    const slotExtent = Math.max(0, ...[...stages[0], ...base].map(n => 2 * Math.max(nodeAnchor(n, extent(n)), extent(n) - nodeAnchor(n, extent(n)))));
     const pitch = slotExtent + gap;
     const placements = [];
 
     placements.push(stages[0].map(node => {
       const e = extent(node);
-      const pos = (r0Slots.get(node.id) ?? 0) * pitch + (slotExtent - e) / 2;
-      return {...node, [posKey]: pos, center: pos + e / 2};
+      const center = (r0Slots.get(node.id) ?? 0) * pitch + slotExtent / 2;
+      return {...node, [posKey]: center - nodeAnchor(node, e), center};
     }));
 
     placements.push(base.map((node, j) => {
       const e = extent(node);
-      const pos = j * pitch + (slotExtent - e) / 2;
-      return {...node, [posKey]: pos, center: pos + e / 2};
+      const center = j * pitch + slotExtent / 2;
+      return {...node, [posKey]: center - nodeAnchor(node, e), center};
     }));
 
     appendRelayStages(stages, placements, extent, posKey, j => (2 * j + 0.5) * pitch + slotExtent / 2);
     return finishRelayLayout(placements, extent, posKey, sizeKey);
   }
+
+  // The horizontal connector meets the actual line between the two player
+  // rows, not the midpoint of headers, dates, series controls or full cards.
+  // Keep the physical box edges for vertical connectors and collision checks.
+  function connectorAnchor(el) {
+    if (el.matches('.series-node, .finals-container') && el.firstElementChild)
+      return connectorAnchor(el.firstElementChild);
+    const r = el.getBoundingClientRect();
+    const rows = el.querySelectorAll('.wiki-player-row, .player-row, .gsl-player-row, .asian-games-side');
+    const cy = rows.length === 2
+      ? (rows[0].getBoundingClientRect().bottom + rows[1].getBoundingClientRect().top) / 2
+      : (r.top + r.bottom) / 2;
+    return {left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, height:r.height,
+      cx:(r.left + r.right) / 2, cy};
+  }
+  const nodeAnchor = (node, extent) => node.anchorOffset ?? extent / 2;
 
   function indexEdges(edges, key) {
     const index = new Map();
@@ -619,7 +652,7 @@
             feederCount++;
           }
         }
-        const center = stageIndex && feederCount ? feederTotal / feederCount : fallback + extent / 2;
+        const center = stageIndex && feederCount ? feederTotal / feederCount : fallback + nodeAnchor(node, extent);
         fallback += extent + gap;
         return {...node, _extent: extent, order, ideal: center};
       });
@@ -628,9 +661,9 @@
       const placed = planned.map(node => {
         const pos = preserveOrder
           ? (end === -Infinity ? 0 : end + gap)
-          : Math.max(node.ideal - node._extent / 2, end + gap);
+          : Math.max(node.ideal - nodeAnchor(node, node._extent), end + gap);
         end = pos + node._extent;
-        return {...node, [posKey]: pos, center: pos + node._extent / 2};
+        return {...node, [posKey]: pos, center: pos + nodeAnchor(node, node._extent)};
       });
       const correction = placed.length ? placed.reduce((sum, p) => sum + p.ideal - p.center, 0) / placed.length : 0;
       for (const p of placed) { p[posKey] += correction; p.center += correction; known.set(p.id, p); }
@@ -648,6 +681,7 @@
     const sizeKey = axis === 'horizontal' ? 'width' : 'height';
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const nodes = new Map(), stageOf = new Map(), feeders = new Map(), outgoing = new Set();
+    const linkedStages = new Set();
     stages.forEach((stage, index) => stage.forEach(node => {
       nodes.set(node.id, node); stageOf.set(node.id, index); feeders.set(node.id, []);
     }));
@@ -656,6 +690,7 @@
           stageOf.get(edge.sourceId) >= stageOf.get(edge.targetId) || outgoing.has(edge.sourceId)) continue;
       outgoing.add(edge.sourceId);
       feeders.get(edge.targetId).push(edge.sourceId);
+      for (let i = stageOf.get(edge.sourceId); i <= stageOf.get(edge.targetId); i++) linkedStages.add(i);
     }
     const all = [...nodes.values()];
     const before = Math.max(0, ...all.map(n => n.anchorOffset ?? n[sizeKey] / 2));
@@ -671,7 +706,15 @@
       centers.set(id, center);
       return center;
     }
-    for (const node of all) if (!outgoing.has(node.id)) visit(node.id);
+    for (const node of all) {
+      if (linkedStages.has(stageOf.get(node.id)) && !outgoing.has(node.id)) visit(node.id);
+    }
+    // A wholly unconnected stage (e.g. published future seeds awaiting their
+    // choices) does not need separate forest lanes. Pack each such stage
+    // independently; stages crossed by a verified edge keep the original lanes.
+    stages.forEach((stage, index) => {
+      if (!linkedStages.has(index)) stage.forEach((node, i) => centers.set(node.id, before + i * pitch));
+    });
     const placed = stages.map(stage => stage.map(node => {
       const center = centers.get(node.id);
       return {...node, center, [posKey]: center - (node.anchorOffset ?? node[sizeKey] / 2)};
@@ -743,14 +786,14 @@
             }
           }
           const ideal = feeders.length ? feeders.reduce((s, p) => s + p.center, 0) / feeders.length
-            : base + order * (extent(node) + gap) + extent(node) / 2;
+            : base + order * (extent(node) + gap) + nodeAnchor(node, extent(node));
           return {...node, lane, order, ideal};
         }).sort((a, b) => a.ideal - b.ideal || a.order - b.order);
         let end = base - gap;
         const placed = planned.map(node => {
-          const pos = Math.max(base, node.ideal - extent(node) / 2, end + gap);
+          const pos = Math.max(base, node.ideal - nodeAnchor(node, extent(node)), end + gap);
           end = pos + extent(node);
-          const result = {...node, [posKey]: pos, center: pos + extent(node) / 2};
+          const result = {...node, [posKey]: pos, center: pos + nodeAnchor(node, extent(node))};
           known.set(node.id, result);
           return result;
         });
@@ -788,6 +831,6 @@
   function centerWikiStagesHorizontal(stages, gap = 24, padding = 8) {
     return centerWikiStagesAxis(stages, gap, padding, 'horizontal');
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
-  else root.GoViewerLayout={arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  if (typeof module !== 'undefined' && module.exports) module.exports={connectorAnchor, arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  else root.GoViewerLayout={connectorAnchor, arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
 })(typeof window==='undefined' ? globalThis : window);

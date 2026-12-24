@@ -274,7 +274,7 @@
       const boxOf = role => {
         const el = card.querySelector(`[data-gsl-role="${role}"]`);
         if (!el || el.classList.contains('gsl-match--empty')) return null;
-        const r = el.getBoundingClientRect();
+        const r = window.GoViewerLayout.connectorAnchor(el);
         return {
           el,
           game: el.dataset.matchId ? matchById.get(el.dataset.matchId) : null,
@@ -282,7 +282,7 @@
           right: (r.right - br.left) / zoom,
           top: (r.top - br.top) / zoom,
           bottom: (r.bottom - br.top) / zoom,
-          cy: ((r.top + r.bottom) / 2 - br.top) / zoom,
+          cy: (r.cy - br.top) / zoom,
         };
       };
 

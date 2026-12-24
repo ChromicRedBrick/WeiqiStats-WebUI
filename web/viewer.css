@@ -4281,8 +4281,8 @@ body[data-view-mode] .round-col.team-results {
 .team-lineup-stone .stone-icon { width: .75rem; height: .75rem; }
 .team-lineup-result { color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
-  .team-lineup-result-head { width: 25%; }
-  .team-lineup-result { white-space: normal; }
+  body:not(.export-capture) .team-lineup-result-head { width: 25%; }
+  body:not(.export-capture) .team-lineup-result { white-space: normal; }
 }
 body:not([data-spoiler="hidden"]) .team-lineup-player.is-winner,
 .team-lineup-game.spoiler-revealed .team-lineup-player.is-winner {
@@ -10855,13 +10855,17 @@ body[data-finals-badges="off"].export-capture #canvas .player-row.is-finals-cham
   stroke-linecap: round;
 }
 
-.export-capture #canvas .wiki-details-caption,
-.export-capture #canvas .series-details,
-.export-capture #canvas .finals-actions,
-.export-capture #canvas .series-actions,
-.export-capture #canvas .match-card .match-details-btn,
-.export-capture #canvas .group-double-toggle,
-.export-capture #canvas .edit-only {
+.export-capture #canvas:not([data-redraw-tree="true"]) :is(.wiki-details-caption, .series-details, .finals-actions, .series-actions, .match-card .match-details-btn, .edit-only),
+.export-capture #canvas .group-double-toggle {
+  display: none;
+}
+/* Hide buttons without changing match sizes in a verified redraw tree. */
+.export-capture #canvas[data-redraw-tree="true"] :is(.wiki-details-caption, .series-details, .finals-actions, .series-actions, .match-card .match-details-btn, .edit-only) {
+  visibility: hidden;
+}
+
+/* A series summary without individual records needs no footer in static exports. */
+.export-capture #canvas .series-footer:has(.series-unrecorded) {
   display: none;
 }
 
@@ -10932,6 +10936,24 @@ body.export-capture .team-ties-grid .team-tie {
   padding: var(--space-3) var(--space-3-5);
   border-radius: var(--radius-md);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+/* Printed team rounds keep the same compact table on every viewport. */
+body.export-capture .team-results:not(.nongshim-results)[data-team-view="round"] .team-ties-grid {
+  gap: var(--space-3);
+}
+body.export-capture .team-results:not(.nongshim-results)[data-team-view="round"] .team-lineup :is(th, td) {
+  padding-block: var(--space-1-5);
+  vertical-align: middle;
+}
+body.export-capture .team-results[data-team-view="round"] .team-lineup .team-lineup-detail {
+  min-height: 0;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+}
+body.export-capture .team-results:not(.nongshim-results)[data-team-view="round"] .team-tie:has(.team-lineup thead) .team-lineup-no-score {
+  display: none;
 }
 
 body.export-capture[data-view-mode] .round-col.team-results.nongshim-results {

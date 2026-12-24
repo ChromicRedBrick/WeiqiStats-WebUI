@@ -32,9 +32,9 @@
   const hidingResults = () => root.document?.body?.dataset.spoiler === 'hidden';
   const identityIncludes = (value, query) => String(query).trim().split(/\s+/).every(term => normalizeText(value).includes(normalizeText(term)));
   const matchesEditionIdentity = (item, query) => {
-    const label = item.edition_number != null && item.edition_number !== '' ? '第' + item.edition_number + '届' : '';
+    const label = root.GoViewerModel.editionLabel(item);
     return identityIncludes([item.tournament_short, item.tournament_name, item.tournament_id,
-      item.id, item.year, label].join(' '), query);
+      item.id, item.year, item.sponsor_title, label].join(' '), query);
   };
   const matchesTournamentIdentity = (item, query) => identityIncludes([
     item.tournament_short, item.tournament_name, item.tournament_id, item.name_zh, item.short_name,
@@ -157,9 +157,9 @@
       if (yearFrom !== null && (!Number(item.year) || Number(item.year) < yearFrom)) return false;
       if (yearTo !== null && (!Number(item.year) || Number(item.year) > yearTo)) return false;
       if (normalizedQuery) {
-        const editionLabel = item.edition_number != null && item.edition_number !== '' ? `第${item.edition_number}届` : '';
+        const editionLabel = root.GoViewerModel.editionLabel(item);
         const fields = [item.year != null ? `${item.year}年` : '', item.year, editionLabel,
-          item.tournament_short, item.tournament_name, item.tournament_id, hidingResults() ? '' : item.champion, hidingResults() ? '' : item.runner_up, item.id];
+          item.tournament_short, item.tournament_name, item.tournament_id, item.sponsor_title, hidingResults() ? '' : item.champion, hidingResults() ? '' : item.runner_up, item.id];
         if (!fields.some(value => normalizeText(value).includes(normalizedQuery))) return false;
       }
       return true;
@@ -374,6 +374,7 @@
         tournament_short: shortName,
         edition_number: meta?.edition_number ?? data?.edition?.edition_number ?? null,
         year: meta?.year ?? data?.edition?.year ?? null,
+        sponsor_title: meta?.sponsor_title ?? data?.edition?.sponsor_title ?? null,
         champion: meta?.champion || data?.champion?.name_zh || '',
         champion_nat: meta?.champion_nat || data?.champion?.nationality || null,
         finals_type: meta?.finals_type || data?.edition?.finals_type,

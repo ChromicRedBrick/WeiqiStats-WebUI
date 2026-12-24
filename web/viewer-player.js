@@ -3162,13 +3162,12 @@
     const wins = item.a_wins || 0;
     const losses = item.b_wins || 0;
     const unoffUncounted = item.unofficial_uncounted || 0;
-    const tier3Only = !item.decided && !item.total && unoffUncounted > 0;
     const decided = Math.max(1, wins + losses);
     const winPct = Math.round((wins / decided) * 100);
     const diff = wins - losses;
     const diffCls = diff > 0 ? 'player-h2h-diff--pos' : diff < 0 ? 'player-h2h-diff--neg' : 'player-h2h-diff--even';
     const diffText = diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '平';
-    const record = tier3Only ? '—' : `${wins} 胜 ${losses} 负`;
+    const record = `${wins} 胜 ${losses} 负`;
     const ratingSys = activePlayer.nationality === 'CHN' && item.nationality === 'CHN' ? 'china' : 'goratings';
     const ratingsPairHref = activePlayer.name_zh && item.name_zh
       ? `ratings.html?tab=trend&system=${ratingSys}&players=${encodeURIComponent(`${activePlayer.name_zh},${item.name_zh}`)}`
@@ -3183,10 +3182,10 @@
       ${window.GoViewerFlags.html(item)}
       <span class="player-h2h-name">${E(item.name_zh)}</span>
       <span class="player-h2h-record">${record}</span>
-      ${tier3Only ? '' : `<span class="player-h2h-diff ${diffCls}" title="净胜差">${diffText}</span>`}
+      <span class="player-h2h-diff ${diffCls}" title="净胜差">${diffText}</span>
       ${item.no_result ? `<span class="player-h2h-nr">无胜负 ${item.no_result}</span>` : ''}
-      ${unoffUncounted ? `<span class="player-h2h-nr">${tier3Only ? '仅非正式' : '非正式'} ${unoffUncounted} 局</span>` : ''}
-      ${tier3Only ? '' : `<span class="player-h2h-bar" aria-hidden="true"><span style="width:${winPct}%"></span></span>`}
+      ${unoffUncounted ? `<span class="player-h2h-nr">非正式（不计生涯） ${unoffUncounted} 局</span>` : ''}
+      <span class="player-h2h-bar" aria-hidden="true"><span style="width:${winPct}%"></span></span>
     </a>${footHtml}</li>`;
   }
 

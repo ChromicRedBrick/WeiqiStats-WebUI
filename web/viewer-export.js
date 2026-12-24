@@ -352,7 +352,10 @@
       window.GoNumbering?.applyTitle(source, copy, showNumber);
     }
     copyElementStyle(source, copy, true);
-    if (source.matches('.wiki-details-caption, .series-details, .series-actions, .finals-actions, .match-card .match-details-btn, .draw-unit-actions, .team-controls, .team-nav, .team-results [data-team-action], .league-controls, .edit-only, .group-double-toggle')) copy.style.display = 'none';
+    if (source.matches('.wiki-details-caption, .series-details, .series-actions, .finals-actions, .match-card .match-details-btn, .draw-unit-actions, .team-controls, .team-nav, .team-results [data-team-action], .league-controls, .edit-only, .group-double-toggle')) {
+      if (source.closest('#canvas[data-redraw-tree="true"]')) copy.style.visibility = 'hidden';
+      else copy.style.display = 'none';
+    }
     if (source.matches('.result-badge')) copy.textContent = source.textContent.replace(/ · 详情$/, '');
     // “出线”等文字徽标按内容自适应：导出环境字体度量不同，固定宽高会挤到文字换行溢出框外。
     else if (source.matches('.league-qualified')) Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none'});
@@ -407,7 +410,7 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '1 1 auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-player-name')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '0 1 auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.team-lineup-detail, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .team-member-role')) {
+    } else if (source.matches('.team-lineup-detail, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .historical-rank-label, .team-member-role')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
     } else if (source.matches('.team-lineup-score')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', marginLeft: 'auto', whiteSpace: 'nowrap'});
@@ -815,7 +818,7 @@
       nongshimLanesExport = applyNongshimLanesExport(canvas, hideNongshimDetail, context.data);
       await frame(); window.prepareBracketExport();
       await window.GoViewerFlags?.loadHistories?.();
-      const notes = showAffiliationNotes?.checked !== false ? await affiliationNotes(context.data, canvas) : [];
+      const notes = showAffiliationNotes?.checked ? await affiliationNotes(context.data, canvas) : [];
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
@@ -837,9 +840,14 @@
         }
         copy.querySelectorAll('.draw-unit-actions').forEach(el => el.remove());
       }
+      if (teamGridExport && canvas.querySelector('.team-results[data-team-view="round"]')) {
+        // The open lineup table already carries both team names. Keep scored and collapsed headers intact.
+        copy.querySelectorAll('.team-tie:has(.team-lineup thead) .team-lineup-no-score').forEach(el => el.remove());
+      }
       // 已在导出布局中隐藏，克隆后移除可避免编号或标签文字进入 SVG 文本层；同时去掉含编号的悬停标题。
       if (hideRoundNumber) stripHiddenBadges(copy, '.numbering-badge.numbering-round');
       if (hideMatchNumber) stripHiddenBadges(copy, '.numbering-badge:not(.numbering-round)');
+      copy.querySelectorAll('.series-footer:has(.series-unrecorded)').forEach(el => el.remove());
       if (!displaySeriesDates) copy.querySelectorAll('.series-outcome-date').forEach(el => el.remove());
       if (document.body.dataset.finalsBadges === 'off') {
         copy.querySelectorAll('.finals-award-badge, .wiki-finals-champion').forEach(el => el.remove());
@@ -902,7 +910,13 @@
           ? `<span style="display:inline-block;padding:1px 8px;border-radius:3px;background:${badgeBg};border:1px solid ${borderSubtle};color:${textSecondary};font-size:0.9em;line-height:1.45;vertical-align:baseline;margin-right:8px">${escape(context.statusText)}</span>`
           : '';
         const periodAndRules = [context.period, context.rules].filter(Boolean).map(escape).join(' · ');
-        const metaLines = resultParts.length > 0
+        const compactTeamRound = Boolean(teamGridExport && canvas.querySelector('.team-results[data-team-view="round"]'));
+        const teamPeriod = context.period ? escape(context.period) : '';
+        const teamResults = resultParts.join('　');
+        const teamMeta = [teamPeriod, teamResults].filter(Boolean).join(' · ');
+        const metaLines = compactTeamRound
+          ? `${(statusBadge || teamMeta) ? `<p style="margin:0;color:${textSecondary}">${statusBadge}${teamMeta}</p>` : ''}${context.rules ? `<p class="team-export-rules" style="margin:5px 0 0;color:${textMuted};text-wrap:pretty">${escape(context.rules)}</p>` : ''}`
+          : resultParts.length > 0
           ? `<p style="margin:0;color:${textSecondary};font-weight:500">${statusBadge}${resultParts.join('　')}</p>${periodAndRules ? `<p style="margin:5px 0 0;color:${textMuted}">${periodAndRules}</p>` : ''}`
           : (statusBadge || periodAndRules)
             ? `<p style="margin:0;color:${textMuted}">${statusBadge}${periodAndRules}</p>`
@@ -919,9 +933,9 @@
         }
       }
       const prelimLabel = context.scope === 'prelim' ? ['预选赛', context.prelimGroup].filter(Boolean).join(' · ') : '';
-      if (prelimLabel) {
+      if (prelimLabel || (webHeader && context.projectLabel)) {
         const heading = header.querySelector(webHeader ? 'h2' : 'h1');
-        appendPrelimLabel(heading, prelimLabel);
+        appendPrelimLabel(heading, prelimLabel || context.projectLabel);
       }
       Object.assign(header.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
       document.body.appendChild(header); const headerHeight = Math.ceil(header.getBoundingClientRect().height); header.remove();
