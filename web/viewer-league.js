@@ -8,14 +8,14 @@
   const STAGE_PREFIX = /^(?:本赛[｜|])?循环赛[｜|]/;
   const SELECTION = /^预选(?:[\/／]复赛)?｜中国选拔赛｜(?:(?:积分编排(?:赛)?|积分赛)｜[男女]子组｜?|先期对阵｜)第\d+轮$/;
   const SWISS_FINAL = /^本赛[｜|](?:瑞士制)?积分(?:编排(?:赛)?|赛)[｜|](?:第[1-9]\d*轮|轮次未载)$/;
-  const GROUPED_POINTS = /^(?:本赛|预选(?:赛)?)｜积分赛｜.+组｜第[1-9]\d*轮$/;
+  const GROUPED_POINTS = /^(?:本赛|预选(?:赛)?)｜积分赛｜(?:.+组|第[1-9]\d*站(?:\([^()]+\))?)｜第[1-9]\d*轮$/;
   const GROUP_NAME = /^(?:\d+强)?[A-H]组(?:\d+[场局轮])?$/;
   const NOT_LEAGUE = /→|->|积分编排|积分赛|瑞士|スイス|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽|(?:32|16|8|4)强|番棋第\d+局/;
   // Original official final tables use the existing league_rankings source note.
   // Only opt a grouped Swiss stage into this view when an explicit score table exists.
   const GROUPED_SWISS = /^(.+组)｜(?:积分编排(?:赛)?|积分赛)｜第\d+轮$/;
-  const officialScore = row => row?.score_group && row.points != null && row.opponent_points != null
-    ? {group: row.score_group, points: Number(row.points), opponentPoints: Number(row.opponent_points), remark: row.rank_remark || ''} : null;
+  const officialScore = row => row?.score_group && row.points != null
+    ? {group: row.score_group, points: Number(row.points), opponentPoints: row.opponent_points == null ? null : Number(row.opponent_points), remark: [row.category && row.category_rank ? `${row.category}第${row.category_rank}名` : '', row.rank_remark || ''].filter(Boolean).join(' · '), ...(row.stage_round_id ? {scoped:true} : {})} : null;
   const scoreGroup = round => GROUPED_SWISS.exec(clean(round.round_name))?.[1];
   function isLeagueRound(round) {
     const name = clean(round.round_name);
@@ -31,7 +31,7 @@
   function groupLabel(round) {
     return clean(round.round_name)
       .replace(STAGE_PREFIX, '')
-      .replace(/^(?:本赛|预选(?:赛)?)｜积分赛｜(?=.+组｜第\d+轮$)/, '')
+      .replace(/^(?:本赛|预选(?:赛)?)｜积分赛｜(?=(?:.+组|第[1-9]\d*站(?:\([^()]+\))?)｜第\d+轮$)/, '')
       .replace(/^预选(?:[\/／]复赛)?｜中国选拔赛｜(?:积分编排(?:赛)?|积分赛)｜/, '中国选拔·')
       .replace(/^预选(?:[\/／]复赛)?｜中国选拔赛｜先期对阵｜/, '中国先期对阵')
       .replace(/^本赛[｜|](?=(?:瑞士制)?积分(?:编排(?:赛)?|赛)|[AB]组第\d+局$)/, '')
@@ -104,13 +104,15 @@
     const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), 'zh-CN')
       || String(a.player.id).localeCompare(String(b.player.id));
     const official = new Map();
-    const rankings = (data && data.league_rankings) || [];
+    const rankSource = (data && data.league_rankings) || [];
+    const stageIds = new Set(orderedRounds.map(r => r.id));
+    const rankings = rankSource.filter(row => !row.stage_round_id || stageIds.has(row.stage_round_id));
     const isOverallPlacement = row => /^总名次[｜|：:]/.test(row?.note || '');
+    const hasScoped = rankings.some(row => row.stage_round_id);
     for (const row of rankings) {
-      const rank = Number(row && row.rank);
-      // A final placement decided by a separate playoff is an edition result,
-      // not an official rank in an earlier circulation group.
-      if (!isOverallPlacement(row) && row && row.player_id && Number.isFinite(rank)) official.set(row.player_id, {rank, note: row.note || '', score: officialScore(row)});
+      const rank = row?.rank == null ? null : Number(row.rank);
+      // Scoped official rankings supersede edition-wide rankings only for their own stage.
+      if ((!hasScoped || row.stage_round_id) && !isOverallPlacement(row) && row && row.player_id && (Number.isFinite(rank) || (row.stage_round_id && row.points != null))) official.set(row.player_id, {rank, note: row.note || '', score: officialScore(row), byeRounds: Array.isArray(row.bye_rounds) ? row.bye_rounds : [], qualifierOrder: row.qualifier_order});
     }
     if (group.includeRankOnlyRoster) {
       for (const player of data.roster || []) {
@@ -147,25 +149,45 @@
       }
       return byName(a, b);
     };
+    // Exact, source-recorded quota lists for independent points stages. A repeated
+    // participant may qualify only at the stage named by the original notice.
+    // Do not infer eligibility from wins or promote a name with ambiguous identity.
+    const explicitQualifierOrder = new Map();
+    if (group.pointsCompetition) {
+      const names = [...new Set(orderedRounds.flatMap(r => [...String(r.schedule_note || '').matchAll(/(?:^|[。；\n])出线名单[：:]([^。；\n]+)/g)].flatMap(m => m[1].split('、').map(n => n.trim()).filter(Boolean))))];
+      const main = M.sourceRoundsForView(data).mainRounds.find(r => r.matches?.length);
+      const mainIds = new Set((main?.matches || []).flatMap(m => M.participants(m).map(p => p.id)).filter(Boolean));
+      const rankedQualifiers = [...official].filter(([,v]) => Number.isInteger(v.qualifierOrder) && v.qualifierOrder > 0).sort((a,b)=>a[1].qualifierOrder-b[1].qualifierOrder).map(([id])=>id);
+      const publishedIds = rankedQualifiers.length ? rankedQualifiers : [...new Set(orderedRounds.flatMap(r => Array.isArray(r.qualified_player_ids) ? r.qualified_player_ids : []))];
+      const resolved = publishedIds.length ? publishedIds.map(id => players.has(id) ? [players.get(id)] : []) : names.map(name => [...players.values()].filter(p => p.player.name_zh === name));
+      if (resolved.length && resolved.every(v => v.length === 1 && mainIds.has(v[0].player.id))) {
+        resolved.forEach((v, i) => explicitQualifierOrder.set(v[0].player.id, i));
+        qualifiers = new Set(explicitQualifierOrder.keys());
+      }
+    }
     const isQualified = p => Boolean(qualifiers && qualifiers.has(p.player.id));
     const byStanding = (a, b) => {
       const ra = official.get(a.player.id), rb = official.get(b.player.id);
-      if (ra && rb) return ra.rank - rb.rank || byName(a, b);
-      if (ra) return -1;
-      if (rb) return 1;
+      if (ra?.rank != null && rb?.rank != null) return ra.rank - rb.rank || byName(a, b);
+      if (ra?.rank != null) return -1;
+      if (rb?.rank != null) return 1;
+      if (ra?.score && rb?.score) {
+        if (ra.score.points !== rb.score.points) return rb.score.points-ra.score.points;
+        if (ra.score.opponentPoints != null && rb.score.opponentPoints != null && ra.score.opponentPoints!==rb.score.opponentPoints) return rb.score.opponentPoints-ra.score.opponentPoints;
+      }
       if (isQualified(a) !== isQualified(b)) return isQualified(a) ? -1 : 1;
+      if (explicitQualifierOrder.has(a.player.id) && explicitQualifierOrder.has(b.player.id)) return explicitQualifierOrder.get(a.player.id) - explicitQualifierOrder.get(b.player.id);
       return byRecord(a, b);
     };
     const standings = [...players.values()].sort(byStanding);
-    group.hasOfficialScores = standings.some(p => official.get(p.player.id)?.score &&
-      group.entries.some(e => scoreGroup(e.round) === official.get(p.player.id).score.group));
+    group.hasOfficialScores = standings.some(p => {const score=official.get(p.player.id)?.score; return score && (score.scoped || group.entries.some(e => scoreGroup(e.round) === score.group));});
     if (group.hasOfficialScores) {
       group.noRank = false;
       group.formatNote = standings.some(p => /复算/.test(official.get(p.player.id)?.score?.remark || ''))
         ? '积分按已核实成绩；标记复算的对手分或名次按已核实逐局成绩推算，未取得原完整终榜。已录战绩仅统计已收录对局。'
         : '积分、对手分及名次采用官方最终成绩；已录战绩仅统计已收录对局。';
     }
-    const officialCount = standings.filter(p => official.has(p.player.id)).length;
+    const officialCount = standings.filter(p => official.get(p.player.id)?.rank != null).length;
     group.hasOfficialRanks = officialCount > 0;
     if (group.pointsCompetition && officialCount) group.noRank = false;
     group.hasCompleteOfficialRanks = officialCount > 0 && officialCount === standings.length;
@@ -177,9 +199,12 @@
       p.rank = row ? row.rank : group.hasOfficialRanks || group.hasOfficialScores ? null : nextRank++;
       p.rankNote = row ? row.note : '';
       p.officialScore = row?.score || null;
+      p.officialByeRounds = (row?.byeRounds || []).filter(b => stageIds.has(b.round_id));
+      if (p.officialByeRounds.length) p.bye = Math.max(p.bye, p.officialByeRounds.length);
     }
     group.players = standings;
     group.qualifiers = qualifiers || new Set();
+    group.hasExplicitQualifiers = explicitQualifierOrder.size > 0;
     group.pairs = pairs;
     group.byDate = byDate;
     group.columns = [...columns.values()];
@@ -196,7 +221,7 @@
     // qualifying round-robin when this edition also has a main round-robin.
     const preliminary = rounds.length > 0 && rounds.every(M.isPrelimRound);
     const hasMainLeague = preliminary && M.visibleRounds(data).some(r => !M.isPrelimRound(r) && isLeagueRound(r));
-    const rankingData = hasMainLeague ? {...data, league_rankings: (data.league_rankings || []).filter(officialScore)} : data;
+    const rankingData = hasMainLeague ? {...data, league_rankings: (data.league_rankings || []).filter(row => row.stage_round_id || officialScore(row))} : data;
     const scoreGroups = new Set((rankingData.league_rankings || []).map(officialScore).filter(Boolean).map(x => x.group));
     if (M.isTeamCompetition(data)) return {groups: [], rest: rounds, leagueRounds};
     for (const round of rounds) {
@@ -290,7 +315,7 @@
     }
     const kind = group.kind === 'group' ? 'group' : 'league';
     const rankBadge = r => group.noRank || r.rank == null ? '' : `<span class="league-rank" title="${esc(kind === 'group' ? `战绩第${r.rank}位` : r.rankNote ? `第${r.rank}名（${r.rankNote}）` : `第${r.rank}名`)}">${r.rank}</span>`;
-    const qualifiedBadge = r => kind === 'group' && group.qualifiers.has(r.player.id)
+    const qualifiedBadge = r => (kind === 'group' || group.hasExplicitQualifiers) && group.qualifiers.has(r.player.id)
       ? '<span class="league-qualified">出线</span>' : '';
     const nameKey = r => String(r.player.name_zh || r.player.id);
     const players = state.sort === 'name'
@@ -337,7 +362,9 @@
           return `<td data-league-col="${esc(id)}">${entries.length ? `<div class="league-cell-games">${entries.map(e => gameButton(e, p)).join('')}</div>` : '<span class="league-empty">—</span>'}</td>`;
         }).join('') : group.columns.map(c => {
           const entries = c.entries.filter(e => M.participants(e.game).some(q => q.id === p.id));
-          return `<td>${entries.length ? `<div class="league-cell-games">${entries.map(e => gameButton(e, p, true)).join('')}</div>` : '<span class="league-empty">—</span>'}</td>`;
+          const officialBye = r.officialByeRounds?.find(b => c.entries.some(e => e.round.id === b.round_id));
+      const byeLabel = officialBye ? `<span class="league-empty" title="${esc('轮空 · '+officialBye.points+'分')}">轮空</span>` : '<span class="league-empty">—</span>';
+      return `<td>${entries.length ? `<div class="league-cell-games">${entries.map(e => gameButton(e, p, true)).join('')}</div>` : byeLabel}</td>`;
         }).join('')}</tr>`;
       }).join('')}</tbody></table></div>`;
     const looseHtml = group.loose.length ? `<section class="league-loose"><h3>其他对局</h3>${group.loose.map(e => `<button class="btn" type="button" data-match-id="${esc(e.game.id)}">${esc(M.dateLabel(e.game.date))} · ${M.participants(e.game).map(p => p.id ? playerName(p, M.matchRank(e.game, p.id)) : esc(p.name_zh || '—')).join(' / ')} · ${outcome(e.game, M.participants(e.game)[0]).label} · 详情</button>`).join('')}</section>` : '';

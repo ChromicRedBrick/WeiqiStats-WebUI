@@ -366,6 +366,7 @@
         date_range: round.date_range,
         location: round.location,
         schedule_note: round.schedule_note,
+        qualified_player_ids: round.qualified_player_ids,
         matches: round.matches || [],
       })),
       roster: roster || [],
