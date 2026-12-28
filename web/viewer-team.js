@@ -158,7 +158,7 @@
         if (p?.id) rows.set(p.id, {player: p, games: 0, wins: 0, losses: 0, draws: 0, noResult: 0, pending: 0});
       }
       teamRecords.set(team.id, {ties: 0, wins: 0, draws: 0, losses: 0, unresolved: 0,
-        boardWins: 0, boardLosses: 0, players: rows});
+        boardWins: 0, boardLosses: 0, captainWins: 0, players: rows});
     }
     const isScheduled = tie => !tie.winner_team_id && !isDraw(tie)
       && (tie.boards || []).every(b => M.matchStatus(matches.get(b.id) || {}) === 'scheduled');
@@ -191,8 +191,12 @@
       for (const board of tie.boards || []) {
         const game = matches.get(board.id);
         const status = game ? M.matchStatus(game) : 'pending';
-        if (status === 'scheduled' || (game && scoringForfeit(game))) continue;
         const winner = game ? (game.winner?.id || game.winner_id || '') : '';
+        if (board.is_captain === true && winner) {
+          if (winner === board.team_1_player_id && first) first.captainWins++;
+          else if (winner === board.team_2_player_id && second) second.captainWins++;
+        }
+        if (status === 'scheduled' || (game && scoringForfeit(game))) continue;
         const sides = [
           [tie.team_1_id, board.team_1_player_id, board.team_2_player_id],
           [tie.team_2_id, board.team_2_player_id, board.team_1_player_id]
@@ -238,7 +242,7 @@
   }
 
   function stateFor(data, seasonData) {
-    const id = data.edition.id;
+    const id = data.edition.id + (data.project_key ? ':' + data.project_key : '');
     if (!states.has(id)) {
       states.set(id, {
         view: hasNongshimTies(data) ? 'bracket' : 'overview',
@@ -1443,6 +1447,10 @@
         return Number(/第(\d+)轮/.exec(r.round_name)?.[1] || r.round_order);
       };
       const winsLabel = data.tournament.id === 'kb' && Number(data.edition.year) <= 2025 ? '场胜数' : '场分';
+      // Without a standings snapshot, never invent a match-points system.
+      // Verified fixtures can still supply real board and captain wins.
+      const showBoardWins = !latest.length && fieldCoverage && s.ties.length > 0;
+      const showCaptainWins = showBoardWins && s.ties.every(t => (t.boards || []).some(b => b.is_captain === true));
       const rankCell = rank => {
         const n = Number(rank);
         if (!Number.isFinite(n) || n <= 0) return '<td class="team-rank-cell is-zero">—</td>';
@@ -1461,14 +1469,14 @@
         const decidedTies = ties.filter(x => x.winner_team_id || s.isDraw(x));
         const wins = decidedTies.filter(x => x.winner_team_id === t.id).length, draws = decidedTies.filter(s.isDraw).length;
         const losses = decidedTies.filter(x => x.winner_team_id && x.winner_team_id !== t.id).length;
-        return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamFlag(t.id)}${teamLabelHtml(t, true)}${teamEditButton(t)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td></tr>`;
+        return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamFlag(t.id)}${teamLabelHtml(t, true)}${teamEditButton(t)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td>${showBoardWins ? `<td>${s.teamRecords.get(t.id)?.boardWins ?? '—'}</td>` : ''}${showCaptainWins ? `<td>${s.teamRecords.get(t.id)?.captainWins ?? '—'}</td>` : ''}</tr>`;
       }).join('');
-      block.insertAdjacentHTML('beforeend', `<section class="team-standing"><h3>${latest.length ? `${esc(standingLabel(state.standingPhase).replace(/^积分榜$/, ''))}积分榜 · 第${standingRound}轮` : '已收录队伍名次'}</h3>
+      block.insertAdjacentHTML('beforeend', `<section class="team-standing"><h3>${latest.length ? `${esc(standingLabel(state.standingPhase).replace(/^积分榜$/, ''))}积分榜 · 第${standingRound}轮` : showBoardWins ? '团体成绩表' : '已收录队伍名次'}</h3>
         ${estimated ? '<p class="team-scope-note">按已录赛果计算，不代替官方排名。</p>' : ''}
         ${phases.length > 1 || standingRounds.length > 1 ? `<div class="team-controls">
           ${phases.length > 1 ? `<label>赛段 <select class="ui-select team-standing-phase" aria-label="选择赛段">${phases.map(phase => `<option value="${esc(phase)}"${state.standingPhase === phase ? ' selected' : ''}>${esc(standingLabel(phase))}</option>`).join('')}</select></label>` : ''}
           ${standingRounds.length > 1 ? `<label>轮次 <select class="ui-select team-standing-round" aria-label="选择轮次">${standingRounds.map(n => `<option value="${n}"${n === standingRound ? ' selected' : ''}>第${n}轮</option>`).join('')}</select></label>` : ''}</div>` : ''}
-        ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>${s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负'}</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
+        ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>${s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负'}</th>${showBoardWins ? '<th>胜局</th>' : ''}${showCaptainWins ? '<th>主将胜</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
       block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th>${s.counts.draw ? '<th>和</th>' : ''}<th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, r.player, 'events')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>${s.counts.draw ? `<td>${r.draws}</td>` : ''}<td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);

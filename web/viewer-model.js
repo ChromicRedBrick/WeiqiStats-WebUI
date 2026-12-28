@@ -285,10 +285,17 @@
   const isChineseMultiSportEdition = (data, meta = {}) => {
     const tid = data?.tournament?.id || data?.edition?.tournament_id || meta?.tournament_id;
     const id = data?.edition?.id || meta?.id;
-    const projects = new Set((data?.rounds || []).map(r => String(r.round_name || '').match(/^本赛｜([^｜]+)｜/)).filter(Boolean).map(m => m[1]));
+    const projects = new Map();
+    const tiedRounds = new Set((data?.team_competition?.ties || []).map(t => t.round_id));
+    for (const r of data?.rounds || []) {
+      const m = String(r.round_name || '').match(/^本赛｜([^｜]+)｜/);
+      if (!m || (!r.matches?.length && !tiedRounds.has(r.id))) continue;
+      projects.set(m[1], Boolean(projects.get(m[1]) || tiedRounds.has(r.id)));
+    }
+    const mixedProjects = projects.size >= 2 && [...projects.values()].some(Boolean) && [...projects.values()].some(x => !x);
     return isNationalGames(data, meta)
-      || tid === 'bw_t_c9e5d869ca' && (['bw_e_8b86d16e4b','bw_e_6a34180996'].includes(id)
-        || projects.size >= 2);
+      || tid === 'bw_t_c9e5d869ca' && (['bw_e_8b86d16e4b','bw_e_6a34180996'].includes(id) || projects.size >= 2)
+      || mixedProjects;
   };
   function nationalGamesProjects(data, scope = 'main') {
     if (!isNationalGames(data)) return [];
@@ -378,7 +385,29 @@
     };
     return [...groups].map(([title, rounds]) => {
       rounds.sort((a,b) => a.round_order-b.round_order);
-      const result = {title, rounds, bracket: null};
+      const result = {title, rounds, bracket: null, team: null};
+      // Independent projects can share an edition without sharing a team roster,
+      // individual bracket, fixtures or standings. Project team data is scoped
+      // exclusively by recorded round IDs, never inferred from title wording.
+      const ids = new Set(rounds.map(r => r.id));
+      const bundle = data.team_competition;
+      const ties = (bundle?.ties || []).filter(t => ids.has(t.round_id));
+      if (ties.length) {
+        const teamIds = new Set(ties.flatMap(t => [t.team_1_id, t.team_2_id]));
+        const teams = (bundle.teams || []).filter(t => teamIds.has(t.id));
+        const standings = (bundle.standings || []).filter(t => teamIds.has(t.team_id));
+        const uniqueRank = rank => {
+          const ranked = teams.filter(t => Number(t.finish_rank) === rank);
+          return ranked.length === 1 ? ranked[0] : null;
+        };
+        const champion = uniqueRank(1), runner_up = uniqueRank(2);
+        result.team = {...data, rounds, project_key:title,
+          team_competition:{...bundle, teams, ties, standings, champion, runner_up},
+          champion:null, runner_up:null,
+          edition:{...data.edition, bracket_size:null, bye_count:null, finals_type:'团体赛',
+            finals_score:null, champion_id:null, runner_up_id:null}};
+        return result;
+      }
       const stages = rounds.filter(r => sizes[r.round_name.split('｜').at(-1)]).map(r => ({
         ...r, source_round_name:r.round_name, round_name:'本赛｜'+r.round_name.split('｜').at(-1),
       }));

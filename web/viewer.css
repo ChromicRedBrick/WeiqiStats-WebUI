@@ -4119,6 +4119,10 @@ body[data-view-mode] .round-col.team-results {
 .team-scope-note, .team-round-meta { color: var(--text-muted); font-size: var(--text-sm); line-height: 1.7; }
 .team-table-scroll { overflow-x: auto; max-width: 100%; }
 .team-standing > .team-table-scroll { display: block; }
+@media (max-width: 760px) {
+  .team-standing .team-board-table :is(th, td) { padding-inline: 0.25rem; }
+  .team-standing .team-board-table th { white-space: normal; }
+}
 .team-standing > .team-controls { flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
 .team-standing .team-controls label {
   display: inline-flex;

@@ -43,7 +43,7 @@
     'bw_t_951332c48b', 'cn_jp_super', 'hist_cn_9fd14e2a1f90', 'hist_cn_417cdc388024',
     'asian_games', 'bw_t_1503063acb', 'bw_t_b6e33c1d0a', 'bw_t_83c0fbab27',
     'bw_t_b4799dc50a', 'bw_t_bb234f0661',
-    'csk_cup', 'jinlongcheng_team', 'guksu_mountains', 'guksu_mountains_pair', 'okage_w',
+    'csk_cup', 'jinlongcheng_team', 'guksu_mountains', 'guksu_mountains_pair', 'okage_w', 'kr_sinan_senior',
     'bw_t_ce1ce0a243', 'bw_t_01c6c05d4e', 'bw_t_e2045dc48d', 'zh_kr_women_young',
     'bw_t_fd479b2008', 'huludao_bgy_masters', 'tw_cpga_korea_elite_exchange',
     'archive_pair_aimag', 'archive_pair_baoshan_veterans',

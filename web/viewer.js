@@ -591,7 +591,7 @@
       function syncViewModeButtons(data) {
         const meta = indexList.find(x => x.id === (data?.edition?.id || currentEditionId)) || {};
         const eligibility = data ? mainBracketState(data) : null;
-        const isMainListOnly = Boolean(data && currentScope === 'main' && eligibility?.mode === 'list' && !activeMultiSportBracket);
+        const isMainListOnly = Boolean(data && currentScope === 'main' && eligibility?.mode === 'list' && !activeMultiSportBracket && !activeMultiSportTeam);
         const isRedrawSchedule = Boolean(currentScope === 'main' && eligibility?.redraw);
         const isDrawOnly = Boolean(!isRedrawSchedule && data && currentScope === 'main' && eligibility?.mode === 'draw' && !eligibility?.plan);
         const isSideEventScope = currentScope === 'side_event';
@@ -620,7 +620,7 @@
           btnDraw.classList.toggle('active', currentViewMode === 'draw');
           btnDraw.setAttribute('aria-pressed', String(currentViewMode === 'draw'));
         }
-        const isTeam = Boolean(data && M.isTeamCompetition(data, meta));
+        const isTeam = Boolean(activeMultiSportTeam || (data && M.isTeamCompetition(data, meta)));
         const isNongshim = Boolean(data && window.GoViewerTeam?.hasNongshimTies?.(data));
         let isPureLeague = false;
         if (data && !isTeam && window.GoViewerLeague) {
@@ -630,7 +630,7 @@
         }
         const prelimChart = currentScope === 'prelim' && canvas.dataset.prelimTree === 'true' && !canvas.dataset.prelimSummary;
         if (presentationGroup) {
-          presentationGroup.hidden = isMainListOnly || isSideEventScope || isUnclassifiedScope ||
+          presentationGroup.hidden = Boolean(activeMultiSportTeam) || isMainListOnly || isSideEventScope || isUnclassifiedScope ||
             (currentScope === 'main' && isPureLeague) || (currentScope === 'prelim' && !prelimChart);
         }
         const isOverviewChart = (isTeam && !isNongshim) || isPureLeague;
@@ -814,7 +814,7 @@
 
       function frameCurrentView() {
         const data = allData[currentEditionId];
-        const isStaticBoard = M.isTeamCompetition(data) || canvas.querySelector('.league-results, .prelim-overview, .prelim-summary-grid')
+        const isStaticBoard = M.isTeamCompetition(data) || canvas.querySelector('.team-results, .league-results, .prelim-overview, .prelim-summary-grid')
           || canvas.dataset.mainList === 'true' || canvas.dataset.archiveGraph === 'true'
           || Boolean(canvas.querySelector('.prelim-view, .draw-board[data-archive-draw="true"]'));
         canvas.style.setProperty('--viewer-canvas-zoom', '1');
@@ -1109,7 +1109,9 @@
         titleEl.append(favorite);
         const periodChip = editionPeriodLabel(data, meta);
         const ruleChip = [data.edition.rules, data.edition.komi].filter(Boolean).map(v => esc(v)).join(' · ');
-        const formatChip = M.editionFormatChip(data, meta);
+        const mixedProjects=M.multiSportProjects(data);
+        const mixedPodium=mixedProjects.some(p=>p.team) && mixedProjects.some(p=>p.bracket);
+        const formatChip = mixedPodium ? mixedProjects.map(p=>p.title).join(' / ') : M.editionFormatChip(data, meta);
         const sponsorTitle = String(data.edition.sponsor_title || '').trim();
         const sponsorHistory = String(data.tournament.sponsor_history || '').trim();
         const tournName = String(data.tournament.name_zh || '').trim();
@@ -1159,7 +1161,23 @@
         const hasFinalsTarget = !M.isTeamCompetition(data, meta) && Boolean(
           (data.rounds || []).some(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && isFinalRoundName(r))
         );
-        if (window.GoViewerTeam?.hasNongshimTies?.(data) && window.GoViewerTeam?.nongshimModel) {
+        if (mixedPodium) {
+          podiumEl.innerHTML = mixedProjects.flatMap(p => {
+            const scoped=p.team || p.bracket?.data;
+            if (!scoped) return [];
+            return ['champion','runner_up'].map((key,i) => {
+              const entry=p.team ? scoped.team_competition?.[key] : scoped[key];
+              if (!entry?.id) return '';
+              const finalMatch=p.bracket?.view.mainRounds.at(-1)?.matches?.[0] || null;
+              const flag=p.team ? window.GoViewerFlags.teamHtml(scoped,entry) : getFlagSvg(entry,finalMatch);
+              const name=esc(M.regionDisplayText(entry.name_zh));
+              return `<div class="podium-box"><div class="podium-icon podium-icon--rank-${i+1}">0${i+1}</div><div>
+                <div class="podium-label">${esc(p.title)} · ${i===0?'冠军':'亚军'}</div>
+                <div class="podium-name${p.team?'':' is-clickable'}"${p.team?'':` data-project-player="${esc(entry.id)}"`}>${flag}${name}</div></div></div>`;
+            });
+          }).join('');
+          podiumEl.querySelectorAll('[data-project-player]').forEach(el=>el.onclick=()=>window.showPlayer(el.dataset.projectPlayer));
+        } else if (window.GoViewerTeam?.hasNongshimTies?.(data) && window.GoViewerTeam?.nongshimModel) {
           const ns = window.GoViewerTeam.nongshimModel(data);
           if (!ns.completed) {
             const statusText = ns.stages.length ? `进行中 · ${ns.stages.at(-1).title}` : (M.editionOngoing(meta) ? '进行中' : '—');
@@ -1596,6 +1614,7 @@
       }
 
       let activeMultiSportBracket = null;
+      let activeMultiSportTeam = null;
       const multiSportSelection = new Map();
       const multiSportPresentation = new Map();
       function renderMultiSportProject(data, projects) {
@@ -1607,7 +1626,11 @@
         const tableOnly=!selected.bracket || multiSportPresentation.get(id)==='table';
         canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view, .team-results').forEach(el=>el.remove());
         svg.replaceChildren();svg.removeAttribute('width');svg.removeAttribute('height');svg.style.width=svg.style.height='0px';
-        if (tableOnly) {
+        if (selected.team) {
+          activeMultiSportTeam=selected.team;
+          document.body.dataset.competitionView='team';
+          renderTeamResults(selected.team);
+        } else if (tableOnly) {
           currentEdges=[];canvas.dataset.mainList='true';
           renderMainMatchList(data,{mainRounds:selected.rounds},{multiEvent:true});
         } else {
@@ -1622,6 +1645,8 @@
         canvas.dataset.multiSportProject=selected.title;
         const nav=document.getElementById('bracketRoundNav');
         nav.replaceChildren();nav.hidden=false;
+        const subbar=document.getElementById('prelimSubbar');
+        if (subbar) {subbar.hidden=true;subbar.replaceChildren();}
         const refresh=()=>{clearHighlight();renderCurrentBracket(data);frameCurrentView();requestDraw();};
         const button=(label,key,active,click,kind)=>{
           const btn=document.createElement('button');btn.type='button';btn.className='round-chip'+(active?' active':'');
@@ -1664,6 +1689,7 @@
         delete canvas.dataset.mainList;
         delete canvas.dataset.multiSportProject;
         activeMultiSportBracket=null;
+        activeMultiSportTeam=null;
         delete canvas.dataset.archiveGraph;
         delete canvas.dataset.disconnectedDraw;
         delete canvas.dataset.redrawTree;
@@ -1678,7 +1704,7 @@
         };
         if (currentScope==='main' && (M.isChineseMultiSportEdition(data) || M.isYouthAgeGroupEdition(data)) && !M.isNationalGames(data)) {
           const projects=M.multiSportProjects(data);
-          if (projects.some(p=>p.bracket) && renderMultiSportProject(data,projects)) {updateLoserToggle();return;}
+          if (projects.some(p=>p.bracket || p.team) && renderMultiSportProject(data,projects)) {updateLoserToggle();return;}
         }
         if ((M.isAsianGamesMultiEvent(data) || M.isNationalGames(data)) && ['main','prelim'].includes(currentScope)) {
           currentEdges = [];
@@ -2528,6 +2554,7 @@
 
       function renderRoundNav() {
         prelimStripObserver?.disconnect();
+        if (currentScope==='main' && canvas.dataset.multiSportProject) return;
         const nav = document.getElementById('bracketRoundNav');
         const subbar = document.getElementById('prelimSubbar');
         const clearSubbar = () => {
@@ -6716,7 +6743,7 @@ window.showPlayer = function(playerNameOrId) {
         setTemporary: orient => applyOrientation(orient, {persist: false, skipUrlSync: true, skipFrame: true})
       };
       window.getBracketExportContext = function() {
-        const data = activeMultiSportBracket?.data || allData[currentEditionId], meta = indexList.find(e => e.id === currentEditionId);
+        const data = activeMultiSportTeam || activeMultiSportBracket?.data || allData[currentEditionId], meta = indexList.find(e => e.id === currentEditionId);
         if (!data || !meta) return null;
         const ongoing = M.editionOngoing(meta);
         const teamTitleName = t => {
@@ -6724,10 +6751,11 @@ window.showPlayer = function(playerNameOrId) {
           const native = String(t?.name_native || '').trim();
           return zh && native && native !== zh ? `${zh}（${native}）` : zh;
         };
-        let champion = teamTitleName(data.team_competition?.champion) || data.champion?.name_zh || meta.champion || (ongoing ? '' : '—');
-        let runner = teamTitleName(data.team_competition?.runner_up) || data.runner_up?.name_zh || meta.runner_up || (ongoing ? '' : '—');
+        let champion = teamTitleName(data.team_competition?.champion) || data.champion?.name_zh || (!activeMultiSportTeam && meta.champion) || (ongoing ? '' : '—');
+        let runner = teamTitleName(data.team_competition?.runner_up) || data.runner_up?.name_zh || (!activeMultiSportTeam && meta.runner_up) || (ongoing ? '' : '—');
         let score = M.displayFinalsScore(meta, data) || (ongoing || M.isSingleGameFinal(data, meta) ? '' : '—');
         let scoreLabel = data.team_competition && data.edition.edition_number != null && data.edition.edition_number < 3 ? '团体总局分' : '决赛总比分';
+        if (activeMultiSportTeam) {score=''; scoreLabel='';}
         let statusText = !champion && ongoing ? '进行中' : '';
         if (window.GoViewerTeam?.hasNongshimTies?.(data) && window.GoViewerTeam?.nongshimModel) {
           const ns = window.GoViewerTeam.nongshimModel(data);
@@ -6759,8 +6787,8 @@ window.showPlayer = function(playerNameOrId) {
           scope: currentScope,
           prelimGroup: currentScope === 'prelim' ? (canvas.dataset.prelimGroupTitle || '') : '',
           prelimView: currentScope === 'prelim' ? prelimViewMode : '',
-          title: M.editionTitle(data.edition, meta) + (activeMultiSportBracket ? ' · '+canvas.dataset.multiSportProject : ''),
-          projectLabel: activeMultiSportBracket ? (canvas.dataset.multiSportProject || '') : '',
+          title: M.editionTitle(data.edition, meta) + ((activeMultiSportBracket || activeMultiSportTeam) ? ' · '+canvas.dataset.multiSportProject : ''),
+          projectLabel: (activeMultiSportBracket || activeMultiSportTeam) ? (canvas.dataset.multiSportProject || '') : '',
           champion,
           runner,
           score,
