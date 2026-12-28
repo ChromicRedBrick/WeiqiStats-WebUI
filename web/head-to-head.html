@@ -26,6 +26,7 @@
       <span class="h2h-nav-title context-breadcrumb-current">对手交锋</span>
     </div>
     <div class="context-actions">
+      <button type="button" class="btn btn-sm" id="btnH2hExportPng" hidden>导出图片</button>
       <a class="btn btn-sm h2h-nav-link" id="h2hAllOpponents" href="player-opponents.html" hidden>查看全部交锋</a>
     </div>
   </nav>
@@ -70,13 +71,13 @@
           <label>赛事类别<select id="h2hCategory"></select></label>
           <label>赛段<select id="h2hStage"></select></label>
           <label>赛事范围<select id="h2hCompetition"></select></label>
-          <label>棋色<select id="h2hColor"></select></label>
+          <label>黑白<select id="h2hColor"></select></label>
           <label class="h2h-check" title="仅含公认个人赛（世界大赛不含中环杯、世界最强／最高棋士战及世界团体赛；其他分类不含团体赛）"><input type="checkbox" id="h2hStrict">严格口径</label>
-          <label>起始日期<input type="text" id="h2hFrom" placeholder="YYYY[-MM[-DD]]" autocomplete="off" spellcheck="false"></label>
-          <label>截止日期<input type="text" id="h2hTo" placeholder="YYYY[-MM[-DD]]" autocomplete="off" spellcheck="false"></label>
+          <label>起始日期<input type="text" id="h2hFrom" placeholder="如 2024 或 2024-05" autocomplete="off" spellcheck="false"></label>
+          <label>截止日期<input type="text" id="h2hTo" placeholder="如 2024 或 2024-05" autocomplete="off" spellcheck="false"></label>
           <label class="h2h-check"><input type="checkbox" id="h2hUnknown" checked>含未知日期</label>
           <label class="h2h-list-filter" id="h2hMobileResult">结果<select id="h2hResult"></select></label>
-          <span class="h2h-list-hint" id="h2hListHint">结果筛选仅作用于下方对局列表。</span>
+          <span class="h2h-list-hint" id="h2hListHint">结果仅筛选下方列表，不影响上方总战绩。</span>
         </div>
       </section>
 
@@ -106,6 +107,47 @@
   </footer>
 
 
+  <dialog id="h2hExportDialog" class="export-dialog h2h-export-dialog" aria-labelledby="h2hExportTitle">
+    <div class="modal-header">
+      <h3 id="h2hExportTitle">导出交锋图片</h3>
+      <button type="button" class="close-btn" data-ui-dialog-close aria-label="关闭导出"><svg data-icon="x" aria-hidden="true"></svg></button>
+    </div>
+    <div class="modal-body">
+      <fieldset class="h2h-export-fieldset">
+        <legend>导出内容</legend>
+        <label class="export-check" for="h2hExportSummary">
+          <input type="checkbox" id="h2hExportSummary" checked>
+          <span>交锋概览（双方棋手、比分与近期走势）</span>
+        </label>
+        <label class="export-check" for="h2hExportColors">
+          <input type="checkbox" id="h2hExportColors" checked>
+          <span>黑白胜负统计</span>
+        </label>
+        <label class="export-check" for="h2hExportList">
+          <input type="checkbox" id="h2hExportList" checked>
+          <span id="h2hExportListLabel">逐局交锋列表</span>
+        </label>
+      </fieldset>
+      <fieldset class="h2h-export-fieldset" id="h2hExportScopeGroup" hidden>
+        <legend>列表范围</legend>
+        <label class="export-check" for="h2hExportScopeCurrent">
+          <input type="radio" name="h2hExportScope" id="h2hExportScopeCurrent" value="current" checked>
+          <span id="h2hExportScopeCurrentLabel">仅导出当前页</span>
+        </label>
+        <label class="export-check" for="h2hExportScopeAll">
+          <input type="radio" name="h2hExportScope" id="h2hExportScopeAll" value="all">
+          <span id="h2hExportScopeAllLabel">导出全部筛选结果</span>
+        </label>
+        <p class="export-setting-hint" id="h2hExportScopeHint"></p>
+      </fieldset>
+      <p class="export-setting-hint" id="h2hExportStatus" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-gold" id="btnH2hExportConfirm">下载 PNG</button>
+        <button type="button" class="btn" data-ui-dialog-close>取消</button>
+      </div>
+    </div>
+  </dialog>
+
   <noscript><p class="h2h-status">本页需要启用 JavaScript 才能读取交锋资料。</p></noscript>
 
   <script src="viewer-data-client.js"></script>
@@ -119,6 +161,9 @@
   <script src="viewer-ui.js"></script>
   <script src="viewer-shell.js"></script>
   <script src="viewer-sgf-host.js"></script>
+  <script src="viewer-export-style.js"></script>
+  <script src="viewer-export-watermark.js"></script>
+  <script src="viewer-h2h-export.js"></script>
   <script src="viewer-head-to-head.js"></script>
 </body>
 </html>

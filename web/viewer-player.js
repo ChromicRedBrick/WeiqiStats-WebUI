@@ -152,19 +152,12 @@
         </div>
       </div>
       <div class="player-hero-aside">
-        <a href="#ratings" class="player-hero-sparkline" id="playerHeroSparkline" hidden aria-label="跳转至等级分走势图"></a>
+        <a class="player-hero-sparkline" id="playerHeroSparkline" hidden aria-label="查看等级分走势"></a>
         <div class="player-recent-form" id="playerRecentForm" aria-busy="true">
           <span class="recent-form-label">近 10 局</span>
           <span class="skeleton-dots" aria-hidden="true"></span>
         </div>
       </div>
-    </section>
-    <span id="ratings" class="player-ratings-anchor" aria-hidden="true"></span>
-    <section class="player-career-section player-ratings-section" id="playerRatingsSection" aria-labelledby="playerRatingsTitle">
-      <details id="playerRatingsDetails" class="career-matrix-details">
-        <summary class="career-matrix-summary"><h2 class="career-matrix-summary-title" id="playerRatingsTitle">等级分档案</h2></summary>
-        <div id="playerRatingsContent" class="player-ratings-disclosure-content"></div>
-      </details>
     </section>
     <section id="career" class="player-career-section player-career-auto" aria-labelledby="careerTitle">
       <div id="playerCareerTitles"></div>
@@ -182,7 +175,7 @@
               <div class="player-career-actions">
                 <label>赛事范围 <select id="careerCategory"><option value="all">全部国际赛事</option><option value="world" selected>世界大赛</option><option value="women_world">女子世界大赛</option><option value="international">其他国际比赛</option><option value="domestic">国内赛事</option></select></label>
                 <label>年份顺序 <select id="careerYearOrder"><option value="asc">旧→新</option><option value="desc">新→旧</option></select></label>
-                <button type="button" class="btn career-export-btn" id="btnExportCareer">导出截图</button>
+                <button type="button" class="btn career-export-btn" id="btnExportCareer">导出图片</button>
               </div>
             </div>
             <div id="careerMatrix" class="career-matrix-wrap"></div>
@@ -338,11 +331,16 @@
       return;
     }
     const pts = (payload.series || []).filter(item => item.has_rating && Number.isFinite(Number(item.rating)));
-    if (pts.length < 2) {
+    const system = payload.selected_system?.id;
+    if (!system || !pts.length) {
       el.hidden = true;
       el.innerHTML = '';
       return;
     }
+    const params = new URLSearchParams({tab: 'trend', system, players: query});
+    const label = payload.player?.name_zh;
+    if (label) params.set('label', label);
+    el.href = 'ratings.html?' + params;
     const sampled = pts.length > 60
       ? pts.filter((_, i) => i === 0 || i === pts.length - 1 || i % Math.ceil(pts.length / 60) === 0)
       : pts;
@@ -350,13 +348,15 @@
     const minV = Math.min(...vals);
     const maxV = Math.max(...vals);
     const spanV = Math.max(1, maxV - minV);
-    const w = 220, h = 54, padX = 6, padY = 8;
+    const w = 260, h = 54, padX = 4, padY = 6;
     const coords = sampled.map((p, idx) => {
       const x = padX + (idx / Math.max(1, sampled.length - 1)) * (w - padX * 2);
-      const y = padY + (1 - (Number(p.rating) - minV) / spanV) * (h - padY * 2);
+      const y = padY + (1 - (Number(p.rating) - minV) / spanV) * (h - padY * 2 - 4);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     });
-    const lastCoord = coords[coords.length - 1].split(',');
+    const firstX = coords[0].split(',')[0];
+    const lastX = coords[coords.length - 1].split(',')[0];
+    const areaPath = `M${firstX},${h - 2} L${coords.join(' L')} L${lastX},${h - 2} Z`;
     const sysName = payload.selected_system?.name || '';
     const lastVal = Number(vals[vals.length - 1]).toFixed(1);
     el.innerHTML = `
@@ -364,9 +364,15 @@
         <span>等级分走势${sysName ? `（${E(sysName)}）` : ''}</span>
         <strong>${E(lastVal)}</strong>
       </div>
-      <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">
-        <polyline fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" points="${coords.join(' ')}"/>
-        <circle cx="${lastCoord[0]}" cy="${lastCoord[1]}" r="3" fill="var(--accent)"/>
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="playerHeroSparkGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#playerHeroSparkGrad)" d="${areaPath}"/>
+        <polyline fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${coords.join(' ')}"/>
       </svg>`;
     el.hidden = false;
   }
@@ -615,27 +621,51 @@
     }
   }
 
-  function buildBreakdownData(source) {
+  function zeroRecordBucket() {
+    return {wins: 0, losses: 0, no_result: 0, draws: 0, total: 0, win_rate: null};
+  }
+
+  function recordBucketsDiffer(a, b) {
+    if (!a || !b) return false;
+    return (a.wins || 0) !== (b.wins || 0)
+      || (a.losses || 0) !== (b.losses || 0)
+      || (a.total || 0) !== (b.total || 0);
+  }
+
+  function buildBreakdownData(source, altSource = null) {
     const colorMap = source.by_color || {};
+    const altColorMap = altSource ? (altSource.by_color || {}) : null;
+    const pickAlt = (data, candidate) => {
+      if (!altSource) return null;
+      const alt = candidate || zeroRecordBucket();
+      return recordBucketsDiffer(data, alt) ? alt : null;
+    };
     const colorRows = [
       ['black', '执黑'],
       ['white', '执白']
-    ].map(([key, label]) => ({key, label, data: colorMap[key]}))
-      .filter(r => r.data && r.data.total > 0);
+    ].map(([key, label]) => {
+      const data = colorMap[key];
+      return {key, label, data, alt: data ? pickAlt(data, altColorMap?.[key]) : null};
+    }).filter(r => r.data && r.data.total > 0);
     const unknownColor = colorMap.unknown && colorMap.unknown.total > 0 ? colorMap.unknown : null;
     const blackRate = colorMap.black?.win_rate;
     const whiteRate = colorMap.white?.win_rate;
     const colorDiffPp = (blackRate != null && whiteRate != null) ? (whiteRate - blackRate) * 100 : null;
 
-    const strictCats = source.by_category_strict || {};
-    const catSource = {
-      ...source.by_category,
-      domestic: careerDomesticStrict ? (strictCats.domestic ?? source.by_category?.domestic) : source.by_category?.domestic,
-      women_world: careerWomenStrict ? (strictCats.women_world ?? source.by_category?.women_world) : source.by_category?.women_world,
-      world: strictCats.world,
-      world_all: strictCats.world_all,
-      international: source.by_category?.international ?? strictCats.international,
+    const resolveCats = src => {
+      if (!src) return {};
+      const strictCats = src.by_category_strict || {};
+      return {
+        ...src.by_category,
+        domestic: careerDomesticStrict ? (strictCats.domestic ?? src.by_category?.domestic) : src.by_category?.domestic,
+        women_world: careerWomenStrict ? (strictCats.women_world ?? src.by_category?.women_world) : src.by_category?.women_world,
+        world: strictCats.world,
+        world_all: strictCats.world_all,
+        international: src.by_category?.international ?? strictCats.international,
+      };
     };
+    const catSource = resolveCats(source);
+    const altCatSource = altSource ? resolveCats(altSource) : null;
     const worldMainTotal = catSource.world?.total || 0;
     const worldAllTotal = catSource.world_all?.total || 0;
     const catDefs = [
@@ -645,17 +675,23 @@
       ['international', '其他国际比赛', 'international', 'all'],
       ['domestic', '国内比赛', 'domestic', 'all']
     ];
-    const catRows = catDefs.map(([key, label, filterCat, filterStage]) => ({
-      key, label, filterCat, filterStage, data: catSource[key]
-    })).filter(r => r.data && r.data.total > 0 && (r.key !== 'women_world' || career.canShowWomen(activePlayer)));
+    const catRows = catDefs.map(([key, label, filterCat, filterStage]) => {
+      const data = catSource[key];
+      return {key, label, filterCat, filterStage, data, alt: data ? pickAlt(data, altCatSource?.[key]) : null};
+    }).filter(r => r.data && r.data.total > 0 && (r.key !== 'women_world' || career.canShowWomen(activePlayer)));
 
     const byRegion = window.GoViewerFlags.opponentRegions(
       source.by_opponent_country, source.by_opponent_association_country);
+    const altByRegion = altSource
+      ? new Map((window.GoViewerFlags.opponentRegions(
+          altSource.by_opponent_country, altSource.by_opponent_association_country) || []).map(c => [c.code, c]))
+      : null;
     const allCountries = (byRegion || []).map(c => ({
       key: c.code,
       label: window.GoViewerFlags.info(c.code).name,
       flag: window.GoViewerFlags.html(c.code),
-      data: c
+      data: c,
+      alt: pickAlt(c, altByRegion?.get(c.code))
     }));
     const majorCountries = allCountries.filter(c => (c.data.total || 0) >= 5);
     const minorCountries = allCountries.filter(c => (c.data.total || 0) < 5);
@@ -665,19 +701,22 @@
     return {colorRows, unknownColor, colorDiffPp, catRows, countryRows, smallCountryRows};
   }
 
-  function breakdownListHtml(items, filterType, filterYear = null) {
+  function breakdownListHtml(items, filterType, filterYear = null, altLabel = '') {
     if (!items.length) return '<p class="career-breakdown-empty">当前口径下暂无对局记录。</p>';
     return `<ul>${items.map(it => {
       const d = it.data;
       const pct = d.win_rate != null ? Math.round(d.win_rate * 100) : 0;
-      const rateLabel = d.win_rate != null ? `${pct}%` : '—';
+      const rateLabel = d.win_rate != null ? formatRatePct(d.win_rate) : '—';
       const stageAttr = it.filterStage ? ` data-filter-stage="${E(it.filterStage)}"` : '';
       const yearAttr = filterYear ? ` data-filter-year="${E(filterYear)}"` : '';
       const valAttr = it.filterCat || it.key;
+      const numsHtml = it.alt && altLabel
+        ? `<span class="career-breakdown-nums-wrap"><span class="career-breakdown-nums">${d.wins}胜 ${d.losses}负 · ${rateLabel}</span><span class="career-breakdown-alt">${E(altLabel)} ${it.alt.wins}胜 ${it.alt.losses}负 · ${formatRatePct(it.alt.win_rate)}</span></span>`
+        : `<span class="career-breakdown-nums">${d.wins}胜 ${d.losses}负 · ${rateLabel}</span>`;
       return `<li>
         <button type="button" class="career-breakdown-row" data-filter-type="${E(filterType)}" data-filter-value="${E(valAttr)}"${stageAttr}${yearAttr}>
           <span class="career-breakdown-name">${it.flag || ''}${E(it.label)}</span>
-          <span class="career-breakdown-nums">${d.wins}胜 ${d.losses}负 · ${rateLabel}</span>
+          ${numsHtml}
           <span class="career-winbar" aria-hidden="true"><span style="width:${pct}%"></span></span>
         </button>
       </li>`;
@@ -687,6 +726,7 @@
   let analyticsYearRange = 'all';
   let analyticsCustomYears = null;
   let analyticsCustomOpen = false;
+  let analyticsMatchScope = 'all';
   let openIntervalKey = '';
   let intervalController = null;
   const intervalCache = new Map();
@@ -716,7 +756,7 @@
     return rows.filter(M.countsForRecord);
   }
 
-  function attachIntervalStats(container, years) {
+  function attachIntervalStats(container, years, {hasFormal = false, isFormalMode = false} = {}) {
     const panel = container.querySelector('#careerIntervalStats');
     const toggle = container.querySelector('#careerIntervalToggle');
     const body = panel?.querySelector('.career-interval-body');
@@ -724,8 +764,10 @@
     const pid = activePlayer.id || query;
     const from = years[0].year, to = years.at(-1).year;
     const span = from === to ? `${from}年` : `${from}—${to}年`;
-    const key = `${pid}:${from}:${to}`;
-    const period = {date_from: `${from}-01-01`, date_to: `${to}-12-31`};
+    const scopeKey = isFormalMode ? 'formal' : 'all';
+    const altLabel = isFormalMode ? '全部' : '正式';
+    const key = `${pid}:${from}:${to}:${scopeKey}`;
+    const period = {date_from: `${from}-01-01`, date_to: `${to}-12-31`, ...(isFormalMode ? {match_scope: 'formal'} : {})};
     if (openIntervalKey !== key) openIntervalKey = '';
     // A redraw can replace the panel; abort its outstanding work rather than writing to stale DOM.
     intervalController?.abort();
@@ -734,22 +776,28 @@
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
     };
-    const metric = (label, value, css = '') => `<div class="career-year-kpi"><span>${E(label)}</span><strong class="${css}">${E(value)}</strong></div>`;
+    const metric = (label, value, css = '', sub = '') => `<div class="career-year-kpi"><span>${E(label)}</span><strong class="${css}">${E(value)}</strong>${sub ? `<small class="career-year-kpi-alt">${E(sub)}</small>` : ''}</div>`;
     const draw = data => {
       const [wins, losses, draws, unresolved] = data.totals;
       const total = wins + losses + draws + unresolved;
       const rate = wins + losses ? wins / (wins + losses) : null;
       const stats = data.detail;
+      const altTotals = data.altTotals || null;
+      const altDetail = data.altDetail || null;
+      const [aWins, aLosses, aDraws, aUnresolved] = altTotals || [0, 0, 0, 0];
+      const aTotal = aWins + aLosses + aDraws + aUnresolved;
+      const aRate = aWins + aLosses ? aWins / (aWins + aLosses) : null;
+      const hasAltDiff = Boolean(altTotals && (aWins !== wins || aLosses !== losses || aTotal !== total));
       const extra = (draws || unresolved) ? `<p class="career-interval-note">${draws ? `和棋 ${draws} 局` : ''}${draws && unresolved ? ' · ' : ''}${unresolved ? `无胜负 ${unresolved} 局` : ''}</p>` : '';
       const datedMismatch = years.reduce((sum, year) => sum + year.total, 0) !== total;
       const discrepancy = datedMismatch ? '<p class="career-interval-note">区间明细按可归入日期范围的对局统计，不含只有届次年份而无对局日期的记录。</p>' : '';
-      const breakdown = buildBreakdownData(stats);
+      const breakdown = buildBreakdownData(stats, hasAltDiff ? (altDetail || {}) : null);
       const cols = [
         ['通算胜率', breakdown.colorRows, 'color'],
         ['赛事类别', breakdown.catRows, 'category'],
         ['对手国家／地区', [...breakdown.countryRows, ...breakdown.smallCountryRows], 'opp_country'],
       ].map(([label, items, kind]) => items.length
-        ? `<div class="career-year-split-col"><h5 class="career-year-section-title">${label}</h5>${breakdownListHtml(items, kind)}</div>` : '').join('');
+        ? `<div class="career-year-split-col"><h5 class="career-year-section-title">${label}</h5>${breakdownListHtml(items, kind, null, hasAltDiff ? altLabel : '')}</div>` : '').join('');
       const events = stats.top_tournaments.map(event => {
         const name = event.stage === 'prelim' && !/[（(]预选[）)]$/.test(event.name) ? `${event.name}（预选）` : event.name;
         return `<div class="career-breakdown-row"><span class="career-breakdown-name" title="${E(name)}">${E(name)}</span>
@@ -767,10 +815,11 @@
           <span class="career-month-label">${month}月</span></div>`;
       }).join('');
       body.innerHTML = `<div class="career-year-kpis">${[
-        ['总对局', `${total} 局`], ['胜负战绩', `${wins}胜 ${losses}负`],
-        ['区间胜率', formatRatePct(rate), 'is-accent'],
-        ['最长连胜', stats.max_win_streak ? `${stats.max_win_streak} 连胜` : '—'],
-        ['最长连败', stats.max_loss_streak ? `${stats.max_loss_streak} 连败` : '—', 'is-loss'],
+        ['总对局', `${total} 局`, '', hasAltDiff ? `${altLabel} ${aTotal} 局` : ''],
+        ['胜负战绩', `${wins}胜 ${losses}负`, '', hasAltDiff ? `${altLabel} ${aWins}胜 ${aLosses}负` : ''],
+        ['区间胜率', formatRatePct(rate), 'is-accent', hasAltDiff ? `${altLabel} ${formatRatePct(aRate)}` : ''],
+        ['最长连胜', stats.max_win_streak ? `${stats.max_win_streak} 连胜` : '—', '', hasAltDiff && altDetail && altDetail.max_win_streak !== stats.max_win_streak ? `${altLabel} ${altDetail.max_win_streak ? `${altDetail.max_win_streak} 连胜` : '—'}` : ''],
+        ['最长连败', stats.max_loss_streak ? `${stats.max_loss_streak} 连败` : '—', 'is-loss', hasAltDiff && altDetail && altDetail.max_loss_streak !== stats.max_loss_streak ? `${altLabel} ${altDetail.max_loss_streak ? `${altDetail.max_loss_streak} 连败` : '—'}` : ''],
       ].map(args => metric(...args)).join('')}</div>${extra}${discrepancy}
       ${months.size || events ? `<div class="career-year-main-grid${months.size && events ? '' : ' is-single'}">
         ${months.size ? `<div class="career-year-months"><h5 class="career-year-section-title">月度分布${from !== to ? '（同月合计）' : ''}</h5><div class="career-year-months-grid">${monthCols}</div></div>` : ''}
@@ -778,6 +827,14 @@
       </div>` : ''}
       ${cols ? `<div class="career-year-splits">${cols}</div>` : ''}`;
       panel.querySelector('[data-interval-export]').hidden = false;
+    };
+    const countTotals = list => {
+      const totals = [0, 0, 0, 0];
+      for (const row of list) {
+        const idx = ['win', 'loss', 'draw', 'no_result'].indexOf(row.outcome?.key);
+        if (idx >= 0) totals[idx]++;
+      }
+      return totals;
     };
     const show = async () => {
       if (intervalCache.has(key)) {
@@ -790,14 +847,17 @@
       panel.querySelector('[data-interval-export]').hidden = true;
       body.innerHTML = '<p class="career-year-detail-loading" role="status">正在计算区间统计…</p>';
       try {
-        const rows = await collectIntervalGames(pid, period, controller.signal);
+        const rows = await collectIntervalGames(pid, {date_from: `${from}-01-01`, date_to: `${to}-12-31`}, controller.signal);
         if (controller.signal.aborted || openIntervalKey !== key || !panel.isConnected) return;
-        const totals = [0, 0, 0, 0];
-        for (const row of rows) {
-          const idx = ['win', 'loss', 'draw', 'no_result'].indexOf(row.outcome?.key);
-          if (idx >= 0) totals[idx]++;
-        }
-        const data = {totals, detail: computeYearDetailFromGames(rows)};
+        const formalRows = rows.filter(r => !r.statistics_scope && r.category !== 'archive_only');
+        const activeRows = isFormalMode ? formalRows : rows;
+        const altRows = hasFormal ? (isFormalMode ? rows : formalRows) : null;
+        const data = {
+          totals: countTotals(activeRows),
+          detail: computeYearDetailFromGames(activeRows),
+          altTotals: altRows ? countTotals(altRows) : null,
+          altDetail: altRows && altRows.length !== activeRows.length ? computeYearDetailFromGames(altRows) : null,
+        };
         if (intervalCache.size >= 4) intervalCache.delete(intervalCache.keys().next().value);
         intervalCache.set(key, data);
         draw(data);
@@ -864,7 +924,21 @@
   function renderCareerAnalytics(summary) {
     const container = document.getElementById('playerCareerAnalytics');
     if (!container || !summary) return;
-    const allYears = summary.by_year || [];
+    const hasFormal = Boolean(summary.formal);
+    if (!hasFormal && analyticsMatchScope !== 'all') analyticsMatchScope = 'all';
+    const isFormalMode = hasFormal && analyticsMatchScope === 'formal';
+    const activeSource = isFormalMode ? summary.formal : summary;
+    const altSource = hasFormal ? (isFormalMode ? summary : summary.formal) : null;
+    const altLabel = isFormalMode ? '全部' : '正式';
+    // Keep the same year axis and selections when switching scopes. An empty
+    // formal year must not trigger the fallback request for all games.
+    const formalYears = new Map((summary.formal?.by_year || []).map(item => [item.year, item]));
+    const allYears = (summary.by_year || []).map(item => isFormalMode
+      ? formalYears.get(item.year) || {
+          year: item.year, ...zeroRecordBucket(), by_color: {}, by_month: [],
+          top_tournaments: [], max_win_streak: 0, max_loss_streak: 0,
+        }
+      : item);
     if (!allYears.length) {
       selectedAnalyticsYear = null;
       container.hidden = true;
@@ -872,6 +946,7 @@
     }
     const years = visibleAnalyticsYears(allYears);
     const yearMap = new Map(years.map(item => [item.year, item]));
+    const altYearMap = new Map(((altSource?.by_year) || []).map(item => [item.year, item]));
     if (selectedAnalyticsYear !== null && !yearMap.has(selectedAnalyticsYear)) {
       selectedAnalyticsYear = null;
     }
@@ -957,14 +1032,14 @@
       return `<circle class="${cls}" data-rate-year="${pt.year}" cx="${pt.x}" cy="${pt.y}" r="${isSelected ? '4.5' : '2.8'}"/>`;
     }).join('');
 
-    const {colorRows, unknownColor, colorDiffPp, catRows, countryRows, smallCountryRows} = buildBreakdownData(summary);
+    const {colorRows, unknownColor, colorDiffPp, catRows, countryRows, smallCountryRows} = buildBreakdownData(activeSource, altSource);
 
     const breakdownCard = (title, items, filterType, headAction = '', footHtml = '') => {
       if (!items.length && !headAction && !footHtml) return '';
       return `
         <div class="career-breakdown-card">
           <div class="career-breakdown-head"><h3>${E(title)}</h3>${headAction}</div>
-          ${breakdownListHtml(items, filterType)}
+          ${breakdownListHtml(items, filterType, null, hasFormal ? altLabel : '')}
           ${footHtml}
         </div>`;
     };
@@ -1003,8 +1078,19 @@
     const peakParts = [];
     if (peakGamesYear) peakParts.push(`最多对局 ${peakGamesYear.year}年(${peakGamesYear.total}局)`);
     if (peakRateYear) peakParts.push(`最高胜率 ${peakRateYear.year}年(${formatRatePct(peakRateYear.win_rate)})`);
-    const peakSummary = peakParts.length ? ` · ${peakParts.join(' · ')}` : '';
+    const emptyFormal = isFormalMode && !years.some(y => y.total > 0);
+    const peakSummary = emptyFormal ? ' · 暂无正式对局'
+      : peakParts.length ? ` · ${peakParts.join(' · ')}` : '';
     const midTick = maxTotal >= 2 ? Math.round(maxTotal / 2) : null;
+
+    const scopeBtns = hasFormal
+      ? `<span class="career-annual-range career-scope-toggle" role="group" aria-label="统计口径">${[
+          ['all', '全部'],
+          ['formal', '仅正式'],
+        ].map(([k, label]) =>
+          `<button type="button" class="career-range-btn${analyticsMatchScope === k ? ' is-active' : ''}" data-analytics-scope="${k}" aria-pressed="${analyticsMatchScope === k ? 'true' : 'false'}">${label}</button>`
+        ).join('')}</span>`
+      : '';
 
     const rangeBtns = allYears.length > 1
       ? `<span class="career-annual-range" role="group" aria-label="年份范围">${[
@@ -1030,14 +1116,16 @@
         <span class="career-custom-years-error" role="status"></span>
       </form>` : '';
 
+    const scopeMetaPrefix = isFormalMode ? '仅正式对局 · ' : '';
     container.innerHTML = `
       <div class="career-annual-chart-wrap">
         <div class="career-annual-head">
           <div class="career-annual-title">
             <h3>年度胜负与胜率</h3>
-            <span class="career-annual-meta">${E(`${spanText}${peakSummary}`)}</span>
+            <span class="career-annual-meta">${E(`${scopeMetaPrefix}${spanText}${peakSummary}`)}</span>
           </div>
           <div class="career-annual-controls">
+            ${scopeBtns}
             ${rangeBtns}
             <label class="career-axis-toggle" title="按当前区间胜率范围自动缩放右侧纵轴"><input type="checkbox" id="analyticsAdaptiveAxis"${analyticsAdaptiveAxis ? ' checked' : ''}><span>自适应胜率轴</span></label>
             <span class="career-annual-legend">
@@ -1045,7 +1133,7 @@
               <span><i class="swatch-loss"></i>负</span>
               <span><i class="swatch-rate"></i>胜率</span>
             </span>
-            <button type="button" class="btn btn-small career-analytics-export-btn" id="btnExportAnalytics">导出截图</button>
+            <button type="button" class="btn btn-small career-analytics-export-btn" id="btnExportAnalytics">导出图片</button>
           </div>
         </div>
         ${customForm}
@@ -1102,6 +1190,15 @@
         container.querySelector('#' + id)?.focus({preventScroll: true});
       });
     }
+    container.querySelectorAll('[data-analytics-scope]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.analyticsScope || 'all';
+        if (next === analyticsMatchScope) return;
+        analyticsMatchScope = next;
+        renderCareerAnalytics(summary);
+        container.querySelector(`[data-analytics-scope="${next}"]`)?.focus({preventScroll: true});
+      });
+    });
     container.querySelectorAll('[data-annual-range]').forEach(btn => {
       btn.addEventListener('click', () => {
         const next = btn.dataset.annualRange || 'all';
@@ -1149,7 +1246,7 @@
       });
     }
 
-    attachIntervalStats(container, years);
+    attachIntervalStats(container, years, {hasFormal, isFormalMode});
     const chartWrap = container.querySelector('.career-annual-chart-wrap');
     const scrollEl = container.querySelector('.career-annual-scroll');
     if (scrollEl && scrollEl.scrollWidth > scrollEl.clientWidth) {
@@ -1190,12 +1287,17 @@
       const noResRow = item.no_result
         ? `<div class="career-annual-tooltip-row"><span>无胜负</span><strong>${item.no_result}</strong></div>`
         : '';
+      const altItem = altSource ? (altYearMap.get(item.year) || zeroRecordBucket()) : null;
+      const dualRow = altItem && recordBucketsDiffer(item, altItem)
+        ? `<div class="career-annual-tooltip-formal"><span>${E(altLabel)}</span><strong>${altItem.wins}胜 ${altItem.losses}负 · ${formatRatePct(altItem.win_rate)}</strong></div>`
+        : '';
       tipEl.innerHTML = `
         <div class="career-annual-tooltip-head"><strong>${item.year}年</strong><span>共 ${item.total} 局</span></div>
         <div class="career-annual-tooltip-row"><span class="career-annual-tooltip-label"><i class="swatch-win"></i>胜场</span><strong>${item.wins}</strong></div>
         <div class="career-annual-tooltip-row"><span class="career-annual-tooltip-label"><i class="swatch-loss"></i>负场</span><strong>${item.losses}</strong></div>
         ${noResRow}
-        <div class="career-annual-tooltip-row"><span class="career-annual-tooltip-label"><i class="swatch-rate"></i>胜率</span><strong>${formatRatePct(item.win_rate)}</strong></div>`;
+        <div class="career-annual-tooltip-row"><span class="career-annual-tooltip-label"><i class="swatch-rate"></i>胜率</span><strong>${formatRatePct(item.win_rate)}</strong></div>
+        ${dualRow}`;
       tipEl.hidden = false;
       const wrapRect = chartWrap.getBoundingClientRect();
       const barRect = barEl.getBoundingClientRect();
@@ -1216,7 +1318,7 @@
       const fVal = btn.dataset.filterValue;
       const fYear = btn.dataset.filterYear ? Number(btn.dataset.filterYear) : null;
       if (!fType || !fVal) return;
-      const patch = {};
+      const patch = isFormalMode ? {match_scope: 'formal'} : {};
       if (Number.isFinite(fYear) && fYear > 0) patch.year = fYear;
       if (fType === 'color') patch.color = fVal;
       else if (fType === 'category') {
@@ -1257,15 +1359,24 @@
         ? `${detailSource.max_win_streak} 连胜` : '—';
       const lossStreakCount = readyForExport ? (detailSource.max_loss_streak || 0) : 0;
       const lossStreakValue = lossStreakCount > 0 ? `${lossStreakCount} 连败` : '—';
+      const altYearItem = altSource ? (altYearMap.get(item.year) || zeroRecordBucket()) : null;
+      const hasYearDiff = Boolean(altYearItem && recordBucketsDiffer(item, altYearItem));
+      const altWinStreak = hasYearDiff && altYearItem && typeof altYearItem.max_win_streak === 'number'
+        && altYearItem.max_win_streak !== (detailSource?.max_win_streak || 0)
+        ? `${altLabel} ${altYearItem.max_win_streak > 0 ? `${altYearItem.max_win_streak} 连胜` : '—'}` : '';
+      const altLossStreak = hasYearDiff && altYearItem && typeof altYearItem.max_loss_streak === 'number'
+        && altYearItem.max_loss_streak !== lossStreakCount
+        ? `${altLabel} ${altYearItem.max_loss_streak > 0 ? `${altYearItem.max_loss_streak} 连败` : '—'}` : '';
       const headHtml = `
         <div class="career-year-detail-head">
           <div class="career-year-detail-title">
             <span class="career-year-badge">${item.year}年</span>
-            <span class="career-year-detail-label">年度统计</span>
+            <span class="career-year-detail-label">年度统计${isFormalMode ? '（仅正式）' : ''}</span>
           </div>
           <div class="career-year-detail-actions">
             ${readyForExport ? `<button type="button" class="btn btn-small" data-year-export="${item.year}">导出图片</button>` : ''}
-            <button type="button" class="btn btn-small" data-year-games="${item.year}">查看当年对局</button>
+            ${!isFormalMode && hasYearDiff ? `<button type="button" class="btn btn-small" data-year-formal-games="${item.year}">查看当年正式对局</button>` : ''}
+            <button type="button" class="btn btn-small" data-year-games="${item.year}">查看当年${isFormalMode ? '正式' : ''}对局</button>
             <button type="button" class="btn btn-small" data-year-close="1">收起</button>
           </div>
         </div>`;
@@ -1276,22 +1387,27 @@
             <span>总对局</span>
             <strong>${item.total} 局</strong>
             ${item.no_result ? `<small>无胜负 ${item.no_result}</small>` : ''}
+            ${hasYearDiff ? `<small class="career-year-kpi-alt">${E(altLabel)} ${altYearItem.total} 局</small>` : ''}
           </div>
           <div class="career-year-kpi">
             <span>胜负战绩</span>
             <strong>${item.wins}胜 ${item.losses}负</strong>
+            ${hasYearDiff ? `<small class="career-year-kpi-alt">${E(altLabel)} ${altYearItem.wins}胜 ${altYearItem.losses}负</small>` : ''}
           </div>
           <div class="career-year-kpi">
             <span>年度胜率</span>
             <strong class="is-accent">${formatRatePct(item.win_rate)}</strong>
+            ${hasYearDiff ? `<small class="career-year-kpi-alt">${E(altLabel)} ${formatRatePct(altYearItem.win_rate)}</small>` : ''}
           </div>
           <div class="career-year-kpi">
             <span>最长连胜</span>
             <strong>${E(winStreakValue)}</strong>
+            ${altWinStreak ? `<small class="career-year-kpi-alt">${E(altWinStreak)}</small>` : ''}
           </div>
           <div class="career-year-kpi">
             <span>最长连败</span>
             <strong${lossStreakCount > 0 ? ' class="is-loss"' : ''}>${E(lossStreakValue)}</strong>
+            ${altLossStreak ? `<small class="career-year-kpi-alt">${E(altLossStreak)}</small>` : ''}
           </div>
         </div>`;
 
@@ -1360,6 +1476,10 @@
         ? `<div class="career-year-main-grid${monthsHtml && eventsHtml ? '' : ' is-single'}">${monthsHtml}${eventsHtml}</div>`
         : '';
 
+      const altDetailSource = hasYearDiff
+        ? (hasRichYearDetail(altYearItem) ? altYearItem : (altYearItem.total === 0 ? {} : null))
+        : null;
+      const yearAltLabel = altDetailSource ? altLabel : '';
       const {
         colorRows: yColors,
         unknownColor: yUnknownColor,
@@ -1367,7 +1487,7 @@
         catRows: yCats,
         countryRows: yCountries,
         smallCountryRows: ySmallCountries,
-      } = buildBreakdownData(detailSource);
+      } = buildBreakdownData(detailSource, altDetailSource);
       const splitCols = [];
       if (yColors.length || yUnknownColor) {
         const yColorFootParts = [];
@@ -1382,16 +1502,16 @@
         const yColorFootHtml = yColorFootParts.length
           ? `<div class="career-breakdown-foot">${yColorFootParts.join('')}</div>`
           : '';
-        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">通算胜率</h5>${breakdownListHtml(yColors, 'color', item.year)}${yColorFootHtml}</div>`);
+        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">通算胜率</h5>${breakdownListHtml(yColors, 'color', item.year, yearAltLabel)}${yColorFootHtml}</div>`);
       }
-      splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">赛事类别</h5>${yCats.length ? breakdownListHtml(yCats, 'category', item.year) : '<p class="career-breakdown-empty">暂无相应记录</p>'}</div>`);
+      splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">赛事类别</h5>${yCats.length ? breakdownListHtml(yCats, 'category', item.year, yearAltLabel) : '<p class="career-breakdown-empty">暂无相应记录</p>'}</div>`);
       if (yCountries.length || ySmallCountries.length) {
         const ySmallHtml = ySmallCountries.length
           ? `<div class="career-breakdown-foot career-small-sample-wrap"><span class="career-small-sample-label">小样本（&lt;5局）：</span>${ySmallCountries.map(c =>
               `<button type="button" class="career-small-sample-chip" data-filter-type="opp_country" data-filter-value="${E(c.key)}" data-filter-year="${item.year}">${c.flag || ''}${E(c.label)} ${c.data.wins}胜${c.data.losses}负</button>`
             ).join('')}</div>`
           : '';
-        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">对手国家／地区</h5>${yCountries.length ? breakdownListHtml(yCountries, 'opp_country', item.year) : ''}${ySmallHtml}</div>`);
+        splitCols.push(`<div class="career-year-split-col"><h5 class="career-year-section-title">对手国家／地区</h5>${yCountries.length ? breakdownListHtml(yCountries, 'opp_country', item.year, yearAltLabel) : ''}${ySmallHtml}</div>`);
       }
 
       detailEl.innerHTML = `${headHtml}${kpiHtml}${mainGridHtml}<div class="career-year-splits">${splitCols.join('')}</div>`;
@@ -1453,10 +1573,16 @@
           }
           return;
         }
+        const formalGamesBtn = target.closest('[data-year-formal-games]');
+        if (formalGamesBtn) {
+          const y = Number(formalGamesBtn.dataset.yearFormalGames);
+          if (Number.isFinite(y)) applyExternalGamesFilter({year: y, match_scope: 'formal'});
+          return;
+        }
         const gamesBtn = target.closest('[data-year-games]');
         if (gamesBtn) {
           const y = Number(gamesBtn.dataset.yearGames);
-          if (Number.isFinite(y)) applyExternalGamesFilter({year: y});
+          if (Number.isFinite(y)) applyExternalGamesFilter({year: y, ...(isFormalMode ? {match_scope: 'formal'} : {})});
           return;
         }
         if (target.closest('[data-year-close]')) {
@@ -1470,7 +1596,7 @@
           const qName = tournBtn.dataset.yearTournament || '';
           const stageVal = tournBtn.dataset.filterStage || '';
           if (Number.isFinite(y) && qName) {
-            const patch = {year: y, q: qName};
+            const patch = {year: y, q: qName, ...(isFormalMode ? {match_scope: 'formal'} : {})};
             if (stageVal === 'main' || stageVal === 'prelim') patch.stage = stageVal;
             applyExternalGamesFilter(patch);
           }
@@ -1509,10 +1635,21 @@
           : `<strong>${titlesN}</strong><span>世界冠军</span>`;
       }
       if (runnerCell) runnerCell.innerHTML = `<strong>${runnersN}</strong><span>世界亚军</span>`;
+      const formalSummary = summary.formal || null;
+      const formalOv = formalSummary?.overall || null;
       if (recordCell) {
         const span = careerYearSpan(summary.career_years);
         const yearsSpan = span ? span + ' · ' : '';
-        recordCell.innerHTML = `<strong>${wins}胜 ${losses}负</strong><span>${E(`${yearsSpan}胜率 ${rateStr}`)}</span>`;
+        const hasFormalDiff = Boolean(formalOv && recordBucketsDiffer(ov, formalOv));
+        const formalRate = hasFormalDiff && formalOv.win_rate != null
+          ? `${(formalOv.win_rate * 100).toFixed(1)}%` : '—';
+        const formalHtml = hasFormalDiff
+          ? `<button type="button" class="kpi-dual-sub-btn" data-kpi-formal-record="1" title="查看全部正式对局"><span class="kpi-dual-sub-label">正式</span><span class="kpi-dual-sub-val">${formalOv.wins}胜 ${formalOv.losses}负</span><span>· ${E(formalRate)}</span></button>`
+          : '';
+        recordCell.innerHTML = `<strong>${wins}胜 ${losses}负</strong><span>${E(`${yearsSpan}胜率 ${rateStr}`)}</span>${formalHtml}`;
+        recordCell.querySelector('[data-kpi-formal-record]')?.addEventListener('click', () => {
+          applyExternalGamesFilter({match_scope: 'formal'});
+        });
       }
       if (yearCell) {
         const yearsArr = summary.by_year || [];
@@ -1521,9 +1658,21 @@
         if (yearRow) {
           const yRate = yearRow.win_rate != null ? `${(yearRow.win_rate * 100).toFixed(1)}%` : '—';
           const yLabel = yearRow.year === curYear ? `${curYear} 年` : `${yearRow.year} 年（最近）`;
-          yearCell.innerHTML = `<button type="button" class="player-kpi-btn" data-kpi-year="${yearRow.year}" title="查看 ${yearRow.year} 年对局"><strong>${yearRow.wins}胜 ${yearRow.losses}负</strong><span>${E(`${yLabel} · 胜率 ${yRate}`)}</span></button>`;
+          const fYearRow = formalSummary
+            ? ((formalSummary.by_year || []).find(y => y.year === yearRow.year) || zeroRecordBucket())
+            : null;
+          const hasYearFormalDiff = Boolean(fYearRow && recordBucketsDiffer(yearRow, fYearRow));
+          const fyRate = hasYearFormalDiff && fYearRow.win_rate != null
+            ? `${(fYearRow.win_rate * 100).toFixed(1)}%` : '—';
+          const yearFormalHtml = hasYearFormalDiff
+            ? `<button type="button" class="kpi-dual-sub-btn" data-kpi-year-formal="${yearRow.year}" title="查看 ${yearRow.year} 年正式对局"><span class="kpi-dual-sub-label">正式</span><span class="kpi-dual-sub-val">${fYearRow.wins}胜 ${fYearRow.losses}负</span><span>· ${E(fyRate)}</span></button>`
+            : '';
+          yearCell.innerHTML = `<button type="button" class="player-kpi-btn" data-kpi-year="${yearRow.year}" title="查看 ${yearRow.year} 年对局"><strong>${yearRow.wins}胜 ${yearRow.losses}负</strong><span>${E(`${yLabel} · 胜率 ${yRate}`)}</span></button>${yearFormalHtml}`;
           yearCell.querySelector('[data-kpi-year]')?.addEventListener('click', () => {
             applyExternalGamesFilter({year: yearRow.year});
+          });
+          yearCell.querySelector('[data-kpi-year-formal]')?.addEventListener('click', () => {
+            applyExternalGamesFilter({year: yearRow.year, match_scope: 'formal'});
           });
         } else {
           yearCell.innerHTML = `<strong>—</strong><span>${curYear} 年战绩</span>`;
@@ -1678,24 +1827,17 @@
       matrixMetaEl.textContent = parts.length ? `${parts.join(' · ')} · 国际 / 国内赛事成绩表` : '世界大赛 · 国际 · 国内赛事成绩表';
     }
     renderCareerAnalytics(summary);
-    ratingsInstance?.setAnnotations?.(titles);
   }
 
   // ---------------------------------------------------------------------------
-  // 等级分模块挂载（与档案并行，独立只读）
-  // ---------------------------------------------------------------------------
-  const ratingsSection = document.getElementById('playerRatingsContent');
-  let ratingsInstance = null;
-  if (ratingsSection && window.GoViewerPlayerRatings) {
-    ratingsInstance = window.GoViewerPlayerRatings.mount(ratingsSection, {
-      playerId: query,
-      playerName: '',
-      onArchiveChange: syncHeroRatings,
-      disclosure: document.getElementById('playerRatingsDetails')
-    });
-  } else if (ratingsSection) {
-    ratingsSection.innerHTML = '<p class="player-ratings-notice">等级分模块加载失败。</p>';
-  }
+  // 概览只读取走势数据，完整图表在「棋手走势」展示。
+  const ratingsController = new AbortController();
+  const ratingParams = {player_id: query};
+  const requestedSystem = new URLSearchParams(location.search).get('rating_system');
+  if (requestedSystem) ratingParams.system = requestedSystem;
+  dataClient.ratingArchive(ratingParams, {controller: ratingsController})
+    .then(payload => { if (!aborted) syncHeroRatings(payload); })
+    .catch(() => { if (!aborted) syncHeroRatings(null); });
 
   // ---------------------------------------------------------------------------
   // 历史对局：URL 同步、快捷芯片、局部 tbody 刷新与 AbortController
@@ -2509,6 +2651,7 @@
   }
 
   async function rasterizeSvg(svgText, width, height) {
+    if (window.GoViewerExportStyle?.embedTitleFont) svgText = await window.GoViewerExportStyle.embedTitleFont(svgText);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
     await new Promise((resolve, reject) => {
@@ -2634,6 +2777,12 @@
         position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'
       });
       wrapper.appendChild(copy);
+      const careerWatermark = window.GoViewerExportWatermark?.createHtmlFooter?.({
+        width: targetWidth,
+        paddingX: 4,
+        hasUpperNote: false,
+      });
+      if (careerWatermark) wrapper.appendChild(careerWatermark);
       document.body.appendChild(wrapper);
       if (copyTable && copyScroll && copyTable.scrollWidth > copyScroll.clientWidth) {
         const extra = Math.ceil(copyTable.scrollWidth - copyScroll.clientWidth) + 2;
@@ -2657,7 +2806,7 @@
     } finally {
       exportingCareer = false;
       if (exportBtn) {
-        exportBtn.textContent = '导出截图';
+        exportBtn.textContent = '导出图片';
         exportBtn.disabled = !hasCareerRows;
       }
     }
@@ -2822,7 +2971,7 @@
   }
 
   function stripAnnualChartControls(copy) {
-    copy.querySelectorAll('.career-annual-tooltip, .career-analytics-export-btn, .career-interval-trigger, .career-annual-range, .career-custom-years, .career-axis-toggle')
+    copy.querySelectorAll('.career-annual-tooltip, .career-analytics-export-btn, .career-interval-trigger, .career-annual-range, .career-scope-toggle, .career-custom-years, .career-axis-toggle')
       .forEach(el => el.remove());
   }
 
@@ -2926,6 +3075,14 @@
         });
         wrapper.appendChild(caption);
       }
+      const cardWatermark = window.GoViewerExportWatermark?.createHtmlFooter?.({
+        width: targetWidth,
+        paddingX: 4,
+        hasUpperNote: Boolean(includeCaption),
+        color: mutedColor,
+        borderColor,
+      });
+      if (cardWatermark) wrapper.appendChild(cardWatermark);
       await inlineExportImages(wrapper);
       document.body.appendChild(wrapper);
       await nextFrame();
@@ -2950,7 +3107,7 @@
     } finally {
       exportingAnalytics = false;
       if (buttonEl) {
-        buttonEl.textContent = idleLabel || '导出截图';
+        buttonEl.textContent = idleLabel || '导出图片';
         buttonEl.disabled = false;
       }
     }
@@ -2966,7 +3123,7 @@
     const span = years.length > 1
       ? `${years[0].year}—${years[years.length - 1].year}`
       : (years[0]?.year ? `${years[0].year}年` : '');
-    const headerSub = span;
+    const headerSub = [analyticsMatchScope === 'formal' ? '仅正式对局' : '', span].filter(Boolean).join(' · ');
     const name = activePlayer.name_zh || activePlayer.id || '棋手';
     const yearSuffix = selectedAnalyticsYear ? `_${selectedAnalyticsYear}` : '';
     await exportCardToPng({
@@ -2977,7 +3134,7 @@
       targetWidth,
       includeCaption,
       buttonEl: document.getElementById('btnExportAnalytics'),
-      idleLabel: '导出截图',
+      idleLabel: '导出图片',
       prepareClone: copy => {
         stripAnnualChartControls(copy);
         copy.querySelector('.career-interval-stats[hidden]')?.remove();
@@ -3018,7 +3175,7 @@
       sourceEl: detailEl,
       filename: `${name}_${year}年战绩统计`,
       headerTitle: `${year}年战绩统计`,
-      headerSub: careerPersonalOnlyLabels().join(' · '),
+      headerSub: [analyticsMatchScope === 'formal' ? '仅正式对局' : '', ...careerPersonalOnlyLabels()].filter(Boolean).join(' · '),
       targetWidth,
       includeCaption,
       buttonEl: btnEl,
@@ -3284,7 +3441,7 @@
     const player = payload?.player;
     if (!player) {
       aborted = true;
-      ratingsInstance?.destroy?.();
+      ratingsController.abort();
       if (gamesController) gamesController.abort();
       root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
       return null;
@@ -3360,7 +3517,7 @@
   }).catch(error => {
     if (error && error.status === 404) {
       aborted = true;
-      ratingsInstance?.destroy?.();
+      ratingsController.abort();
       if (gamesController) gamesController.abort();
       root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
       return null;

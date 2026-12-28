@@ -716,7 +716,7 @@
       const latestDateText = latest ? (latest.date || fmtMonthKey(latest.month_key)) : '—';
       const latestRecordProblem = latestRecord && latestRecord.status === 'conflict'
         ? '记录冲突'
-        : '公示分无效';
+        : '暂无有效分';
       const latestNote = latest
         ? (latestRecord && latestRecord.month_key !== latest.month_key
           ? `最近有效 ${latestDateText}；最近记录 ${latestRecord.date || fmtMonthKey(latestRecord.month_key)} ${latestRecordProblem}`
@@ -806,7 +806,7 @@
       const warn = (all.valid_rating_records || 0) === 0
         ? ((all.conflict_records || 0) > 0
           ? '<span class="player-ratings-warn">记录均存在冲突，暂未生成曲线。</span>'
-          : '<span class="player-ratings-warn">暂无有效公示分，未生成曲线。</span>')
+          : '<span class="player-ratings-warn">暂无有效等级分，未生成曲线。</span>')
         : '';
 
       return `
@@ -881,12 +881,12 @@
     function chartSectionHtml(payload) {
       const isDateSystem = payload.selected_system && (payload.selected_system.time_scale === 'date' || payload.selected_system.id === 'goratings');
       const metric = state.metric === 'rank' ? 'rank' : 'rating';
-      const ratingLabel = isDateSystem ? 'WHR 估值' : '分值';
+      const ratingLabel = '等级分';
       const rankLabel = '排名';
       const recordCount = payload.coverage?.player?.record_count || 0;
       const chartAria = metric === 'rank'
         ? `${rankCaption(payload)}走势`
-        : (isDateSystem ? 'WHR 估值走势' : '公示分走势');
+        : '等级分走势';
       return `
         <div class="player-ratings-chart-panel" data-ratings-charts>
           <div class="player-ratings-chart-bar">
@@ -917,7 +917,7 @@
     function tableInnerHtml(payload) {
       const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
       const isDateSystem = payload.selected_system && (payload.selected_system.time_scale === 'date' || payload.selected_system.id === 'goratings');
-      const deltaBasisLabel = isDateSystem ? '较上条 WHR 记录' : '较上月计算';
+      const deltaBasisLabel = isDateSystem ? '较上条记录' : '较上月计算';
       const items = payload.items || [];
       const pagination = payload.pagination || {};
       const total = pagination.total || 0;
@@ -983,7 +983,7 @@
             <caption>明细</caption>
             <thead><tr>
               <th scope="col">${isDateSystem ? '日期' : '月份'}</th>
-              <th scope="col">${isDateSystem ? 'WHR 估值' : '公示分'}</th>
+              <th scope="col">等级分</th>
               <th scope="col">${rankCaption(payload)}</th>
               <th scope="col" title="${esc(deltaBasisLabel)}">分值变化</th>
               <th scope="col" title="${esc(deltaBasisLabel)}">名次变化</th>
@@ -1006,15 +1006,16 @@
     }
 
     function emptyTableText(payload) {
+      const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
       const coverage = payload.coverage || {};
       const all = coverage.all_time || {};
       const scope = coverage.scope || {};
       if ((all.valid_rating_records || 0) === 0) {
-        return (all.conflict_records || 0) > 0
+        return !isPublic && (all.conflict_records || 0) > 0
           ? '当前仅有冲突记录，可勾选“包含无效/冲突记录”查看。'
-          : '暂无有效公示分记录。';
+          : '暂无有效等级分记录。';
       }
-      if ((scope.invalid_rating_months || 0) + (scope.conflict_months || 0) > 0) {
+      if (!isPublic && (scope.invalid_rating_months || 0) + (scope.conflict_months || 0) > 0) {
         return '当前区间暂无有效记录，可勾选“包含无效/冲突记录”查看。';
       }
       return '当前区间暂无等级分明细。';
@@ -1062,7 +1063,7 @@
             ${state.detailsOpen ? tableInnerHtml(payload) : ''}
           </div>
         </details>
-        <p class="player-ratings-foot">${isDateSystem ? '来源：GoRatings (WHR)' : '来源：月度等级分榜单'}</p>`;
+        <p class="player-ratings-foot">${isDateSystem ? '来源：GoRatings' : '来源：月度等级分榜单'}</p>`;
 
       bindCoverageDisclosures(body);
       if (state.detailsOpen) {
@@ -1217,10 +1218,10 @@
         idPrefix: isRank ? `${uid}Rank` : `${uid}Score`,
         chartTitle: isRank
           ? `${name} · ${rankCaption(payload)}走势`
-          : (isDateSystem ? `${name} · WHR 估值走势` : `${name} · 公示分走势`),
+          : `${name} · 等级分走势`,
         emptyText: isRank
           ? (isDateSystem ? '所选范围内未进入年度或实时榜单排名。' : '所选范围内暂无排名记录。')
-          : (isDateSystem ? '所选范围内没有 WHR 估值记录。' : '所选范围内没有有效公示分记录。'),
+          : '所选范围内暂无等级分记录。',
         annotations: chartAnnotations,
         onPointClick: handlePointClick
       });

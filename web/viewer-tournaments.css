@@ -59,7 +59,7 @@
   }
 }
 
-body[data-edition-state="directory"] :is(#currentTournamentLabel, #currentEditionLabel, .crumb-sep, #workspaceMore, #workspaceMoreToggle, .board-strip, #viewport) {
+body[data-edition-state="directory"] :is(#currentTournamentLabel, #currentEditionLabel, .crumb-sep, #workspaceMore, #workspaceMoreToggle, .board-strip, #prelimSubbar, #viewport) {
   display: none;
 }
 body[data-edition-state="directory"] :is(.banner-chips, .banner-podium, #toggleBannerCompactBtn, .mobile-edition-info) { display: none; }
@@ -122,7 +122,7 @@ body:is([data-edition-state="directory"], [data-table-query="global"]) :is(
 ) { display: none; }
 body[data-table-query="global"] :is(
   #currentTournamentLabel, #currentEditionLabel, #spoilerOpening, #viewerNotice:not([data-edition-load])
-), body[data-content-view="table"] .board-strip { display: none; }
+), body[data-content-view="table"] :is(.board-strip, #prelimSubbar) { display: none; }
 body[data-table-query="global"][data-edition-state="selected"] .crumb-sep:has(+ #currentEditionLabel) { display: none; }
 #compactRosterSlot:empty { display: none; }
 .workspace-local-menu, .board-strip { position: relative; }
@@ -160,27 +160,83 @@ body[data-table-query="global"][data-edition-state="selected"] .crumb-sep:has(+ 
   gap: var(--space-3);
   margin-inline-start: auto;
 }
+body:has(#canvas > [data-team-view="bracket"] .nongshim-bracket) #workspaceMore > .view-toggle-group,
 body:has(#canvas > [data-team-view="overview"]) :is(#workspaceMore .view-toggle-group, #displaySettingsMenu),
 body:has(#canvas > [data-team-view="teams"]) :is(#workspaceMore .view-toggle-group, #displaySettingsMenu) {
   display: none;
 }
 
-.bracket-local-controls {
-  flex: none;
-  padding: var(--space-1) var(--space-5);
-  border-bottom: 1px solid var(--border-color);
+#editionBanner .banner-head { align-items: flex-end; }
+#editionBanner .banner-main > .banner-meta-row { align-items: flex-start; }
+#editionBanner .board-round-summary {
+  line-height: 1.5;
+  white-space: normal;
 }
-.bracket-local-controls:not(:has(> :not([hidden]))),
-body:is([data-edition-state="directory"], [data-content-view="table"], [data-spoiler="hidden"]) .bracket-local-controls {
+.board-strip > #btnExpandAll {
+  flex: none;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.board-strip > #btnExpandAll:not([hidden]) ~ :is(#workspaceMoreToggle, #workspaceMore) {
+  margin-inline-start: 0;
+}
+@container workspace (width > 57rem) {
+  .board-strip > #btnExpandAll:not([hidden]) ~ #workspaceMore::before {
+    content: "";
+    height: 1rem;
+    border-inline-start: 1px solid var(--border-color);
+  }
+}
+.board-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--bg-primary);
+}
+.board-footer .board-legend {
+  flex: none;
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+}
+.board-footer .board-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  white-space: nowrap;
+}
+.board-footer .legend-line { border-color: var(--text-muted); }
+body:is([data-edition-state="directory"], [data-content-view="table"], [data-spoiler="hidden"])
+  .board-footer :is(.board-legend, #btnToggleLoserLines) {
   display: none;
 }
-.bracket-local-controls #btnExpandAll { margin-inline-start: auto; }
+body[data-edition-state="selected"]:not([data-content-view="table"], [data-spoiler="hidden"])
+  .board-footer:has(.board-legend:not([hidden]), #btnToggleLoserLines:not([hidden])) {
+  padding-inline: var(--space-5);
+  border-top: 1px solid var(--border-color);
+  & .viewer-notice {
+    padding: 0 var(--space-3);
+    border-top: 0;
+    border-inline-start: 1px solid var(--border-color);
+  }
+  & #btnToggleLoserLines { margin-block: var(--space-1); }
+  @container workspace (max-width: 40rem) {
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    padding-inline: var(--space-3);
+    & .board-legend { gap: var(--space-2); }
+    & .legend-line { width: 1rem; }
+    & .viewer-notice {
+      flex-basis: 6rem;
+      padding-inline: var(--space-2) 0;
+    }
+  }
+}
+.board-footer > .viewer-notice { flex: 1 1 auto; min-width: 0; }
 .board-strip .board-round-summary { overflow: hidden; text-overflow: ellipsis; }
 .board-strip .board-strip-left { min-width: 0; }
 #workspaceMore .view-toggle-group { flex: none; }
 @container workspace (max-width: 68rem) {
-  .bracket-local-controls .board-legend { display: none; }
-  .bracket-local-controls:not(:has(> button:not([hidden]))) { display: none; }
   .board-strip .board-round-summary { max-width: 9rem; }
   .workspace-edition-tools .edition-roster-btn { padding-inline: var(--space-1-5); }
 }
@@ -357,14 +413,50 @@ body[data-spoiler="hidden"]:not([data-content-view="table"]) .spoiler-opening:no
 
 @media (max-width: 760px) {
   .board-strip :is(#workspaceMoreToggle, #btnDisplaySettings, #btnExportBracket, #workspaceMore > .view-toggle-group button),
-  .bracket-local-controls > button {
+  .board-footer > button {
     min-height: 44px;
   }
-  #workspaceMore .display-settings-panel {
-    max-height: 50dvh;
+  /* The settings replace the menu contents and use the same scroll area. */
+  #workspaceMore:has(#displaySettingsMenu[open]) {
+    width: min(22rem, calc(100% - 1rem));
+    max-height: min(23rem, 55dvh);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  #workspaceMore:has(#displaySettingsMenu[open]) > :not(#displaySettingsMenu) { display: none; }
+  #workspaceMore #displaySettingsMenu[open] { display: block; width: 100%; }
+  #workspaceMore #displaySettingsMenu[open] > summary {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    gap: var(--space-2);
+  }
+  #workspaceMore #displaySettingsMenu[open] > summary::before {
+    content: "";
+    width: .45rem;
+    height: .45rem;
+    border-inline-start: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+  }
+  #workspaceMore .display-settings-panel {
+    position: static;
+    background: transparent;
+    padding: 0 var(--space-2);
+    box-shadow: none;
+    border: 0;
+  }
+  .league-controls .league-control-sep { display: none; }
+  .league-controls { gap: var(--space-1-5); }
+  #bracketRoundNav:not(.is-prelim-picker) {
+    --fade-start: 0px;
+    --fade-end: 0px;
+    mask-image: linear-gradient(to right, transparent, black var(--fade-start),
+      black calc(100% - var(--fade-end)), transparent);
+  }
+  #bracketRoundNav.can-scroll-start:not(.is-prelim-picker) { --fade-start: 1.5rem; }
+  #bracketRoundNav.can-scroll-end:not(.is-prelim-picker) { --fade-end: 1.5rem; }
 }
 
 .banner-team-round-status { display: none; }
@@ -536,7 +628,52 @@ body[data-spoiler="hidden"] .spoiler-gate.spoiler-local:has(+ :not([hidden])) {
     min-height: 44px;
     white-space: nowrap;
   }
+  #prelimSubbar { display: none; }
   .board-strip > #bracketRoundNav { order: 1; flex: 1 0 100%; gap: .25rem; }
+  .board-strip > #bracketRoundNav.is-prelim-picker {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding-block: .125rem .25rem;
+    gap: .35rem .25rem;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-nav-sep {
+    display: none;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-picker {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-picker-menu {
+    position: static;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-picker-trigger {
+    width: 100%;
+    max-width: none;
+    min-height: 40px;
+    justify-content: space-between;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-step-btn {
+    min-width: 38px;
+    min-height: 40px;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-picker-panel {
+    inset-inline: 0;
+    width: auto;
+    max-width: none;
+    max-height: min(26rem, 62dvh);
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-picker-item {
+    min-height: 44px;
+  }
+  .board-strip > #bracketRoundNav.is-prelim-picker .prelim-picker-overview {
+    min-height: 30px;
+    padding: 0.2rem 0.6rem;
+  }
+  .prelim-summary-grid {
+    padding: var(--space-3) var(--space-3) var(--space-10);
+  }
   .board-strip > #bracketRoundNav .round-chip { padding-inline: .6rem; }
   .board-strip:has(#scopeToggleGroup[hidden]):has(#bracketRoundNav:not([hidden])) > .board-strip-left { display: none; }
   .board-strip:has(#scopeToggleGroup[hidden]) > #bracketRoundNav { order: -1; flex: 1 1 0; }

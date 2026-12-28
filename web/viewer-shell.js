@@ -374,7 +374,6 @@
           {section: 'nav', id: 'review', label: (window.GoViewerReview && window.GoViewerReview.commandLabel) || '核查队列', meta: '连续核查、记录结论与撤销', icon: 'review', keywords: '核查 问题 review issue', run: () => click('btnReview'), element: 'btnReview'},
           {section: 'nav', id: 'history', label: '打开修改历史', meta: '按届次、对局与日期筛选', icon: 'history', keywords: '修改 历史 撤销 history undo', run: () => click('btnHistory'), element: 'btnHistory'},
         ] : []),
-        ...(!spoilerHidden() ? [{section: 'nav', id: 'hof', label: '查看冠军榜', meta: '世界大赛冠亚军统计', icon: 'trophy', keywords: '冠军 榜 排名 hof champion', run: () => click('btnHof')}] : []),
         ...(!spoilerHidden() ? [{section: 'nav', id: 'roster', label: '查看本届参赛名单', meta: '本届已登记棋手与规模', icon: 'users', keywords: '参赛 名单 棋手 roster players', run: () => click('btnEditionRoster')}] : []),
         ...(!isPublic ? [
           {section: 'nav', id: 'entry', label: '新增比赛', meta: '分步录入，草稿不进入正式目录', icon: 'edit', keywords: '新增 比赛 录入 entry', run: () => click('btnEntry'), element: 'btnEntry'},
@@ -773,7 +772,7 @@
           kind: 'study',
           label: `进入研究 · ${matchText(match)}`,
           meta: `${round.round_name} · ${M.dateLabel(match.date)} · ${match.sgf.main_line_moves || 0} 手`,
-          badge: '试下研究',
+          badge: '试下',
           icon: 'play',
           run: () => {
             window.GoViewerNavigate?.showMatchDetails?.(match);
@@ -814,7 +813,10 @@
         }
         markup += '</div>';
       }
-      list.innerHTML = markup || '<div class="command-empty"><strong>没有匹配的结果</strong><p>试试姓名、赛事简称、年份，或输入“研究”“待核”“设置”。</p></div>';
+      const emptyHint = window.GoStatsDataClient?.isPublic
+        ? '试试棋手姓名、赛事简称、年份，或输入“试下”“设置”。'
+        : '试试姓名、赛事简称、年份，或输入“试下”“待核”“设置”。';
+      list.innerHTML = markup || `<div class="command-empty"><strong>没有匹配的结果</strong><p>${emptyHint}</p></div>`;
       if (count) count.textContent = remoteQuery === searchQuery(query) && remoteSearchFailed ? '部分搜索失败，按 Enter 重试' : `${items.length} 项`;
       const selectedIndex = selected ? items.findIndex(item => {
         if (item.kind !== selected.kind) return false;
@@ -1200,7 +1202,7 @@
     if (panel && !document.body.classList.contains('home-page') && !panel.querySelector('[data-current-rank-pref]')) {
       panel.querySelector('.ui-settings-advanced-body')?.insertAdjacentHTML('afterbegin', `
         <div class="ui-rank-settings">
-          <label class="ui-settings-check" title="对局优先显示赛时段位，未载时回退当前段位"><input type="checkbox" data-current-rank-pref="enabled">显示段位</label>
+          <label class="ui-settings-check" title="优先显示对局时段位，缺失时显示当前段位"><input type="checkbox" data-current-rank-pref="enabled">显示段位</label>
           <fieldset class="ui-rank-scopes" data-current-rank-scopes aria-label="显示场合">
             <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="profiles">棋手资料与名录</label>
             <label class="ui-settings-check"><input type="checkbox" data-current-rank-pref="events">参赛名单与对阵图</label>
@@ -1341,7 +1343,6 @@
     ['#bannerPodium', '本届名次', '包括冠军、名次和总比分。'],
     ['#annualList', '年度对局列表', '后续轮次的对阵和列表中的记录可能透露晋级情况。'],
     ['#playerCareerStats', '概览统计', '胜负、冠军数和等级分可能反映最新赛果。'],
-    ['#playerRatingsSection', '棋手等级分', '走势和排名变化可能透露近期赛果。'],
     ['#career', '生涯战绩', '包括历年矩阵、年度和区间统计。'],
     ['#playerGamesSection', '历史对局', '对手、轮次和对局数量可能透露晋级情况。'],
     ['#playerH2hSection', '对手交锋', '交锋次数和排序可能透露胜负。'],

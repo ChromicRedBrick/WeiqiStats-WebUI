@@ -342,7 +342,7 @@
   function openStudy(id) {
     if (!id) return;
     if (trialSession) {
-      setMessage('已在试下研究模式中；请先退出研究再切换棋谱。', 'info');
+      setMessage('正在试下中，请先退出试下再切换棋谱。', 'info');
       return;
     }
     pendingStudy = true;
@@ -573,8 +573,8 @@
       <div class="sgf-head-actions">
         ${!compactOnly && sgf ? `<span class="sgf-desktop-only">${gameSelector('sgfGameSelectHead')}</span>` : ''}
         ${backBtnHtml}
-        ${!compactOnly && sgf && !trialSession ? `<button id="sgfBtnTrial" class="btn btn-trial sgf-desktop-only" type="button" data-sgf-trial title="以当前局面进入试下研究">${svgIcon('trial')}<span>试下</span></button>` : ''}
-        ${!compactOnly && sgf && trialSession ? `<button id="sgfBtnExitTrialHead" class="btn sgf-trial-btn-exit sgf-desktop-only" type="button" data-sgf-trial-exit title="退出试下研究并返回原谱">返回原谱</button>` : ''}
+        ${!compactOnly && sgf && !trialSession ? `<button id="sgfBtnTrial" class="btn btn-trial sgf-desktop-only" type="button" data-sgf-trial title="从当前局面试下">${svgIcon('trial')}<span>试下</span></button>` : ''}
+        ${!compactOnly && sgf && trialSession ? `<button id="sgfBtnExitTrialHead" class="btn sgf-trial-btn-exit sgf-desktop-only" type="button" data-sgf-trial-exit title="退出试下并返回原谱">返回原谱</button>` : ''}
         ${!compactOnly && sgf ? `<button id="sgfBtnToggleSidebar" class="btn sgf-desktop-only${sidebarOpenNow ? ' active' : ''}" type="button" data-sgf-toggle-sidebar aria-expanded="${sidebarOpenNow}" aria-controls="sgfInfoPanel" title="展开或收起棋谱信息">${svgIcon('sidebar')}<span>${sidebarOpenNow ? '收起信息' : '展开信息'}</span></button>` : ''}
         ${!compactOnly && sgf ? `<button id="sgfBtnMoreHead" class="btn sgf-desktop-only${activeOverlay === 'more' ? ' active' : ''}" type="button" data-sgf-open-layer="more" aria-expanded="${activeOverlay === 'more'}" title="更多操作">${svgIcon('more')}<span>更多</span></button>` : ''}
         ${!compactOnly && sgf ? `<button id="sgfBtnInfoMobile" class="btn sgf-icon-btn sgf-mobile-only${activeOverlay === 'info-drawer' ? ' active' : ''}" type="button" data-sgf-open-layer="info-drawer" aria-label="棋谱资料" aria-expanded="${activeOverlay === 'info-drawer'}" title="棋谱资料">${svgIcon('info')}</button>` : ''}
@@ -818,7 +818,7 @@
           </div>
         </div>
         <div class="sgf-tool-row" role="group" aria-label="看谱工具">
-          <button id="sgfBtnTrialTool" class="btn btn-tool" type="button" data-sgf-trial title="从当前局面试下研究">${svgIcon('trial')}<span>试下</span></button>
+          <button id="sgfBtnTrialTool" class="btn btn-tool" type="button" data-sgf-trial title="从当前局面试下">${svgIcon('trial')}<span>试下</span></button>
           <button id="sgfBtnCommentTool" class="btn btn-tool${commentExpanded ? ' active' : ''}" type="button" data-sgf-toggle-comments aria-expanded="${commentExpanded}" aria-label="解说">${svgIcon('comment')}<span>解说</span><span class="sgf-comment-dot" id="sgfCommentDot" hidden aria-hidden="true"></span></button>
           <button id="sgfBtnSettingsTool" class="btn btn-tool${activeOverlay === 'settings' ? ' active' : ''}" type="button" data-sgf-open-layer="settings" aria-expanded="${activeOverlay === 'settings'}">${svgIcon('settings')}<span>设置</span></button>
           <button id="sgfBtnMoreTool" class="btn btn-tool${activeOverlay === 'more' ? ' active' : ''}" type="button" data-sgf-open-layer="more" aria-expanded="${activeOverlay === 'more'}">${svgIcon('more')}<span>更多</span></button>
@@ -836,7 +836,7 @@
     const toMoveName = st.toMove === 'B' ? '黑先' : '白先';
     const caps = `提子 黑 ${st.captures.B} / 白 ${st.captures.W}`;
 
-    return `<div class="sgf-trial-banner" role="region" aria-label="试下研究模式状态">
+    return `<div class="sgf-trial-banner" role="region" aria-label="试下状态">
       <div class="sgf-trial-title-wrap">
         <span class="sgf-trial-badge">${svgIcon('trial')}试下</span>
         <span class="sgf-trial-meta">起点：${E(originDesc)} · 第 <strong>${moveCount}</strong> 手 · ${toMoveName} · ${E(caps)}</span>
@@ -866,7 +866,7 @@
             </div>
           </div>
         </div>
-        <div class="sgf-controls sgf-trial-controls" role="group" aria-label="试下研究操作">
+        <div class="sgf-controls sgf-trial-controls" role="group" aria-label="试下操作">
           <div class="sgf-control-group sgf-control-group--history">
             <button class="btn" type="button" data-sgf-trial-action="undo" ${canUndo ? '' : 'disabled'} title="悔棋一步（Ctrl+Z）">${svgIcon('undo')}<span>悔棋</span></button>
             <button class="btn" type="button" data-sgf-trial-action="redo" ${canRedo ? '' : 'disabled'} title="重做一步（Ctrl+Y）">${svgIcon('redo')}<span>重做</span></button>
@@ -1287,7 +1287,7 @@
     mobileCommentMode = 'closed';
     const state = navigator.stateAt(nodeId);
     if (state.error) {
-      setMessage('当前局面存在错误或受阻，无法以此为起点进行试下研究。', 'error');
+      setMessage('当前局面异常，无法从此处开始试下。', 'error');
       return;
     }
     stopAutoplay();

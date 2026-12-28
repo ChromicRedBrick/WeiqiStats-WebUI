@@ -25,7 +25,7 @@
     <div class="compare-export-actions context-actions" id="compareExportActions" hidden>
       <button type="button" class="btn btn-sm" id="btnCompareCopyMd">复制 Markdown</button>
       <button type="button" class="btn btn-sm" id="btnCompareExportCsv">导出 CSV</button>
-      <button type="button" class="btn btn-sm" id="btnCompareExportPng">导出长图</button>
+      <button type="button" class="btn btn-sm" id="btnCompareExportPng">导出图片</button>
     </div>
   </nav>
 
@@ -54,8 +54,8 @@
         </div>
       </div>
       <div class="compare-filter-controls compare-dates" role="group" aria-label="自定义日期区间">
-        <label>起始日期 <input type="text" id="compareFrom" maxlength="10" placeholder="YYYY-MM-DD"></label>
-        <label>截止日期 <input type="text" id="compareTo" maxlength="10" placeholder="YYYY-MM-DD"></label>
+        <label>起始日期 <input type="text" id="compareFrom" maxlength="10" placeholder="如 2024-05-01"></label>
+        <label>截止日期 <input type="text" id="compareTo" maxlength="10" placeholder="如 2024-05-01"></label>
       </div>
       <div class="compare-chips-bar">
         <div class="compare-chips" id="compareSelectedChips" aria-label="已选对比棋手" hidden></div>
@@ -81,7 +81,7 @@
           <h2 id="cmpOverviewTitle">战绩总览</h2>
           <label class="compare-report-control" data-compare-advanced>等级分
             <select id="compareRatingSystem">
-              <option value="goratings">GoRatings WHR</option>
+              <option value="goratings">GoRatings</option>
               <option value="china">中国等级分</option>
               <option value="korea">韩国等级分</option>
             </select>
@@ -201,7 +201,7 @@
 
   <dialog class="compare-dialog" id="compareExportDialog" aria-labelledby="compareExportTitle">
     <form method="dialog">
-      <h2 id="compareExportTitle">导出长图</h2>
+      <h2 id="compareExportTitle">导出对比图片</h2>
       <fieldset>
         <legend>选择模块</legend>
         <div id="compareExportModules"></div>
@@ -230,6 +230,7 @@
   <script src="viewer-ui.js"></script>
   <script src="viewer-shell.js"></script>
   <script src="viewer-export-style.js"></script>
+  <script src="viewer-export-watermark.js"></script>
   <script src="viewer-compare-export.js"></script>
   <script src="viewer-compare.js"></script>
 </body>

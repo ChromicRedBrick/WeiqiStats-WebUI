@@ -24,7 +24,6 @@
     </div>
     <div class="player-section-links">
       <a id="playerOverviewNav" href="#overview" data-section-link="playerOverviewSection">概览</a>
-      <a id="playerRatingsNav" href="#ratings" data-section-link="playerRatingsSection">等级分</a>
       <a id="playerCareerNav" href="#career" data-section-link="career">生涯战绩</a>
       <a id="playerGamesNav" href="#games" data-section-link="playerGamesSection">历史对局</a>
       <a id="playerH2hNav" href="#h2h" data-section-link="playerH2hSection">对手交锋</a>
@@ -47,7 +46,7 @@
 
   <dialog id="playerStatsExportDialog" class="export-dialog" aria-labelledby="playerStatsExportTitle">
     <div class="modal-header">
-      <h3 id="playerStatsExportTitle">导出战绩截图</h3>
+      <h3 id="playerStatsExportTitle">导出战绩图片</h3>
       <button type="button" class="close-btn" data-ui-dialog-close aria-label="关闭导出"><svg data-icon="x" aria-hidden="true"></svg></button>
     </div>
     <div class="modal-body">
@@ -63,7 +62,7 @@
         </label>
       </div>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-gold" data-player-stats-export-confirm>导出 PNG 图片</button>
+        <button type="button" class="btn btn-gold" data-player-stats-export-confirm>下载 PNG</button>
         <button type="button" class="btn" data-ui-dialog-close>取消</button>
       </div>
     </div>
@@ -80,7 +79,8 @@
   <script defer src="viewer-shell.js"></script>
   <script defer src="viewer-sgf-host.js"></script>
   <script defer src="viewer-career.js"></script>
-  <script defer src="viewer-player-ratings.js"></script>
+  <script defer src="viewer-export-style.js"></script>
+  <script defer src="viewer-export-watermark.js"></script>
   <script defer src="viewer-player.js"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
   const $ = id => document.getElementById(id);
   const DEFAULT_PAGE_SIZE = 50;
   const VALID_PAGE_SIZES = new Set([25, 50, 100]);
-  const RESULT_LABELS = {no_result: '无胜负', scheduled: '未开赛', pending: '赛果待补'};
+  const RESULT_LABELS = {no_result: '无胜负', scheduled: '未开赛', pending: window.GoStatsDataClient?.isPublic ? '待定' : '赛果待补'};
   const VALID_STATUSES = new Set(['decided', ...Object.keys(RESULT_LABELS)]);
   const VALID_SORTS = new Set(['date_desc', 'date_asc']);
   const VALID_STAGES = new Set(['all', 'main', 'prelim', 'final', 'exhibition']);
@@ -362,7 +362,7 @@
     else if (state.dateFrom || state.dateTo) pills.push({key: 'dates', label: `日期：${state.dateFrom || '…'} ~ ${state.dateTo || '…'}`});
     if (state.country) pills.push({key: 'country', label: `地区：${COUNTRY_LABELS[state.country] || state.country}`});
     if (state.status) {
-      const statusMap = {decided: '已分胜负', no_result: '无胜负', scheduled: '未开赛', pending: '待补录'};
+      const statusMap = {decided: '已分胜负', no_result: '无胜负', scheduled: '未开赛', pending: window.GoStatsDataClient?.isPublic ? '待定' : '待补录'};
       pills.push({key: 'status', label: `赛果：${statusMap[state.status] || state.status}`});
     }
     if (state.showScheduled) pills.push({key: 'scheduled', label: '含待赛'});
@@ -412,9 +412,9 @@
     const whiteId = item.white_player_id || item.white_player?.id;
     const prefix = winnerId === blackId ? '黑' : winnerId === whiteId ? '白' : (winner?.name_zh || '');
     if (!prefix) return detail;
-    if (!detail || detail === '—' || detail === '胜' || detail === '获胜' || detail === '胜法未载') return `${prefix}胜`;
     // Already qualified results are source text; keep them intact, including conflicts.
     if (/^(?:执)?[黑白](?:棋方|棋|方)?/.test(detail) || (winner?.name_zh && detail.includes(winner.name_zh))) return detail;
+    if (M.isGenericWin(detail)) return `${prefix}胜`;
     if (/^(?:对手(?:弃权|犯规|超时)|不战|中盘|半目|[\d.]+(?:目|子))胜$/.test(detail)) return `${prefix}${detail}`;
     if (/^\d+\s*[-：:]\s*\d+\s*胜出$/.test(detail) || !detail.endsWith('胜')) return detail;
     return `${prefix}胜（${detail.slice(0, -1)}）`;

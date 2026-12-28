@@ -27,8 +27,10 @@
   };
   const dom = {};
   let viewTabs;
+  let exportControl = null;
   let requestToken = 0;
   let lastPayload = null;
+  let dateTimer = 0;
   const picking = {a: false, b: false};
   const pickerControls = {};
   let restorePickerFocus;
@@ -361,7 +363,8 @@
       const tone = winner ? item.winner_side : 'nr';
       const glyph = item.winner_side === 'a' ? mono.a : item.winner_side === 'b' ? mono.b : '—';
       const twoCharCls = Array.from(glyph).length > 1 ? ' is-two-char' : '';
-      const outcome = winner ? `${winner} 胜` : item.result_text || item.outcome_label || '—';
+      const outcome = winner ? `${winner} 胜` : M.isGenericWin(item.result_text)
+        ? item.outcome_label || '—' : item.result_text;
       const tip = [dateText(item), editionText(item), outcome].filter(Boolean).join(' · ');
       return `<span class="recent-form-dot h2h-dot--${tone}${twoCharCls}" role="img" title="${E(tip)}" aria-label="${E(tip)}">${E(glyph)}</span>`;
     }).join('');
@@ -516,7 +519,7 @@
 
     fillSelect(dom.color, [{key: 'all', label: '全部'}].concat((facets.colors || []).map(item => ({
       key: item.key, label: playerColorLabel(item.key, payload.players.a.name_zh),
-    }))), state.color, '棋色');
+    }))), state.color, '黑白');
 
     fillSelect(dom.result, [{key: 'all', label: '全部结果'}].concat((facets.result_filters || []).map(item => ({
       key: item.key, label: item.label,
@@ -534,8 +537,8 @@
       if (control) control.disabled = seriesView;
     }
     dom.listHint.textContent = seriesView
-      ? '番棋记录按赛事和日期筛选；棋色、赛段及单局结果筛选不适用。'
-      : '结果与“仅看有棋谱”只筛选下方记录，不改变概览。';
+      ? '番棋记录按赛事和日期筛选；黑白、赛段及单局结果筛选不适用。'
+      : '结果与“仅看有棋谱”仅筛选下方列表，不影响上方总战绩。';
     const notes = [];
     if (state.exclude || state.excludePrelim) {
       const count = state.exclude ? state.exclude.split(',').length : 0;
@@ -576,7 +579,7 @@
     if (state.competition !== 'all') pills.push({key: 'competition', label: `范围：${selectedOptionText(dom.competition, state.competition)}`});
     if (!state.includeUnofficial) pills.push({key: 'includeUnofficial', label: '仅正式对局'});
     if (state.strict) pills.push({key: 'strict', label: '严格口径'});
-    if (state.color !== 'all') pills.push({key: 'color', label: `棋色：${selectedOptionText(dom.color, state.color)}`});
+    if (state.color !== 'all') pills.push({key: 'color', label: `黑白：${selectedOptionText(dom.color, state.color)}`});
     if (state.from || state.to) {
       const isRecent3y = state.from === recent3yFrom && !state.to;
       if (!isRecent3y) {
@@ -621,7 +624,7 @@
     const protect = !isPublic && item.protected
       ? '<span class="h2h-badge h2h-badge-protect" title="已锁定记录，按现有赛果展示">保留</span>' : '';
     const detail = M.winText({...item, result_detail: item.result_text || item.result_detail});
-    const genericWin = /^(?:(?:执)?[黑白](?:棋方|棋|方)?)?(?:胜|获胜)$|^胜法未载$/.test(detail);
+    const genericWin = M.isGenericWin(detail);
     const result = ['win', 'forfeit'].includes(item.outcome)
       ? (!detail || genericWin ? (item.result_method_label || '—') : detail)
       : ['double_loss', 'no_result', 'scheduled', 'pending', 'review'].includes(item.outcome)
@@ -648,22 +651,27 @@
     </tr>${review ? `<tr role="row" class="h2h-review-row"><td role="cell" colspan="7">${review}</td></tr>` : ''}`;
   }
 
-  function renderGames(payload) {
-    const items = payload.items || [];
-    if (!items.length) {
-      dom.listBody.innerHTML = `<p class="h2h-empty">${
-        (payload.pagination && payload.pagination.list_filtered)
-          ? '当前列表筛选下没有记录；概览仍按公共范围统计。'
-          : '当前范围内本库尚未收录双方交锋记录。'}</p>`;
-      return;
-    }
-    dom.listBody.innerHTML = `<div class="h2h-table-wrap" tabindex="0" role="region" aria-label="逐局交锋记录，可横向滚动">
+  function renderGamesMarkup(items, payload) {
+    if (!items.length) return '';
+    return `<div class="h2h-table-wrap" tabindex="0" role="region" aria-label="逐局交锋记录，可横向滚动">
       <table role="table" class="mobile-game-table h2h-table h2h-games-table data-table">
         <caption class="h2h-visually-hidden">逐局交锋记录，最新在前</caption>
         <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">日期</th><th role="columnheader" scope="col">赛事／届次</th><th role="columnheader" scope="col">轮次</th>
           <th role="columnheader" scope="col">黑白</th><th role="columnheader" scope="col">胜者</th><th role="columnheader" scope="col">赛果</th><th role="columnheader" scope="col">操作</th></tr></thead>
         <tbody role="rowgroup">${items.map(item => gameRow(item, payload)).join('')}</tbody>
       </table></div>`;
+  }
+
+  function renderGames(payload) {
+    const items = payload.items || [];
+    if (!items.length) {
+      dom.listBody.innerHTML = `<p class="h2h-empty">${
+        (payload.pagination && payload.pagination.list_filtered)
+          ? '当前筛选下暂无记录，上方总战绩不受列表筛选影响。'
+          : '当前范围内暂无双方交锋记录。'}</p>`;
+      return;
+    }
+    dom.listBody.innerHTML = renderGamesMarkup(items, payload);
   }
 
   // -------------------------------------------------------------------------
@@ -673,11 +681,12 @@
   function seriesOverview(summary, a, b) {
     if (!summary) return '';
     const total = summary.total || 0;
+    const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const detail = [
       summary.draws ? number(summary.draws) + ' 场战平' : '',
-      summary.scheduled ? number(summary.scheduled) + ' 场待赛' : '',
+      summary.scheduled ? number(summary.scheduled) + (isPublic ? ' 场未开赛' : ' 场待赛') : '',
       summary.in_progress ? number(summary.in_progress) + ' 场进行中' : '',
-      summary.unresolved ? number(summary.unresolved) + ' 场胜负待核' : '',
+      summary.unresolved ? number(summary.unresolved) + (isPublic ? ' 场待定' : ' 场胜负待核') : '',
     ].filter(Boolean).join(' · ');
     return `<section class="h2h-series-summary" aria-labelledby="h2hSeriesSummaryTitle">
       <div class="h2h-series-summary-head"><h3 id="h2hSeriesSummaryTitle">番棋交锋战绩</h3><span>共 ${number(total)} 场</span></div>
@@ -691,21 +700,22 @@
   }
 
   function seriesCard(entry, a, b) {
+    const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const winner = entry.winner_side === 'a' ? a : entry.winner_side === 'b' ? b : '';
     const pairedScore = Number.isInteger(entry.left_score) && Number.isInteger(entry.right_score);
     const oldScore = Object.hasOwn(entry, 'left_score') ? '' : entry.declared_score;
-    const seriesLabels = {draw: '战平', scheduled: '待赛', in_progress: '进行中'};
-    const status = entry.winner_confirmed && winner ? winner + ' 胜' : (seriesLabels[entry.series_outcome] || '胜负待核');
+    const seriesLabels = {draw: '战平', scheduled: isPublic ? '未开赛' : '待赛', in_progress: '进行中'};
+    const status = entry.winner_confirmed && winner ? winner + ' 胜' : (seriesLabels[entry.series_outcome] || (isPublic ? '待定' : '胜负待核'));
     const gamesLink = 'tournaments.html?ed=' + encodeURIComponent(entry.edition_id);
     const sample = entry.sample_match_id ? '&amp;match=' + encodeURIComponent(entry.sample_match_id) : '';
     const rounds = Array.isArray(entry.game_results) ? entry.game_results : [];
     const gameLabels = {left_win: a + '胜', right_win: b + '胜', draw: '和棋', no_result: '无胜负',
-      scheduled: '待赛', pending: '赛果待补', unknown: '待核'};
+      scheduled: isPublic ? '未开赛' : '待赛', pending: isPublic ? '待定' : '赛果待补', unknown: isPublic ? '待定' : '待核'};
     const gameSides = {left_win: 'a', right_win: 'b'};
 
     const sequence = rounds.map(g => {
-      const label = g.match_id === null ? '未收录' : (gameLabels[g.outcome] || '待核');
-      const roundLabel = g.ordinal ? '第' + number(g.ordinal) + '局' : '局次未载';
+      const label = g.match_id === null ? '未收录' : (gameLabels[g.outcome] || (isPublic ? '待定' : '待核'));
+      const roundLabel = g.ordinal ? '第' + number(g.ordinal) + '局' : (isPublic ? '局次不详' : '局次未载');
       const inner = `<small>${E(roundLabel)}${g.date ? ' · ' + E(g.date) : ''}</small><strong>${E(label)}</strong>`;
       return `<li data-outcome="${E(g.outcome)}" data-side="${gameSides[g.outcome] || ''}">${g.match_id
         ? `<a href="${gamesLink}&amp;match=${encodeURIComponent(g.match_id)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
@@ -713,8 +723,8 @@
     const subtitle = [M.hideRoundParticipantCount(M.matchListLabels(entry, entry.round_name).round),
       entry.finals_type, entry.date_label].filter(Boolean).join(' · ');
     const scoreHelp = pairedScore ? a + ' ' + entry.left_score + ' 比 ' + entry.right_score + ' ' + b
-      : oldScore || (entry.series_outcome === 'scheduled' ? '待赛'
-        : entry.series_outcome === 'in_progress' ? '番棋进行中' : '总比分待核');
+      : oldScore || (entry.series_outcome === 'scheduled' ? (isPublic ? '未开赛' : '待赛')
+        : entry.series_outcome === 'in_progress' ? '番棋进行中' : (isPublic ? '总比分待定' : '总比分待核'));
 
     return `<article class="h2h-series" data-series-id="${E(entry.series_id)}">
       <header>
@@ -727,7 +737,7 @@
           <strong data-series-score aria-label="${E(scoreHelp)}" title="${E(scoreHelp)}">${pairedScore
             ? `<span class="h2h-score-a">${entry.left_score}</span><span aria-hidden="true">:</span><span class="h2h-score-b">${entry.right_score}</span>`
             : E(oldScore || '—')}</strong>
-          <small data-series-winner>${E(status)}${entry.protected ? ' · 含保留记录' : ''}</small>
+          <small data-series-winner>${E(status)}${!isPublic && entry.protected ? ' · 含保留记录' : ''}</small>
         </div>
       </header>
       ${sequence ? `<ol class="h2h-series-sequence" aria-label="按局次排列的胜负">${sequence}</ol>`
@@ -739,6 +749,14 @@
     </article>`;
   }
 
+  function renderSeriesMarkup(items, payload) {
+    const a = payload.players?.a?.name_zh || '左侧棋手';
+    const b = payload.players?.b?.name_zh || '右侧棋手';
+    const overview = seriesOverview(payload.series_summary, a, b);
+    if (!items.length) return overview;
+    return overview + `<div class="h2h-series-list">${items.map(entry => seriesCard(entry, a, b)).join('')}</div>`;
+  }
+
   function renderSeries(payload) {
     const items = payload.items || [];
     const a = payload.players?.a?.name_zh || '左侧棋手';
@@ -748,7 +766,7 @@
       dom.listBody.innerHTML = overview + '<p class="h2h-empty">当前范围内暂无番棋记录。</p>';
       return;
     }
-    dom.listBody.innerHTML = overview + `<div class="h2h-series-list">${items.map(entry => seriesCard(entry, a, b)).join('')}</div>`;
+    dom.listBody.innerHTML = renderSeriesMarkup(items, payload);
     dom.listBody.querySelectorAll('[data-games-tournament]').forEach(button => {
       button.addEventListener('click', () => {
         state.view = 'games';
@@ -802,8 +820,62 @@
   // 主流程
   // -------------------------------------------------------------------------
 
+  function buildExportFilterTags(payload, selected) {
+    // Use the scope accepted by the server. Series and game summaries can
+    // share an image while using different stage and color filters.
+    const scope = payload.scope;
+    const series = payload.view === 'series';
+    const tags = [];
+    const games = [];
+    const list = [];
+    if (scope.category !== 'all') tags.push(scope.category_label);
+    if (scope.tournament) tags.push(selectedOptionText(dom.tournament, scope.tournament));
+    const excluded = scope.exclude_tournaments || [];
+    if (excluded.length) {
+      const names = excluded.map(id => selectedOptionText(dom.tournament, id));
+      const showNames = names.length <= 3 && names.every((name, i) => name !== excluded[i]);
+      tags.push(`已排除${showNames ? names.join('、') : excluded.length + '项赛事'}`);
+    }
+    if (scope.exclude_prelim) tags.push('不含预选赛');
+    if (scope.competition !== 'all') tags.push(scope.competition_label);
+    if (scope.strict) tags.push('严格口径');
+    if (scope.date_from || scope.date_to) tags.push(`${scope.date_from || '不限'} 至 ${scope.date_to || '不限'}`);
+    if (!scope.include_unknown_date) tags.push('不含未知日期');
+    if (!scope.include_unofficial) games.push('仅正式对局');
+    if (scope.stage !== 'all') games.push(scope.stage_label);
+    if (scope.a_color !== 'all') games.push(playerColorLabel(scope.a_color, payload.players.a.name_zh));
+    if (!series) {
+      tags.push(...games);
+      if (selected.list && scope.result_status !== 'all') {
+        const side = {a_win: 'a', b_win: 'b'}[scope.result_status];
+        list.push(side ? payload.players[side].name_zh + '胜' : scope.result_status_label);
+      }
+      if (selected.list && scope.only_with_sgf) list.push('仅看有棋谱');
+    } else if (selected.summary || selected.colors) {
+      if (games.length) tags.push(`单局统计：${games.join('、')}`);
+    }
+    return {tags, list};
+  }
+
+  async function fetchExportItems(payload, maxItems) {
+    const pageSize = 100;
+    const total = payload.pagination.total;
+    const params = {...mainParams(), tournament: payload.scope.tournament, page_size: pageSize};
+    const items = [];
+    if (total > maxItems) throw new Error('请缩小筛选范围后导出。');
+    for (let page = 1; items.length < total; page++) {
+      const next = await api('api/head-to-head', {...params, page});
+      if (lastPayload !== payload) return [];
+      if (next.pagination?.total !== total || next.pagination.page !== page ||
+          next.items?.length !== Math.min(pageSize, total - items.length)) {
+        throw new Error('交锋记录已变化，请刷新后重新导出。');
+      }
+      items.push(...next.items);
+    }
+    return items;
+  }
+
   function applyPayload(payload) {
-    lastPayload = payload;
     state.page = payload.pagination?.page || state.page;
     state.size = payload.pagination?.page_size || state.size;
     // 已审核别名解析为规范 ID：地址与后续请求都使用规范 ID，原记录不改写。
@@ -823,16 +895,18 @@
     for (const tab of dom.tabs.querySelectorAll('[role="tab"]')) tab.classList.toggle('active', tab === selected);
     $('h2hList').setAttribute('aria-labelledby', selected.id);
     showBody(true);
+    lastPayload = payload;
+    exportControl?.sync();
     const summary = payload.summary || {};
     const total = payload.pagination?.total || 0;
     const seriesTotal = payload.coverage?.series_total || 0;
     if (!total && !summary.total_games && !seriesTotal) {
-      setStatus(state.includeUnofficial ? '本库尚未收录双方的任何交锋记录。可以更换棋手或放宽筛选范围。'
+      setStatus(state.includeUnofficial ? '暂无双方交锋记录，可更换棋手或放宽筛选范围。'
         : '当前范围内暂无正式交锋。', 'empty');
     } else if (!total && payload.pagination?.list_filtered) {
-      setStatus('当前列表筛选下没有记录；概览仍按公共范围统计。', 'empty');
+      setStatus('当前筛选下暂无记录，上方总战绩不受列表筛选影响。', 'empty');
     } else if (!total && state.view === 'games' && !summary.total_games && seriesTotal) {
-      setStatus('本库只收录了双方的番棋总比分，没有可确认的逐局记录；请切换到“番棋记录”查看。', 'info');
+      setStatus('暂无逐局记录，可切换至“番棋记录”查看总比分。', 'info');
     } else if (!total && state.view === 'series') {
       setStatus('当前范围内暂无番棋记录。', 'info');
     } else {
@@ -841,12 +915,19 @@
     document.title = `${payload.players.a.name_zh} 对 ${payload.players.b.name_zh} · 对手交锋 · 经纬·WeiqiStats`;
   }
 
+  function invalidateResults() {
+    clearTimeout(dateTimer);
+    requestToken++;
+    lastPayload = null;
+    exportControl?.sync();
+  }
+
   async function load() {
-    const token = ++requestToken;
+    invalidateResults();
+    const token = requestToken;
     dom.retry?.remove();
     dom.retry = null;
     if (!state.a || !state.b) {
-      lastPayload = null;
       const id = state.a || state.b;
       if (id && !selectedProfiles.has(id)) {
         try {
@@ -858,16 +939,18 @@
       renderPlayers(null);
       showBody(false);
       syncPlayerLinks();
+      exportControl?.sync();
       setStatus(state.a || state.b ? '已固定一名棋手，请选择另一名棋手后查看双方交锋。'
         : '选择两名棋手后查看双方交锋；也可以从棋手资料页进入。', 'info');
       return;
     }
     if (state.a === state.b) {
       showBody(false);
+      exportControl?.sync();
       setStatus('请选择两名不同棋手。', 'error');
       return;
     }
-    setStatus('正在读取交锋资料…', 'loading');
+    setStatus('加载中…', 'loading');
     dom.body.setAttribute('aria-busy', 'true');
     try {
       const payload = await api('api/head-to-head', mainParams());
@@ -875,10 +958,12 @@
       applyPayload(payload);
     } catch (error) {
       if (token !== requestToken) return;
+      lastPayload = null;
       showBody(false);
+      exportControl?.sync();
       const which = error.payload && error.payload.which;
       if (error.status === 404) {
-        setStatus(`${which === 'b' ? '右侧' : which === 'a' ? '左侧' : ''}棋手不存在或已不在资料库中，请重新选择。`, 'error');
+        setStatus(`未找到${which === 'b' ? '右侧' : which === 'a' ? '左侧' : '该'}棋手，请重新选择。`, 'error');
       } else if (error.status === 400) {
         const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
         setStatus(isPublic ? '请求参数不正确，请调整筛选条件。' : (error.message || '请求参数不正确，请调整筛选条件。'), 'error');
@@ -903,7 +988,6 @@
     state.view = view;
     state.page = 1;
     writeUrl(true);
-    if (lastPayload) { load(); return; }
     load();
   }
 
@@ -962,16 +1046,18 @@
     dom.unknown.addEventListener('change', event => reload('unknown', event.target.checked));
     if (dom.sgf) dom.sgf.addEventListener('change', event => reload('sgf', event.target.checked));
     if (dom.strict) dom.strict.addEventListener('change', event => reload('strict', event.target.checked));
-    let dateTimer = 0;
     const dateChanged = () => {
-      clearTimeout(dateTimer);
-      dateTimer = setTimeout(() => reload('from', dom.from.value.trim(), true), 260);
+      invalidateResults();
+      state.from = dom.from.value.trim();
+      state.to = dom.to.value.trim();
+      state.page = 1;
+      dateTimer = setTimeout(() => {
+        writeUrl(true);
+        load();
+      }, 260);
     };
     dom.from.addEventListener('input', dateChanged);
-    dom.to.addEventListener('input', () => {
-      clearTimeout(dateTimer);
-      dateTimer = setTimeout(() => reload('to', dom.to.value.trim(), true), 260);
-    });
+    dom.to.addEventListener('input', dateChanged);
     const presetBar = document.getElementById('h2hQuickPresets');
     if (presetBar) {
       presetBar.addEventListener('click', event => {
@@ -1062,6 +1148,15 @@
     }
     readUrl();
     bindControls();
+    exportControl = window.GoH2hExport?.bind({
+      getPayload: () => lastPayload,
+      getState: () => state,
+      buildFilterTags: buildExportFilterTags,
+      renderListHtml: (items, payload) => state.view === 'series'
+        ? renderSeriesMarkup(items, payload)
+        : renderGamesMarkup(items, payload),
+      fetchAllItems: fetchExportItems,
+    }) || null;
     renderPlayers(null);
     load();
   }

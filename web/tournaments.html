@@ -257,9 +257,8 @@
               <h2 id="bannerTitle">赛事资料</h2>
             </div>
             <div class="banner-actions" id="bannerActions">
-            <button class="btn edition-roster-btn" id="btnEditionRoster" type="button">本届参赛名单</button>
+              <button class="btn edition-roster-btn" id="btnEditionRoster" type="button">本届参赛名单</button>
               <button class="btn btn-small" id="toggleBannerCompactBtn" type="button" aria-pressed="false">收起横幅</button>
-              <button class="btn" id="btnHof" type="button">冠军榜</button>
             </div>
           </div>
           <div class="banner-meta-row">
@@ -281,6 +280,7 @@
           </div>
         </div>
         <nav class="bracket-rounds" id="bracketRoundNav" aria-label="跳转到轮次" hidden></nav>
+        <button class="btn view-tool-btn" id="btnExpandAll" type="button" aria-controls="canvas" data-expand-all hidden>展开全部</button>
         <button class="btn workspace-more-toggle" id="workspaceMoreToggle" type="button" aria-controls="workspaceMore" aria-expanded="false">更多</button>
         <div class="workspace-more" id="workspaceMore">
           <div class="view-toggle-group" data-segmented role="group" aria-label="对阵呈现">
@@ -328,14 +328,10 @@
           <button class="btn view-tool-btn btn-export-primary" id="btnExportBracket" type="button"><svg data-icon="download" aria-hidden="true"></svg>导出对阵图</button>
         </div>
       </div>
+      <nav class="prelim-subbar" id="prelimSubbar" aria-label="预选赛分组导航" hidden></nav>
       <div id="editModeStatus" class="edit-mode-status" role="status" aria-live="polite"></div>
       <div id="editorSyncStatus" class="editor-sync" role="status" aria-live="polite"></div>
       <section id="spoilerOpening" class="spoiler-opening" aria-label="无剧透棋谱入口" hidden></section>
-      <div class="board-controls bracket-local-controls">
-        <div class="board-legend" aria-label="连线图例" hidden><i class="legend-line"></i>胜者晋级<i class="legend-line loser"></i>负者后续对局</div>
-        <button class="btn btn-small double-loser-toggle" id="btnToggleLoserLines" type="button" aria-pressed="true" hidden>跌落虚线：显示</button>
-        <button class="btn view-tool-btn" id="btnExpandAll" type="button" aria-controls="canvas" data-expand-all hidden>展开全部</button>
-      </div>
       <div class="bracket-viewport" id="viewport">
         <div class="highlight-status-anchor" aria-live="polite">
           <div class="highlight-status-bar" id="highlightStatusBar" role="status" hidden>
@@ -359,7 +355,14 @@
         <button type="button" class="btn" id="promptCatalog" aria-controls="editionCatalog" aria-expanded="false">打开赛事目录</button>
         <div id="promptRecent" hidden></div>
       </div>
-      <div id="viewerNotice" class="viewer-notice" role="status"></div>
+      <div class="board-footer">
+        <div class="board-legend" role="group" aria-label="连线图例" hidden>
+          <span><i class="legend-line"></i>胜者晋级</span>
+          <span><i class="legend-line loser"></i>负者后续对局</span>
+        </div>
+        <button class="btn btn-small double-loser-toggle" id="btnToggleLoserLines" type="button" aria-pressed="true" hidden>跌落虚线：显示</button>
+        <div id="viewerNotice" class="viewer-notice" role="status"></div>
+      </div>
       <section id="tableView" class="table-view" hidden aria-label="对局表格">
         <button class="btn table-filter-toggle" id="tableFilterToggle" type="button" aria-expanded="false">筛选</button>
         <div class="table-filters">
@@ -428,22 +431,6 @@
     </div>
     <div class="drawer-body" id="drawerBody">
       <!-- Player content -->
-    </div>
-  </div>
-
-  <!-- Hall of Fame Modal -->
-  <div class="modal-overlay" id="hofModal">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="hofModalTitle">
-      <div class="modal-header">
-        <h3 id="hofModalTitle">世界大赛冠军榜</h3>
-        <button class="close-btn" id="closeHofBtn" type="button" aria-label="关闭世界大赛冠军榜">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-intro">
-          按已收录世界大赛冠亚军统计，点击棋手可查看明细。
-        </p>
-        <div class="ranking-grid" id="hofGrid"></div>
-      </div>
     </div>
   </div>
 
@@ -540,8 +527,8 @@
       <p class="export-setting-hint" id="exportShowSeriesDatesHint">导出结果不显示番棋逐局日期。</p>
       <p id="exportStatus" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
-        <button class="btn btn-gold" id="btnExportPng" type="button">导出 PNG 图片</button>
-        <button class="btn" id="btnExportSvg" type="button">导出 SVG 文件</button>
+        <button class="btn btn-gold" id="btnExportPng" type="button">下载 PNG</button>
+        <button class="btn" id="btnExportSvg" type="button">下载 SVG</button>
       </div>
     </div>
   </dialog>

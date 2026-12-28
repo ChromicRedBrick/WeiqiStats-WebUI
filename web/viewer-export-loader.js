@@ -24,6 +24,7 @@
       button.setAttribute('aria-busy', 'true');
       try {
         if (!window.GoViewerExportStyle) await load('viewer-export-style.js');
+        if (!window.GoViewerExportWatermark) await load('viewer-export-watermark.js');
         await load('viewer-export.js');
         if (!window.GoViewerOpenExport) throw new Error('export');
       } catch {

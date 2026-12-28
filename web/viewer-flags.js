@@ -14,7 +14,7 @@
   };
   const aliases = {
     AR:'ARG', BR:'BRA', CA:'CAN', CN:'CHN', CZ:'CZE', FR:'FRA', GB:'GBR', UK:'GBR',
-    DE:'GER', DEU:'GER', HK:'HKG', ID:'INA', IDN:'INA', IL:'ISR', JP:'JPN', KR:'KOR',
+    GT:'GTM', DE:'GER', DEU:'GER', HK:'HKG', ID:'INA', IDN:'INA', IL:'ISR', JP:'JPN', KR:'KOR',
     MY:'MAS', MYS:'MAS', NL:'NED', NLD:'NED', PL:'POL', RO:'ROM', ROU:'ROM', RU:'RUS',
     SG:'SGP', SIN:'SGP', SK:'SVK', TH:'THA', TW:'TPE', TWN:'TPE', UA:'UKR', US:'USA', VN:'VNM', VIE:'VNM',
     AU:'AUS', AT:'AUT', AZ:'AZE', BE:'BEL', BA:'BIH', BY:'BLR', BN:'BRN', BG:'BUL',
@@ -27,7 +27,7 @@
     '中国台湾':'TPE', '中國台灣':'TPE', '中國臺灣':'TPE', '中华台北':'TPE', '中华臺北':'TPE', '中華臺北':'TPE', '中華台北':'TPE', '中国台北':'TPE', '中國台北':'TPE', '台湾':'TPE', '台灣':'TPE', '臺灣':'TPE',
     '香港':'HKG', '中国香港':'HKG', '中國香港':'HKG', '美国':'USA', '美國':'USA',
     '新加坡':'SGP', '马来西亚':'MAS', '馬來西亞':'MAS', '印尼':'INA', '印度尼西亚':'INA',
-    '欧洲':'EUR', '歐洲':'EUR', 'EUROPE':'EUR'
+    '危地马拉':'GTM', '欧洲':'EUR', '歐洲':'EUR', 'EUROPE':'EUR'
   };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -67,7 +67,7 @@
   }
   const textLabels = {
     AI:'AI', ARM:'亚美尼亚', CYP:'塞浦路斯', URU:'乌拉圭', COL:'哥伦比亚',
-    PER:'秘鲁', PHI:'菲律宾', TCH:'捷克斯洛伐克', YUG:'南斯拉夫'
+    PER:'秘鲁', PHI:'菲律宾', TCH:'捷克斯洛伐克', YUG:'南斯拉夫', GTM:'危地马拉'
   };
   function info(value) {
     const code = normalize(value), name = countries[code];

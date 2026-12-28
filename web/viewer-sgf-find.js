@@ -104,7 +104,7 @@ function reset() { findMode = false; findPoint = null; findResults = []; findCoo
     if (document.body?.dataset?.spoiler === 'hidden') return;
     const nav = host.getNavigator();
     if (!nav || !host.getData()?.sgf) { host.setMessage('当前没有可查找的棋谱。', 'info'); return; }
-    if (host.hasTrialMoves() && !host.confirmExitTrial('查找着手会退出试下研究，未保存的试下落子将丢弃。是否继续？')) return;
+    if (host.hasTrialMoves() && !host.confirmExitTrial('查找着手将退出试下并清空临时落子，是否继续？')) return;
     host.exitTrial(true);
     host.stopAutoplay();
     findMode = true;

@@ -124,7 +124,7 @@ async function loadPlayerRatingSection(pInfo, pName) {
               <span class="stat-val font-accent">${lat.rank ? `第 ${lat.rank} 名` : '-'}</span>
             </div>
             <div class="rating-sys-stat">
-              <span class="stat-label">${k === 'goratings' ? '最新 WHR' : '最新公示分'}</span>
+              <span class="stat-label">最新等级分</span>
               <span class="stat-val">${lat.public_rating !== null && lat.public_rating !== undefined ? lat.public_rating.toFixed(1) : '-'}</span>
             </div>
             <div class="rating-sys-stat">
@@ -176,7 +176,7 @@ async function loadPlayerRatingSection(pInfo, pName) {
                 <tr>
                   <th>月份</th>
                   <th>名次</th>
-                  <th>公示分</th>
+                  <th>等级分</th>
                   <th>分值变动</th>
                   <th>名次变动</th>
                 </tr>

@@ -164,6 +164,13 @@
       const missingWidth = Math.max(0, ...[...frame.querySelectorAll('.compare-table-scroll')]
         .map(table => table.scrollWidth - table.clientWidth));
       if (missingWidth) frame.style.width = (frame.offsetWidth + missingWidth + 4) + 'px';
+      const watermark = window.GoViewerExportWatermark?.createHtmlFooter?.({
+        width: Math.max(frame.scrollWidth, frame.offsetWidth),
+        forceLight,
+        paddingX: 4,
+        hasUpperNote: true,
+      });
+      if (watermark) frame.append(watermark);
       width = Math.max(frame.scrollWidth, frame.offsetWidth);
       height = Math.max(frame.scrollHeight, frame.offsetHeight);
       snapshot = frame.cloneNode(true);
@@ -180,8 +187,9 @@
     await inlineFlags(snapshot);
     if (!isCurrent()) return false;
     const html = new XMLSerializer().serializeToString(snapshot);
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height
+    const rawSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height
       + '"><foreignObject width="100%" height="100%">' + html + '</foreignObject></svg>';
+    const svg = await window.GoViewerExportStyle.embedTitleFont(rawSvg);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     await image.decode();
@@ -247,12 +255,12 @@
         return !spoilersHidden() && state?.data === report.data && state.footnote === report.footnote
           && JSON.stringify(state.groups) === JSON.stringify(report.groups);
       };
-      setStatus('正在生成长图…');
+      setStatus('正在生成图片…');
       try {
-        if (await png(report, selected, isCurrent)) setStatus('已生成长图。');
+        if (await png(report, selected, isCurrent)) setStatus('已生成图片。');
         else if (current()?.data === report.data) setStatus('分组已更新，请重新导出。');
       } catch (error) {
-        if (isCurrent()) setStatus(error.message || '无法生成长图。', true);
+        if (isCurrent()) setStatus(error.message || '图片生成失败，请稍后重试。', true);
       } finally {
         button.disabled = false;
       }

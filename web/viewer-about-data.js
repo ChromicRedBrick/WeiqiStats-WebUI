@@ -37,7 +37,7 @@
   async function load() {
     if (loading || loaded) return;
     loading = true;
-    status.textContent = '正在读取资料总量…';
+    status.textContent = '加载中…';
     retry.hidden = true;
     const publicMode = window.GO_STATS_DATA_MODE === 'public'
       || !!document.querySelector('meta[name="go-stats-search-mode"][content="public"]');
@@ -56,13 +56,13 @@
           timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
           hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
         }).format(date);
-        appendFact(publicMode ? '版本发布时间' : '资料更新时间', value + '（UTC+8）');
+        appendFact(publicMode ? '数据更新' : '资料更新时间', value + '（UTC+8）');
       }
       facts.hidden = false;
       status.textContent = '';
       loaded = true;
     } catch (_) {
-      status.textContent = '暂时无法读取资料总量。';
+      status.textContent = '暂无法获取数据概览。';
       retry.hidden = false;
     } finally {
       loading = false;

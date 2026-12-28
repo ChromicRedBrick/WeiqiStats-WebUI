@@ -15,7 +15,9 @@
 'use strict';
 
 const MODES = {
-  'single-dual': '单人-独立双线',
+  'single-dual': '双线叠加',
+  'single-rating': '等级分',
+  'single-rank': '排名',
   'single-circle': '单人-点圈标注',
   'single-metric': '单人-单指标',
   'multi-rating': '多人-对比等级分',
@@ -166,10 +168,6 @@ function buildNiceLinearTicks(minVal, maxVal, targetCount = 5, minimumStep = 1) 
   return Array.from({length: last - first + 1}, (_, i) => +((first + i) * step).toPrecision(12));
 }
 
-function symmetricTicks(maxAbs) {
-  const positive = buildNiceLinearTicks(0, maxAbs, 3);
-  return [...positive.slice(1).reverse().map(value => -value), ...positive];
-}
 
 function symmetricTicks(maxAbs) {
   const positive = buildNiceLinearTicks(0, maxAbs, 3);
@@ -183,7 +181,11 @@ function ratingAxisTicks(values) {
   return buildNiceLinearTicks(min - pad, max + pad);
 }
 
-function buildNiceRankTicks(maxRank) {
+function buildNiceRankTicks(maxRank, minRank = 1) {
+  // 名次集中在较小的区间时，避免整条线被压到图底。
+  if (minRank > 10 && minRank > maxRank / 2) {
+    return buildNiceLinearTicks(minRank - 2, maxRank + 2, 5, 2).filter(Number.isInteger);
+  }
   return maxRank <= 5 ? [1, 2, 3, 4, 5] :
     [1, ...buildNiceLinearTicks(0, maxRank, 5, maxRank <= 10 ? 2 : 5).slice(1)];
 }
@@ -478,11 +480,20 @@ function buildPlayerColorMap(players, palette) {
   }
   for (const key of keys) {
     if (map.has(key)) continue;
-    const start = stableHash(key) % colors.length;
-    const candidates = colors.map((_, offset) => (start + offset) % colors.length);
-    const index = candidates.find(i => !used.has(i) && !remembered.has(i))
-      ?? candidates.find(i => !used.has(i))
-      ?? start;
+    // 优先使用主题、琥珀、紫、灰，保留用户手动换色后的色位。
+    const candidates = [0, 2, 3, 7, 6, 1, 5, 8, 4, 9].filter(i => i < colors.length);
+    const distinct = i => {
+      if (used.has(i)) return false;
+      const rgb = c => /^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).match(/../g).map(h => parseInt(h, 16)) : null;
+      const a = rgb(colors[i]);
+      return [...used].every(k => {
+        const b = rgb(colors[k]);
+        return !a || !b || Math.hypot(...a.map((v, n) => v - b[n])) > 60;
+      });
+    };
+    const index = candidates.find(i => distinct(i) && !remembered.has(i))
+      ?? candidates.find(distinct) ?? candidates.find(i => !used.has(i))
+      ?? stableHash(key) % colors.length;
     if (!registry.has(key)) {
       registry.set(key, index);
       remembered.add(index);
@@ -904,9 +915,13 @@ class RatingChartRenderer {
     }
   }
 
-  setData(data) {
+  setData(data, hiddenIndexes = []) {
     this.data = data;
     this._hiddenSeries.clear();
+    for (const i of hiddenIndexes) {
+      const key = playerColorKey(data?.players?.[i]);
+      if (key) this._hiddenSeries.add(key);
+    }
     this.render();
   }
 
@@ -964,11 +979,33 @@ class RatingChartRenderer {
     if (this._highlightHelper) this._highlightHelper.hide();
   }
 
+  pinTime(key, label = '') {
+    this.options.pinKey = key;
+    this.options.pinLabel = label;
+    // 采样曲线可能未包含表格选中的对局日，重绘时将该日加入采样。
+    if (key && this._pinNeedsSample?.(key)) this.render();
+    else this._drawPin?.();
+  }
+
+  hiddenIndexes() {
+    const indexes = new Set();
+    this.data?.players?.forEach((p,i) => {
+      if (this._hiddenSeries.has(playerColorKey(p))) indexes.add(i);
+    });
+    return indexes;
+  }
+
+  togglePlayer(player, isolate = false) {
+    if (isolate) this._isolateSeries(playerColorKey(player));
+    else this._toggleSeries(playerColorKey(player));
+  }
+
 
   render() {
     if (!this.container) return;
     this.container.innerHTML = '';
     this.svg = null;
+    this._pinNeedsSample = this._drawPin = this._highlightHelper = null;
 
     if (!this.data || !this.data.players || this.data.players.length === 0) {
       this.container.innerHTML = '<div class="ratings-chart-empty">暂无图表数据，请先输入棋手查询。</div>';
@@ -1003,6 +1040,11 @@ class RatingChartRenderer {
     const showPoints = this.options.showPoints !== false;
     const colors = getThemeColors(this.options.theme);
     const colorMap = buildPlayerColorMap(allPlayers, colors.series);
+    if (this.options.workspace) {
+      const color = player => colorMap.get(playerColorKey(player)) || colors.primaryLine;
+      if (players.length === 1) colors.rankLine = colors.primaryLine = color(players[0]);
+      if (mode === 'two-diff') [colors.up, colors.down] = players.map(color);
+    }
     const notes = [];
 
     // 图例筛选：多人模式按隐藏集合过滤；其余模式忽略隐藏状态。
@@ -1022,9 +1064,15 @@ class RatingChartRenderer {
       if (isDateAxis && key < 1000000) key *= 100;
       return key >= lower && key <= upper;
     };
-    const seriesSegments = points => (isDateAxis || !this.options.breakOnMissing)
-      ? [points]
-      : splitMonthPoints(points);
+    // 断线后只有一个月的片段没有可见线段，自动点标记须保留它。
+    const isolated = new WeakSet();
+    const seriesSegments = points => {
+      const segments = isDateAxis || !this.options.breakOnMissing ? [points] : splitMonthPoints(points);
+      for (const segment of segments) {
+        if (segment.length === 1) isolated.add(segment[0]);
+      }
+      return segments;
+    };
 
     // 日期轴概览采样：长跨度逐局点只保留时间桶内的首末与极值；单指标详情页不抽样。
     if (isDateAxis && hasBounds) {
@@ -1038,6 +1086,11 @@ class RatingChartRenderer {
         const sampled = sampleDatePoints(player.history || [], item => item.public_rating);
         if (!sampled.info) return player;
         samples.push(sampled.info);
+        const selected = (player.history || []).find(h => plotTimeKey(h, true) === this.options.pinKey);
+        if (selected && !sampled.points.includes(selected)) {
+          sampled.points.push(selected);
+          sampled.points.sort((a, b) => plotTimeKey(a, true) - plotTimeKey(b, true));
+        }
         return Object.assign({}, player, {history: sampled.points});
       });
       if (samples.length > 0) {
@@ -1084,6 +1137,17 @@ class RatingChartRenderer {
       }
     }
 
+    // 保留月历中的空档，避免两次相隔多年的公布记录紧挨在一起。
+    if (!isDateAxis && this.options.workspace && allMonths.length > 1) {
+      const first = +allMonths[0].month_key, span = monthGap(first, allMonths.at(-1).month_key);
+      if (span >= allMonths.length && span < 2400) {
+        allMonths = Array.from({length: span + 1}, (_, i) => {
+          const n = first % 100 - 1 + i;
+          const year = Math.floor(first / 100) + Math.floor(n / 12);
+          return {month_key: year * 100 + n % 12 + 1, month_str: year + '年' + (n % 12 + 1) + '月'};
+        });
+      }
+    }
     const monthKeys = allMonths.map(m => m.month_key);
     const monthStrs = allMonths.map(m => m.month_str);
     const monthIndexMap = new Map();
@@ -1093,8 +1157,9 @@ class RatingChartRenderer {
     const denseMode = isDateAxis && originalMaxPts > 220;
     const spanCountForSize = isDateAxis ? maxPlayerPts : monthKeys.length;
     const useSmooth = Boolean(this.options.smooth) && !denseMode;
-    const shouldDrawPointDot = (idx, total, isExtreme) => this.options.showPoints === true ||
-      (total <= 60 && (!isDateAxis || originalMaxPts <= 60)) || isExtreme || idx === 0 || idx === total - 1;
+    const shouldDrawPointDot = (idx, points, isExtreme) => this.options.showPoints === true ||
+      isolated.has(points[idx]) || (this.options.workspace ? points.length <= 2 || isExtreme :
+        (points.length <= 60 && (!isDateAxis || originalMaxPts <= 60)) || isExtreme || idx === 0 || idx === points.length - 1);
 
     // 自适应有效点大小（按时间跨度与对比人数分档平滑缩放，避免长跨度实心线过粗）
     let effPtSize = 6;
@@ -1115,16 +1180,19 @@ class RatingChartRenderer {
     const embeddedTrend = this.container.id === 'trendChartWrap';
     const compactArchive = mode === 'single-metric' && this.options.compactArchive;
     const containerWidth = this.container.clientWidth;
-    const width = embeddedTrend || compactArchive ? Math.max(680, containerWidth || 1000) : 1000;
-    const height = compactArchive ? 366 : (embeddedTrend ? Math.min(570, Math.max(420, Math.round(width * 0.46))) : 560);
+    const workspace = embeddedTrend && this.options.workspace;
+    const width = workspace ? Math.max(320, containerWidth || 1000) :
+      embeddedTrend || compactArchive ? Math.max(680, containerWidth || 1000) : 1000;
+    const height = workspace ? (width < 550 ? 330 : Math.max(420, Math.min(510, innerHeight - 510))) :
+      compactArchive ? 366 : 560;
     if (containerWidth) this._lastWidth = containerWidth;
     const endLabelGutter = (mode === 'multi-rating' || mode === 'multi-rank') &&
       (labelMode === 'endpoint' || labelMode === 'extreme') ? 118 : 0;
     const margin = {
-      top: compactArchive ? 22 : 68,
-      right: (mode === 'single-dual' ? 70 : 40) + endLabelGutter,
-      bottom: compactArchive ? 34 : (embeddedTrend ? 68 : 96),
-      left: compactArchive ? 62 : 70
+      top: workspace ? 42 : compactArchive ? 22 : 68,
+      right: (mode === 'single-dual' ? (workspace ? 52 : 70) : 38) + endLabelGutter,
+      bottom: workspace ? 46 : compactArchive ? 34 : (embeddedTrend ? 68 : 96),
+      left: workspace ? 52 : compactArchive ? 62 : 70
     };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
@@ -1235,7 +1303,10 @@ class RatingChartRenderer {
           drawGrid: idx > 0 && idx < monthKeys.length - 1
         })).filter(t => Boolean(t.labelText));
 
+    let previousX = -Infinity;
     xTicksToDraw.forEach(tk => {
+      if (workspace && tk.x - previousX < Math.max(38, tk.labelText.length * 7)) return;
+      previousX = tk.x;
       const x = tk.x;
       const tickLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       tickLine.setAttribute('x1', x);
@@ -1274,9 +1345,19 @@ class RatingChartRenderer {
     // 分支 0：单人-单指标（棋手独立页；公示分或公布排名单幅图）
     // 缺月断线：只连接连续日历月都有有效点的片段，绝不跨缺月连线或补零。
     // =========================================================================
-    if (mode === 'single-metric') {
+    // 对局日与榜单日并不重合。缩放到只含一种记录时保留该指标，放宽范围后恢复双线。
+    let singleMetric = mode === 'single-metric' ? this.options.metric || 'rating' : null;
+    if (mode === 'single-dual' && isDateAxis && workspace) {
       const player = players[0];
-      const isRank = this.options.metric === 'rank';
+      const history = player.history || [];
+      const snapshots = player.annual_snapshots?.length ? player.annual_snapshots : history;
+      const hasScore = history.some(h => inAxis(h) && h.public_rating > 0);
+      const hasRank = snapshots.some(h => inAxis(h) && h.rank > 0);
+      if (hasScore !== hasRank) singleMetric = hasRank ? 'rank' : 'rating';
+    }
+    if (singleMetric) {
+      const player = players[0];
+      const isRank = singleMetric === 'rank';
       const metricColor = isRank ? colors.rankLine : colors.primaryLine;
       const numeric = value => {
         const number = Number(value);
@@ -1299,7 +1380,7 @@ class RatingChartRenderer {
 
       if (isDateAxis ? sourceEntries.length === 0 : valueByMonth.size === 0) {
         const message = this.options.emptyText
-          || (isRank ? '选定范围内没有可用的公布排名记录。' : '选定范围内没有有效公示分记录。');
+          || (isRank ? '所选范围内暂无排名记录。' : '所选范围内暂无等级分记录。');
         this.container.innerHTML = `<div class="ratings-chart-empty">${escapeXml(message)}</div>`;
         return;
       }
@@ -1339,7 +1420,7 @@ class RatingChartRenderer {
         axisLabel.setAttribute('fill', metricColor);
         axisLabel.setAttribute('font-size', '11');
         axisLabel.setAttribute('font-weight', '600');
-        axisLabel.textContent = this.options.axisLabel || (isRank ? '公布排名' : '公示分');
+        axisLabel.textContent = this.options.axisLabel || (isRank ? '排名' : '等级分');
         svg.appendChild(axisLabel);
       }
 
@@ -1362,7 +1443,7 @@ class RatingChartRenderer {
         txt.setAttribute('text-anchor', 'end');
         txt.setAttribute('fill', metricColor);
         txt.setAttribute('font-size', '10');
-        txt.textContent = isRank ? `第${tickValue}名` : String(tickValue);
+        txt.textContent = isRank && !workspace ? `第 ${tickValue} 名` : String(tickValue);
         svg.appendChild(txt);
       }
 
@@ -1388,6 +1469,10 @@ class RatingChartRenderer {
             if (current.length) { segments.push(current); current = []; }
             return;
           }
+          if (current.length && monthGap(current.at(-1).month_key, mk) !== 1) {
+            segments.push(current);
+            current = [];
+          }
           current.push({ x: getX(mk), y: getY(valueByMonth.get(mk)), month_key: mk, value: valueByMonth.get(mk) });
         });
         if (current.length) segments.push(current);
@@ -1405,6 +1490,7 @@ class RatingChartRenderer {
         line.setAttribute('d', pathD);
         line.setAttribute('fill', 'none');
         line.setAttribute('stroke', metricColor);
+        if (isRank && this.options.workspace) line.setAttribute('stroke-dasharray', '6 4');
         line.setAttribute('stroke-width', this.options.lineWidth);
         line.setAttribute('stroke-linejoin', 'round');
         svg.appendChild(line);
@@ -1429,7 +1515,7 @@ class RatingChartRenderer {
       flatPoints.forEach((point, idx) => {
         const isMinMax = point.value === minPointValue || point.value === maxPointValue;
         const isEdge = edgeMonths.has(point.date || point.month_key);
-        if (showPoints && shouldDrawPointDot(idx, flatPoints.length, isMinMax || isEdge)) {
+        if (showPoints && shouldDrawPointDot(idx, flatPoints, isMinMax || isEdge)) {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           dot.setAttribute('class', 'chart-point');
           dot.setAttribute('data-player', player.player_clean);
@@ -1486,10 +1572,10 @@ class RatingChartRenderer {
             month_key: pt.month_key,
             date: pt.date,
             x: pt.x,
-            points: [{ x: pt.x, y: pt.y, color: metricColor }],
+            points: [{ x: pt.x, y: pt.y, color: metricColor, rank: isRank }],
             details: [
               { label: player.player_clean, value: isRank ? `第 ${pt.value} 名` : `${pt.value.toFixed(1)}分`, color: metricColor },
-              { label: '口径', value: isRank ? '年度/实时榜单' : 'WHR 对局日记录', color: colors.textMuted }
+              { label: '来源', value: isRank ? '年度/实时榜单' : 'GoRatings 对局日', color: colors.textMuted }
             ]
           });
         });
@@ -1507,7 +1593,7 @@ class RatingChartRenderer {
             details: hasValue
               ? [
                 { label: player.player_clean, value: isRank ? `第 ${value} 名` : `${value.toFixed(1)}分`, color: metricColor },
-                { label: '资料状态', value: (state && state.label) || '有效记录', color: colors.textMuted }
+                { label: '状态', value: (state && state.label) || '正常', color: colors.textMuted }
               ]
               : [{ label: '该月', value: (state && state.label) || '无有效记录', color: colors.textMuted }]
           });
@@ -1638,7 +1724,6 @@ class RatingChartRenderer {
         return margin.top + plotHeight - ratio * plotHeight;
       };
 
-      const zeroY = getY(0);
 
       // Y 轴刻度与横向网格
       for (const val of diffTicks) {
@@ -1666,45 +1751,11 @@ class RatingChartRenderer {
         svg.appendChild(label);
       }
 
-      // 填充红绿区域（多边形：正红负绿）
-      const pts = diffPoints.map(p => ({ x: getXItem(p), y: getY(p.diff), p }));
+      // 分差线保留零基线，不在曲线下填色。
+      const pts = diffPoints.map(p => ({ x: getXItem(p), y: getY(p.diff), month_key: p.month_key, p }));
 
-      for (let i = 0; i < pts.length - 1; i++) {
-        const pt1 = pts[i];
-        const pt2 = pts[i + 1];
-
-        // 符号相同，直接梯形填充
-        if ((pt1.p.diff >= 0 && pt2.p.diff >= 0) || (pt1.p.diff <= 0 && pt2.p.diff <= 0)) {
-          const isPos = pt1.p.diff >= 0 && pt2.p.diff >= 0;
-          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-          poly.setAttribute('class', isPos ? 'chart-fill-positive' : 'chart-fill-negative');
-          poly.setAttribute('points', `${pt1.x},${zeroY} ${pt1.x},${pt1.y} ${pt2.x},${pt2.y} ${pt2.x},${zeroY}`);
-          poly.setAttribute('fill', isPos ? colors.up : colors.down);
-          poly.setAttribute('fill-opacity', '0.22');
-          svg.appendChild(poly);
-        } else {
-          // 穿越零线插值交点
-          const t = Math.abs(pt1.p.diff) / (Math.abs(pt1.p.diff) + Math.abs(pt2.p.diff));
-          const crossX = pt1.x + t * (pt2.x - pt1.x);
-
-          const poly1 = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-          poly1.setAttribute('class', pt1.p.diff >= 0 ? 'chart-fill-positive' : 'chart-fill-negative');
-          poly1.setAttribute('points', `${pt1.x},${zeroY} ${pt1.x},${pt1.y} ${crossX},${zeroY}`);
-          poly1.setAttribute('fill', pt1.p.diff >= 0 ? colors.up : colors.down);
-          poly1.setAttribute('fill-opacity', '0.22');
-          svg.appendChild(poly1);
-
-          const poly2 = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-          poly2.setAttribute('class', pt2.p.diff >= 0 ? 'chart-fill-positive' : 'chart-fill-negative');
-          poly2.setAttribute('points', `${crossX},${zeroY} ${pt2.x},${pt2.y} ${pt2.x},${zeroY}`);
-          poly2.setAttribute('fill', pt2.p.diff >= 0 ? colors.up : colors.down);
-          poly2.setAttribute('fill-opacity', '0.22');
-          svg.appendChild(poly2);
-        }
-      }
-
-      // 绘制分差曲线
-      const pathD = useSmooth ? buildSplinePath(pts) : pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+      const pathD = seriesSegments(pts)
+        .map(segment => pathForPoints(segment, useSmooth)).join(' ');
       const diffLine = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       diffLine.setAttribute('class', 'chart-line chart-diff-line');
       diffLine.setAttribute('data-player', '分差曲线');
@@ -1723,7 +1774,7 @@ class RatingChartRenderer {
       pts.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts.length - 1;
         const isExtreme = isEndpoint || extremes.has(idx);
-        if (showPoints && shouldDrawPointDot(idx, pts.length, isExtreme)) {
+        if (showPoints && shouldDrawPointDot(idx, pts, isExtreme)) {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           dot.setAttribute('class', 'chart-point');
           dot.setAttribute('data-player', '分差曲线');
@@ -1789,8 +1840,8 @@ class RatingChartRenderer {
       const validHistory = (player.history || []).filter(h => inAxis(h) && h.public_rating !== null && h.public_rating > 0);
       const rankSource = (isDateAxis && Array.isArray(player.annual_snapshots) && player.annual_snapshots.length > 0)
         ? player.annual_snapshots
-        : validHistory;
-      const validRankHistory = rankSource.filter(h => inAxis(h) && h.rank !== null && h.rank !== undefined);
+        : player.history || [];
+      const validRankHistory = rankSource.filter(h => inAxis(h) && h.rank > 0);
 
       if (validHistory.length === 0) {
         this.container.innerHTML = '<div class="ratings-chart-empty">该棋手在选定时间范围内没有有效等级分记录。</div>';
@@ -1803,7 +1854,7 @@ class RatingChartRenderer {
       const ratingTicks = ratingAxisTicks(ratings);
       const minR = ratingTicks[0];
       const maxR = ratingTicks.at(-1);
-      const rankTicks = buildNiceRankTicks(Math.max(1, ...ranks));
+      const rankTicks = buildNiceRankTicks(Math.max(1, ...ranks), Math.min(...ranks));
       const maxRank = rankTicks.at(-1);
 
       const getY1 = (rVal) => {
@@ -1811,9 +1862,9 @@ class RatingChartRenderer {
         return margin.top + plotHeight - ratio * plotHeight;
       };
 
-      // Y2 排名倒置：第 1 名在最上方
+      // Y2 排名倒置，名次越靠前位置越高。
       const getY2 = (rankVal) => {
-        const ratio = (rankVal - 1) / (maxRank - 1);
+        const ratio = (rankVal - rankTicks[0]) / (maxRank - rankTicks[0]);
         return margin.top + (0.04 + ratio * 0.96) * plotHeight;
       };
 
@@ -1826,7 +1877,7 @@ class RatingChartRenderer {
       y1Title.setAttribute('fill', colors.primaryLine);
       y1Title.setAttribute('font-size', '11');
       y1Title.setAttribute('font-weight', '600');
-      y1Title.textContent = '等级分';
+      y1Title.textContent = this.options.workspace ? '━ 等级分' : '等级分';
       svg.appendChild(y1Title);
 
       const y2Title = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1837,7 +1888,7 @@ class RatingChartRenderer {
       y2Title.setAttribute('fill', colors.rankLine);
       y2Title.setAttribute('font-size', '11');
       y2Title.setAttribute('font-weight', '600');
-      y2Title.textContent = isDateAxis ? '榜单排名' : '当月排名';
+      y2Title.textContent = (this.options.workspace ? '┄ ' : '') + (isDateAxis ? '榜单排名' : '当月排名');
       svg.appendChild(y2Title);
 
       for (const val of ratingTicks) {
@@ -1873,13 +1924,13 @@ class RatingChartRenderer {
         txt.setAttribute('text-anchor', 'start');
         txt.setAttribute('fill', colors.rankLine);
         txt.setAttribute('font-size', '10');
-        txt.textContent = `第 ${rVal} 名`;
+        txt.textContent = workspace ? String(rVal) : `第 ${rVal} 名`;
         svg.appendChild(txt);
       }
 
       // 绘制等级分曲线（月度轴缺月断线；日期轴逐局连续）
       const pts1 = validHistory.map(h => ({ x: getXItem(h), y: getY1(h.public_rating), h }));
-      this._drawSingleRatingLine(svg, seriesSegments(pts1), player, margin, plotHeight, colors, useSmooth);
+      this._drawSingleRatingLine(svg, seriesSegments(pts1), player, colors, useSmooth);
 
       // 绘制排名曲线 (方块点线)
       const pts2 = validRankHistory.map(h => ({ x: getXItem(h), y: getY2(h.rank), h }));
@@ -1908,7 +1959,7 @@ class RatingChartRenderer {
       pts1.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts1.length - 1;
         const isExtreme = isEndpoint || ratingExtremes.has(idx);
-        if (showPoints && shouldDrawPointDot(idx, pts1.length, isExtreme)) {
+        if (showPoints && shouldDrawPointDot(idx, pts1, isExtreme)) {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           dot.setAttribute('class', 'chart-point');
           dot.setAttribute('data-player', player.player_clean);
@@ -1940,7 +1991,7 @@ class RatingChartRenderer {
       pts2.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts2.length - 1;
         const isExtreme = isEndpoint || rankExtremes.has(idx);
-        if (showPoints && shouldDrawPointDot(idx, pts2.length, isExtreme)) {
+        if (showPoints && shouldDrawPointDot(idx, pts2, isExtreme)) {
           const sq = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
           sq.setAttribute('class', 'chart-point');
           sq.setAttribute('data-player', player.player_clean);
@@ -1981,11 +2032,11 @@ class RatingChartRenderer {
       validHistory.forEach(h => {
         const x = getXItem(h);
         const y1 = getY1(h.public_rating);
-        const rankEntry = h.rank !== null && h.rank !== undefined ? h : rankByKey.get(itemDetailKey(h));
+        const rankEntry = rankByKey.get(itemDetailKey(h));
         const rankVal = rankEntry ? rankEntry.rank : null;
         const y2 = rankVal ? getY2(rankVal) : null;
         const ptsList = [{ x, y: y1, color: colors.primaryLine }];
-        if (y2 !== null) ptsList.push({ x, y: y2, color: colors.rankLine });
+        if (y2 !== null) ptsList.push({ x, y: y2, color: colors.rankLine, rank: true });
 
         interactiveData.push({
           month_key: h.month_key,
@@ -2001,6 +2052,13 @@ class RatingChartRenderer {
           ]
         });
       });
+      const scoreKeys = new Set(validHistory.map(itemDetailKey));
+      for (const {x, y, h} of pts2) {
+        if (scoreKeys.has(itemDetailKey(h))) continue;
+        interactiveData.push({x, date: h.date || null, month_key: h.month_key,
+          points: [{x, y, color: colors.rankLine, rank: true}],
+          details: [{label: '排名', value: `第 ${h.rank} 名`, color: colors.rankLine}]});
+      }
 
       this._renderLegend(svg, [
         { label: '等级分', color: colors.primaryLine },
@@ -2054,7 +2112,7 @@ class RatingChartRenderer {
       }
 
       const pts = validHistory.map(h => ({ x: getXItem(h), y: getY(h.public_rating), h }));
-      this._drawSingleRatingLine(svg, seriesSegments(pts), player, margin, plotHeight, colors, useSmooth);
+      this._drawSingleRatingLine(svg, seriesSegments(pts), player, colors, useSmooth);
 
       const avgStepX = pts.length > 1 ? plotWidth / (pts.length - 1) : plotWidth;
       const circleR = Math.min(11, Math.max(8.5, effPtSize * 1.65));
@@ -2100,7 +2158,7 @@ class RatingChartRenderer {
       pts.forEach((p, idx) => {
         const isEndpoint = idx === 0 || idx === pts.length - 1;
         const isExtreme = isEndpoint || extremes.has(idx);
-        const drawPoint = shouldDrawPointDot(idx, pts.length, isExtreme);
+        const drawPoint = shouldDrawPointDot(idx, pts, isExtreme);
         const showsRepeatedRank = idx > 0 && p.h.rank === pts[idx - 1].h.rank &&
           this.options.showPoints !== true && originalMaxPts > 60;
         const showCircle = drawPoint && rankedCircleIndices.has(idx) && !showsRepeatedRank;
@@ -2269,7 +2327,7 @@ class RatingChartRenderer {
           const isEndpoint = idx === 0 || idx === pts.length - 1;
           const pointIsExtreme = extremes.has(idx);
           const isExtreme = isEndpoint || pointIsExtreme;
-          if (showPoints && shouldDrawPointDot(idx, pts.length, isExtreme)) {
+          if (showPoints && shouldDrawPointDot(idx, pts, isExtreme)) {
             const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             dot.setAttribute('class', 'chart-point');
             dot.setAttribute('data-player', player.player_clean);
@@ -2357,11 +2415,11 @@ class RatingChartRenderer {
         return;
       }
 
-      const rankTicks = buildNiceRankTicks(Math.max(...allRanks));
+      const rankTicks = buildNiceRankTicks(Math.max(...allRanks), Math.min(...allRanks));
       const maxRank = rankTicks.at(-1);
 
       const getY = (rankVal) => {
-        const ratio = (rankVal - 1) / (maxRank - 1);
+        const ratio = (rankVal - rankTicks[0]) / (maxRank - rankTicks[0]);
         return margin.top + (0.04 + ratio * 0.96) * plotHeight;
       };
 
@@ -2396,7 +2454,7 @@ class RatingChartRenderer {
         txt.setAttribute('text-anchor', 'end');
         txt.setAttribute('fill', colors.textMuted);
         txt.setAttribute('font-size', '10');
-        txt.textContent = `第 ${val} 名`;
+        txt.textContent = workspace ? String(val) : `第 ${val} 名`;
         svg.appendChild(txt);
       }
 
@@ -2450,7 +2508,7 @@ class RatingChartRenderer {
           const isEndpoint = idx === 0 || idx === pts.length - 1;
           const pointIsExtreme = extremes.has(idx);
           const isExtreme = isEndpoint || pointIsExtreme;
-          if (showPoints && shouldDrawPointDot(idx, pts.length, isExtreme)) {
+          if (showPoints && shouldDrawPointDot(idx, pts, isExtreme)) {
             const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
             rect.setAttribute('class', 'chart-point');
             rect.setAttribute('data-player', player.player_clean);
@@ -2520,7 +2578,11 @@ class RatingChartRenderer {
     }
 
     // 交互十字准线、数据点发光圈与 Tooltip 浮层
+    interactiveData.sort((a,b) => a.x - b.x);
     this._attachInteractivity(svgWrap, svg, interactiveData, margin, plotWidth, plotHeight, colors);
+    if (workspace) {
+      this._installPin(svg, interactiveData, margin, plotHeight, colors, isDateAxis, getX);
+    }
 
     svgWrap.appendChild(svg);
     this.container.appendChild(svgWrap);
@@ -2533,35 +2595,52 @@ class RatingChartRenderer {
     }
   }
 
-  // 图例渲染与悬停聚焦交互（自动测宽居中并避让左右轴标题）
-  _drawSingleRatingLine(svg, segments, player, margin, plotHeight, colors, useSmooth) {
-    const gradientId = `${svg.id}RatingFill`;
-    const gradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
-    gradient.setAttribute('id', gradientId);
-    gradient.setAttribute('x2', '0');
-    gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
-    gradient.setAttribute('y1', margin.top);
-    gradient.setAttribute('y2', margin.top + plotHeight);
-    for (const [offset, opacity] of [[0, 0.12], [1, 0]]) {
-      const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
-      stop.setAttribute('offset', offset);
-      stop.setAttribute('stop-color', colors.primaryLine);
-      stop.setAttribute('stop-opacity', opacity);
-      gradient.appendChild(stop);
+  _installPin(svg, items, margin, plotHeight, colors, isDate, getX) {
+    const group = document.createElementNS(svg.namespaceURI, 'g');
+    group.setAttribute('class', 'chart-fixed');
+    group.setAttribute('pointer-events', 'none');
+    svg.appendChild(group);
+    const byKey = new Map(items.map(item => [plotTimeKey(item, isDate), item]));
+    if (isDate && this.options.sampling !== 'all') {
+      this._pinNeedsSample = key => !byKey.has(key);
     }
-    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-    defs.appendChild(gradient);
-    svg.appendChild(defs);
+    const add = (tag, attrs) => {
+      const el = document.createElementNS(svg.namespaceURI, tag);
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+      group.appendChild(el);
+      return el;
+    };
+    this._drawPin = () => {
+      group.replaceChildren();
+      const {pinKey, pinLabel, mode, metric} = this.options;
+      if (!pinKey) return;
+      const item = byKey.get(pinKey);
+      const date = String(pinKey).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+      const x = item?.x ?? getX(isDate ? date : pinKey);
+      if (!Number.isFinite(x) || x < margin.left || x > svg.viewBox.baseVal.width - margin.right) return;
+      add('line', {x1:x, x2:x, y1:margin.top-4, y2:margin.top+plotHeight, stroke:colors.textMuted});
+      const points = item?.points || [];
+      for (const {y, color, rank} of points) {
+        if (rank || mode === 'multi-rank' || metric === 'rank') {
+          add('path', {d:`M${x} ${y-5}l5 5 -5 5 -5 -5Z`, fill:colors.bg, stroke:color, 'stroke-width':2});
+        } else {
+          add('circle', {cx:x, cy:y, r:4.5, fill:color, stroke:colors.bg, 'stroke-width':1.5});
+        }
+      }
+      if (pinLabel && points.length) {
+        const y = Math.min(...points.map(p => p.y)) - 13;
+        const tx = Math.max(margin.left+30, Math.min(x, svg.viewBox.baseVal.width-margin.right-30));
+        add('rect', {x:tx-30,y:y-14,width:60,height:20,rx:3,fill:colors.primaryLine});
+        add('text', {x:tx,y,'text-anchor':'middle',fill:colors.onAccent,'font-size':12}).textContent = pinLabel;
+      }
+    };
+    this._drawPin();
+  }
+
+  _drawSingleRatingLine(svg, segments, player, colors, useSmooth) {
     segments.forEach(segment => {
       const pathD = pathForPoints(segment, useSmooth);
       if (!pathD) return;
-      if (segment.length > 1) {
-        const area = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        const bottom = margin.top + plotHeight;
-        area.setAttribute('d', `${pathD} L ${segment.at(-1).x} ${bottom} L ${segment[0].x} ${bottom} Z`);
-        area.setAttribute('fill', `url(#${gradientId})`);
-        svg.appendChild(area);
-      }
       const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       lineEl.setAttribute('class', 'chart-line chart-line-rating');
       lineEl.setAttribute('data-player', player.player_clean);
@@ -2741,6 +2820,7 @@ class RatingChartRenderer {
     }
     this._pendingFocusLegendKey = key;
     this.render();
+    this.options.onVisibilityChange?.();
   }
 
   // 图例隔离：只保留当前系列，其余全部隐藏。
@@ -2750,6 +2830,7 @@ class RatingChartRenderer {
     this._hiddenSeries = new Set(players.map(playerColorKey).filter(item => item && item !== key));
     this._pendingFocusLegendKey = key;
     this.render();
+    this.options.onVisibilityChange?.();
   }
 
   // 交互：准线、发光点圈、吸附 Tooltip；鼠标／触摸／键盘均可查看单月详情。
@@ -2815,6 +2896,7 @@ class RatingChartRenderer {
     };
 
     const showPoint = (nearest, viewportY) => {
+      this.options.onHover?.(nearest);
       crosshair.setAttribute('x1', nearest.x);
       crosshair.setAttribute('x2', nearest.x);
       crosshair.style.display = 'block';
@@ -2856,10 +2938,10 @@ class RatingChartRenderer {
       tooltip.style.display = 'block';
 
       const wrapRect = wrap.getBoundingClientRect();
-      let left = (nearest.x / 1000) * wrapRect.width + 16;
+      let left = (nearest.x / svg.viewBox.baseVal.width) * wrapRect.width + 16;
       let top = viewportY == null ? 24 : viewportY - wrapRect.top - 24;
       if (left + 220 > wrapRect.width) {
-        left = (nearest.x / 1000) * wrapRect.width - 230;
+        left = (nearest.x / svg.viewBox.baseVal.width) * wrapRect.width - 230;
       }
       tooltip.style.left = `${Math.max(8, left)}px`;
       tooltip.style.top = `${Math.max(8, top)}px`;
@@ -2868,6 +2950,7 @@ class RatingChartRenderer {
     };
 
     const hidePoint = () => {
+      this.options.onHover?.(null);
       crosshair.style.display = 'none';
       tooltip.style.display = 'none';
       haloGroup.innerHTML = '';
@@ -2967,7 +3050,8 @@ class RatingChartRenderer {
       const coords = getSvgCoordinates(svg, event);
       const nearest = nearestFromX(coords.x);
       if (nearest) {
-        showPoint(nearest, event.clientY);
+        if (this.options.workspace && this.options.onPointClick) hidePoint();
+        else showPoint(nearest, event.clientY);
         if (typeof this.options.onPointClick === 'function') {
           this.options.onPointClick({
             month_key: nearest.month_key, date: nearest.date || null,
@@ -3002,6 +3086,11 @@ class RatingChartRenderer {
       const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'];
       if (!keys.includes(event.key)) return;
       event.preventDefault();
+      if (this.options.onNavigate) {
+        hidePoint();
+        this.options.onNavigate(event.key);
+        return;
+      }
       if (event.key === 'Escape') {
         activeIndex = -1;
         hidePoint();
@@ -3137,12 +3226,13 @@ class RatingChartRenderer {
     fsContainer.innerHTML = '';
     const fsRenderer = new RatingChartRenderer(fsContainer, {
       ...this.options,
+      onHover: null, onPointClick: null, onNavigate: null, onVisibilityChange: null,
       lineWidth: 2.2,
       onBrushRange: this.options.onBrushRange ? bounds => fsRenderer.setOptions(bounds) : null,
       onResetZoom: () => fsRenderer.setOptions({startKey: null, endKey: null})
     });
     this._fullscreenRenderer = fsRenderer;
-    fsRenderer.setData(this.data);
+    fsRenderer.setData(this.data, this.hiddenIndexes());
 
     modal.querySelector('#chkFsSmooth').checked = this.options.smooth;
     modal.querySelector('#chkFsGrid').checked = this.options.showGrid;
@@ -3171,7 +3261,7 @@ class RatingChartRenderer {
     const vh = box.vh + (subtitle ? 21 : 0);
 
     const clone = this.svg.cloneNode(true);
-    clone.querySelectorAll('.chart-crosshair, .chart-halo-group, .chart-overlay, .chart-brush-rect').forEach(el => el.remove());
+    clone.querySelectorAll('.chart-fixed, .chart-crosshair, .chart-halo-group, .chart-overlay, .chart-brush-rect').forEach(el => el.remove());
     clone.querySelector('#chartCrosshair')?.remove();
     clone.querySelector('#chartHoverHaloGroup')?.remove();
     clone.querySelector('rect[fill="transparent"]')?.remove();
@@ -3190,6 +3280,7 @@ class RatingChartRenderer {
       bgRect.setAttribute('height', String(vh));
       bgRect.setAttribute('rx', '0');
     }
+    const themeColors = getThemeColors(this.options.theme);
     if (subtitle) {
       const title = clone.querySelector('.chart-title');
       if (title) {
@@ -3202,21 +3293,32 @@ class RatingChartRenderer {
       text.setAttribute('y', vy + (title ? 36 : 17));
       text.setAttribute('text-anchor', 'middle');
       text.setAttribute('font-size', '12');
-      text.setAttribute('fill', getThemeColors(this.options.theme).textMuted);
+      text.setAttribute('fill', themeColors.textMuted);
       text.textContent = subtitle;
       clone.appendChild(text);
     }
 
+    let finalVh = vh;
+    const wm = window.GoViewerExportWatermark?.appendSvgWatermark?.(clone, {
+      vx, vy, vw, vh,
+      bgRect,
+      theme: themeColors.isDark ? 'dark' : 'light',
+      color: themeColors.textMuted,
+      borderColor: themeColors.gridDashed,
+    });
+    if (wm) finalVh = wm.vh;
+
     return {
       svgString: new XMLSerializer().serializeToString(clone),
       width: vw,
-      height: vh
+      height: finalVh
     };
   }
 
-  exportSvg(filename = 'rating_chart') {
+  async exportSvg(filename = 'rating_chart') {
     const built = this._buildExportableSvg();
     if (!built) return null;
+    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
     const blob = new Blob([built.svgString], { type: 'image/svg+xml;charset=utf-8' });
     triggerDownloadBlob(blob, `${filename}.svg`);
     return built;
@@ -3225,6 +3327,7 @@ class RatingChartRenderer {
   async exportPng(filename = 'rating_chart') {
     const built = this._buildExportableSvg();
     if (!built) return null;
+    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
     const scale = 2; // 2x 高清
     const blob = await svgStringToPngBlob(built.svgString, built.width, built.height, scale);
     if (!blob) return null;
@@ -3552,7 +3655,7 @@ class ComparisonChartRenderer {
     const include = Boolean(this.options.includeEqual);
     const equalCount = (categories.equal || []).length;
     const omitted = !include && equalCount > 0 ? `不含 ${equalCount} 名持平棋手` : '';
-    const card = this._card('distribution', '等级分变动分布直方图', `
+    const card = this._card('distribution', '等级分变动分布', `
       <label class="compare-chart-option">
         <input type="checkbox" id="chkCompareIncludeEqual"${include ? ' checked' : ''}> 包含持平
         ${omitted ? `<span class="compare-charts-sub">${omitted}</span>` : ''}
@@ -3633,7 +3736,8 @@ class ComparisonChartRenderer {
     const height = heading + rows.reduce((sum, row) => sum + Math.max(...row.map(panel => panel.height)) + gap, 0) + padding;
     const composite = this._svgEl('svg', {xmlns: 'http://www.w3.org/2000/svg', viewBox: `0 0 ${width} ${height}`, width, height, fill: colors.textMuted});
     composite.style.fontFamily = 'system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif';
-    composite.appendChild(this._svgEl('rect', {width, height, fill: colors.bg}));
+    const bgRect = this._svgEl('rect', {width, height, fill: colors.bg});
+    composite.appendChild(bgRect);
     const data = this.compareData;
     this._text(composite, width / 2, 29, `月度对比 · ${data.base_month_str} → ${data.target_month_str}`, {
       fill: colors.text, 'font-size': 18, 'font-weight': 700
@@ -3657,12 +3761,22 @@ class ComparisonChartRenderer {
       }
       y += Math.max(...row.map(panel => panel.height)) + gap;
     }
-    return {svgString: new XMLSerializer().serializeToString(composite), width, height};
+    let finalHeight = height;
+    const wm = window.GoViewerExportWatermark?.appendSvgWatermark?.(composite, {
+      vx: 0, vy: 0, vw: width, vh: height,
+      bgRect,
+      theme: colors.isDark ? 'dark' : 'light',
+      color: colors.textMuted,
+      borderColor: colors.gridDashed,
+    });
+    if (wm) finalHeight = wm.vh;
+    return {svgString: new XMLSerializer().serializeToString(composite), width, height: finalHeight};
   }
 
-  exportSvg(filename = 'compare_charts') {
+  async exportSvg(filename = 'compare_charts') {
     const built = this._buildExportSvg();
     if (!built) return null;
+    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
     const blob = new Blob([built.svgString], { type: 'image/svg+xml;charset=utf-8' });
     triggerDownloadBlob(blob, `${filename}.svg`);
     return built;
@@ -3671,6 +3785,7 @@ class ComparisonChartRenderer {
   async exportPng(filename = 'compare_charts') {
     const built = this._buildExportSvg();
     if (!built) return null;
+    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
     const scale = 2;
     const blob = await svgStringToPngBlob(built.svgString, built.width, built.height, scale);
     if (!blob) return null;

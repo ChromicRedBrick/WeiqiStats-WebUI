@@ -54,7 +54,6 @@
       const urlParams = new URLSearchParams(window.location.search);
       let currentEditionId = (initialRoute ? initialRoute.ed : urlParams.get("ed")) || "";
       let lastDrawerTrigger = null;
-      let lastHofTrigger = null;
       let currentTournamentId = '';
       let currentTournamentEditions = [];
       let catalog = null;
@@ -71,6 +70,10 @@
       let currentScope = initialRoute ? initialRoute.scope : (['prelim','side_event','unclassified'].includes(urlParams.get('scope')) ? urlParams.get('scope') : 'main');
       let prelimViewMode = 'tree';
       let activePrelimGroupKey = '';
+      let activePrelimSummaryKey = '';
+      let activePrelimListGroupKey = '';
+      let twoPrelimColumns = false;
+      const PRELIM_MIN_ZOOM = .73;
       let routeView = initialRoute ? initialRoute.view : (urlParams.get('view') === 'table' ? 'table' : 'chart');
       // Plain edition links favor the round list on narrow screens. Explicit chart,
       // presentation and match links keep their original navigation semantics.
@@ -102,11 +105,11 @@
 
       // Use the same verified local flag on both view modes and all profile surfaces.
       function getFlagSvg(value, match, options) { return window.GoViewerFlags.html(value, match, options); }
-      function eventRank(player, match) {
-        return M.matchRankHtml(match, player, 'events');
+      function eventRank(player, match, options) {
+        return M.matchRankHtml(match, player, 'events', options);
       }
-      function eventPlayerName(player, fallback, match) {
-        return esc(M.participantDisplayName(player) || fallback) + eventRank(player, match);
+      function eventPlayerName(player, fallback, match, options) {
+        return esc(M.participantDisplayName(player) || fallback) + eventRank(player, match, options);
       }
       function stoneBox(m,p,tag='span') {
         const color=!(m.isSeries || m.series_score) && p.id && (m.black_player_id===p.id?'black':m.white_player_id===p.id?'white':'');
@@ -304,11 +307,6 @@
         } finally {
           applyingDeepLink = false;
         }
-        if (publicMode) {
-          window.addEventListener('go-stats:leaderboards', () => {
-            if (document.getElementById('hofModal')?.classList.contains('open')) renderHofGrid();
-          });
-        }
         setupEventListeners();
         if (!currentEditionId && routeView !== 'table') {
           window.GoViewerSidebar?.setCollapsed?.(false, {persist: false});
@@ -415,6 +413,8 @@
         currentTournamentEditions = [];
         currentScope = 'main';
         activePrelimGroupKey = '';
+        activePrelimSummaryKey = '';
+        activePrelimListGroupKey = '';
         prelimViewMode = 'tree';
         retryEdition = null;
         const notice = document.getElementById('viewerNotice');
@@ -441,6 +441,8 @@
         if (focus?.closest('.board-strip, .workspace-edition-tools, #editionBanner, #viewport, #tableView')) trigger?.focus();
         document.getElementById('workspaceMoreToggle').setAttribute('aria-expanded', 'false');
         document.getElementById('displaySettingsMenu').open = false;
+        const prelimPicker = document.getElementById('prelimPickerMenu');
+        if (prelimPicker) prelimPicker.open = false;
         document.body.classList.remove('mobile-edition-info-open');
         document.getElementById('toggleEditionInfo').setAttribute('aria-expanded', 'false');
       }
@@ -462,7 +464,6 @@
         document.getElementById('matchDialog').close();
         document.getElementById('rosterDialog').close();
         document.getElementById('exportDialog')?.close();
-        closeHofModal({restoreFocus: false});
         closePlayerDrawer({restoreFocus: false, silentRoute: true});
         setMobileCatalog(false);
         clearEditionView();
@@ -535,6 +536,8 @@
         if (!allData[edId]) return;
         if (edId !== currentEditionId) {
           activePrelimGroupKey = '';
+          activePrelimSummaryKey = '';
+          activePrelimListGroupKey = '';
           prelimViewMode = 'tree';
         }
         currentEditionId = edId;
@@ -598,7 +601,6 @@
         const btnModern = document.getElementById("btnViewModern");
         const btnWiki = document.getElementById("btnViewWiki");
         const presentationGroup = btnWiki?.closest('.view-toggle-group');
-        if (presentationGroup) presentationGroup.hidden = isMainListOnly || isSideEventScope;
         if (btnDraw) btnDraw.hidden = !canDraw || isMainListOnly || isSideEventScope;
         if (isDrawOnly) {
           currentViewMode = 'draw';
@@ -625,6 +627,11 @@
           const view = M.roundsForView(data);
           const leagues = window.GoViewerLeague.partition(data, view.mainRounds);
           isPureLeague = leagues.groups.length > 0 && leagues.rest.length === 0;
+        }
+        const prelimChart = currentScope === 'prelim' && canvas.dataset.prelimTree === 'true' && !canvas.dataset.prelimSummary;
+        if (presentationGroup) {
+          presentationGroup.hidden = isMainListOnly || isSideEventScope || isUnclassifiedScope ||
+            (currentScope === 'main' && isPureLeague) || (currentScope === 'prelim' && !prelimChart);
         }
         const isOverviewChart = (isTeam && !isNongshim) || isPureLeague;
         const btnViewChart = document.getElementById('btnViewChart');
@@ -661,11 +668,10 @@
           btnVert.setAttribute('aria-pressed', String(currentOrientation === 'vertical'));
         }
         if (orientGroup || champBtn) {
-          const prelimTreeActive = Boolean(data && currentScope === 'prelim' && prelimViewMode === 'tree' && resolvePrelimTreeState(data).hasTrees);
-          const hasTrackingBracket = Boolean(data) && (currentScope === 'main' || isSideEventScope || prelimTreeActive) && !isTeam && !isPureLeague;
+          const hasTrackingBracket = Boolean(data) && (prelimChart || (currentScope === 'main' && !isTeam && !isPureLeague));
           const hideTreeTools = isRedrawSchedule || !hasTrackingBracket || currentViewMode === 'draw' || isMainListOnly || isSideEventScope || isDrawOnly;
           if (orientGroup) orientGroup.hidden = hideTreeTools;
-          if (champBtn) champBtn.hidden = hideTreeTools || prelimTreeActive;
+          if (champBtn) champBtn.hidden = hideTreeTools || prelimChart;
         }
       }
 
@@ -808,11 +814,13 @@
 
       function frameCurrentView() {
         const data = allData[currentEditionId];
-        const isStaticBoard = M.isTeamCompetition(data) || canvas.querySelector('.league-results')
+        const isStaticBoard = M.isTeamCompetition(data) || canvas.querySelector('.league-results, .prelim-overview, .prelim-summary-grid')
           || canvas.dataset.mainList === 'true' || canvas.dataset.archiveGraph === 'true'
           || Boolean(canvas.querySelector('.prelim-view, .draw-board[data-archive-draw="true"]'));
         canvas.style.setProperty('--viewer-canvas-zoom', '1');
-        if (isStaticBoard) {
+        if (canvas.dataset.prelimOverview) {
+          zoomLevel = Math.min(1, Math.max(PRELIM_MIN_ZOOM, (viewport.clientWidth - 4) / canvas.offsetWidth));
+        } else if (isStaticBoard) {
           zoomLevel = 1;
         } else if (canvas.dataset.groupDouble === 'true') {
           const naturalWidth = Math.max(1, canvas.scrollWidth);
@@ -884,12 +892,14 @@
         const leagueIds = new Set(leagues.leagueRounds.map(r => r.id));
         const nonLeagueData = leagueIds.size ? {...data, rounds: (data.rounds || []).filter(r => !leagueIds.has(r.id))} : data;
         const treeState = M.prelimTreeGroups(nonLeagueData);
-        const activeGroup = treeState.groups.find(g => g.key === activePrelimGroupKey && g.tree)
-          || treeState.groups.find(g => g.tree)
-          || null;
-        if (activeGroup) activePrelimGroupKey = activeGroup.key;
+        const single = treeState.groups.find(g => g.key === activePrelimGroupKey && g.tree);
+        const first = treeState.groups.find(g => g.tree);
+        const overview = !single && (treeState.overviews.find(b => b.key === activePrelimGroupKey)
+          || treeState.overviews.find(b => b.items[0].group === first));
+        const activeGroup = single || overview?.items[0].group || first || null;
+        if (activeGroup) activePrelimGroupKey = overview?.key || activeGroup.key;
         const selection = leagues.groups.some(g => g.selection);
-        return {...treeState, activeGroup, leagues, nonLeagueData, selection};
+        return {...treeState, activeGroup, overview, leagues, nonLeagueData, selection};
       }
 
       function mainBracketState(data) {
@@ -912,6 +922,8 @@
         if (currentScope === 'unclassified') return effectiveUnclassifiedRounds(data);
         const archiveView = M.foxArchiveDrawView(data);
         if (archiveView) return archiveView.mainRounds;
+        const teamPrelim = M.isTeamCompetition(data) ? window.GoViewerTeam.verifiedPrelimOnlyRounds(data) : [];
+        if (teamPrelim.length) return teamPrelim;
         return M.visibleRounds(data).filter(r => !M.isPrelimRound(r) && !M.isSideEventRound(r) && !M.isUnclassifiedRound(r));
       }
       function scopeSummary(data) {
@@ -923,8 +935,24 @@
             return ps.leagues.groups.map(g => g.label + ' ' + g.entries.length + ' 局').join(' · ');
           }
           if (ps.hasTrees && prelimViewMode === 'tree' && ps.activeGroup?.tree) {
-            const grpDecided = ps.activeGroup.rounds.flatMap(r => r.matches || []).filter(M.hasResult).length;
-            return `预选赛 ${ps.groups.length} 组 · ${prelimGroupTitle(ps.activeGroup)} · ${ps.activeGroup.rounds.length} 轮 · ${grpDecided} 局已录赛果`;
+            if (activePrelimSummaryKey) {
+              const summarySec = buildPrelimDirectory(ps).sections.find(s => s.key === activePrelimSummaryKey && s.hasSummary);
+              if (summarySec) {
+                const totalGames = summarySec.groups.reduce((n, x) => n + x.group.games, 0);
+                return `${summarySec.title} · 出线总览 · ${summarySec.groups.length} 组 · ${totalGames} 局`;
+              }
+            }
+            if (ps.overview) {
+              const {title, items, minDepth, maxDepth, depth} = ps.overview;
+              const roundsLabel = minDepth && minDepth !== maxDepth ? `${minDepth}–${maxDepth}` : `${maxDepth || depth}`;
+              const advanceOnly = items.flatMap(x => x.group.rounds.flatMap(r => r.matches || [])).filter(M.isAdvancementOnly).length;
+              const count = prelimPartialLabel(ps.overview) || `${items.length} 组`;
+              return `${title} · ${count} · 每组 ${roundsLabel} 轮 · ${items.reduce((n, x) => n + x.group.games, 0)} 局${advanceOnly ? ' · ' + advanceOnly + ' 场仅确认晋级' : ''}`;
+            }
+            const entries = ps.activeGroup.rounds.flatMap(r => r.matches || []);
+            const grpDecided = entries.filter(m => M.listedMatch(m) && M.hasResult(m)).length;
+            const advanceOnly = entries.filter(M.isAdvancementOnly).length;
+            return `预选赛 ${ps.groups.length} 组 · ${prelimGroupTitle(ps.activeGroup)} · ${ps.activeGroup.rounds.length} 轮 · ${grpDecided} 局已录赛果${advanceOnly ? ' · ' + advanceOnly + ' 场仅确认晋级' : ''}`;
           }
           const groups = M.prelimGroups(data);
           return `预选赛 ${groups.length} 组 · ${rounds.length} 轮 · ${decided} 局已录赛果`;
@@ -959,9 +987,10 @@
       function updateScopeButtons(data) {
         const group = document.getElementById('scopeToggleGroup');
         if (!group) return;
-        const groups = M.prelimGroups(data);
+        const groups = M.prelimGroups(data, {includeAdvancement:true});
         const asian = M.asianGamesQualifiers(data);
-        const hasPrelim = groups.length > 0 || asian.groups.length > 0;
+        const teamPrelimOnly = M.isTeamCompetition(data) && window.GoViewerTeam.verifiedPrelimOnlyRounds(data).length > 0;
+        const hasPrelim = !teamPrelimOnly && (groups.length > 0 || asian.groups.length > 0);
         const sideEvents = M.sourceRoundsForView(data).sideEventRounds || [];
         const btnSide = document.getElementById('btnScopeSideEvent');
         if (currentScope === 'side_event' && !sideEvents.length) currentScope = 'main';
@@ -986,7 +1015,8 @@
         if (btnPrelim) btnPrelim.hidden = !hasPrelim;
         if (btnPrelim && M.isAsianGamesMultiEvent(data)) btnPrelim.textContent = '代表队选拔';
         else if (btnPrelim) btnPrelim.innerHTML = `预选赛${hasPrelim ? `<small> ${games}局</small>` : ''}`;
-        document.getElementById('btnScopeMain')?.classList.toggle('active', currentScope === 'main');
+        const btnMain = document.getElementById('btnScopeMain');
+        if (btnMain) {btnMain.textContent = teamPrelimOnly ? '预选赛' : '正赛'; btnMain.classList.toggle('active', currentScope === 'main');}
         btnPrelim?.classList.toggle('active', currentScope === 'prelim');
       }
 
@@ -1056,7 +1086,6 @@
         const isTeamComp = M.isTeamCompetition(data, meta);
         const teamMetaNote = isTeamComp ? (hasTeamTies ? '团体对抗赛 · 团体冠军不计入个人冠军' : '团体赛') : '';
         const messages = [isTeamComp || hasLeagues || isMainListOnly || isSideEventScope ? '' : data.edition.draw_policy==='fixed' ? '固定签位，不重新抽签。' : mainState?.redraw ? '每轮重新抽签。' : ''];
-        document.querySelector('.board-legend').hidden = isTeamComp || isMainListOnly || isSideEventScope;
         if (scheduledGames) messages.push(`${scheduledGames} 局待赛。`);
         if (!publicMode && pendingGames) messages.push(`${pendingGames} 局赛果未录。`);
         if (!publicMode && conflicts) messages.push(`${conflicts} 条对局日期冲突，待核。`);
@@ -1218,19 +1247,33 @@
           locateBtn.onclick = () => {
             const target = canvas.querySelector('.wiki-finals-node, .finals-container, .draw-final-unit, .wiki-col-finals .wiki-match-table');
             if (!target) return;
-            const vpRect = viewport.getBoundingClientRect();
-            const tRect = target.getBoundingClientRect();
-            const nextLeft = viewport.scrollLeft + (tRect.left - vpRect.left) - Math.max(24, (viewport.clientWidth - tRect.width) / 2);
-            const nextTop = viewport.scrollTop + (tRect.top - vpRect.top) - Math.max(24, (viewport.clientHeight - tRect.height) / 2);
-            const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-            viewport.scrollTo({left: Math.max(0, nextLeft), top: Math.max(0, nextTop), behavior});
-            target.classList.remove('is-finals-focus');
-            void target.offsetWidth;
-            target.classList.add('is-finals-focus');
-            clearTimeout(target._finalsFocusTimer);
-            target._finalsFocusTimer = setTimeout(() => target.classList.remove('is-finals-focus'), 1800);
+            scrollToBracketTarget(target, true);
           };
         }
+      }
+
+      function scrollToBracketTarget(target, final = false) {
+        if (mobileMedia.matches && document.body.classList.contains('mobile-edition-info-open')) {
+          const info = document.getElementById('toggleEditionInfo');
+          const restoreFocus = document.getElementById('editionBanner').contains(document.activeElement);
+          document.body.classList.remove('mobile-edition-info-open');
+          info.setAttribute('aria-expanded', 'false');
+          if (restoreFocus) info.focus({preventScroll: true});
+        }
+        if (mobileMedia.matches) viewport.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        const vp = viewport.getBoundingClientRect(), box = target.getBoundingClientRect();
+        const inset = (size, extent) => final ? Math.max(12, (size - extent) / 2) : 12;
+        viewport.scrollTo({
+          left: viewport.scrollLeft + box.left - vp.left - inset(viewport.clientWidth, box.width),
+          top: viewport.scrollTop + box.top - vp.top - inset(viewport.clientHeight, box.height),
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
+        if (!final) return;
+        target.classList.remove('is-finals-focus');
+        void target.offsetWidth;
+        target.classList.add('is-finals-focus');
+        clearTimeout(target._finalsFocusTimer);
+        target._finalsFocusTimer = setTimeout(() => target.classList.remove('is-finals-focus'), 1800);
       }
 
       // Dispatch Rendering Based on Current View Mode
@@ -1252,6 +1295,7 @@
       function observeBracketLayout() {
         if (!bracketLayoutObserver) return;
         bracketLayoutObserver.disconnect();
+        if (canvas.dataset.prelimOverview) bracketLayoutObserver.observe(viewport);
         const league = canvas.querySelector('.league-results');
         if (league && canvas.querySelector('.league-final-games')) {
           bracketLayoutObserver.observe(league);
@@ -1263,6 +1307,7 @@
 
       // 按实际内容自适应拓宽超长比分/棋手名列；始终清零内联覆盖后重测，避免字号增大后被固定宽裁切
       function adaptBracketColumns(root = canvas, {force = false} = {}) {
+        if (root?.dataset.prelimOverview) return;
         if (!root || root.dataset.mainList === 'true' || root.dataset.league === 'true') return;
         const rootEl = document.documentElement;
         const nodes = root.querySelectorAll('.wiki-match-table, .wiki-r1-block-table, .match-card');
@@ -1410,6 +1455,7 @@
       }
 
       function layoutBracketMatches() {
+        if (canvas.dataset.prelimOverview) return layoutPrelimOverview();
         if (canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true') layoutArchiveGraph();
         else {
           if (currentViewMode === 'wiki') centerWikiMatches();
@@ -1593,6 +1639,12 @@
         return true;
       }
       function renderCurrentBracket(data) {
+        renderBracketContent(data);
+        // Lists and summaries can return without scheduling another connector pass.
+        if (!currentEdges.length && !activeGroupDouble) document.querySelector('.board-legend').hidden = true;
+      }
+
+      function renderBracketContent(data) {
         if (pinnedTrack && (pinnedTrack.edition !== currentEditionId || pinnedTrack.scope !== currentScope)) clearHighlight();
         canvas.classList.toggle('show-game-dates', showGameDates);
         clearAsianGamesPanel();
@@ -1603,6 +1655,10 @@
         delete canvas.dataset.binaryTree;
         delete canvas.dataset.doubleElimination;
         delete canvas.dataset.prelimTree;
+        canvas.querySelector('.prelim-overview')?.remove();
+        canvas.querySelector('.prelim-summary-grid')?.remove();
+        delete canvas.dataset.prelimOverview;
+        delete canvas.dataset.prelimSummary;
         delete canvas.dataset.prelimGroupTitle;
         delete canvas.dataset.bracketOrientation;
         delete canvas.dataset.mainList;
@@ -1620,7 +1676,7 @@
             if (!btn.hidden) applyLoserLinesPref(showLoserLines, {persist: false});
           }
         };
-        if (currentScope==='main' && M.isChineseMultiSportEdition(data) && !M.isNationalGames(data)) {
+        if (currentScope==='main' && (M.isChineseMultiSportEdition(data) || M.isYouthAgeGroupEdition(data)) && !M.isNationalGames(data)) {
           const projects=M.multiSportProjects(data);
           if (projects.some(p=>p.bracket) && renderMultiSportProject(data,projects)) {updateLoserToggle();return;}
         }
@@ -1663,9 +1719,27 @@
             return;
           }
           if (ps.hasTrees && prelimViewMode === 'tree' && ps.activeGroup?.tree) {
+            const summarySec = activePrelimSummaryKey
+              ? buildPrelimDirectory(ps).sections.find(s => s.key === activePrelimSummaryKey && s.hasSummary) : null;
+            if (summarySec) {
+              canvas.querySelectorAll('.prelim-view, .round-col').forEach(el => el.remove());
+              canvas.dataset.prelimTree = 'true';
+              canvas.dataset.prelimSummary = 'true';
+              canvas.dataset.prelimGroupTitle = `${summarySec.title} · 出线总览`;
+              currentEdges = [];
+              svg.innerHTML = '';
+              svg.removeAttribute('width'); svg.removeAttribute('height');
+              svg.style.width = '0px'; svg.style.height = '0px';
+              syncViewModeButtons(data);
+              renderPrelimSummaryGrid(summarySec);
+              renderRoundNav();
+              window.GoNumbering?.decorate?.(canvas);
+              return;
+            }
             canvas.querySelectorAll('.prelim-view, .round-col').forEach(el => el.remove());
             canvas.dataset.prelimTree = 'true';
-            canvas.dataset.prelimGroupTitle = prelimGroupTitle(ps.activeGroup);
+            canvas.dataset.prelimGroupTitle = ps.overview
+              ? prelimOverviewTitle(ps.overview) : prelimGroupTitle(ps.activeGroup);
             canvas.dataset.bracketOrientation = currentOrientation;
             const tree = ps.activeGroup.tree;
             const groupDouble = tree.groupDouble && window.GoViewerGroupDouble ? tree.groupDouble : null;
@@ -1679,8 +1753,9 @@
             svg.style.width = '0px'; svg.style.height = '0px';
             syncViewModeButtons(data);
             const prelimView = {mainRounds: groupDouble ? groupDouble.knockoutRounds : tree.rounds, thirdPlaceRound: null};
-            const opts = {prelimTree: true, originMap: groupDouble?.qualifierOriginMap};
-            if (currentViewMode === 'wiki') renderWikiBracket(ps.nonLeagueData, prelimView, false, opts);
+            const opts = {prelimTree: true, doublePrelim: tree.doublePrelim, originMap: groupDouble?.qualifierOriginMap};
+            if (ps.overview) renderPrelimOverview(ps.overview);
+            else if (currentViewMode === 'wiki') renderWikiBracket(ps.nonLeagueData, prelimView, false, opts);
             else renderModernBracket(ps.nonLeagueData, prelimView, false, opts);
             if (groupDouble) renderGroupDoubleWithKnockout(data, groupDouble, '第二阶段 · 本赛资格战 · 8 进 4');
             if (ps.activeGroup.tree.archiveRounds?.length) {
@@ -1762,7 +1837,19 @@
 
         const foxView = M.foxArchiveDrawView(data);
         const redraw = currentScope === 'main' && data.edition?.draw_policy === 'redraw' ? mainBracketState(data).redraw : null;
-        if (redraw) {
+        // For completed redraw events with multi-game series, use the same
+        // aggregated, validated binary-tree layout as other completed knockouts.
+        // The draw-board view still retains the announced game-by-game order.
+        const redrawSeriesTree = redraw && currentViewMode !== 'draw' && data.edition?.champion_id
+          && redraw.mainRounds.some(round => M.isFinalRound(round) && round.matches.length > 1)
+          ? M.roundsForView(data) : null;
+        const confirmedRedrawSeriesTree = redrawSeriesTree
+          && resolveKnockoutPlan(redrawSeriesTree, data).plan;
+        if (confirmedRedrawSeriesTree) {
+          canvas.dataset.bracketOrientation = currentOrientation;
+          if (currentViewMode === 'wiki') renderWikiBracket(data, redrawSeriesTree, false);
+          else renderModernBracket(data, redrawSeriesTree, false);
+        } else if (redraw) {
           canvas.dataset.disconnectedDraw = 'true';
           // The draw board is the announced schedule. Bracket views show the
           // same matches placed by their verified advancement relationships.
@@ -1877,72 +1964,856 @@
         observeBracketLayout();
       }
 
+      function prelimPartialLabel({items, totalGroups}) {
+        return items.length < totalGroups ? `已绘${items.length}组（共${totalGroups}组）` : '';
+      }
+
+      function prelimOverviewTitle(batch) {
+        const scope = batch.title === '分组预选' ? '' : batch.title + ' · ';
+        return scope + (prelimPartialLabel(batch) || `全部${batch.items.length}组`);
+      }
+
+      function prelimOverviewButtonLabel(section, batch) {
+        if (section.batches.length === 1) return prelimPartialLabel(batch) || `全部${batch.items.length}组`;
+        const title = prelimOverviewTitle(batch);
+        const prefix = section.title + ' · ';
+        return title.startsWith(prefix) ? title.slice(prefix.length) : title;
+      }
+
+      function layoutPrelimOverview() {
+        const grid = canvas.querySelector('.prelim-overview');
+        if (!grid) return;
+        const stages = [...grid.querySelectorAll('.prelim-stages')];
+        const minWidth = Math.max(...stages.map(s => s.offsetWidth)) + 18;
+        const available = viewport.clientWidth - 28;
+        const limit = viewport.clientWidth <= 640 ? 1 : twoPrelimColumns || stages.length <= 4 ? 2 : 4;
+        const cols = Math.max(1, Math.min(limit, Math.floor(available / (minWidth * PRELIM_MIN_ZOOM))));
+        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        grid.style.width = Math.max(cols * minWidth, Math.min(available, cols * (minWidth + 75))) + 'px';
+        // Do not let the previous overlay hold the canvas at its old size on resize.
+        svg.style.width = svg.style.height = '0px';
+        if (grid.dataset.viewportWidth !== String(viewport.clientWidth) && !document.body.classList.contains('export-capture')) {
+          grid.dataset.viewportWidth = String(viewport.clientWidth);
+          frameCurrentView();
+        }
+      }
+
+      function renderPrelimOverview(batch) {
+        const wiki = currentViewMode === 'wiki';
+        const grid = document.createElement('div');
+        grid.className = 'prelim-overview';
+        canvas.dataset.prelimOverview = 'true';
+        canvas.dataset.binaryTree = 'true';
+        currentEdges = [];
+        for (const {group, slots} of batch.items) {
+          const panel = document.createElement('section');
+          panel.dataset.prelimSection = group.key;
+          const winner = group.tree.qualifier;
+          panel.innerHTML = `<div class="prelim-group-head"><button type="button">${esc(group.label)}</button>${
+            winner ? `<span><strong>${esc(M.participantDisplayName(winner))}</strong> 出线</span>` : ''}</div>`;
+          panel.querySelector('button').onclick = () => selectPrelimTree(group.key);
+          const stages = document.createElement('div');
+          stages.className = 'prelim-stages';
+          currentEdges.push(...group.tree.edges);
+          slots.forEach((round, i) => {
+            const col = document.createElement('div');
+            col.className = 'round-col';
+            col.setAttribute('aria-label', group.tree.rounds[i].round_name);
+            for (const {match, entrant, target, spacer, span} of round) {
+              const slot = document.createElement('div');
+              slot.className = 'prelim-slot' + (spacer ? ' prelim-spacer' : '') + (span > 1 ? ' prelim-slot-span' : '');
+              if (spacer) {
+                slot.setAttribute('aria-hidden', 'true');
+              } else if (match) {
+                const node = wiki ? createWikiMatchTable(match, 0)
+                  : createMatchCard(match, false, false, false, null, {finalTitle: group.tree.rounds[i].round_name});
+                node.dataset.nextId = group.tree.edges.find(e => e.sourceId === match.id)?.targetId || '';
+                slot.append(node);
+              } else {
+                const id = 'prelim-entry-' + target.id + '-' + entrant.id;
+                const entry = document.createElement('div');
+                entry.id = (wiki ? 'wiki-match-' : 'match-') + id;
+                entry.className = 'prelim-entry';
+                entry.innerHTML = `<span data-player-name="${esc(entrant.name_zh)}" data-player-id="${esc(entrant.id)}">${eventPlayerName(entrant, '', target, {fallbackCurrent:false})}</span><small>轮空</small>`;
+                slot.append(entry);
+                currentEdges.push({sourceId:id, targetId:target.id, kind:'entry', player:entrant.name_zh});
+              }
+              col.append(slot);
+            }
+            stages.append(col);
+          });
+          panel.append(stages);
+          grid.append(panel);
+        }
+        canvas.append(grid);
+        layoutPrelimOverview();
+      }
+
+      function selectPrelimTree(key) {
+        activePrelimSummaryKey = '';
+        activePrelimGroupKey = key;
+        prelimViewMode = 'tree';
+        const data = allData[currentEditionId];
+        renderCurrentBracket(data);
+        const sum = document.getElementById('boardRoundSummary');
+        if (sum) sum.textContent = scopeSummary(data);
+        frameCurrentView();
+        requestDraw();
+      }
+
+      function selectPrelimSummary(sectionKey) {
+        activePrelimSummaryKey = sectionKey;
+        prelimViewMode = 'tree';
+        const data = allData[currentEditionId];
+        renderCurrentBracket(data);
+        const sum = document.getElementById('boardRoundSummary');
+        if (sum) sum.textContent = scopeSummary(data);
+        frameCurrentView();
+      }
+
+      const PRELIM_SECTION_REGION_LABELS = {
+        中国: '中国选拔', 日本: '日本选拔', 韩国: '韩国选拔', 中国台湾: '中国台湾选拔',
+        综合预选: '统合预选',
+      };
+      const PRELIM_SECTION_REGION_FLAGS = {
+        中国: 'CHN', 韩国: 'KOR', 日本: 'JPN', 中国台湾: 'TPE',
+        韩国业余选拔: 'KOR', 欧洲预选: 'EUR',
+      };
+      const PRELIM_FAMILY_RE = /^(公开|一般|男子|种子|中老年|元老|女子|U20|世界|业余)(?:组)?(?:第)?([A-Z]|\d+)组$/;
+
+      function prelimRegionFlagHtml(region) {
+        const code = PRELIM_SECTION_REGION_FLAGS[region];
+        if (!code || !window.GoViewerFlags?.html) return '';
+        return window.GoViewerFlags.html(code).replace(/\balt="[^"]*"/, 'alt=""');
+      }
+
+      function prelimGroupPhase(group) {
+        const parts = String(group?.key || '').split('::');
+        return parts.length >= 3 ? parts[1] : '';
+      }
+
+      function prelimGroupParticipants(group) {
+        const names = new Set();
+        for (const round of group.rounds || []) {
+          for (const match of round.matches || []) {
+            for (const p of M.participants(match)) {
+              if (p?.name_zh) names.add(p.name_zh);
+            }
+          }
+        }
+        return [...names];
+      }
+
+      function buildPrelimDirectory(ps) {
+        const familyCounts = new Map();
+        const groupInfo = ps.groups.map(group => {
+          const phase = prelimGroupPhase(group);
+          const match = PRELIM_FAMILY_RE.exec(group.label || '');
+          const rawFamily = match ? match[1] : '';
+          const family = rawFamily && !(group.region === '韩国业余选拔' && rawFamily === '业余') ? rawFamily : '';
+          if (family) {
+            const fKey = `${group.region}||${phase}||${family}`;
+            familyCounts.set(fKey, (familyCounts.get(fKey) || 0) + 1);
+          }
+          const batch = ps.overviews.find(b => b.items.some(item => item.group === group)) || null;
+          return {group, phase, family, familyMatch: match, batch};
+        });
+
+        const sectionMap = new Map();
+        for (const info of groupInfo) {
+          const {group, phase, family, batch} = info;
+          const fKey = `${group.region}||${phase}||${family}`;
+          const splitFamily = Boolean(family && (familyCounts.get(fKey) || 0) >= 2);
+          const secFamily = splitFamily ? family : '';
+          const secKey = `${group.region}||${phase}||${secFamily}`;
+          if (!sectionMap.has(secKey)) {
+            const baseRegion = PRELIM_SECTION_REGION_LABELS[group.region] || group.region;
+            const genericRegion = baseRegion === '预选/复赛';
+            const famTitle = secFamily ? (/(?:组|U\d+)$/i.test(secFamily) ? secFamily : secFamily + '组') : '';
+            const titleParts = [genericRegion ? '' : baseRegion, phase, famTitle].filter(Boolean);
+            sectionMap.set(secKey, {
+              key: secKey,
+              region: group.region,
+              title: titleParts.join(' · ') || '分组预选',
+              splitFamily,
+              family: secFamily,
+              batches: [],
+              groups: [],
+              hasSummary: false,
+            });
+          }
+          const sec = sectionMap.get(secKey);
+          if (batch && !sec.batches.includes(batch)) sec.batches.push(batch);
+          const shortLabel = splitFamily && info.familyMatch
+            ? (/^\d+$/.test(info.familyMatch[2]) ? `第${info.familyMatch[2]}组` : `${info.familyMatch[2]}组`)
+            : (group.label || prelimGroupTitle(group));
+          const compactLabel = info.familyMatch
+            ? info.familyMatch[2]
+            : (/^(?:第)?([A-Z]|\d+)组$/.exec(group.label || '')?.[1] || shortLabel);
+          sec.groups.push({group, shortLabel, compactLabel, batch});
+        }
+
+        const sections = [...sectionMap.values()];
+        for (const sec of sections) {
+          sec.hasSummary = !sec.batches.length && sec.groups.filter(x => x.group.tree).length >= 3;
+        }
+        const stepEntries = [];
+        for (const sec of sections) {
+          for (const batch of sec.batches) {
+            stepEntries.push({type: 'overview', key: batch.key, batch, label: prelimOverviewTitle(batch)});
+          }
+          if (sec.hasSummary) {
+            stepEntries.push({type: 'summary', key: `summary:${sec.key}`, section: sec, label: `${sec.title} · 出线总览`});
+          }
+          for (const item of sec.groups) {
+            stepEntries.push({type: 'group', key: item.group.key, group: item.group, label: prelimGroupTitle(item.group)});
+          }
+        }
+        return {sections, stepEntries};
+      }
+
+      function renderPrelimSummaryGrid(sec) {
+        const wrap = document.createElement('div');
+        wrap.className = 'prelim-summary-grid';
+        const totalGames = sec.groups.reduce((n, x) => n + x.group.games, 0);
+        const treeCount = sec.groups.filter(x => x.group.tree).length;
+        const head = document.createElement('div');
+        head.className = 'prelim-summary-head';
+        head.innerHTML = `<h3>${prelimRegionFlagHtml(sec.region)}${esc(sec.title)} · 出线总览</h3><span>共 ${sec.groups.length} 组 · ${totalGames} 局（点击任意小组查看完整晋级树）</span>`;
+        wrap.append(head);
+
+        const cards = document.createElement('div');
+        cards.className = 'prelim-summary-cards';
+        for (const item of sec.groups) {
+          const g = item.group;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'prelim-summary-card';
+          card.dataset.prelimSummaryCard = g.key;
+          const qual = g.tree?.qualifier;
+          const finalRound = g.tree?.rounds?.at(-1);
+          const finalMatch = finalRound?.matches?.length === 1 ? finalRound.matches[0] : null;
+          let finalNote = '';
+          if (finalMatch && qual?.id) {
+            const opp = M.participants(finalMatch).find(p => p?.id && p.id !== qual.id);
+            const method = M.winnerLabel(finalMatch);
+            if (opp?.name_zh) finalNote = `决胜局胜 ${M.participantDisplayName(opp)}${method ? `（${method}）` : ''}`;
+          }
+          const metaText = `${g.rounds.length}轮 · ${g.games}局`;
+          card.innerHTML = `<div class="prelim-summary-card-head"><span class="prelim-summary-card-title">${esc(item.shortLabel)}</span><span class="prelim-summary-card-meta">${esc(metaText)}</span></div>`
+            + (qual ? `<div class="prelim-summary-qual"><strong>${esc(M.participantDisplayName(qual))}</strong><span>出线</span></div>` : '')
+            + (finalNote ? `<div class="prelim-summary-final">${esc(finalNote)}</div>` : '');
+          card.onclick = () => {
+            if (g.tree) selectPrelimTree(g.key);
+            else {
+              activePrelimSummaryKey = '';
+              activePrelimListGroupKey = g.key;
+              prelimViewMode = 'list';
+              const data = allData[currentEditionId];
+              renderCurrentBracket(data);
+              const sum = document.getElementById('boardRoundSummary');
+              if (sum) sum.textContent = scopeSummary(data);
+              frameCurrentView();
+              requestAnimationFrame(() => scrollToPrelimSection(g.key));
+            }
+          };
+          cards.append(card);
+        }
+        if (treeCount) wrap.append(cards);
+        canvas.append(wrap);
+      }
+
+      function scrollToPrelimSection(key) {
+        const section = [...canvas.querySelectorAll('.prelim-region')]
+          .find(el => el.dataset.prelimSection === key);
+        if (!section) return;
+        const origin = viewport.getBoundingClientRect(), target = section.getBoundingClientRect();
+        viewport.scrollTo({
+          left: viewport.scrollLeft + target.left - origin.left - 12,
+          top: viewport.scrollTop + target.top - origin.top - 12,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
+      }
+
+      function alignPrelimPickerPanel(menu) {
+        const panel = menu.querySelector('.prelim-picker-panel');
+        if (!panel) return;
+        panel.style.left = '';
+        panel.style.right = '';
+        if (window.matchMedia('(max-width: 760px)').matches) return;
+        const rect = panel.getBoundingClientRect();
+        const pad = 12;
+        if (menu.classList.contains('is-align-right')) {
+          if (rect.left < pad) {
+            panel.style.right = `${Math.round(rect.left - pad)}px`;
+          }
+        } else if (rect.right > window.innerWidth - pad) {
+          const shift = rect.right - (window.innerWidth - pad);
+          const menuLeft = menu.getBoundingClientRect().left;
+          const clampedShift = Math.min(shift, Math.max(0, menuLeft - pad));
+          panel.style.left = `${-Math.round(clampedShift)}px`;
+        }
+      }
+
+      function createPrelimPickerMenu({ps, sections, inTreeMode, activeListGroup, alignRight, triggerHtml, triggerTitle, useDirAttrs, onPickOverview, onPickSummary, onPickGroup}) {
+        const menu = document.createElement('details');
+        menu.className = 'prelim-picker-menu' + (alignRight ? ' is-align-right' : '');
+        menu.id = 'prelimPickerMenu';
+
+        const summary = document.createElement('summary');
+        summary.className = 'btn view-tool-btn prelim-picker-trigger';
+        summary.setAttribute('aria-haspopup', 'true');
+        summary.innerHTML = triggerHtml;
+        summary.title = triggerTitle;
+        menu.append(summary);
+
+        const panel = document.createElement('div');
+        panel.className = 'prelim-picker-panel';
+        panel.setAttribute('role', 'region');
+        panel.setAttribute('aria-label', '预选赛分组目录');
+
+        const searchable = ps.groups.length >= 5;
+        const head = document.createElement('div');
+        head.className = 'prelim-picker-head';
+        let searchInput = null;
+        let clearSearchBtn = null;
+        if (searchable) {
+          const searchBox = document.createElement('div');
+          searchBox.className = 'prelim-picker-search';
+          searchBox.innerHTML = window.GoViewerIcons?.svg('search', {size: 14, className: 'prelim-picker-search-icon'}) || '';
+          searchInput = document.createElement('input');
+          searchInput.type = 'search';
+          searchInput.className = 'prelim-picker-input';
+          searchInput.autocomplete = 'off';
+          searchInput.setAttribute('aria-label', '筛选预选赛分组或棋手');
+          searchInput.placeholder = document.body.dataset.spoiler === 'hidden'
+            ? '筛选赛区或组别'
+            : '筛选赛区、组别或棋手';
+          clearSearchBtn = document.createElement('button');
+          clearSearchBtn.type = 'button';
+          clearSearchBtn.className = 'prelim-picker-clear';
+          clearSearchBtn.setAttribute('aria-label', '清空筛选');
+          clearSearchBtn.hidden = true;
+          clearSearchBtn.innerHTML = window.GoViewerIcons?.svg('x', {size: 13}) || '×';
+          searchBox.append(searchInput, clearSearchBtn);
+          head.append(searchBox);
+        } else {
+          const heading = document.createElement('span');
+          heading.className = 'prelim-picker-head-title';
+          heading.textContent = '预选赛分组';
+          head.append(heading);
+        }
+        const metaCount = document.createElement('span');
+        metaCount.className = 'prelim-picker-count';
+        metaCount.textContent = `${ps.groups.length} 组`;
+        head.append(metaCount);
+        panel.append(head);
+
+        const body = document.createElement('div');
+        body.className = 'prelim-picker-body';
+        panel.append(body);
+
+        const participantIndex = new Map();
+        const getParticipants = group => {
+          if (!participantIndex.has(group.key)) participantIndex.set(group.key, prelimGroupParticipants(group));
+          return participantIndex.get(group.key);
+        };
+
+        const renderDirectoryBody = queryText => {
+          const q = String(queryText || '').trim().toLowerCase();
+          const spoilerHidden = document.body.dataset.spoiler === 'hidden';
+          body.replaceChildren();
+          let renderedCount = 0;
+
+          for (const sec of sections) {
+            const matched = [];
+            for (const item of sec.groups) {
+              const g = item.group;
+              if (!q) {
+                matched.push({item, matchedPlayer: ''});
+                continue;
+              }
+              const titleHay = `${sec.title} ${prelimGroupTitle(g)} ${item.shortLabel}`.toLowerCase();
+              if (titleHay.includes(q)) {
+                matched.push({item, matchedPlayer: ''});
+                continue;
+              }
+              const roundHit = g.rounds.find(r => String(r.round_name || '').toLowerCase().includes(q));
+              if (roundHit) {
+                matched.push({item, matchedRound: roundHit.round_name});
+                continue;
+              }
+              if (!spoilerHidden) {
+                const qual = g.tree?.qualifier?.name_zh || '';
+                if (qual && qual.toLowerCase().includes(q)) {
+                  matched.push({item, matchedPlayer: ''});
+                  continue;
+                }
+                const hitPlayer = getParticipants(g).find(name => name.toLowerCase().includes(q));
+                if (hitPlayer) {
+                  matched.push({item, matchedPlayer: hitPlayer});
+                }
+              }
+            }
+            if (!matched.length) continue;
+
+            const isSingleRegion = !q && sec.groups.length === 1 && !sec.batches.length && !sec.groups[0].group.label;
+            const secEl = document.createElement('section');
+            secEl.className = 'prelim-picker-section' + (isSingleRegion ? ' is-single-region' : '');
+
+            if (!isSingleRegion) {
+              const secHead = document.createElement('div');
+              secHead.className = 'prelim-picker-section-head';
+              const secTitle = document.createElement('div');
+              secTitle.className = 'prelim-picker-section-title';
+              secTitle.innerHTML = `${prelimRegionFlagHtml(sec.region)}<span>${esc(sec.title)}</span>${sec.groups.length > 1 ? `<span class="prelim-picker-section-count">${sec.groups.length}组</span>` : ''}`;
+              secHead.append(secTitle);
+
+              if (!q && ps.hasTrees && (sec.batches.length || sec.hasSummary)) {
+                const batchBar = document.createElement('div');
+                batchBar.className = 'prelim-picker-overviews';
+                for (const batch of sec.batches) {
+                  const ovBtn = document.createElement('button');
+                  ovBtn.type = 'button';
+                  const isOvActive = inTreeMode && !activePrelimSummaryKey && ps.overview?.key === batch.key;
+                  ovBtn.className = 'prelim-picker-overview' + (isOvActive ? ' active' : '');
+                  if (useDirAttrs) ovBtn.dataset.prelimDirOverview = batch.key;
+                  else ovBtn.dataset.prelimOverview = batch.key;
+                  ovBtn.setAttribute('aria-pressed', String(isOvActive));
+                  ovBtn.title = prelimOverviewTitle(batch);
+                  ovBtn.setAttribute('aria-label', prelimOverviewTitle(batch));
+                  ovBtn.textContent = prelimOverviewButtonLabel(sec, batch);
+                  ovBtn.onclick = () => {
+                    menu.open = false;
+                    onPickOverview(batch.key);
+                  };
+                  batchBar.append(ovBtn);
+                }
+                if (sec.hasSummary) {
+                  const sumBtn = document.createElement('button');
+                  sumBtn.type = 'button';
+                  const isSumActive = inTreeMode && activePrelimSummaryKey === sec.key;
+                  sumBtn.className = 'prelim-picker-overview' + (isSumActive ? ' active' : '');
+                  if (useDirAttrs) sumBtn.dataset.prelimDirSummary = sec.key;
+                  else sumBtn.dataset.prelimSummary = sec.key;
+                  sumBtn.setAttribute('aria-pressed', String(isSumActive));
+                  sumBtn.textContent = '出线总览';
+                  sumBtn.onclick = () => {
+                    menu.open = false;
+                    onPickSummary(sec.key);
+                  };
+                  batchBar.append(sumBtn);
+                }
+                secHead.append(batchBar);
+              }
+              secEl.append(secHead);
+            }
+
+            const grid = document.createElement('div');
+            grid.className = 'prelim-picker-grid' + (isSingleRegion ? ' is-single' : '');
+            for (const {item, matchedPlayer, matchedRound} of matched) {
+              const g = item.group;
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              const isActive = inTreeMode
+                ? (!activePrelimSummaryKey && !ps.overview && g.key === ps.activeGroup?.key)
+                : g === activeListGroup;
+              btn.className = 'prelim-picker-item' + (isSingleRegion ? ' is-single' : '') + (!g.tree && ps.hasTrees ? ' is-list-only' : '') + (isActive ? ' active' : '');
+              if (useDirAttrs) btn.dataset.prelimDirGroup = g.key;
+              else btn.dataset.prelimGroup = g.key;
+              btn.setAttribute('aria-pressed', String(isActive));
+              btn.setAttribute('aria-label', prelimGroupTitle(g));
+
+              const advanceOnlyCount = g.rounds.flatMap(r => r.matches || []).filter(M.isAdvancementOnly).length;
+              const countText = !g.tree && ps.hasTrees ? `列表 · ${g.games}局` : `${g.games}局`;
+              const qualText = !g.namedByWinner && g.tree?.qualifier?.name_zh ? `${g.tree.qualifier.name_zh} 出线` : '';
+              const subNote = matchedRound || (matchedPlayer ? `含 ${matchedPlayer}` : qualText)
+                || (advanceOnlyCount ? `${advanceOnlyCount}场仅确认晋级` : '');
+
+              if (isSingleRegion) {
+                btn.innerHTML = `<span class="prelim-picker-item-title">${prelimRegionFlagHtml(sec.region)}<span>${esc(prelimGroupTitle(g))}</span></span><span class="prelim-picker-item-tail">${subNote ? `<span class="prelim-picker-sub">${esc(subNote)}</span>` : ''}<span class="prelim-picker-item-meta">${esc(countText)}</span></span>`;
+              } else {
+                btn.innerHTML = `<span class="prelim-picker-item-head"><span class="prelim-picker-item-title">${esc(item.shortLabel)}</span><span class="prelim-picker-item-meta">${esc(countText)}</span></span>${subNote ? `<span class="prelim-picker-sub">${esc(subNote)}</span>` : ''}`;
+              }
+              btn.onclick = () => {
+                menu.open = false;
+                onPickGroup(g);
+              };
+              grid.append(btn);
+              renderedCount++;
+            }
+            secEl.append(grid);
+            body.append(secEl);
+          }
+
+          if (!renderedCount) {
+            const empty = document.createElement('div');
+            empty.className = 'prelim-picker-empty';
+            empty.textContent = '未找到匹配的预选赛分组';
+            body.append(empty);
+          }
+        };
+
+        renderDirectoryBody('');
+
+        if (searchInput) {
+          searchInput.addEventListener('input', () => {
+            if (clearSearchBtn) clearSearchBtn.hidden = !searchInput.value;
+            renderDirectoryBody(searchInput.value);
+          });
+          searchInput.addEventListener('keydown', event => {
+            // Let the IME commit/cancel without triggering menu or document shortcuts.
+            if (event.isComposing || event.keyCode === 229) {
+              event.stopPropagation();
+              return;
+            }
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              if (searchInput.value) {
+                searchInput.value = '';
+                if (clearSearchBtn) clearSearchBtn.hidden = true;
+                renderDirectoryBody('');
+              } else {
+                menu.open = false;
+                summary.focus();
+              }
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              const first = body.querySelector('.prelim-picker-item, .prelim-picker-overview');
+              if (first) first.click();
+            }
+          });
+          if (clearSearchBtn) {
+            clearSearchBtn.onclick = () => {
+              searchInput.value = '';
+              clearSearchBtn.hidden = true;
+              renderDirectoryBody('');
+              searchInput.focus();
+            };
+          }
+        }
+
+        menu.addEventListener('toggle', () => {
+          if (!menu.open) return;
+          const settingsMenu = document.getElementById('displaySettingsMenu');
+          if (settingsMenu?.open) settingsMenu.open = false;
+          const localMenuEl = document.getElementById('workspaceLocalMenu');
+          if (localMenuEl?.open) localMenuEl.open = false;
+          if (searchInput) {
+            searchInput.placeholder = document.body.dataset.spoiler === 'hidden'
+              ? '筛选赛区或组别'
+              : '筛选赛区、组别或棋手';
+          }
+          alignPrelimPickerPanel(menu);
+          const activeItem = body.querySelector('.prelim-picker-item.active, .prelim-picker-overview.active');
+          activeItem?.scrollIntoView({block: 'nearest'});
+        });
+
+        menu.append(panel);
+        return menu;
+      }
+
+      // Scroll only the affected strip, never the bracket or the page.
+      const prelimStripObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+        for (const {target} of entries) {
+          const active = target.querySelector('.active');
+          if (!active || target.scrollWidth <= target.clientWidth) continue;
+          const strip = target.getBoundingClientRect();
+          const item = active.getBoundingClientRect();
+          if (item.left < strip.left || item.right > strip.right) {
+            target.scrollLeft += item.left - strip.left - Math.max(0, (strip.width - item.width) / 2);
+          }
+        }
+      }) : null;
+
       function renderRoundNav() {
+        prelimStripObserver?.disconnect();
         const nav = document.getElementById('bracketRoundNav');
+        const subbar = document.getElementById('prelimSubbar');
+        const clearSubbar = () => {
+          if (!subbar) return;
+          subbar.hidden = true;
+          subbar.replaceChildren();
+        };
         const data = allData[currentEditionId];
         if (currentScope === 'prelim' && data) {
           const ps = resolvePrelimTreeState(data);
-          if (ps.hasTrees) {
+          if (ps.hasTrees || ps.groups.length > 1) {
             nav.replaceChildren();
-            nav.hidden = false;
+            clearSubbar();
+            const isMobilePrelim = window.matchMedia('(max-width: 760px)').matches;
             const refreshPrelimView = () => {
               const sum = document.getElementById('boardRoundSummary');
               renderCurrentBracket(data);
               if (sum) sum.textContent = scopeSummary(data);
               frameCurrentView();
-              if (canvas.dataset.prelimTree === 'true') requestDraw();
+              if (canvas.dataset.prelimTree === 'true' && !canvas.dataset.prelimSummary) requestDraw();
             };
-            const modes = [['tree', '晋级树'], ['list', '列表']];
-            if (ps.selection) modes.splice(1, 0, ['selection', ps.leagues.groups[0].label.includes('先期') ? '中国先期对阵表' : '中国选拔对阵表']);
-            for (const [mode, label] of modes) {
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'round-chip prelim-mode-chip' + (prelimViewMode === mode ? ' active' : '');
-              btn.dataset.prelimMode = mode;
-              btn.setAttribute('aria-pressed', String(prelimViewMode === mode));
-              btn.textContent = label;
-              btn.onclick = () => {
-                if (prelimViewMode === mode) return;
-                prelimViewMode = mode;
-                refreshPrelimView();
-              };
-              nav.append(btn);
-            }
-            const sep = document.createElement('span');
-            sep.className = 'prelim-nav-sep';
-            sep.setAttribute('aria-hidden', 'true');
-            nav.append(sep);
-            for (const group of ps.groups) {
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              const isSelected = prelimViewMode === 'tree' && group.key === ps.activeGroup?.key;
-              btn.className = 'round-chip prelim-group-chip' + (isSelected ? ' active' : '');
-              btn.dataset.prelimGroup = group.key;
-              btn.setAttribute('aria-pressed', String(isSelected));
-              const titleText = prelimGroupTitle(group);
-              const subText = !group.namedByWinner && group.tree?.qualifier?.name_zh ? `${group.tree.qualifier.name_zh} 出线` : `${group.games}局`;
-              btn.innerHTML = `${esc(titleText)}<small>${esc(subText)}</small>`;
-              btn.onclick = () => {
-                if (group.tree) {
-                  activePrelimGroupKey = group.key;
-                  prelimViewMode = 'tree';
+
+            if (ps.hasTrees) {
+              nav.hidden = false;
+              const modeWrap = document.createElement('div');
+              modeWrap.className = 'prelim-mode-tabs';
+              modeWrap.setAttribute('role', 'group');
+              modeWrap.setAttribute('aria-label', '预选展示方式');
+              const modes = [['tree', '晋级树'], ['list', '列表']];
+              if (ps.selection) modes.splice(1, 0, ['selection', ps.leagues.groups[0].label.includes('先期') ? '中国先期对阵表' : '中国选拔对阵表']);
+              for (const [mode, label] of modes) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'round-chip prelim-mode-chip' + (prelimViewMode === mode ? ' active' : '');
+                btn.dataset.prelimMode = mode;
+                btn.setAttribute('aria-pressed', String(prelimViewMode === mode));
+                btn.textContent = label;
+                btn.onclick = () => {
+                  if (prelimViewMode === mode) return;
+                  activePrelimListGroupKey = '';
+                  if (mode !== 'tree') activePrelimSummaryKey = '';
+                  prelimViewMode = mode;
                   refreshPrelimView();
-                } else {
+                };
+                modeWrap.append(btn);
+              }
+              nav.append(modeWrap);
+            } else {
+              nav.hidden = !isMobilePrelim;
+            }
+
+            const {sections, stepEntries} = buildPrelimDirectory(ps);
+            const inTreeMode = ps.hasTrees && prelimViewMode === 'tree';
+            const activeListGroup = (!ps.hasTrees || prelimViewMode === 'list')
+              ? ps.groups.find(g => g.key === activePrelimListGroupKey) : null;
+            const pickGroup = group => {
+              activePrelimSummaryKey = '';
+              if (group.tree) {
+                selectPrelimTree(group.key);
+              } else {
+                activePrelimListGroupKey = group.key;
+                if (ps.hasTrees && prelimViewMode !== 'list') {
                   prelimViewMode = 'list';
                   refreshPrelimView();
-                  const section = [...canvas.querySelectorAll('.prelim-region')]
-                    .find(el => el.dataset.prelimSection === group.key);
-                  if (section) {
-                    const origin = viewport.getBoundingClientRect(), target = section.getBoundingClientRect();
-                    viewport.scrollTo({left: viewport.scrollLeft + target.left - origin.left - 12, top: viewport.scrollTop + target.top - origin.top - 12});
-                  }
+                } else {
+                  renderRoundNav();
+                }
+                requestAnimationFrame(() => scrollToPrelimSection(group.key));
+              }
+            };
+
+            // 移动端：方案 B（单行级联目录 + 上/下一组）
+            if (isMobilePrelim || !subbar) {
+              nav.hidden = false;
+              nav.classList.add('is-prelim-picker');
+              if (ps.hasTrees) {
+                const sep = document.createElement('span');
+                sep.className = 'prelim-nav-sep';
+                sep.setAttribute('aria-hidden', 'true');
+                nav.append(sep);
+              }
+
+              const activeSummarySec = activePrelimSummaryKey
+                ? sections.find(s => s.key === activePrelimSummaryKey && s.hasSummary) : null;
+              const activeKey = inTreeMode
+                ? (activeSummarySec ? `summary:${activeSummarySec.key}` : (ps.overview ? ps.overview.key : ps.activeGroup?.key || ''))
+                : activeListGroup?.key;
+
+              const navigateEntry = entry => {
+                if (!entry) return;
+                if (entry.type === 'overview') selectPrelimTree(entry.key);
+                else if (entry.type === 'summary') selectPrelimSummary(entry.section.key);
+                else pickGroup(entry.group);
+              };
+
+              const picker = document.createElement('div');
+              picker.className = 'prelim-picker';
+
+              const stepList = ps.hasTrees ? stepEntries : stepEntries.filter(e => e.type === 'group');
+              const curIdx = activeKey ? stepList.findIndex(e => e.key === activeKey) : -1;
+              const showSteppers = stepList.length > 1;
+              const makeStepBtn = (dir, iconName, label) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn view-tool-btn prelim-step-btn';
+                btn.setAttribute('aria-label', label);
+                btn.title = label;
+                btn.disabled = dir < 0 ? curIdx <= 0
+                  : (curIdx < 0 && ps.hasTrees) || curIdx >= stepList.length - 1;
+                btn.innerHTML = window.GoViewerIcons?.svg(iconName, {size: 14}) || (dir < 0 ? '‹' : '›');
+                btn.onclick = () => {
+                  const nextIdx = curIdx < 0 ? 0 : curIdx + dir;
+                  if (nextIdx >= 0 && nextIdx < stepList.length) navigateEntry(stepList[nextIdx]);
+                };
+                return btn;
+              };
+
+              if (showSteppers) picker.append(makeStepBtn(-1, 'chevron-left', '上一组'));
+
+              const activeRegion = inTreeMode
+                ? (activeSummarySec?.region || ps.overview?.items?.[0]?.group?.region || ps.activeGroup?.region || '')
+                : activeListGroup?.region;
+              const triggerText = inTreeMode
+                ? (activeSummarySec ? `${activeSummarySec.title} · 出线总览`
+                  : ps.overview ? prelimOverviewTitle(ps.overview)
+                  : (ps.activeGroup ? prelimGroupTitle(ps.activeGroup) : `预选分组 · ${ps.groups.length}组`))
+                : (activeListGroup ? prelimGroupTitle(activeListGroup) : `预选分组 · ${ps.groups.length}组`);
+              const caretHtml = window.GoViewerIcons?.svg('chevron-down', {size: 14, className: 'prelim-picker-caret'}) || '';
+              const menu = createPrelimPickerMenu({
+                ps, sections, inTreeMode, activeListGroup, alignRight: false, useDirAttrs: false,
+                triggerHtml: `${prelimRegionFlagHtml(activeRegion)}<span class="prelim-picker-label">${esc(triggerText)}</span>${caretHtml}`,
+                triggerTitle: triggerText,
+                onPickOverview: key => selectPrelimTree(key),
+                onPickSummary: key => selectPrelimSummary(key),
+                onPickGroup: pickGroup,
+              });
+              picker.append(menu);
+              if (showSteppers) picker.append(makeStepBtn(1, 'chevron-right', '下一组'));
+              nav.append(picker);
+              return;
+            }
+
+            // 桌面端：方案 A+（主工具栏保持精简，独立预选子栏展示一级赛区 + 二级小组 + 右侧全部组别快选目录）
+            nav.classList.remove('is-prelim-picker');
+            subbar.hidden = false;
+
+            const activeSummarySec = activePrelimSummaryKey
+              ? sections.find(s => s.key === activePrelimSummaryKey && s.hasSummary) : null;
+            const activeSec = activeSummarySec
+              || (inTreeMode && ps.overview && sections.find(s => s.batches.includes(ps.overview)))
+              || (inTreeMode && ps.activeGroup && sections.find(s => s.groups.some(x => x.group.key === ps.activeGroup.key)))
+              || (activeListGroup && sections.find(s => s.groups.some(x => x.group === activeListGroup)))
+              || sections[0];
+
+            // 1. 一级赛区/类别页签
+            const regionsWrap = document.createElement('div');
+            regionsWrap.className = 'prelim-subbar-regions';
+            regionsWrap.setAttribute('role', 'tablist');
+            regionsWrap.setAttribute('aria-label', '预选赛区与组别大类');
+            for (const sec of sections) {
+              const isSecActive = sec === activeSec && (inTreeMode || !ps.hasTrees || Boolean(activeListGroup));
+              const tab = document.createElement('button');
+              tab.type = 'button';
+              tab.className = 'prelim-region-tab' + (isSecActive ? ' active' : '');
+              tab.dataset.prelimRegionTab = sec.key;
+              if (sec.groups.length === 1 && !sec.batches.length) {
+                tab.dataset.prelimGroup = sec.groups[0].group.key;
+              }
+              tab.setAttribute('aria-pressed', String(isSecActive));
+              tab.innerHTML = `${prelimRegionFlagHtml(sec.region)}<span>${esc(sec.title)}</span>${sec.groups.length > 1 ? `<span class="prelim-region-count">${sec.groups.length}</span>` : ''}`;
+              tab.onclick = () => {
+                if (ps.hasTrees && sec.batches.length) {
+                  selectPrelimTree(sec.batches[0].key);
+                } else {
+                  const firstTree = sec.groups.find(x => x.group.tree);
+                  if (firstTree) selectPrelimTree(firstTree.group.key);
+                  else if (sec.groups[0]) pickGroup(sec.groups[0].group);
                 }
               };
-              nav.append(btn);
+              regionsWrap.append(tab);
+            }
+            subbar.append(regionsWrap);
+            prelimStripObserver?.observe(regionsWrap);
+
+            // 2. 分隔线 + 二级小组条
+            if (activeSec) {
+              const sep = document.createElement('span');
+              sep.className = 'prelim-nav-sep';
+              sep.setAttribute('aria-hidden', 'true');
+              subbar.append(sep);
+
+              const groupsWrap = document.createElement('div');
+              groupsWrap.className = 'prelim-subbar-groups';
+
+              if (activeSec.groups.length === 1 && !activeSec.batches.length) {
+                const g = activeSec.groups[0].group;
+                const meta = document.createElement('div');
+                meta.className = 'prelim-subbar-single-meta';
+                const qual = !g.namedByWinner && g.tree?.qualifier?.name_zh ? g.tree.qualifier.name_zh : '';
+                meta.innerHTML = `<span>${g.rounds.length}轮 · ${g.games}局</span>${qual ? `<span class="prelim-subbar-qualifier">· <strong>${esc(qual)}</strong> 出线</span>` : ''}`;
+                groupsWrap.append(meta);
+              } else {
+                const compactNumbers = activeSec.groups.length >= 10;
+                if (ps.hasTrees) {
+                  for (const batch of activeSec.batches) {
+                    const ovBtn = document.createElement('button');
+                    ovBtn.type = 'button';
+                    const isOvActive = inTreeMode && !activePrelimSummaryKey && ps.overview?.key === batch.key;
+                    ovBtn.className = 'prelim-subbar-chip' + (isOvActive ? ' active' : '');
+                    ovBtn.dataset.prelimOverview = batch.key;
+                    ovBtn.setAttribute('aria-pressed', String(isOvActive));
+                    ovBtn.title = prelimOverviewTitle(batch);
+                    ovBtn.setAttribute('aria-label', prelimOverviewTitle(batch));
+                    ovBtn.textContent = prelimOverviewButtonLabel(activeSec, batch);
+                    ovBtn.onclick = () => selectPrelimTree(batch.key);
+                    groupsWrap.append(ovBtn);
+                  }
+                  if (activeSec.hasSummary) {
+                    const sumBtn = document.createElement('button');
+                    sumBtn.type = 'button';
+                    const isSumActive = inTreeMode && activePrelimSummaryKey === activeSec.key;
+                    sumBtn.className = 'prelim-subbar-chip' + (isSumActive ? ' active' : '');
+                    sumBtn.dataset.prelimSummary = activeSec.key;
+                    sumBtn.setAttribute('aria-pressed', String(isSumActive));
+                    sumBtn.textContent = '出线总览';
+                    sumBtn.onclick = () => selectPrelimSummary(activeSec.key);
+                    groupsWrap.append(sumBtn);
+                  }
+                }
+                const spoilerHidden = document.body.dataset.spoiler === 'hidden';
+                for (const item of activeSec.groups) {
+                  const g = item.group;
+                  const chip = document.createElement('button');
+                  chip.type = 'button';
+                  const isGrpActive = inTreeMode
+                    ? (!activePrelimSummaryKey && !ps.overview && g.key === ps.activeGroup?.key)
+                    : g === activeListGroup;
+                  chip.className = 'prelim-subbar-chip' + (compactNumbers ? ' is-compact' : '') + (!g.tree && ps.hasTrees ? ' is-list-only' : '') + (isGrpActive ? ' active' : '');
+                  chip.dataset.prelimGroup = g.key;
+                  chip.setAttribute('aria-pressed', String(isGrpActive));
+                  chip.setAttribute('aria-label', prelimGroupTitle(g));
+                  const qual = !spoilerHidden && !g.namedByWinner && g.tree?.qualifier?.name_zh ? ` · ${g.tree.qualifier.name_zh} 出线` : '';
+                  chip.title = `${prelimGroupTitle(g)}${qual}（${g.games}局）`;
+                  chip.textContent = compactNumbers ? item.compactLabel : item.shortLabel;
+                  chip.onclick = () => pickGroup(g);
+                  groupsWrap.append(chip);
+                }
+                if (inTreeMode && !activePrelimSummaryKey && ps.overview && ps.overview.items.length > 4) {
+                  const colBtn = document.createElement('button');
+                  colBtn.type = 'button';
+                  colBtn.className = 'btn view-tool-btn prelim-columns' + (twoPrelimColumns ? ' is-active' : '');
+                  colBtn.setAttribute('aria-pressed', String(twoPrelimColumns));
+                  colBtn.textContent = twoPrelimColumns ? '自动排布' : '每行两组';
+                  colBtn.onclick = () => {
+                    twoPrelimColumns = !twoPrelimColumns;
+                    selectPrelimTree(ps.overview.key);
+                  };
+                  groupsWrap.append(colBtn);
+                }
+              }
+              subbar.append(groupsWrap);
+              prelimStripObserver?.observe(groupsWrap);
+            }
+
+            // 3. 右侧 A+ 快捷目录选单
+            if (ps.groups.length > 1) {
+              const actions = document.createElement('div');
+              actions.className = 'prelim-subbar-actions';
+              const caretHtml = window.GoViewerIcons?.svg('chevron-down', {size: 14, className: 'prelim-picker-caret'}) || '';
+              const dirLabel = ps.groups.length >= 10 ? '快速找组' : '全部组别';
+              const menu = createPrelimPickerMenu({
+                ps, sections, inTreeMode, activeListGroup, alignRight: true, useDirAttrs: true,
+                triggerHtml: `<span>${dirLabel}</span>${caretHtml}`,
+                triggerTitle: '打开预选赛全部分组目录与棋手筛选',
+                onPickOverview: key => selectPrelimTree(key),
+                onPickSummary: key => selectPrelimSummary(key),
+                onPickGroup: pickGroup,
+              });
+              actions.append(menu);
+              subbar.append(actions);
             }
             return;
           }
         }
+        nav.classList.remove('is-prelim-picker');
+        clearSubbar();
         // 预选按组别分节时，跳转按钮按「组」组织：轮标题只写「第1轮」，按钮若只取轮标题
         // 会得到一串同名按钮；这里为每个组只出一个按钮，文字用组名。
         const seenGroups = new Set();
@@ -1978,21 +2849,37 @@
           const numBadge = label.querySelector('.numbering-round');
           if (numBadge) button.title = numBadge.textContent.trim();
           button.onclick = () => {
-            const origin = viewport.getBoundingClientRect(), target = section.getBoundingClientRect();
-            viewport.scrollTo({
-              left: viewport.scrollLeft + target.left - origin.left - 12,
-              top: viewport.scrollTop + target.top - origin.top - 12,
-              behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-            });
+            const final = section.querySelector('.wiki-finals-node, .finals-container, .draw-final-unit, .wiki-col-finals .wiki-match-table');
+            if (final) return scrollToBracketTarget(final, true);
+            const first = section.querySelector('.wiki-r1-block-table, .wiki-match-table, .series-node, .match-card');
+            // Keep the heading when the opening game fits below it.
+            const header = section.getBoundingClientRect(), game = first?.getBoundingClientRect();
+            const distant = game && (game.bottom - header.top > viewport.clientHeight - 24 ||
+              game.right - header.left > viewport.clientWidth - 24);
+            scrollToBracketTarget(distant ? first : section);
           };
           nav.append(button);
         }
+      }
+
+      function setGameDates(enabled) {
+        showGameDates = enabled;
+        document.getElementById('settingShowGameDates').checked = enabled;
+        try { localStorage.setItem('go.bracket.dates', enabled ? 'on' : 'off'); } catch {}
+        const table = canvas.querySelector('.league-table-scroll');
+        const restoreFocus = document.activeElement?.matches('[data-league-dates]');
+        const position = table && {left: table.scrollLeft, top: table.scrollTop};
+        if (allData[currentEditionId]) renderCurrentBracket(allData[currentEditionId]);
+        if (restoreFocus) canvas.querySelector('[data-league-dates]')?.focus({preventScroll: true});
+        if (position) canvas.querySelector('.league-table-scroll')?.scrollTo(position);
+        requestDraw();
       }
 
       function renderLeagues(data, groups) {
         canvas.dataset.league = 'true';
         document.body.dataset.competitionView = 'league';
         window.GoViewerLeague.render({data, groups, canvas, scope: currentScope, onDraw: requestDraw,
+          showGameDates, onDatesChange: setGameDates,
           showPlayer: id => window.showPlayer(id),
           showMatch: game => showMatchDetails(M.singleGamePresentation(game), {singleGame: true})});
       }
@@ -2086,12 +2973,14 @@
           }
         }
         label = M.roundLabelForDisplay({...round, round_name: label}, data?.tournament?.id, data?.edition?.id);
+        const recorded = round.matches.filter(m => M.listedMatch(m)).length;
+        const advancement = round.matches.filter(M.isAdvancementOnly).length;
         return `<section class="prelim-round">
           <header class="prelim-round-head">
             ${publicMode
               ? `<h4>${esc(label)}</h4>`
               : `<h4 data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0" title="编辑赛段资料">${esc(label)}</h4>`}
-            <span class="prelim-round-meta">${esc(round.date_range || '—')} · ${round.matches.length}局</span>
+            <span class="prelim-round-meta">${esc(round.date_range || '—')} · ${recorded}局${advancement ? ' · '+advancement+'场仅确认晋级' : ''}</span>
           </header>
           <div class="prelim-matches">${round.matches.map(m => prelimMatchRow(m)).join('')}</div>
         </section>`;
@@ -2100,7 +2989,7 @@
         canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view, .team-results').forEach(el => el.remove());
         const unknown = currentScope === 'unclassified';
         const rs = effectiveUnclassifiedRounds(data);
-        const groups = unknown ? [{region:'待归类赛段',rounds:rs,games:rs.reduce((n,r)=>n+r.matches.length,0)}] : M.prelimGroups(data);
+        const groups = unknown ? [{region:'待归类赛段',rounds:rs,games:rs.reduce((n,r)=>n+r.matches.length,0)}] : M.prelimGroups(data, {includeAdvancement: true});
         if (!groups.length) return;
         const wrap = document.createElement('div');
         wrap.className = 'prelim-view';
@@ -2108,7 +2997,7 @@
         wrap.innerHTML = `<div class="prelim-intro">${unknown ? '未明确本赛或预选归属，或暂未接入晋级图；点击对局可查看详情与棋谱。' : '按阶段、地区与组别分组；点击对局可查看详情与棋谱。'}共 ${groups.length} 组 · ${totalGames} 局。</div>` +
           groups.map(g => `
           <section class="prelim-region" data-region="${esc(g.region)}" data-prelim-section="${esc(g.key || `${g.region}::${g.label || ''}`)}"${g.label ? ` data-group="${esc(g.label)}"` : ''}>
-            <header class="prelim-region-head"><h3>${esc(M.canonicalStageLabel(prelimGroupTitle(g), data?.tournament?.id, data?.edition?.id))}</h3><span>${g.label && !g.title ? `${esc(g.region)} · ` : ''}${g.rounds.length} 轮 · ${g.games} 局</span></header>
+            <header class="prelim-region-head"><h3>${esc(M.canonicalStageLabel(prelimGroupTitle(g), data?.tournament?.id, data?.edition?.id))}</h3><span>${g.label && !g.title ? `${esc(g.region)} · ` : ''}${g.rounds.length} 轮 · ${g.games} 局${g.rounds.flatMap(r => r.matches || []).filter(M.isAdvancementOnly).length ? ' · '+g.rounds.flatMap(r => r.matches || []).filter(M.isAdvancementOnly).length+'场仅确认晋级' : ''}</span></header>
             ${g.rounds.map(round => prelimRoundBlock(round, g, data)).join('')}
           </section>`).join('');
         canvas.appendChild(wrap);
@@ -2126,8 +3015,10 @@
       }
 
       function mainListMatchRow(m) {
+        const aggregatedSeries = Boolean(m.isSeries || m.subgames?.length);
+        if (!aggregatedSeries) m = M.singleGamePresentation(m);
         const parts = M.participants(m);
-        const winId = m.winner?.id || m.winner_id || m.series_winner_id || '';
+        const winId = m.winner?.id || m.winner_id || (aggregatedSeries ? m.series_winner_id : '') || '';
         const winIndex = winId ? parts.findIndex(p => p.id === winId) : -1;
         const winner = winIndex >= 0 ? parts[winIndex] : (m.winner?.id ? m.winner : (parts[0] || {}));
         let loser = winIndex >= 0 ? parts[winIndex === 0 ? 1 : 0] : null;
@@ -2488,7 +3379,7 @@
           : opts.collection
           ? '不同赛事独立列出，共 ' + collectionGroups.size + ' 项 · ' + totalGames + ' 局。点击对局可查看详情与棋谱。'
           : opts.substage
-          ? `淘汰与附加赛段 · 共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`
+          ? `其他赛段 · 共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`
           : opts.continuousRelay
           ? `本赛共 ${totalGames} 局；点击对局可查看详情与棋谱。`
           : `${scopePrefix}共 ${rounds.length} 轮 · ${totalGames} 局；点击对局可查看详情与棋谱。`;
@@ -2767,7 +3658,7 @@
           mainRounds: roundsView.mainRounds, doubleLanes: null, doubleBlocks: null,
         };
         const isPrelimTree = Boolean(opts?.prelimTree);
-        const hasDoubleElimination = isPrelimTree ? null : M.doubleEliminationLanes(roundsView.mainRounds, currentEdges);
+        const hasDoubleElimination = isPrelimTree && !opts.doublePrelim ? null : M.doubleEliminationLanes(roundsView.mainRounds, currentEdges);
         const stageNodes = stageNodesForRounds(roundsView.mainRounds, data, opts);
         // 只有届次资料能对上「首轮局数 + 2×第二轮局数」的参赛人数时，第二轮才可能
         // 整场轮空（20 人本赛 = 4 + 2×8）。缺局的完整签表人数对不上，不把空来源当轮空；
@@ -2790,7 +3681,7 @@
             ? round
             : {...round, matches: plan.stages[i]}
         )) : roundsView.mainRounds;
-        const doubleLanes = isPrelimTree ? null : M.doubleEliminationLanes(mainRounds, currentEdges);
+        const doubleLanes = isPrelimTree && !opts.doublePrelim ? null : M.doubleEliminationLanes(mainRounds, currentEdges);
         const doubleBlocks = doubleLanes ? M.doubleEliminationBlocks(mainRounds, currentEdges) : null;
         return {plan, roundsMatches, mainRounds, doubleLanes, doubleBlocks};
       }
@@ -3702,7 +4593,7 @@
             return `
               <tr class="wiki-r1-row wiki-bye-empty-row" data-bye-id="${byeSourceId}" id="wiki-match-${byeSourceId}" data-next-id="${targetMatch.id}" data-player-name="${esc(pName)}">
                 <td colspan="2" class="wiki-r1-player wiki-col-p1 wiki-bye-player" data-player-name="${esc(pName)}" data-player-id="${esc(p.id || '')}">
-                  ${p.id ? getFlagSvg(p) : ''}<span class="wiki-pname">${eventPlayerName(p, pName)}</span>
+                  ${p.id ? getFlagSvg(p, targetMatch) : ''}<span class="wiki-pname">${eventPlayerName(p, pName, targetMatch, {fallbackCurrent: false})}</span>
                 </td>
                 <td class="wiki-r1-score wiki-col-res wiki-bye-empty-score"></td>
                 <td colspan="2" class="wiki-r1-player wiki-col-p2 wiki-bye-cell text-muted">
@@ -4410,8 +5301,9 @@
 
       // Draw SVG Connectors (Dispatches to Modern, Wiki, or Draw Board)
       function drawConnectors() {
-        if (canvas.dataset.disconnectedDraw === 'true' && !currentEdges.length) {svg.replaceChildren(); return;}
-        if (currentViewMode === "draw" || canvas.querySelector('.draw-board[data-archive-draw="true"]')) {
+        if (canvas.dataset.disconnectedDraw === 'true' && !currentEdges.length) {
+          svg.replaceChildren();
+        } else if (currentViewMode === "draw" || canvas.querySelector('.draw-board[data-archive-draw="true"]')) {
           drawDrawBoardConnectors();
         } else if (currentViewMode === "wiki") {
           drawWikiConnectors();
@@ -4420,6 +5312,7 @@
         }
         syncDoubleLaneDivider();
         if (activeGroupDouble) window.GoViewerGroupDouble?.drawConnectors?.(canvas, activeGroupDouble);
+        document.querySelector('.board-legend').hidden = !canvas.querySelector('.connector-path, .gsl-conn-path');
       }
 
       // Confirmed binary trees use right-angle forks in both presentations.
@@ -4494,6 +5387,7 @@
         );
         const appendConnector = (path, edge, isChampion = false) => {
           path.setAttribute('class', 'connector-path'
+            + (edge.kind === 'entry' ? ' connector-entry' : '')
             + (edge.kind === 'loser' ? ' connector-loser' : edge.kind === 'scheduled' ? ' connector-scheduled' : '')
             + (isChampion ? ' connector-champion' : ''));
           path.dataset.sourceId = edge.sourceId; path.dataset.sourceIds = edge.sourceId;
@@ -4609,7 +5503,9 @@
             const y1 = (a.bottom - canvasRect.top) / actualZoom;
             const x2 = (b.cx - canvasRect.left) / actualZoom;
             const y2 = (b.top - canvasRect.top) / actualZoom;
-            const mid = canvas.dataset.archiveGraph === 'true' ? y2 - Math.min(12, (y2 - y1) / 2) : (y1 + y2) / 2;
+            const mid = canvas.dataset.archiveGraph === 'true'
+              ? y2 - Math.min(12, (y2 - y1) / 2)
+              : canvas.dataset.prelimOverview && (y2 - y1) > 40 ? y2 - 10 : (y1 + y2) / 2;
             path.setAttribute('d', Math.abs(x2 - x1) < 0.75 ? `M ${x1} ${y1} V ${y2}` :
               wiki || canvas.dataset.binaryTree === 'true' || canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true' ? roundedOrthogonalPath([[x1, y1], [x1, mid], [x2, mid], [x2, y2]], 4) :
               `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`);
@@ -4618,7 +5514,9 @@
             const y1 = (a.cy - canvasRect.top) / actualZoom;
             const x2 = (b.left - canvasRect.left) / actualZoom;
             const y2 = (b.cy - canvasRect.top) / actualZoom;
-            const mid = canvas.dataset.archiveGraph === 'true' ? x2 - Math.min(12, (x2 - x1) / 2) : (x1 + x2) / 2;
+            const mid = canvas.dataset.archiveGraph === 'true'
+              ? x2 - Math.min(12, (x2 - x1) / 2)
+              : canvas.dataset.prelimOverview && (x2 - x1) > 40 ? x2 - 10 : (x1 + x2) / 2;
             // 单线接力的两端对齐后直接横连，不再画一段无意义的台阶。
             path.setAttribute('d', Math.abs(y2 - y1) < 0.75 ? `M ${x1} ${y1} H ${x2}` :
               wiki || canvas.dataset.binaryTree === 'true' || canvas.dataset.archiveGraph === 'true' || canvas.dataset.redrawTree === 'true' ? roundedOrthogonalPath([[x1, y1], [mid, y1], [mid, y2], [x2, y2]], 4) :
@@ -4827,15 +5725,6 @@ function closePlayerDrawer({restoreFocus = true, silentRoute = false} = {}) {
   }
   lastDrawerTrigger = null;
 }
-function closeHofModal({restoreFocus = true} = {}) {
-  const modal = document.getElementById('hofModal');
-  if (!modal || !modal.classList.contains('open')) return;
-  modal.classList.remove('open');
-  if (restoreFocus && lastHofTrigger && lastHofTrigger.isConnected) {
-    lastHofTrigger.focus?.();
-  }
-  lastHofTrigger = null;
-}
 window.showPlayer = function(playerNameOrId) {
   const drawer = document.getElementById('playerDrawer');
   const active = document.activeElement;
@@ -4893,7 +5782,8 @@ window.showPlayer = function(playerNameOrId) {
         if (!archiveSummary && M.isPrelimRound(round)) {
           const ps = resolvePrelimTreeState(data);
           const targetGroup = ps.groups.find(g => g.rounds.some(r => r.matches?.some(m => m.id === matchId)));
-          if (targetGroup?.tree && (prelimViewMode !== 'tree' || activePrelimGroupKey !== targetGroup.key)) {
+          if (targetGroup?.tree && (prelimViewMode !== 'tree' || activePrelimSummaryKey || activePrelimGroupKey !== targetGroup.key)) {
+            activePrelimSummaryKey = '';
             activePrelimGroupKey = targetGroup.key;
             prelimViewMode = 'tree';
             renderCurrentBracket(data);
@@ -5111,12 +6001,18 @@ window.showPlayer = function(playerNameOrId) {
         const more = document.getElementById('workspaceMoreToggle');
         const morePanel = document.getElementById('workspaceMore');
         const board = more.parentElement;
+        const rounds = document.getElementById('bracketRoundNav');
+        const syncRoundHints = () => {
+          const overflow = rounds.scrollWidth - rounds.clientWidth;
+          rounds.classList.toggle('can-scroll-start', rounds.scrollLeft > 1);
+          rounds.classList.toggle('can-scroll-end', overflow - rounds.scrollLeft > 1);
+        };
+        rounds.addEventListener('scroll', syncRoundHints, {passive: true});
+        new MutationObserver(syncRoundHints).observe(rounds, {childList: true});
+        if (window.ResizeObserver) new ResizeObserver(syncRoundHints).observe(rounds);
+        document.fonts?.ready.then(syncRoundHints);
         const editionTools = document.querySelector('.workspace-edition-tools');
         const all = document.getElementById('btnExpandAll');
-        const allHome = all.parentElement;
-        const hof = document.getElementById('btnHof');
-        const hofHome = hof.parentElement;
-        const hofNext = hof.nextSibling;
         const infoButton = document.getElementById('toggleEditionInfo');
         const rosterSlot = document.getElementById('compactRosterSlot');
         const controlsHome = rosterSlot.nextSibling;
@@ -5134,12 +6030,11 @@ window.showPlayer = function(playerNameOrId) {
           const round = body.editionState !== 'directory' && body.contentView !== 'table'
             && canvas.querySelector(':scope > [data-team-lineup]');
           const mobile = round && mobileMedia.matches;
-          const inStrip = mobileMedia.matches && !round && body.editionState === 'selected' && body.contentView !== 'table';
-          const allTarget = inStrip ? board : round?.querySelector?.(mobile ? '.team-round-summary .team-round-actions'
-            : '.team-round-controls .team-round-actions') || allHome;
+          const allTarget = round?.querySelector?.(mobile ? '.team-round-summary .team-round-actions'
+            : '.team-round-controls .team-round-actions') || board;
           if (all.parentElement !== allTarget) {
             const focused = document.activeElement === all;
-            if (inStrip) board.insertBefore(all, board.querySelector('#bracketRoundNav'));
+            if (allTarget === board) board.insertBefore(all, more.parentElement === board ? more : null);
             else allTarget.append(all);
             if (focused) all.focus({preventScroll: true});
           }
@@ -5150,16 +6045,15 @@ window.showPlayer = function(playerNameOrId) {
           more.setAttribute('aria-expanded', 'false');
           if (mobile) {
             morePanel.prepend(infoButton, rosterSlot);
-            morePanel.append(hof, ...localActions);
+            morePanel.append(...localActions);
           } else {
             editionTools.insertBefore(infoButton, controlsHome);
             editionTools.insertBefore(rosterSlot, controlsHome);
-            hofHome.insertBefore(hof, hofNext);
             editionTools.append(...localActions);
           }
           if (mobile && morePanel.contains(focused)) {
             more.focus({preventScroll: true});
-          } else if (focused === more || morePanel.contains(focused) || focused === hof || localActions.some(el => el.contains(focused))) {
+          } else if (focused === more || morePanel.contains(focused) || localActions.some(el => el.contains(focused))) {
             focused.focus({preventScroll: true});
           }
         };
@@ -5169,20 +6063,33 @@ window.showPlayer = function(playerNameOrId) {
         mobileMedia.addEventListener('change', () => {
           syncRoundLabels();
           syncTeamControls();
+          if (currentScope === 'prelim') renderRoundNav();
         });
         syncTeamControls();
         const localMenu = document.getElementById('workspaceLocalMenu');
         const settings = document.getElementById('displaySettingsMenu');
+        const revealSettings = () => {
+          if (!settings.open || !mobileMedia.matches || more.getAttribute('aria-expanded') !== 'true') return;
+          morePanel.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        };
+        settings.addEventListener('toggle', revealSettings);
+        window.addEventListener('resize', revealSettings);
         document.addEventListener('click', event => {
           if (settings.open && !settings.contains(event.target)) settings.open = false;
           if (localMenu?.open && !localMenu.contains(event.target)) localMenu.open = false;
+          const prelimPicker = document.getElementById('prelimPickerMenu');
+          if (prelimPicker?.open && !prelimPicker.contains(event.target)) prelimPicker.open = false;
           if (more.getAttribute('aria-expanded') === 'true' && !event.target.closest('#workspaceMore, #workspaceMoreToggle')) {
             more.setAttribute('aria-expanded', 'false');
           }
         });
         document.addEventListener('keydown', event => {
           if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-          if (settings.open) {
+          const prelimPicker = document.getElementById('prelimPickerMenu');
+          if (prelimPicker?.open) {
+            prelimPicker.open = false;
+            prelimPicker.querySelector('summary')?.focus();
+          } else if (settings.open) {
             settings.open = false;
             settings.querySelector('summary').focus();
           } else if (more.getAttribute('aria-expanded') === 'true') {
@@ -5200,7 +6107,7 @@ window.showPlayer = function(playerNameOrId) {
           editionInfo.setAttribute('aria-expanded', String(open));
         };
         morePanel.addEventListener('click', event => {
-          if (event.target.closest('[data-mode], #btnExportBracket, #btnHof, #btnPrevEd, #btnNextEd, #toggleEditionInfo')) {
+          if (event.target.closest('[data-mode], #btnExportBracket, #btnPrevEd, #btnNextEd, #toggleEditionInfo')) {
             more.setAttribute('aria-expanded', 'false');
             if (more.getClientRects().length && document.activeElement !== more) more.focus();
           }
@@ -5540,22 +6447,6 @@ window.showPlayer = function(playerNameOrId) {
           closePlayerDrawer({restoreFocus: true});
         };
 
-        // Hall of Fame
-        const hofModal = document.getElementById("hofModal");
-        document.getElementById("btnHof").onclick = () => {
-          lastHofTrigger = document.activeElement || document.getElementById("btnHof");
-          renderHofGrid();
-          boot?.loadLeaderboards?.().catch(() => {});
-          hofModal.classList.add("open");
-          document.getElementById("closeHofBtn")?.focus();
-        };
-        document.getElementById("closeHofBtn").onclick = () => {
-          closeHofModal({restoreFocus: true});
-        };
-        hofModal.onclick = (e) => {
-          if (e.target === hofModal) closeHofModal({restoreFocus: true});
-        };
-
         document.getElementById('btnTrackProfile').onclick = () => {
           if (pinnedTrack) window.showPlayer(pinnedTrack.id);
         };
@@ -5628,12 +6519,7 @@ window.showPlayer = function(playerNameOrId) {
         const seriesMarkGroup = document.getElementById('settingSeriesMarkStyle');
         const datesCheck = document.getElementById('settingShowGameDates');
         datesCheck.checked = showGameDates;
-        datesCheck.onchange = () => {
-          showGameDates = datesCheck.checked;
-          try { localStorage.setItem('go.bracket.dates', showGameDates ? 'on' : 'off'); } catch {}
-          if (allData[currentEditionId]) renderCurrentBracket(allData[currentEditionId]);
-          requestDraw();
-        };
+        datesCheck.onchange = () => setGameDates(datesCheck.checked);
         const finalsBadgesCheck = document.getElementById('settingShowFinalsBadges');
         if (seriesMarkGroup) {
           const markButtons = [...seriesMarkGroup.querySelectorAll('[data-mark-style]')];
@@ -5709,48 +6595,15 @@ window.showPlayer = function(playerNameOrId) {
           if (e.key === 'Escape') {
             if (e.defaultPrevented || document.getElementById('matchDialog').open) return;
             document.getElementById('displaySettingsMenu')?.removeAttribute('open');
+            document.getElementById('prelimPickerMenu')?.removeAttribute('open');
             if (document.body.classList.contains('catalog-open')) { setMobileCatalog(false); return; }
             if (mobileMedia.matches && more.getAttribute('aria-expanded') === 'true') {
               more.setAttribute('aria-expanded', 'false'); more.focus(); return;
             }
             closePlayerDrawer({restoreFocus: true});
-            closeHofModal({restoreFocus: true});
             searchDropdown.style.display = 'none';
             clearHighlight();
           }
-        });
-      }
-
-      function renderHofGrid() {
-        const grid = document.getElementById("hofGrid");
-        grid.innerHTML = rankingList.map((p, idx) => `
-          <div class="ranking-card" role="button" tabindex="0" data-hof-player="${esc(p.id)}">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="rank-num rank-num-${idx+1}">${idx+1}</span>
-              <div>
-                <div style="font-weight: 700; font-size: 14px; color: var(--text-main);">${getFlagSvg({nationality: p.nationality})}${esc(p.name)}</div>
-                <div style="font-size: 10px; color: var(--text-muted);">${esc(p.kiin)}</div>
-              </div>
-            </div>
-            <div style="font-size: 16px; font-weight: 700; color: var(--award);">
-              ${p.titles} <span style="font-size: 10px; font-weight: normal; color: var(--text-muted);">冠</span>
-            </div>
-          </div>
-        `).join('');
-        grid.querySelectorAll('[data-hof-player]').forEach(card => {
-          const openFromCard = () => {
-            const pid = card.dataset.hofPlayer;
-            closeHofModal({restoreFocus: false});
-            window.showPlayer(pid);
-            lastDrawerTrigger = document.getElementById('btnHof');
-          };
-          card.onclick = openFromCard;
-          card.onkeydown = (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              openFromCard();
-            }
-          };
         });
       }
 
@@ -6017,7 +6870,6 @@ window.showPlayer = function(playerNameOrId) {
         }
         if(document.getElementById('rosterDialog').open)renderRoster();
         if (openPlayer) window.showPlayer(openPlayer);
-        if (document.getElementById('hofModal').classList.contains('open')) renderHofGrid();
       };
 
       // 供对局表格等模块读取当前赛段范围（正赛/预选赛）

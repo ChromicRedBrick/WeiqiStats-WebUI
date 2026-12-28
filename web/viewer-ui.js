@@ -458,7 +458,7 @@
     let locate, sgf;
     if (links) {
       const href = matchHref(editionId, match.id);
-      locate = `<a class="btn btn-sm" href="${href}" title="在对阵图中查看该局">对阵图</a>`;
+      locate = `<a class="btn btn-sm" href="${href}" title="查看该局所属赛事">赛事</a>`;
       sgf = `<a class="btn btn-sm" href="${href}&amp;tab=sgf" data-sgf-link="1">棋谱</a>`;
     } else {
       const id = escape(match.id), edition = escape(editionId);

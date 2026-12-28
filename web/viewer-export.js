@@ -826,6 +826,8 @@
       const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-final-games .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
         .filter(el => getComputedStyle(el).display !== 'none')
         .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
+      const overview = canvas.querySelector('.prelim-overview, .prelim-summary-grid');
+      if (overview) boxes.push(overview.getBoundingClientRect());
       const left = Math.floor(Math.min(...boxes.map(r => (r.left - origin.left) / zoom)));
       const top = Math.floor(Math.min(...boxes.map(r => (r.top - origin.top) / zoom)));
       const right = Math.ceil(Math.max(...boxes.map(r => (r.right - origin.left) / zoom)));
@@ -942,13 +944,29 @@
       Object.assign(header.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
       const footer = document.createElement('div');
       footer.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-      Object.assign(footer.style, {width: width + 'px', boxSizing: 'border-box', padding: notes.length ? '0 24px 20px' : '0',
+      Object.assign(footer.style, {width: width + 'px', boxSizing: 'border-box', padding: '0',
         color: text, background, fontFamily: font, fontSize: bodySize, lineHeight: '1.6', overflowWrap: 'anywhere'});
-      for (const note of notes) {
-        const line = document.createElement('div');
-        line.textContent = note;
-        footer.appendChild(line);
+      if (notes.length) {
+        const noteWrap = document.createElement('div');
+        Object.assign(noteWrap.style, {padding: '0 24px 12px', boxSizing: 'border-box'});
+        for (const note of notes) {
+          const line = document.createElement('div');
+          line.textContent = note;
+          noteWrap.appendChild(line);
+        }
+        footer.appendChild(noteWrap);
       }
+      const watermark = window.GoViewerExportWatermark?.createHtmlFooter?.({
+        width,
+        fontScale,
+        paddingX: 24,
+        marginTop: 0,
+        hasUpperNote: notes.length > 0,
+        color: textSecondary,
+        borderColor: borderSubtle,
+        fontFamily: titleFont,
+      });
+      if (watermark) footer.appendChild(watermark);
       Object.assign(footer.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
       document.body.appendChild(footer); const footerHeight = Math.ceil(footer.getBoundingClientRect().height); footer.remove();
       Object.assign(footer.style, {position: 'static', left: 'auto', top: 'auto', visibility: 'visible'});
@@ -1041,7 +1059,13 @@
       ]);
       if (showRoundNumber?.checked || showMatchNumber?.checked) window.GoNumbering?.decorate(document);
       const snap = await snapshot();
-      const blob = type === 'png' ? await rasterize(snap) : new Blob([snap.svg], {type:'image/svg+xml;charset=utf-8'});
+      let blob;
+      if (type === 'png') blob = await rasterize(snap);
+      else {
+        const titleCss = await embeddedFontCss([snap.fontFamilies?.[1]]);
+        const svg = titleCss ? snap.svg.replace('</title>', `</title><defs><style>${titleCss}</style></defs>`) : snap.svg;
+        blob = new Blob([svg], {type:'image/svg+xml;charset=utf-8'});
+      }
       if (document.body.dataset.spoiler === 'hidden') return;
       download(blob, snap.filename + '.' + type);
       status.textContent = `已生成 ${type.toUpperCase()}，请在浏览器下载列表查看。`;

@@ -143,7 +143,7 @@
     }
     status.hidden = false;
     status.dataset.tone = 'loading';
-    status.textContent = '正在读取历史交锋…';
+    status.textContent = '加载中…';
     retry.hidden = true;
     all.disabled = unofficial.disabled = true;
     pendingAll = loadAll;

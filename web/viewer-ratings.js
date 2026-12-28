@@ -109,6 +109,12 @@ function buildStandaloneUrl() {
       url.searchParams.set('players', players.join(','));
     }
     if (currentChartMode) url.searchParams.set('mode', currentChartMode);
+    if (trendPin !== null) url.searchParams.set('pin', String(trendPin));
+    if (showComparisonRows) url.searchParams.set('details', '1');
+    if (trendIndex?.hidden.size && players.length === trendIndex.columns.length) {
+      url.searchParams.set('hide', [...trendIndex.hidden].join(','));
+    }
+    if (players.length>1) url.searchParams.set('solo',soloMode);
     if (currentSystem === 'goratings' && goratingsDiffAlign === 'union') {
       url.searchParams.set('align', 'union');
     }
@@ -438,6 +444,7 @@ async function switchTab(tabId, targetPlayer = '') {
   const version = ++viewVersion;
   trendViewEvents?.abort();
   trendViewEvents = null;
+  trendIndex = null;
   currentChartRenderer?.destroy();
   currentChartRenderer = null;
   currentChartData = null;
@@ -449,7 +456,7 @@ async function switchTab(tabId, targetPlayer = '') {
   syncWorkspaceUrlState();
   const content = document.getElementById('ratingsContent');
   if (!content) return;
-  content.innerHTML = '<div class="ratings-loading">正在读取数据…</div>';
+  content.innerHTML = '<div class="ratings-loading">加载中…</div>';
 
   try {
     if (tabId === 'ranking') {
@@ -706,7 +713,7 @@ async function fetchAndDisplayRanking() {
   const version = viewVersion;
   const isCurrent = () => version === viewVersion && request === rankingRequest;
 
-  tableWrap.innerHTML = '<div class="ratings-loading">正在读取榜单…</div>';
+  tableWrap.innerHTML = '<div class="ratings-loading">加载中…</div>';
   document.getElementById('rankingPager').replaceChildren();
 
   try {
@@ -801,7 +808,7 @@ function displayRanking() {
         : `<span class="player-link">${esc(displayName)}</span>`}${subName}</td>
       ${isGoRatings ? '' : `<td role="cell" class="cell-dan">${esc(window.GoViewerModel.formatRank(e.dan, true) || '-')}</td>`}
       <td role="cell" class="cell-age col-age" data-mobile-label="年龄">${esc(e.age !== null && e.age !== undefined ? e.age : '-')}</td>
-      <td role="cell" class="cell-rating" data-label="${isGoRatings ? 'WHR' : '公示分'}"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
+      <td role="cell" class="cell-rating" data-label="等级分"><strong>${e.public_rating !== null && e.public_rating !== undefined ? e.public_rating.toFixed(1) : '-'}</strong></td>
       <td role="cell" class="cell-diff cell-rating-change" data-mobile-label="分值">${formatDiff(e.rating_change, false)}</td>
       <td role="cell" class="cell-diff cell-rank-change" data-mobile-label="名次">${formatDiff(e.rank_change, true)}</td>
       <td role="cell" class="cell-rank-actions">${rankingSelecting
@@ -819,13 +826,13 @@ function displayRanking() {
           <th>棋手</th>
           ${isGoRatings ? '' : '<th>段位</th>'}
           ${sortableHeading('年龄', 'age', sort, 'col-num col-age')}
-          ${sortableHeading(isGoRatings ? 'WHR 估值' : '公示分', 'public_rating', sort, 'col-num')}
+          ${sortableHeading('等级分', 'public_rating', sort, 'col-num')}
           ${sortableHeading('分值变动', 'rating_change', sort, 'col-num')}
           ${sortableHeading('名次变动', 'rank_change', sort, 'col-num')}
           <th>${rankingSelecting ? '选择' : '走势'}</th>
         </tr>
       </thead>
-      <tbody role="rowgroup">${rowsHtml || `<tr role="row"><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">${pendingPage ? '正在读取完整榜单…' : '未找到匹配的棋手或记录。'}</td></tr>`}</tbody>
+      <tbody role="rowgroup">${rowsHtml || `<tr role="row"><td colspan="${isGoRatings ? 7 : 8}" class="ratings-empty-cell">${pendingPage ? '加载中…' : '未找到匹配的棋手或记录。'}</td></tr>`}</tbody>
     </table>
   `;
 
@@ -853,7 +860,7 @@ function displayRanking() {
     displayRanking();
   });
   if (!rankingComplete) {
-    pager.textContent = '正在读取其余名次…';
+    pager.textContent = '加载中…';
     return;
   }
   if (rows.length <= ratingPageSizes[0]) {
@@ -1336,7 +1343,7 @@ function getSystemDisplayName(sid) {
   if (s) return s.display_name;
   if (sid === 'china') return '中国围棋协会等级分';
   if (sid === 'korea') return '韩国棋院等级分';
-  if (sid === 'goratings') return 'GoRatings (WHR)';
+  if (sid === 'goratings') return 'GoRatings';
   return sid;
 }
 
@@ -1347,10 +1354,10 @@ let currentViewType = 'chart'; // 'chart' | 'table'
 let currentChartMode = 'single-dual';
 let goratingsDiffAlign = 'weekly'; // 'weekly' | 'union' (GoRatings two-diff sampling mode)
 let chartSparseX = false;
-let chartLabelMode = 'auto'; // 'auto' | 'none' | 'endpoint' | 'extreme' | 'all'
+let chartLabelMode = 'none';
 let chartShowPoints = 'auto';
 let chartSampling = 'auto'; // 'auto' | 'all'
-let chartSmooth = true;
+let chartSmooth = false;
 let chartShowGrid = true;
 let chartPtSize = 'auto';
 let currentTimePreset = 'all';
@@ -1358,6 +1365,295 @@ let pendingTrendRange = null;
 let currentTrendPlayers = [];
 let compareViewMode = 'charts'; // 'charts' | 'table'
 let currentComparisonRenderer = null;
+
+// 走势视图共用的日期索引。GoRatings 的对局日、排名快照和双人采样日各自独立。
+let trendPin = null;
+let trendFocus = null;
+let trendIndex = null;
+let soloMode = 'single-dual';
+let showComparisonRows = false;
+let pendingHiddenSeries = [];
+const trendEl = id => document.getElementById(id);
+const trendScore = value => Number.isFinite(value) ? value.toFixed(1) : '—';
+const trendRank = value => value > 0 ? `第 ${value} 名` : '—';
+const trendSigned = value => Number.isFinite(value) ? (value > 0 ? '+' : '') + value.toFixed(1) : '—';
+const trendDate = key => key ? String(key).replace(/^(\d{4})(\d{2})(\d{2})?$/, (_, y, m, d) => y+'-'+m+(d?'-'+d:'')) : '—';
+const trendKey = row => window.GoViewerRatingsChart.plotTimeKey(row, currentChartData.time_scale === 'date');
+
+function makeTrendIndex(data) {
+  const dates = data.time_scale === 'date';
+  const columns = data.players.map(player => {
+    const scores = new Map(), ranks = new Map(), changes = new Map();
+    for (const h of player.history || []) {
+      if (h.public_rating > 0) scores.set(trendKey(h), h);
+    }
+    const rankRows = dates && player.annual_snapshots?.length ? player.annual_snapshots : player.history;
+    for (const h of rankRows || []) {
+      if (h.rank > 0) ranks.set(trendKey(h), h);
+    }
+    let previous;
+    for (const [key,h] of scores) {
+      let delta = parseDiffNumber(h.rating_change);
+      // 只在相邻日历月或相邻对局日间计算，缺月不跨期比较。
+      if (!Number.isFinite(delta) && previous) {
+        const prevKey = trendKey(previous);
+        if (dates || key === prevKey + (prevKey % 100 === 12 ? 89 : 1)) {
+          delta = Math.round((h.public_rating - previous.public_rating) * 10) / 10;
+        }
+      }
+      changes.set(key,delta);
+      previous=h;
+    }
+    return {player, scores, ranks, changes};
+  });
+  const diffs = new Map((data.diff_series || []).map(row => [trendKey(row), row]));
+  // URL 中的序号仅对应首次进入时的阵容，换人后重新显示全部曲线。
+  const hidden = new Set(pendingHiddenSeries.filter(i => columns[i]));
+  pendingHiddenSeries = [];
+  if (!columns.some((c,i) => !hidden.has(i) && c.player.history?.length)) hidden.clear();
+  return {dates, columns, diffs, hidden, keys: []};
+}
+
+function trendCard(player) {
+  const column = trendIndex?.columns.find(c => c.player === player);
+  if (!column) return '';
+  const rows = [...column.scores.values()];
+  const latest = rows.at(-1);
+  const key = latest && trendKey(latest);
+  const ranked = [...column.ranks.values()].at(-1);
+  const rankKey = ranked && trendKey(ranked);
+  const delta = column.changes.get(key);
+  const rank = ranked ? trendRank(ranked.rank) : '—';
+  const rankDate = ranked && rankKey !== key ? ' (' + trendDate(rankKey) + ')' : '';
+  return `<span class="trend-latest"><b>${trendScore(latest?.public_rating)}</b>
+    ${Number.isFinite(delta) ? '<small>'+(trendIndex.dates?'较上次':'环比')+' '+trendSigned(delta)+'</small>' : ''}</span>
+    <small>${trendDate(key)} · ${rank}${rankDate} ${parseDiffNumber(ranked?.rank_change) ? formatDiff(ranked.rank_change,true) : ''}</small>`;
+}
+
+function trendSummary() {
+  const {columns, dates, diffs} = trendIndex;
+  const [start,end] = trendBounds();
+  const inside = key => key>=start && key<=end;
+  const diff = currentChartMode === 'two-diff';
+  const rank = currentChartMode.endsWith('-rank');
+  const solo = columns.length === 1;
+  const active = solo || diff ? columns : columns.filter((c,i) => !trendIndex.hidden.has(i));
+  trendIndex.visible = active;
+  const keys = new Set();
+  if (diff) {
+    for (const key of diffs.keys()) if (inside(key)) keys.add(key);
+  } else {
+    for (const c of active) {
+      if (!rank) for (const key of c.scores.keys()) if (inside(key)) keys.add(key);
+      if (rank || currentChartMode === 'single-dual') for (const key of c.ranks.keys()) if (inside(key)) keys.add(key);
+    }
+  }
+  trendIndex.keys = [...keys].sort((a,b) => a-b);
+  if (!keys.has(trendPin) && trendPin !== 0) {
+    trendPin = trendIndex.keys.filter(k=>k<=trendPin).at(-1) || (trendPin ? trendIndex.keys[0] : trendIndex.keys.at(-1)) || null;
+    trendFocus = null;
+  }
+  const roster = trendEl('trendActiveChipsList');
+  roster.dataset.layout = solo ? 'solo' : columns.length === 2 ? 'pair' : columns.length === 3 ? 'trio' : 'many';
+  roster.querySelector('.trend-extra')?.remove();
+  if (solo) {
+    const stats = [['最高分','scores',Math.max],['最低分','scores',Math.min],['最佳排名','ranks',Math.min],['最低排名','ranks',Math.max]];
+    const presets = trendPresets.find(([key]) => key===currentTimePreset);
+    const buttons = stats.map(([label,field,fn]) => {
+      const score = field==='scores';
+      const values = [...columns[0][field]].filter(([key])=>inside(key))
+        .map(([key,h])=>[key,score?h.public_rating:h.rank]);
+      const best = fn(...values.map(([,v])=>v));
+      const hits = values.filter(([,v])=>v===best).map(([k])=>k);
+      const selected = trendFocus===label && hits.includes(trendPin);
+      const stamp = trendDate(selected?trendPin:hits[0]);
+      const text = !hits.length ? '—' : score?trendScore(best):trendRank(best);
+      return `<button type="button" class="trend-extreme" data-field="${field}" data-hits="${hits.join(',')}"
+        data-label="${label}" ${hits.length?'':'disabled'} aria-pressed="${selected}">
+        <small>${label}</small><em>${selected && hits.length>1?'下一个':'定位'}</em>
+        <b>${text}</b><small>${stamp}${hits.length>1?' · 并列 '+hits.length+' 次':''}</small></button>`;
+    }).join('');
+    roster.insertAdjacentHTML('beforeend',`<div class="trend-extra trend-extremes">
+      <small>区间统计 · ${presets?.[1]||'自选'} · ${trendDate(start)} 至 ${trendDate(end)}</small>
+      <div>${buttons}</div></div>`);
+  } else if (columns.length===2) {
+    const latest = [...diffs.values()].filter(h=>inside(trendKey(h))).at(-1);
+    const lead = latest?.diff ? columns[latest.diff>0?0:1].player.player_clean+' 领先' : '持平';
+    const [a,b]=columns.map(c=>c.player.player_id);
+    const link = a && b && a!==b ? `<a class="stat-h2h-link" href="head-to-head.html?a=${encodeURIComponent(a)}&amp;b=${encodeURIComponent(b)}" target="_blank" rel="noopener noreferrer">查看历史交锋 →</a>` : '';
+    roster.firstElementChild?.insertAdjacentHTML('afterend',`<div class="trend-extra trend-gap">
+      <small>${dates?'采样分差':'同期分差'}${latest?' · '+trendDate(trendKey(latest)):''}</small>
+      <b>${latest ? trendScore(Math.abs(latest.diff)):'—'}</b>
+      <small>${latest?esc(lead):'区间内无共同记录'}</small>${link}</div>`);
+  }
+  const plot = currentViewType==='chart';
+  trendEl('trendWorkspace').classList.toggle('is-single',solo && plot);
+  trendEl('trendModeButtons').innerHTML = [...trendEl('selChartMode').options].map(o=>
+    `<button type="button" data-mode="${esc(o.value)}" aria-pressed="${o.selected}">${esc(o.textContent.trim())}</button>`).join('');
+  const toggle = trendEl('trendExpandRows');
+  toggle.hidden = solo || !plot;
+  toggle.textContent = showComparisonRows?'收起明细':dates?'日期明细':'逐月明细';
+  toggle.setAttribute('aria-expanded', String(showComparisonRows));
+  trendEl('trendReading').hidden = !plot || (!keys.size && (solo || diff));
+  trendEl('trendDetailPanel').hidden = !plot || (!solo && !showComparisonRows);
+  trendEl('trendStatistics').hidden = false;
+  trendRows();
+  syncTrendPin();
+}
+
+function trendRows() {
+  const panel = trendEl('trendDetailPanel');
+  const box = trendEl('trendRows');
+  if (panel.hidden) {box.replaceChildren();return;}
+  const {keys,visible,dates,diffs,columns} = trendIndex;
+  const single = columns.length===1, diff = currentChartMode==='two-diff';
+  const rank = currentChartMode==='multi-rank';
+  const colors = window.GoViewerRatingsChart.getPlayerColors(columns.map(c=>c.player));
+  const labels = single ? ['等级分','增减','排名'] : visible.map(c=>
+    `<i style="--line:${colors.get(c.player)}"></i>${esc(c.player.player_clean)}`);
+  if (visible.length>1) labels.push(visible.length>2?'极差':rank?'名次差':'分差');
+  trendEl('trendDetailHeading').textContent = dates?'日期明细':'逐月明细';
+  trendEl('trendDetailCount').textContent = keys.length+(dates?' 个日期':' 个月');
+  const rows = keys.slice().reverse().map(key=>{
+    const row = visible[0]?.scores.get(key);
+    let values;
+    if (single) {
+      const delta = visible[0].changes.get(key);
+      const result = Number.isFinite(delta) ? `<span class="${delta>0?'diff-up':delta<0?'diff-down':''}">${trendSigned(delta)}</span>` : formatDiff(row?.rating_change,false);
+      values = [trendScore(row?.public_rating), result, visible[0].ranks.get(key)?.rank??'—'];
+    } else if (diff) {
+      const d=diffs.get(key);
+      values=[trendScore(d.p1_rating),trendScore(d.p2_rating),trendSigned(d.diff)];
+    } else {
+      const nums=visible.map(c=>rank?c.ranks.get(key)?.rank:c.scores.get(key)?.public_rating);
+      if(nums.length>1)nums.push(nums.every(Number.isFinite)?Math.max(...nums)-Math.min(...nums):null);
+      values=nums.map(v=>rank?v??'—':trendScore(v));
+    }
+    return `<tr data-key="${key}"><td><button type="button">${trendDate(key)}</button></td>${values.map(v=>'<td>'+v+'</td>').join('')}</tr>`;
+  }).join('');
+  box.innerHTML=`<table><thead><tr><th>${dates?'日期':'月份'}</th>${labels.map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function syncTrendPin() {
+  const {keys,columns,diffs}=trendIndex;
+  const pos=keys.indexOf(trendPin);
+  const current=trendEl('trendCurrent');
+  current.textContent=pos<0?'未固定':trendDate(trendPin);
+  trendEl('trendPrev').disabled=!keys.length || pos===0;
+  trendEl('trendNext').disabled=pos===keys.length-1;
+  const players=columns.map(c=>c.player);
+  const colors=window.GoViewerRatingsChart.getPlayerColors(players);
+  const values=columns.map(c=>{
+    const score=c.scores.get(trendPin)?.public_rating;
+    const rank=c.ranks.get(trendPin)?.rank;
+    return {score,rank};
+  });
+  const sample=(color,dashed=false)=>`<i style="--line:${color}" class="${dashed?'dashed':''}"></i>`;
+  const legend=trendEl('trendLegend');
+  if (columns.length===1) {
+    const {score,rank}=values[0], color=colors.get(players[0]);
+    legend.innerHTML=(currentChartMode!=='single-rank'?`<span>${sample(color)}等级分 <b>${trendScore(score)}</b></span>`:'')+
+      (currentChartMode!=='single-rating'?`<span>${sample(color,true)}排名 <b>${trendRank(rank)}</b></span>`:'');
+  } else if(currentChartMode==='two-diff') {
+    const d=diffs.get(trendPin);
+    legend.innerHTML=players.map((p,i)=>`<span>${sample(colors.get(p))}${esc(p.player_clean)} <b>${trendScore(i?d?.p2_rating:d?.p1_rating)}</b></span>`).join('')+
+      '<span>分差 '+trendSigned(d?.diff)+'</span>';
+  } else {
+    const isRank=currentChartMode==='multi-rank';
+    legend.innerHTML=players.map((p,i)=>`<button type="button" data-series="${i}" aria-pressed="${trendIndex.visible.includes(columns[i])}"
+      title="点击切换显示，按住 Alt 点击仅显示此人">${sample(colors.get(p),isRank)}${esc(p.player_clean)}
+      <b>${isRank?trendRank(values[i].rank):trendScore(values[i].score)}</b></button>`).join('');
+    if (columns.length===2 && trendIndex.visible.length===2) {
+      const nums=values.map(v=>isRank?v.rank:v.score);
+      if (nums.every(Number.isFinite)) {
+        const delta=Math.abs(nums[0]-nums[1]);
+        legend.insertAdjacentHTML('beforeend','<small>相差 '+(isRank?delta+' 名':trendScore(delta)+' 分')+'</small>');
+      }
+    }
+  }
+  const box=trendEl('trendRows');
+  box.querySelector('.selected')?.classList.remove('selected');
+  const row=box.querySelector(`[data-key="${trendPin}"]`);
+  if (row) {
+    row.classList.add('selected');
+    const head=box.querySelector('thead').offsetHeight;
+    const y=row.getBoundingClientRect().top-box.getBoundingClientRect().top;
+    if(y<head || y+row.offsetHeight>box.clientHeight) box.scrollTop+=y-(box.clientHeight+head-row.offsetHeight)/2;
+  }
+}
+
+function selectTrendKey(key, label=null) {
+  if (!trendIndex) return;
+  const previous=trendFocus;
+  trendPin=key;
+  trendFocus=label;
+  if (previous || label) trendSummary();
+  else syncTrendPin();
+  currentChartRenderer?.pinTime(key,label);
+  syncWorkspaceUrlState();
+}
+
+function navigateTrend(key) {
+  const keys=trendIndex.keys;
+  if(!keys.length)return;
+  const at=keys.indexOf(trendPin);
+  const next={Home:0,End:keys.length-1,ArrowLeft:at<0?keys.length-1:Math.max(0,at-1),ArrowRight:Math.min(keys.length-1,at+1)};
+  selectTrendKey(key==='Escape'?0:keys[next[key]]);
+}
+
+function bindTrendWorkspace() {
+  trendEl('trendPrev').onclick=()=>navigateTrend('ArrowLeft');
+  trendEl('trendNext').onclick=()=>navigateTrend('ArrowRight');
+  trendEl('trendLatest').onclick=()=>{
+    const end = trendEl('selChartEndMonth');
+    if (end.value !== end.lastElementChild?.value) applyTimePreset('all');
+    navigateTrend('End');
+  };
+  const selectMode=mode=>{
+    const select=trendEl('selChartMode');
+    select.value=mode;
+    select.dispatchEvent(new Event('change'));
+  };
+  trendEl('trendModeButtons').onclick=e=>{
+    const mode=e.target.closest('button')?.dataset.mode;
+    if(mode)selectMode(mode);
+  };
+  trendEl('trendActiveChipsList').onclick=e=>{
+    const button=e.target.closest('[data-hits]');
+    if(!button)return;
+    const {field,hits,label}=button.dataset;
+    const list=hits.split(',').map(Number);
+    const key=list[trendFocus===label?(list.indexOf(trendPin)+1)%list.length:0];
+    if(currentChartMode!=='single-dual')selectMode(field==='scores'?'single-rating':'single-rank');
+    selectTrendKey(key,label);
+  };
+  const rows=trendEl('trendRows');
+  rows.onclick=e=>{
+    const tr=e.target.closest('[data-key]');
+    if (tr)selectTrendKey(+tr.dataset.key);
+  };
+  rows.onpointerover=e=>{
+    const tr=e.target.closest('[data-key]');
+    if(tr)currentChartRenderer?.highlightMonth(trendDate(+tr.dataset.key));
+  };
+  rows.onpointerleave=()=>currentChartRenderer?.clearHighlight();
+  const legend=trendEl('trendLegend');
+  const playerFor=e=>currentChartData?.players[e.target.closest('button')?.dataset.series];
+  legend.onpointerover=e=>currentChartRenderer?.focusPlayer(playerFor(e));
+  legend.onpointerleave=()=>currentChartRenderer?.focusPlayer(null);
+  legend.onclick=e=>{
+    const player=playerFor(e);
+    if (!player) return;
+    const index = e.target.closest('button').dataset.series;
+    currentChartRenderer?.togglePlayer(player,e.altKey||e.ctrlKey||e.metaKey);
+    legend.querySelector(`[data-series="${index}"]`)?.focus({preventScroll:true});
+  };
+  trendEl('trendExpandRows').onclick=()=>{
+    showComparisonRows=!showComparisonRows;
+    trendSummary();
+    syncWorkspaceUrlState();
+  };
+}
 
 async function renderTrendView(targetPlayer = '') {
   const content = document.getElementById('ratingsContent');
@@ -1371,7 +1667,7 @@ async function renderTrendView(targetPlayer = '') {
     currentTrendPlayers = splitTrendPlayerNames(targetPlayer);
   }
   content.innerHTML = `
-    <!-- 工具栏与自定义组合 -->
+    <div id="trendStudio">
     <div class="ratings-toolbar trend-compact-toolbar">
       <div class="ratings-filter-group">
         <label>体系
@@ -1385,6 +1681,7 @@ async function renderTrendView(targetPlayer = '') {
           <input type="search" id="txtTrendPlayer" class="ratings-input" placeholder="姓名或英文名" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="trendPlayerOptions" aria-expanded="false">
           <div id="trendPlayerOptions" class="ratings-player-options" role="listbox" aria-label="棋手搜索结果" hidden></div>
           <button class="btn btn-sm" id="btnAddTrendPlayer" type="submit">添加</button>
+          <button class="btn btn-sm" type="button" id="trendCancelReplace" hidden>取消</button>
         </form>
         <details id="trendPresets" class="ratings-style-popover">
           <summary class="btn btn-sm">预设 ▾</summary>
@@ -1393,44 +1690,31 @@ async function renderTrendView(targetPlayer = '') {
             <button type="button" class="btn btn-sm btn-save-preset" id="btnSaveCustomPreset">保存当前预设</button>
           </div>
         </details>
+        <button type="button" class="btn btn-sm" id="btnClearTrendPlayers">清空</button>
+        <a id="trendBattleComparison" class="btn btn-sm" hidden>实战战绩对比 →</a>
       </div>
 
       <div id="trendSystemPills" class="trend-system-pills"></div>
     </div>
 
-    <!-- 对比与收藏棋手 -->
-    <div class="trend-players-unified-bar" id="trendActivePlayersBar">
-      <span class="trend-section-label">对比棋手</span>
-      <div class="trend-active-chips-list" id="trendActiveChipsList"></div>
-      <button type="button" class="btn btn-sm" id="btnClearTrendPlayers">清空</button>
-      <a id="trendBattleComparison" class="btn btn-sm" hidden>实战战绩对比 →</a>
-      <span class="trend-bar-divider"></span>
-      <span class="trend-section-label">收藏棋手</span>
-      <div class="trend-candidate-chips-list" id="trendCandidateChipsList"></div>
-    </div>
+    <div id="trendFavorites"><span>收藏棋手</span><div class="trend-candidate-chips-list" id="trendCandidateChipsList"></div></div>
     <div id="trendNotice" class="ratings-notice-wrap"></div>
     <p id="trendStatus" class="ratings-load-status" role="status" hidden></p>
-    <div id="trendCardsWrap" class="ratings-summary-cards"></div>
-
-    <!-- 图表容器与操作控制条 -->
+    <div id="trendActivePlayersBar"><div id="trendActiveChipsList" class="trend-active-chips-list"></div></div>
+    <div id="trendWorkspace">
     <div class="ratings-chart-container" id="ratingsChartContainer">
       <div class="ratings-chart-controls" id="chartControlsBar">
         <div class="ratings-chart-controls-left">
-          <div class="view-toggle-group">
-            <button class="view-toggle-btn ${currentViewType === 'chart' ? 'active' : ''}" id="btnToggleChart" type="button">${chartIcon('chart')} 走势图表</button>
-            <button class="view-toggle-btn ${currentViewType === 'table' ? 'active' : ''}" id="btnToggleTable" type="button">${chartIcon('table')} 明细表格</button>
-          </div>
-          <label>模式
-            <select id="selChartMode"></select>
-          </label>
+          <div class="context-switch" id="trendModeButtons" aria-label="指标"></div>
+          <select id="selChartMode" aria-label="走势图模式" hidden></select>
           <div class="trend-time-presets-bar" id="goratingsDiffAlignWrap" style="display: none;">
             <span class="trend-time-label">采样</span>
-            <button type="button" class="btn btn-sm btn-time-pill btn-align-pill ${goratingsDiffAlign !== 'union' ? 'active' : ''}" data-align="weekly" title="按自然周（周五）均匀采样">自然周</button>
+            <button type="button" class="btn btn-sm btn-time-pill btn-align-pill ${goratingsDiffAlign !== 'union' ? 'active' : ''}" data-align="weekly" title="每周日取值，另含双方记录重叠期的首尾两天">自然周</button>
             <button type="button" class="btn btn-sm btn-time-pill btn-align-pill ${goratingsDiffAlign === 'union' ? 'active' : ''}" data-align="union" title="取两位棋手所有对局日并集并前值延续">对局日并集</button>
           </div>
-          <div class="trend-time-presets-bar" id="trendTimePresetsBar">
-            <span class="trend-time-label">区间</span>
-            ${trendPresets.map(([id, label]) => `<button type="button" class="btn btn-sm btn-time-pill" data-range="${id}">${label}</button>`).join('')}
+          <div class="trend-dates">
+          <div class="context-switch" id="trendTimePresetsBar" aria-label="时间范围">
+            ${trendPresets.map(([id, label]) => `<button type="button" class="btn-time-pill" data-range="${id}">${label}</button>`).join('')}
           </div>
           <label>从
             <select id="selChartStartMonth"></select>
@@ -1438,8 +1722,14 @@ async function renderTrendView(targetPlayer = '') {
           <label>至
             <select id="selChartEndMonth"></select>
           </label>
+          </div>
         </div>
         <div class="ratings-chart-controls-right">
+          <div class="view-toggle-group">
+            <button class="view-toggle-btn ${currentViewType === 'chart' ? 'active' : ''}" id="btnToggleChart" type="button">${chartIcon('chart')} 走势</button>
+            <button class="view-toggle-btn ${currentViewType === 'table' ? 'active' : ''}" id="btnToggleTable" type="button">${chartIcon('table')} 完整表格</button>
+          </div>
+          <button class="btn btn-sm chart-only-ctrl" type="button" id="trendExpandRows" hidden>逐月明细</button>
           <details class="ratings-style-popover chart-only-ctrl" id="ratingsStylePopover">
             <summary class="btn btn-sm">显示设置 ▾</summary>
             <div class="ratings-style-menu">
@@ -1480,7 +1770,7 @@ async function renderTrendView(targetPlayer = '') {
                   <input type="checkbox" id="chkChartGrid" ${chartShowGrid ? 'checked' : ''}> 网格
                 </label>
                 <label class="ratings-checkbox-label chart-only-ctrl">
-                  <input type="checkbox" id="chkChartSparse" ${chartSparseX ? 'checked' : ''}> 精简横轴
+                  <input type="checkbox" id="chkChartSparse" ${chartSparseX ? 'checked' : ''}> 隔期标注
                 </label>
               </div>
             </div>
@@ -1496,15 +1786,31 @@ async function renderTrendView(targetPlayer = '') {
           </details>
         </div>
       </div>
+      <div id="trendReading" hidden>
+        <div class="trend-step"><button type="button" class="btn" id="trendPrev" aria-label="上一期">‹</button>
+          <strong id="trendCurrent" aria-live="polite"></strong>
+          <button type="button" class="btn" id="trendNext" aria-label="下一期">›</button></div>
+        <div id="trendLegend"></div>
+      </div>
       <div class="ratings-trend-plot">
         <button class="btn btn-sm ratings-reset-zoom" id="btnResetTrendZoom" type="button" hidden>重置缩放</button>
         <div id="trendChartWrap" class="ratings-chart-svg-wrap" style="display: ${currentViewType === 'chart' ? 'block' : 'none'};"></div>
       </div>
       <p id="trendInteractionHint" class="ratings-chart-note chart-only-ctrl"></p>
     </div>
-
+    <aside id="trendDetailPanel" hidden>
+      <div><h2 id="trendDetailHeading"></h2><small id="trendDetailCount"></small>
+        <button class="btn btn-sm" type="button" id="trendLatest">回到最新</button></div>
+      <div id="trendRows"></div>
+    </aside>
+    </div>
     <div class="ratings-table-container" id="trendTableWrap" style="display: ${currentViewType === 'table' ? 'block' : 'none'};"></div>
+    <details id="trendStatistics" hidden><summary>更多统计</summary>
+      <div id="trendCardsWrap" class="ratings-summary-cards"></div>
+    </details>
+    </div>
   `;
+  bindTrendWorkspace();
 
   const searchInput = document.getElementById('txtTrendPlayer');
   const systemSelect = document.getElementById('selTrendSystem');
@@ -1529,6 +1835,24 @@ async function renderTrendView(targetPlayer = '') {
     runPlayerTrend();
   };
   bindInactiveFilter(runPlayerTrend);
+  let replaceTarget = null;
+  const prepareReplace = chip => {
+    replaceTarget = chip?.dataset.player ?? null;
+    searchInput.value = '';
+    searchInput.placeholder = chip ? '替换 '+chip.querySelector('.chip-name').textContent : '姓名或英文名';
+    trendEl('btnAddTrendPlayer').textContent = chip ? '替换' : '添加';
+    trendEl('trendCancelReplace').hidden = !chip;
+    suggestions.hide();
+    searchInput.focus();
+  };
+  trendEl('trendCancelReplace').onclick = () => prepareReplace(null);
+  trendEl('trendActiveChipsList').addEventListener('click',event=>{
+    if (event.target.closest('.chip-name')) prepareReplace(event.target.closest('.trend-active-chip'));
+    else if (event.target.closest('.chip-remove-btn') && replaceTarget) prepareReplace(null);
+  });
+  searchInput.addEventListener('keydown', e=>{
+    if (e.key==='Escape' && replaceTarget) prepareReplace(null);
+  });
   const addPlayers = picked => {
     const raw = searchInput.value;
     const names = splitTrendPlayerNames(picked ? raw.slice(0, Math.max(raw.lastIndexOf(','), raw.lastIndexOf('，')) + 1) : raw);
@@ -1538,7 +1862,12 @@ async function renderTrendView(targetPlayer = '') {
       names.push(key);
     }
     if (!names.length) return;
-    currentTrendPlayers = [...new Set([...currentTrendPlayers, ...names])];
+    if (replaceTarget && currentTrendPlayers.includes(replaceTarget)) {
+      currentTrendPlayers = [...new Set(currentTrendPlayers.flatMap(q=>q===replaceTarget?names:[q]))];
+      prepareReplace(null);
+    } else {
+      currentTrendPlayers = [...new Set([...currentTrendPlayers, ...names])];
+    }
     searchInput.value = '';
     suggestions.hide();
     refreshPlayers();
@@ -1565,7 +1894,7 @@ async function renderTrendView(targetPlayer = '') {
   };
   document.getElementById('btnClearTrendPlayers').onclick = () => {
     currentTrendPlayers = [];
-    searchInput.value = '';
+    prepareReplace(null);
     suggestions.hide();
     refreshPlayers();
     searchInput.focus();
@@ -1579,6 +1908,7 @@ async function renderTrendView(targetPlayer = '') {
   bindTrendPresets(presets, systems, (players, system, mode) => {
     if (system) systemSelect.value = system;
     currentSystem = systemSelect.value;
+    if (replaceTarget) prepareReplace(null);
     currentTrendPlayers = players;
     currentChartMode = mode;
     searchInput.value = '';
@@ -1641,6 +1971,7 @@ async function renderTrendView(targetPlayer = '') {
     document.getElementById('btnToggleChart').classList.remove('active');
     document.getElementById('trendChartWrap').style.display = 'none';
     document.getElementById('trendTableWrap').style.display = 'block';
+    if (currentChartData) trendSummary();
     renderTrendTable(document.getElementById('trendTableWrap'), currentChartData);
     syncControlVisibility();
     syncWorkspaceUrlState();
@@ -1658,6 +1989,9 @@ async function renderTrendView(targetPlayer = '') {
 
   document.getElementById('selChartMode').onchange = (e) => {
     currentChartMode = e.target.value;
+    if (!currentChartData) return;
+    if (currentChartData.players.length === 1) soloMode = currentChartMode;
+    trendFocus = null;
     syncGoRatingsAlignVisibility();
     renderActivePlayerChips();
     renderChartPlot();
@@ -1850,9 +2184,8 @@ function renderActivePlayerChips() {
   const listWrap = document.getElementById('trendActiveChipsList');
   if (!listWrap) return;
   const players = currentChartData?.players || [];
-  const hasIndividualLines = currentChartMode === 'multi-rating' || currentChartMode === 'multi-rank';
   const chart = window.GoViewerRatingsChart;
-  const colors = hasIndividualLines ? chart.getPlayerColors(players) : new Map();
+  const colors = chart.getPlayerColors(players);
   const findPlayer = name => players.find(player => player.searched_name === name || player.player_clean === name);
   const battleLink = document.getElementById('trendBattleComparison');
   const battleHref = battleComparisonHref(currentTrendPlayers.map(findPlayer));
@@ -1868,11 +2201,14 @@ function renderActivePlayerChips() {
     const favorite = isFavorite(player);
     return `
       <span class="trend-active-chip"${color ? ` style="--chip-color: ${color};"` : ''} data-player="${esc(name)}">
+        <span class="trend-identity">
         ${canColor(player) ? `<button type="button" class="chip-color-dot" aria-label="切换 ${esc(label)} 曲线颜色" title="切换曲线颜色"></button>` : ''}
-        <span class="chip-name">${esc(label)}</span>
+        <button type="button" class="chip-name" title="更换棋手" aria-label="更换${esc(label)}">${esc(label)}</button>
         ${player?.history?.length && currentChartData.system_id === currentSystem ? `<button type="button" class="chip-favorite" data-favorite-action aria-pressed="${favorite}" aria-label="${favorite ? '取消收藏' : '收藏'} ${esc(label)}" title="${favorite ? '取消收藏' : '收藏'}">${favorite ? '★' : '☆'}</button>` : ''}
         ${playerProfileLinkHtml(player?.player_id, label)}
         <button type="button" class="chip-remove-btn" aria-label="移除 ${esc(label)}" title="移出对比">${window.GoViewerIcons.svg('x', {className: 'chip-close-icon'})}</button>
+        </span>
+        ${trendCard(player)}
       </span>
     `;
   }).join('');
@@ -1923,6 +2259,7 @@ function renderCandidateChips() {
   const listWrap = document.getElementById('trendCandidateChipsList');
   if (!listWrap) return;
   const saved = window.GoFavorites.list('player');
+  trendEl('trendFavorites').hidden = !saved.length;
   if (!saved.length) {
     listWrap.textContent = '暂无收藏棋手';
     return;
@@ -2084,6 +2421,12 @@ async function runPlayerTrend() {
     currentChartRenderer?.destroy();
     currentChartRenderer = null;
     currentChartData = null;
+    trendIndex = null;
+    trendPin = trendFocus = null;
+    for (const id of ['trendReading','trendDetailPanel','trendStatistics']) trendEl(id).hidden = true;
+    trendEl('trendWorkspace').classList.remove('is-single');
+    trendEl('trendModeButtons').replaceChildren();
+    trendEl('trendExpandRows').hidden = true;
     renderActivePlayerChips();
     noticeWrap.replaceChildren();
     cardsWrap.replaceChildren();
@@ -2215,7 +2558,15 @@ async function runPlayerTrend() {
     if (chartData.time_scale === 'date') {
       chartData.months = dateTimeline(chartData.players.flatMap(player => player.history || []));
     }
+    if (currentChartData && !sameSystem) trendPin = null;
+    // 切换阵容后不能继承已移除曲线的隐藏状态。
+    if (currentChartRenderer?.data !== chartData) {
+      currentChartRenderer?.destroy();
+      currentChartRenderer = null;
+    }
+    trendFocus = null;
     currentChartData = chartData;
+    trendIndex = makeTrendIndex(chartData);
     if (!sameSystem) currentTimePreset = pendingTrendRange?.preset || 'all';
     updateChartControls(chartData);
     pendingTrendRange = null;
@@ -2253,29 +2604,24 @@ function updateChartControls(chartData) {
   let modeOptions = [];
   if (pCount === 1) {
     modeOptions = [
-      { id: 'single-dual', label: '单人-独立双线' },
-      { id: 'single-circle', label: '单人-点圈标注' }
+      { id: 'single-rating', label: '等级分' }, { id: 'single-rank', label: '排名' },
+      { id: 'single-dual', label: '双线叠加' }, { id: 'single-circle', label: '点圈' }
     ];
-    if (currentChartMode !== 'single-dual' && currentChartMode !== 'single-circle') {
-      currentChartMode = 'single-dual';
-    }
+    if (!modeOptions.some(m=>m.id===currentChartMode)) currentChartMode=soloMode;
+    soloMode=currentChartMode;
   } else if (pCount === 2) {
     modeOptions = [
-      { id: 'two-diff', label: '双人-分差图' },
-      { id: 'multi-rating', label: '多人-对比等级分' },
-      { id: 'multi-rank', label: '多人-对比排名' }
+      { id: 'multi-rating', label: '等级分' }, { id: 'multi-rank', label: '排名' },
+      { id: 'two-diff', label: '分差' }
     ];
-    if (!['two-diff', 'multi-rating', 'multi-rank'].includes(currentChartMode)) {
-      currentChartMode = 'two-diff';
+    if (!modeOptions.some(m=>m.id===currentChartMode)) {
+      currentChartMode = currentChartMode==='single-rank' ? 'multi-rank' : 'multi-rating';
     }
   } else if (pCount > 2) {
     modeOptions = [
-      { id: 'multi-rating', label: '多人-对比等级分' },
-      { id: 'multi-rank', label: '多人-对比排名' }
+      { id: 'multi-rating', label: '等级分' }, { id: 'multi-rank', label: '排名' }
     ];
-    if (!['multi-rating', 'multi-rank'].includes(currentChartMode)) {
-      currentChartMode = 'multi-rating';
-    }
+    if (!modeOptions.some(m=>m.id===currentChartMode)) currentChartMode=currentChartMode==='single-rank'?'multi-rank':'multi-rating';
   }
 
   modeSelect.innerHTML = modeOptions.map(m => `
@@ -2322,11 +2668,10 @@ function renderChartPlot() {
   if (!chartWrap || !currentChartData) return;
 
   const [startKey, endKey] = trendBounds();
+  trendSummary();
   renderTrendStatsCards(document.getElementById('trendCardsWrap'), currentChartData, [startKey, endKey]);
-  const hint = document.getElementById('trendInteractionHint');
-  hint.textContent = ['multi-rating', 'multi-rank'].includes(currentChartMode)
-    ? '拖拽画布框选放大 · 点击图例隐藏单条曲线 · 点击棋手色点换色'
-    : '拖拽画布框选放大';
+  const hint = trendEl('trendInteractionHint');
+  hint.textContent = `${trendDate(startKey)} 至 ${trendDate(endKey)} · 单击固定 · 拖动框选 · 双击还原`;
   syncTrendZoom();
   syncWorkspaceUrlState();
   if (currentViewType !== 'chart') return;
@@ -2335,7 +2680,24 @@ function renderChartPlot() {
   const showGrid = Boolean(document.getElementById('chkChartGrid')?.checked ?? true);
 
   const options = {
-    mode: currentChartMode,
+    mode: ['single-rating','single-rank'].includes(currentChartMode) ? 'single-metric' : currentChartMode,
+    metric: currentChartMode === 'single-rank' ? 'rank' : 'rating',
+    workspace: true,
+    pinKey: trendPin,
+    pinLabel: trendFocus,
+    onPointClick: row => selectTrendKey(trendKey(row)),
+    onNavigate: navigateTrend,
+    onVisibilityChange: () => {
+      trendIndex.hidden = currentChartRenderer.hiddenIndexes();
+      trendSummary();
+      currentChartRenderer.pinTime(trendPin, trendFocus);
+      syncWorkspaceUrlState();
+    },
+    onHover: row => {
+      const box=trendEl('trendRows');
+      box?.querySelector('.hovered')?.classList.remove('hovered');
+      if (row) box?.querySelector(`[data-key="${trendKey(row)}"]`)?.classList.add('hovered');
+    },
     timeScale: currentChartData.time_scale || (currentChartData.system_id === 'goratings' ? 'date' : 'month'),
     systemName: getSystemDisplayName(currentChartData.system_id),
     theme: document.body.dataset.theme,
@@ -2378,7 +2740,7 @@ function renderChartPlot() {
   } else {
     currentChartRenderer?.destroy();
     currentChartRenderer = window.GoViewerRatingsChart.create(chartWrap, options);
-    currentChartRenderer.setData(currentChartData);
+    currentChartRenderer.setData(currentChartData, trendIndex.hidden);
   }
 }
 
@@ -2423,7 +2785,7 @@ function renderTrendStatsCards(cardsWrap, chartData, bounds) {
       </div>
       <div class="stat-card stat-card--up">
         <div class="stat-number">${peakRating}</div>
-        <div class="stat-title">${scoped ? '区间内最高分' : isDate ? 'WHR 历史最高分' : '历史最高等级分'}</div>
+        <div class="stat-title">${scoped ? '区间内最高分' : '历史最高分'}</div>
       </div>
       <div class="stat-card">
         <div class="stat-number">${renderRating(latest?.public_rating)}</div>
@@ -2450,8 +2812,8 @@ function renderTrendStatsCards(cardsWrap, chartData, bounds) {
     }
 
     const sampleTitle = isDate
-      ? `对比采样点数 (${chartData.align === 'union' ? '对局日并集' : '自然周'})`
-      : '共同对局月数';
+      ? (chartData.align === 'union' ? '对局日数（双方合计去重）' : '采样点数（按周）')
+      : '共同在榜月数';
     const playerCards = players.map((player, index) => {
       const field = index === 0 ? 'p1_rating' : 'p2_rating';
       const scores = scoped ? validScores(player).map(row => row.public_rating) : [];
@@ -2475,7 +2837,6 @@ function renderTrendStatsCards(cardsWrap, chartData, bounds) {
       <div class="stat-card ${leadCardClass}">
         <div class="stat-number stat-number--compact">${esc(leadText)}</div>
         <div class="stat-title">${scoped ? '区间内期末分差' : '最新分差'}${latestDiff ? ` (${esc(latestDiff.date || latestDiff.month_str)})` : ''}</div>
-        ${(p1.player_id && p2.player_id && p1.player_id !== p2.player_id) ? `<a class="stat-h2h-link" href="head-to-head.html?a=${encodeURIComponent(p1.player_id)}&amp;b=${encodeURIComponent(p2.player_id)}" target="_blank" rel="noopener noreferrer">查看历史交锋 →</a>` : ''}
       </div>
     `;
   } else if (scoped) {
@@ -2508,7 +2869,7 @@ function renderTrendStatsCards(cardsWrap, chartData, bounds) {
       </div>
       <div class="stat-card stat-card--gold">
         <div class="stat-number">${nodeCount}</div>
-        <div class="stat-title">${isDate ? '时间节点数' : '总收录月份数'}</div>
+        <div class="stat-title">${isDate ? '统计对局日' : '统计月数'}</div>
       </div>
       <div class="stat-card">
         <div class="stat-number stat-number--roster">${players.map(p => esc(p.player_clean)).join('、')}</div>
@@ -2557,7 +2918,7 @@ function renderTrendTable(tableWrap, chartData) {
             <th>排名</th>
             <th>段位</th>
             <th>年龄</th>
-            <th>${isDate ? 'WHR 估值' : '公示分'}</th>
+            <th>等级分</th>
             <th>分值变动</th>
             <th>名次变动</th>
             ${admin?.trendSourceHeaderHtml ? admin.trendSourceHeaderHtml() : ''}
@@ -2672,6 +3033,7 @@ if (typeof window !== 'undefined') {
     if (document.getElementById('compareScope')?.value === 'favorites' && activeComparison) runComparison();
     renderActivePlayerChips();
     renderCandidateChips();
+    if (trendIndex && currentTab === 'trend') trendSummary();
   });
 window.GoViewerRatings = {
   open,
@@ -2698,6 +3060,13 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   if (isStandalonePage()) {
     const state = readRatingsUrlState();
+    const params = new URLSearchParams(location.search);
+    if (/^(0|\d{6}|\d{8})$/.test(params.get('pin'))) trendPin = Number(params.get('pin'));
+    if (['single-dual','single-rating','single-rank','single-circle'].includes(params.get('solo'))) soloMode = params.get('solo');
+    showComparisonRows = params.get('details') === '1';
+    if (state.tab === 'trend' && state.players.length > 1) {
+      pendingHiddenSeries = (params.get('hide') || '').split(',').filter(v => /^\d+$/.test(v)).map(Number);
+    }
     if (!isPublicRatings()) {
       const initEdit = getRatingsAdmin()?.initStandaloneEditSupport(state.edit, () => currentTab);
       if (state.edit) await initEdit;
@@ -2745,7 +3114,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseDiffNumber, formatDiff, sortedByNumber };
+  module.exports = { parseDiffNumber, formatDiff, sortedByNumber, renderTrendStatsCards };
 }
 
 })();

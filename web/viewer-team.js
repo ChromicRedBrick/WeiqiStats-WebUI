@@ -14,17 +14,15 @@
     'nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'huanglongshi',
     'cn_jp_super', 'bw_t_e4481646f0', 'bw_t_951332c48b', 'bw_t_216db9a7f0'
   ]);
-  const SINGLE_BOARD_RELAY = /^(?:两阶段|三队团体|八人团体|单局)?擂台赛(?:（[^）]+）)?$/u;
-  const isNongshim = data => SINGLE_BOARD_RELAY.test(String(data?.edition?.finals_type || '').trim())
-    || (RELAY_TOURNAMENTS.has(data?.tournament?.id)
-        && !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011));
-  const isRelayCompetition = data => isNongshim(data) || (
-    !(data?.tournament?.id === 'huanglongshi' && Number(data?.edition?.year) === 2011)
-    && /擂台/.test(String(data?.edition?.finals_type || ''))
-  );
+  function isRelayCompetition(data) {
+    const format = String(data?.edition?.finals_type || '').trim();
+    if (format) return format.includes('擂台');
+    const id = data?.tournament?.id;
+    return RELAY_TOURNAMENTS.has(id) && !(id === 'huanglongshi' && Number(data?.edition?.year) === 2011);
+  }
   const hasNongshimTies = data => {
     const ties = data?.team_competition?.ties;
-    return isNongshim(data) && Boolean(ties?.length)
+    return isRelayCompetition(data) && Boolean(ties?.length)
       && ties.every(tie => (tie.boards?.length || 0) <= 1);
   };
   const isScheduledRound = r => !r.matches?.length && /^待赛(?:[｜|]|$)/.test(r.schedule_note || '');
@@ -59,16 +57,31 @@
     return candidates.length===1 ? candidates[0] : null;
   }
 
+  // A completed qualification stage may be the only recorded team event,
+  // e.g. if the final was cancelled. Only verified team fixtures qualify.
+  function verifiedPrelimOnlyRounds(data, rounds = M.visibleRounds(data)) {
+    const ids = new Set((data.team_competition?.ties || []).map(t => t.round_id));
+    if (!ids.size || rounds.some(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && !isScheduledRound(r) && (r.matches?.length || ids.has(r.id)))) return [];
+    return rounds.filter(r => M.isPrelimRound(r) && ids.has(r.id) && !isScheduledRound(r));
+  }
   function season(data) {
-    const roundIdsWithTies = new Set((data.team_competition?.ties || []).map(t => t.round_id));
+    const sourceTies = data.team_competition?.ties || [];
+    const roundIdsWithTies = new Set(sourceTies.map(t => t.round_id));
+    const sourceBoardIds = new Set(sourceTies.flatMap(t => (t.boards || []).map(b => b.id)));
+    // A confirmed walkover can decide a team board without being a played
+    // game. Keep the assigned scoring board visible, not in player records.
+    const scoringForfeit = g => sourceBoardIds.has(g.id) && !M.listedMatch(g)
+      && M.isForfeit(g) && Boolean(g.winner_id || g.winner?.id);
     const sourceRounds = (data.rounds || []).filter(r => !M.isHistoricalEmptyRound(r) || roundIdsWithTies.has(r.id))
       .flatMap(r => {
         if (data.tournament?.category === 'archive_only' || !r.matches?.length) return [r];
-        const matches = r.matches.filter(g => M.listedMatch(g));
+        const matches = r.matches.filter(g => M.listedMatch(g) || scoringForfeit(g));
         return matches.length || roundIdsWithTies.has(r.id) ? [{...r, matches}] : [];
       });
-    let rounds = sourceRounds.filter(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && !isScheduledRound(r));
-    const schedule = sourceRounds.filter(isScheduledRound);
+    const scheduleOnly = r => isScheduledRound(r) && !roundIdsWithTies.has(r.id);
+    let rounds = sourceRounds.filter(r => !M.isPrelimRound(r) && !M.isUnclassifiedRound(r) && !scheduleOnly(r));
+    if (!rounds.length) rounds = verifiedPrelimOnlyRounds(data, sourceRounds);
+    const schedule = sourceRounds.filter(scheduleOnly);
     const roundIds = new Set(rounds.map(r => r.id));
     const ties = (data.team_competition?.ties || []).filter(t => roundIds.has(t.round_id));
     const assigned = new Set(ties.flatMap(t => (t.boards || []).map(b => b.id)));
@@ -98,29 +111,33 @@
       }
     }
     if (data.tournament?.id === 'cwql') rounds.sort((a,b) => Number(isDateArchive(a)) - Number(isDateArchive(b)));
-    const games = rounds.flatMap(r => r.matches || []);
-    const matches = new Map(games.map(g => [g.id, g]));
+    const displayedGames = rounds.flatMap(r => r.matches || []);
+    const games = displayedGames.filter(g => !scoringForfeit(g));
+    const matches = new Map(displayedGames.map(g => [g.id, g]));
     const gamesByPlayer = M.eventMatchIndex(games);
     const teams = data.team_competition?.teams || [];
     const useVerifiedBoards = data.tournament?.id === 'cwql' && assigned.size > 0;
-    const counts = {decided: 0, no_result: 0, scheduled: 0, pending: 0, sgf: 0};
+    const counts = {decided: 0, draw: 0, no_result: 0, scheduled: 0, pending: 0, sgf: 0};
     const players = new Map();
     for (const game of games) {
       const status = M.matchStatus(game), winner = game.winner?.id || game.winner_id;
-      counts[status]++; if (game.sgf?.present) counts.sgf++;
+      counts[M.isDraw(game) ? 'draw' : status]++; if (game.sgf?.present) counts.sgf++;
       if (status === 'scheduled') continue;
       const pair = M.participants(game), validWinner = pair.some(p => p.id && p.id === winner);
       if (pair.some(M.isGroupedPlayerLabel) || (useVerifiedBoards && !assigned.has(game.id))) continue;
       for (const p of pair.filter((p, i) => p.id && pair.findIndex(q => q.id === p.id) === i)) {
-        if (!players.has(p.id)) players.set(p.id, {player: p, games: 0, wins: 0, losses: 0, noResult: 0, pending: 0});
+        if (!players.has(p.id)) players.set(p.id, {player: p, games: 0, wins: 0, losses: 0, draws: 0, noResult: 0, pending: 0});
         const row = players.get(p.id); row.games++;
-        if (status === 'no_result') row.noResult++;
+        if (game && M.isDraw(game)) row.draws++;
+        else if (status === 'no_result') row.noResult++;
         else if (status === 'decided' && validWinner) { if (p.id === winner) row.wins++; else row.losses++; }
         else row.pending++;
       }
     }
-    const isDraw = tie => Number.isFinite(tie.score_1) && tie.score_1 === tie.score_2 && !tie.winner_team_id
-      && ((tie.boards?.length > 0 && tie.boards.every(b => matches.has(b.id) && M.hasResult(matches.get(b.id))))
+    const isPartialScore = tie => /不代表全场比分|只记已知局分|不推断完整局分/.test(tie.notes || '');
+    const isDraw = tie => !isPartialScore(tie) && Number.isFinite(tie.score_1) && tie.score_1 === tie.score_2 && !tie.winner_team_id
+      && ((tie.score_1 > 0 && /(?:赛史|原表|官方)明确整场比分/.test(tie.notes || ''))
+        || (tie.boards?.length > 0 && tie.boards.every(b => matches.has(b.id) && M.hasResult(matches.get(b.id))))
         || (data.edition?.id === 'bw_e_5cf3e6cd7b' && tie.score_1 === 4
           && (rounds.find(r => r.id === tie.round_id)?.matches || []).filter(M.hasResult).length === 8));
     // Team rosters and per-member records come from recorded boards only. A
@@ -138,19 +155,15 @@
     for (const team of teams) {
       const rows = new Map();
       for (const p of team.players || []) {
-        if (p?.id) rows.set(p.id, {player: p, games: 0, wins: 0, losses: 0, noResult: 0, pending: 0});
+        if (p?.id) rows.set(p.id, {player: p, games: 0, wins: 0, losses: 0, draws: 0, noResult: 0, pending: 0});
       }
       teamRecords.set(team.id, {ties: 0, wins: 0, draws: 0, losses: 0, unresolved: 0,
         boardWins: 0, boardLosses: 0, players: rows});
     }
+    const isScheduled = tie => !tie.winner_team_id && !isDraw(tie)
+      && (tie.boards || []).every(b => M.matchStatus(matches.get(b.id) || {}) === 'scheduled');
     for (const tie of ties) {
-      // Future ties (no boards or only scheduled placeholder boards) are not
-      // part of team/player records until games actually take place.
-      const hasPlayedBoard = (tie.boards || []).some(b => {
-        const g = matches.get(b.id);
-        return !g || M.matchStatus(g) !== 'scheduled';
-      });
-      if (!tie.winner_team_id && !hasPlayedBoard) continue;
+      if (isScheduled(tie)) continue;
       const first = teamRecords.get(tie.team_1_id), second = teamRecords.get(tie.team_2_id);
       if (first) {
         first.ties++;
@@ -178,7 +191,7 @@
       for (const board of tie.boards || []) {
         const game = matches.get(board.id);
         const status = game ? M.matchStatus(game) : 'pending';
-        if (status === 'scheduled') continue;
+        if (status === 'scheduled' || (game && scoringForfeit(game))) continue;
         const winner = game ? (game.winner?.id || game.winner_id || '') : '';
         const sides = [
           [tie.team_1_id, board.team_1_player_id, board.team_2_player_id],
@@ -192,11 +205,12 @@
           if (!row) {
             const player = playerById.get(playerId);
             if (!player) continue;
-            row = {player, games: 0, wins: 0, losses: 0, noResult: 0, pending: 0};
+            row = {player, games: 0, wins: 0, losses: 0, draws: 0, noResult: 0, pending: 0};
             record.players.set(playerId, row);
           }
           row.games++;
-          if (status === 'no_result') row.noResult++;
+          if (game && M.isDraw(game)) row.draws++;
+        else if (status === 'no_result') row.noResult++;
           else if (status === 'decided' && winner) {
             if (winner === playerId) row.wins++;
             else if (winner === opponentId) row.losses++;
@@ -218,19 +232,21 @@
           || String(a.player.name_zh || '').localeCompare(String(b.player.name_zh || ''), 'zh-CN');
       });
     }
-    return {rounds, schedule, games, matches, gamesByPlayer, teams, ties, assigned, counts, isDraw, teamRecords,
+    return {rounds, schedule, games, matches, gamesByPlayer, teams, ties, assigned, counts, isDraw, isScheduled, isPartialScore, teamRecords,
       loose: games.filter(g => !assigned.has(g.id)),
       players: [...players.values()].sort((a, b) => b.wins - a.wins || a.losses - b.losses || a.player.name_zh?.localeCompare(b.player.name_zh || '', 'zh-CN'))};
   }
 
-  function stateFor(data) {
+  function stateFor(data, seasonData) {
     const id = data.edition.id;
     if (!states.has(id)) {
       states.set(id, {
         view: hasNongshimTies(data) ? 'bracket' : 'overview',
         layout: 'lanes',
         selectedGame: null,
-        round: '', standingPhase: '', standingRound: null, expanded: new Set(), playerPage: 0, gamePage: 0, loose: false
+        round: '', standingPhase: '', standingRound: null,
+        expanded: new Set(seasonData?.ties.filter(t => t.boards?.length && seasonData.isScheduled(t)).map(t => t.id)),
+        playerPage: 0, gamePage: 0, loose: false
       });
     }
     return states.get(id);
@@ -311,10 +327,6 @@
 
   function gameTooltip(g) {
     const datePart = g.date ? ` ${M.dateLabel(g.date)}` : '';
-    if (g.isScheduled) {
-      const teamsPart = [g.team1?.name_zh, g.team2?.name_zh].map(M.regionDisplayText).filter(Boolean).join(' 对 ');
-      return `第${g.tieNumber}局${datePart}：${teamsPart ? `${teamsPart} · ` : ''}待赛`;
-    }
     if (!g.isDecided) {
       const p1 = g.player1?.name_zh || M.regionDisplayText(g.team1?.name_zh) || '—';
       const p2 = g.player2?.name_zh || M.regionDisplayText(g.team2?.name_zh) || '—';
@@ -662,7 +674,7 @@
     }
     const s = season(data), round = s.rounds.find(r => r.matches.some(g => g.id === id));
     if (!round) return false;
-    const state = stateFor(data), tie = s.ties.find(t => t.boards.some(b => b.id === id));
+    const state = stateFor(data, s), tie = s.ties.find(t => t.boards.some(b => b.id === id));
     state.view = 'round'; state.round = round.id;
     if (tie) state.expanded.add(tie.id); else state.loose = true;
     const loose = round.matches.filter(g => !s.assigned.has(g.id));
@@ -855,7 +867,7 @@
       if (!g.isDecided) {
         const t1 = g.team1 ? teamById.get(g.team1.id) : null;
         const t2 = g.team2 ? teamById.get(g.team2.id) : null;
-        const label = g.isPending ? '待补' : relayStatus(g);
+        const label = g.isPending ? (isPublicMode() ? '待定' : '待补') : relayStatus(g);
         if (t1 && t2 && t1.gridRow !== t2.gridRow) {
           parts.push(`<div class="nongshim-lane-conn is-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" style="grid-column:${c};grid-row:${Math.min(t1.gridRow, t2.gridRow)}/${Math.max(t1.gridRow, t2.gridRow) + 1}" aria-hidden="true"></div>`);
         }
@@ -936,7 +948,7 @@
     </section>`;
   }
 
-  function renderDetail({model, flag, playerBtn, selectedGame}) {
+  function renderDetail({model, flag, playerBtn, matchupSide, selectedGame}) {
     const teamById = new Map(model.teams.map(t => [t.team.id, t]));
     const rows = [];
     for (const st of model.stages) {
@@ -946,29 +958,16 @@
         const sel = selectedGame === g.tieNumber ? ' is-game-selected' : '';
         const zebra = stageRowIdx++ % 2 === 1 ? ' is-zebra' : '';
         const dateCell = esc(g.date ? M.dateLabel(g.date) : '—');
-        if (g.isScheduled) {
-          const pairText = [g.team1?.name_zh, g.team2?.name_zh].map(M.regionDisplayText).filter(Boolean).join(' 对 ') || '—';
-          const res = formatNongshimResult(g);
-          rows.push(`<tr class="nongshim-detail-row is-scheduled${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
-            <td class="nongshim-detail-num">第${g.tieNumber}局</td>
-            <td class="nongshim-detail-date">${dateCell}</td>
-            <td colspan="2">${esc(pairText)}</td>
-            <td class="nongshim-detail-res"><span class="nongshim-detail-result">${res.html}</span></td>
-            <td class="nongshim-detail-kifu nongshim-detail-kifu-col"><span class="nongshim-kifu-none">无</span></td>
-          </tr>`);
-          continue;
-        }
         if (!g.isDecided) {
-          const p1Html = g.player1 ? `${flag(g.player1, g.match)}${playerBtn(g.player1, '', g.match)}` : esc(M.regionDisplayText(g.team1?.name_zh) || '—');
-          const p2Html = g.player2 ? `${flag(g.player2, g.match)}${playerBtn(g.player2, '', g.match)}` : esc(M.regionDisplayText(g.team2?.name_zh) || '—');
           const kifu = g.hasSgf
             ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
             : '<span class="nongshim-kifu-none">无</span>';
           const res = formatNongshimResult(g);
-          rows.push(`<tr class="nongshim-detail-row is-void${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
+          rows.push(`<tr class="nongshim-detail-row ${g.isScheduled ? 'is-scheduled' : 'is-void'}${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
             <td class="nongshim-detail-date">${dateCell}</td>
-            <td colspan="2"><span class="nongshim-detail-matchup"><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player1?.id || '')}">${p1Html}</span><span class="nongshim-detail-vs">对</span><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player2?.id || '')}">${p2Html}</span></span></td>
+            <td class="nongshim-detail-winner"><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player1?.id || '')}">${matchupSide(g.player1, g.team1, g.match)}</span></td>
+            <td class="nongshim-detail-loser"><span class="nongshim-detail-player" data-nongshim-player="${esc(g.player2?.id || '')}">${matchupSide(g.player2, g.team2, g.match)}</span></td>
             <td class="nongshim-detail-res"><span class="nongshim-detail-result">${res.html}</span></td>
             <td class="nongshim-detail-kifu nongshim-detail-kifu-col">${kifu}</td>
           </tr>`);
@@ -1014,7 +1013,16 @@
     const playerBtn = (player, extraClass = '', match = null) => {
       const name = player?.name_zh || '—';
       if (!player?.id) return `<span class="nongshim-player-name ${extraClass}">${esc(name)}</span>`;
-      return `<button type="button" class="nongshim-player-btn ${extraClass}" data-player-id="${esc(player.id)}" data-nongshim-player="${esc(player.id)}">${esc(name)}${(match ? M.matchRankHtml(match, player, 'events', {fallbackCurrent: false}) : M.eventRankHtml(eventGames, player, 'events'))}</button>`;
+      const rank = match ? M.matchRankHtml(match, player, 'events')
+        : M.eventRankHtml(eventGames, player, 'events');
+      return `<button type="button" class="nongshim-player-btn ${extraClass}" data-player-id="${esc(player.id)}" data-nongshim-player="${esc(player.id)}">${esc(name)}${rank}</button>`;
+    };
+
+    const matchupSide = (player, team, match) => {
+      if (player?.name_zh && player.name_zh !== '—') {
+        return relayFlag(model, flag, player, match, team) + playerBtn(player, '', match);
+      }
+      return teamBadge(model, team) + esc(M.regionDisplayText(team?.name_zh) || '—');
     };
 
     const layoutControls = [['lanes', '擂台进程图'], ['table', '逐局连胜表'], ['ladder', '阶梯对阵']].map(([key, label]) =>
@@ -1025,13 +1033,13 @@
 
     if (detailOnly) {
       block.insertAdjacentHTML('beforeend', '<div class="nongshim-bracket nongshim-bracket--detail">'
-        + renderDetail({model, flag, playerBtn, selectedGame: state.selectedGame}) + '</div>');
+        + renderDetail({model, flag, playerBtn, matchupSide, selectedGame: state.selectedGame}) + '</div>');
     } else if (state.layout === 'lanes') {
       block.insertAdjacentHTML('beforeend', `<section class="nongshim-bracket" data-nongshim-layout="lanes">
         ${renderSummary({model, flag, layoutControls})}
         ${renderRosters({model, flag, playerBtn, rankLabels})}
         ${renderLanes({model, flag, selectedGame: state.selectedGame})}
-        ${renderDetail({model, flag, playerBtn, selectedGame: state.selectedGame})}
+        ${renderDetail({model, flag, playerBtn, matchupSide, selectedGame: state.selectedGame})}
       </section>`);
     } else {
       const teamById = new Map(model.teams.map(t => [t.team.id, t]));
@@ -1078,8 +1086,8 @@
               ${stageCell}
               <td class="nongshim-game-num">第${g.tieNumber}局</td>
               <td class="nongshim-game-date">${esc(g.date ? M.dateLabel(g.date) : '—')}</td>
-              <td class="nongshim-loser-cell">${p1 ? `<div class="nongshim-cell-player">${flag(p1, g.match)}${playerBtn(p1, '', g.match)}</div>` : '—'}</td>
-              <td class="nongshim-loser-cell">${p2 ? `<div class="nongshim-cell-player">${flag(p2, g.match)}${playerBtn(p2, '', g.match)}</div>` : '—'}</td>
+              <td class="nongshim-loser-cell"><div class="nongshim-cell-player">${matchupSide(p1, g.team1, g.match)}</div></td>
+              <td class="nongshim-loser-cell"><div class="nongshim-cell-player">${matchupSide(p2, g.team2, g.match)}</div></td>
               <td class="nongshim-result-cell">${g.match?.id ? `<button type="button" class="nongshim-result-btn" data-match-id="${esc(g.match.id)}">${res.html}</button>` : esc(res.text)}</td>
             </tr>`;
           }
@@ -1286,9 +1294,9 @@
       const hasRank = Number.isFinite(rank) && rank > 0;
       const honor = hasRank ? finalRankText(rank) : '';
       const stats = [
-        ['场次', record.ties || '—'],
-        ['场胜 / 平 / 负', record.ties ? `${record.wins} / ${record.draws} / ${record.losses}` : '—'],
-        ['胜局', record.ties ? record.boardWins : '—']
+        [s.ties.some(s.isPartialScore) ? '已录场次' : '场次', record.ties || '—'],
+        [s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负', record.ties ? `${record.wins} / ${record.draws} / ${record.losses}` : '—'],
+        [s.counts.draw ? '局分' : s.ties.some(s.isPartialScore) ? '已录胜局' : '胜局', record.ties ? record.boardWins : '—']
       ];
       const memberRows = team.roster_source === 'games'
         ? record.playerRows.filter(row => row.games > 0) : record.playerRows;
@@ -1298,7 +1306,7 @@
         const role = row.player.role
           ? `<span class="team-member-role${row.player.role === '外援' ? ' is-foreign' : row.player.role.includes('未来') ? ' is-futures' : ''}">${esc(row.player.role)}</span>` : '';
         const numCell = v => `<td class="${v ? '' : 'is-zero'}">${v}</td>`;
-        return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, row.player, 'events')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${numCell(row.noResult)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
+        return `<tr><td><div class="team-member-cell"><button class="team-player" type="button" data-player-id="${esc(row.player.id)}">${esc(row.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, row.player, 'events')}</button>${role}</div></td>${numCell(row.games)}${numCell(row.wins)}${numCell(row.losses)}${s.counts.draw ? numCell(row.draws) : ""}${numCell(row.noResult)}<td class="${decided ? '' : 'is-zero'}">${rate}</td></tr>`;
       }).join('');
       const badge = teamBadge(data, team);
       return `<article class="team-card${rank === 1 ? ' is-champion' : ''}" data-team-id="${esc(team.id)}">
@@ -1308,7 +1316,7 @@
         </header>
         <div class="team-card-record">${stats.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
         <div class="team-table-scroll"><table class="team-roster-table">
-          <thead><tr><th scope="col">成员</th><th scope="col">对局</th><th scope="col">胜</th><th scope="col">负</th><th scope="col">无胜负</th><th scope="col">胜率</th></tr></thead>
+          <thead><tr><th scope="col">成员</th><th scope="col">对局</th><th scope="col">胜</th><th scope="col">负</th>${s.counts.draw ? '<th scope="col">和</th>' : ''}<th scope="col">无胜负</th><th scope="col">胜率</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="6" class="team-card-empty">暂无成员资料。</td></tr>'}</tbody>
         </table></div>
       </article>`;
@@ -1321,7 +1329,7 @@
 
   function render(options) {
     const {data, canvas, mode, flag, wikiGame, modernGame, onDraw, showPlayer, showMatch} = options;
-    const s = season(data), state = stateFor(data), byTeam = new Map(s.teams.map(t => [t.id, t]));
+    const s = season(data), state = stateFor(data, s), byTeam = new Map(s.teams.map(t => [t.id, t]));
     const nongshimMode = hasNongshimTies(data), relayMode = isRelayCompetition(data);
     // A podium-only team entry (champion/runner-up recorded without ties or a
     // roster) has nothing to group by team, so the directory stays hidden.
@@ -1344,7 +1352,9 @@
       const next = canvas.querySelector('.team-results');
       const select = next?.querySelector('.team-round-select');
       if (all && !all.isConnected) {
-        (next?.querySelector(allSlot + ' .team-round-actions') || document.querySelector('.bracket-local-controls'))?.append(all);
+        const actions = next?.querySelector(allSlot + ' .team-round-actions');
+        if (actions) actions.append(all);
+        else document.getElementById('bracketRoundNav').after(all);
         if (active === all) all.focus({preventScroll: true});
       }
       if (roundChanged) select?.scrollIntoView({block: 'nearest'});
@@ -1358,7 +1368,7 @@
     const teamNameHtml = (id, withNative = false) => teamLabelHtml(byTeam.get(id), withNative);
     const teamFlag = id => teamBadge(data, byTeam.get(id));
     const tiedRounds = new Map(s.rounds.map(r => [r.id, r]));
-    const fieldCoverage = s.games.length > 0 && !s.loose.length;
+    const fieldCoverage = s.games.length > 0 && !s.loose.length && !s.ties.some(s.isPartialScore);
     const recordedTies = n => n || '—';
     const roundOptions = () => {
       const names = new Map();
@@ -1389,7 +1399,7 @@
     const pager = kind => '<div class="team-pagination team-controls" data-team-pager="' + kind + '"></div>';
     block.innerHTML = `<nav class="team-nav" aria-label="团体赛视图">${nongshimMode ? button('bracket', '对阵图') : ''}${button('overview', '赛季总览')}${hasTeamDetail ? button('teams', '队伍总览') : ''}${button('round', relayMode ? '逐局赛果' : '逐轮赛果', !s.rounds.length)}${s.schedule.length ? button('schedule', '待赛赛程') : ''}</nav>`;
     block.querySelector(`[data-team-action="${state.view}"]`)?.setAttribute('aria-current', 'page');
-    const completed = s.counts.decided + s.counts.no_result;
+    const completed = s.counts.decided + s.counts.draw + s.counts.no_result;
     if (state.view === 'bracket' && nongshimMode) {
       renderNongshimBracket({data, block, state, flag, showPlayer, showMatch, rerender});
     } else if (state.view === 'round' && nongshimMode) {
@@ -1411,7 +1421,7 @@
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id))}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'overview') {
       const stats = [['赛段', s.rounds.length], [fieldCoverage ? '场次' : '已录场次', recordedTies(s.ties.length)], [fieldCoverage ? '对局' : '已录对局', s.games.length], ['已录赛果', completed],
-        [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
+        [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ...(s.counts.draw ? [['和棋', s.counts.draw]] : []), ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
       const activeStats = stats.filter(([, value]) => value !== 0 && value !== '—');
       const zeroStats = stats.filter(([, value]) => value === 0 || value === '—');
       block.insertAdjacentHTML('beforeend', `<h2 class="team-view-title">赛季总览</h2><div class="team-season-stats">${(activeStats.length ? activeStats : stats).map(([label, value]) => `<div class="${value === 0 || value === '—' ? 'is-zero' : ''}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
@@ -1458,10 +1468,10 @@
         ${phases.length > 1 || standingRounds.length > 1 ? `<div class="team-controls">
           ${phases.length > 1 ? `<label>赛段 <select class="ui-select team-standing-phase" aria-label="选择赛段">${phases.map(phase => `<option value="${esc(phase)}"${state.standingPhase === phase ? ' selected' : ''}>${esc(standingLabel(phase))}</option>`).join('')}</select></label>` : ''}
           ${standingRounds.length > 1 ? `<label>轮次 <select class="ui-select team-standing-round" aria-label="选择轮次">${standingRounds.map(n => `<option value="${n}"${n === standingRound ? ' selected' : ''}>第${n}轮</option>`).join('')}</select></label>` : ''}</div>` : ''}
-        ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>场胜 / 平 / 负</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
+        ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>${s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负'}</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
-      block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th><th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, r.player, 'events')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th>${s.counts.draw ? '<th>和</th>' : ''}<th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, r.player, 'events')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>${s.counts.draw ? `<td>${r.draws}</td>` : ''}<td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h3>轮次目录</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次 / 赛段</th><th>日期</th><th>已录场次</th><th>已录对局</th><th>已录赛果</th></tr></thead><tbody>${s.rounds.map(r => `<tr><td><button type="button" class="team-round-link" data-team-round="${esc(r.id)}">${esc(M.hideRoundParticipantCount(r.round_name) || '—')}</button></td><td>${esc(r.date_range || '—')}</td><td>${recordedTies(s.ties.filter(t => t.round_id === r.id).length)}</td><td>${r.matches.length}</td><td>${r.matches.filter(M.hasResult).length}</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'teams' && hasTeamDetail) {
       block.insertAdjacentHTML('beforeend', renderTeamDirectory({data, s}));
@@ -1479,21 +1489,19 @@
       for (const tie of groups) {
         const open = state.expanded.has(tie.id), article = document.createElement('article');
         article.className = 'team-tie'; article.dataset.tieId = tie.id;
-        const isScheduledTie = !tie.winner_team_id && (
-          !(tie.boards?.length)
-          || tie.boards.every(b => {
-            const g = s.matches.get(b.id);
-            return g && M.matchStatus(g) === 'scheduled';
-          })
-        );
-        const note = isScheduledTie ? '待赛' : s.isDraw(tie) ? '平局' : tie.score_1 === tie.score_2 && tie.winner_team_id
+        const isScheduledTie = s.isScheduled(tie);
+        const knownScoreTotal = Number(tie.score_1) + Number(tie.score_2);
+        const isIncompleteTie = !isScheduledTie && !tie.winner_team_id && !s.isDraw(tie)
+          && (tie.boards || []).some(b => M.matchStatus(s.matches.get(b.id) || {}) === 'pending')
+          && knownScoreTotal < (tie.boards || []).length;
+        const note = isScheduledTie ? (isPublicMode() ? '未开赛' : '待赛') : s.isPartialScore(tie) ? (tie.winner_team_id ? `${knownScoreTotal > 0 ? '局分已录 · ' : ''}胜方：${teamName(tie.winner_team_id)}` : (isPublicMode() ? '局分已录 · 场胜待定' : '局分已录 · 场胜待核')) : isIncompleteTie ? pendingText() : s.isDraw(tie) ? '平局' : tie.score_1 === tie.score_2 && tie.winner_team_id
           ? `${(data.tournament.id === 'cwql' || (data.tournament.id === 'kb' && Number(data.edition.year) >= 2026)) ? '主将胜' : '胜方'}：${teamName(tie.winner_team_id)}` : '';
         const boards = tie.boards || [];
         const firstDate = s.matches.get(boards[0]?.id)?.date;
         const sharedDate = firstDate && boards.every(board => s.matches.get(board.id)?.date === firstDate)
           ? M.dateLabel(firstDate) : '';
         const names = [teamName(tie.team_1_id), teamName(tie.team_2_id)];
-        const hasScore = !isScheduledTie && [tie.score_1, tie.score_2].every(n => n != null && n !== '' && Number.isFinite(Number(n)));
+        const hasScore = !isScheduledTie && (!s.isPartialScore(tie) || knownScoreTotal > 0) && (!isIncompleteTie || knownScoreTotal > 0) && [tie.score_1, tie.score_2].every(n => n != null && n !== '' && Number.isFinite(Number(n)));
         const score = hasScore ? `<strong class="team-lineup-score-num"><span class="team-outcome-value">${esc(tie.score_1)} : ${esc(tie.score_2)}</span></strong>` : '';
         const noteHtml = note && !isScheduledTie ? `<span class="team-lineup-note"><span class="team-outcome-value">${esc(note)}</span></span>` : esc(note);
         const context = [sharedDate, note].filter(Boolean).join(' · ');
@@ -1604,7 +1612,7 @@
       const showResult = !isScheduledTie;
       const columnCount = showResult ? 4 : 3;
       article.insertAdjacentHTML('beforeend', `<table class="team-lineup" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="team-lineup-board">${data.edition?.id === 'bw_e_6713437973' ? '局次' : '台次'}</th>
-        ${names.map(name => `<th role="columnheader" scope="col" class="team-lineup-team">${esc(name)}</th>`).join('')}
+        ${names.map((name, i) => `<th role="columnheader" scope="col" class="team-lineup-team">${teamFlag(i ? tie.team_2_id : tie.team_1_id)}${esc(name)}</th>`).join('')}
         ${showResult ? '<th role="columnheader" scope="col" class="team-lineup-result-head">赛果</th>' : ''}</tr></thead><tbody role="rowgroup"></tbody></table>`);
       const rows = article.querySelector('tbody');
       if (!boards.length) {
@@ -1684,7 +1692,7 @@
       rerender(action === 'prev' || action === 'next');
     });
   }
-  const api = {season, archivalReplayBoard, isRelay: isRelayCompetition, nongshimModel, hasNongshimTies, formatNongshimResult, laneRows, renderLaneCard, render, revealMatch};
+  const api = {verifiedPrelimOnlyRounds, season, archivalReplayBoard, isRelay: isRelayCompetition, nongshimModel, hasNongshimTies, formatNongshimResult, laneRows, renderLaneCard, renderNongshimBracket, render, revealMatch};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerTeam = api;
 })(typeof window === 'undefined' ? globalThis : window);
