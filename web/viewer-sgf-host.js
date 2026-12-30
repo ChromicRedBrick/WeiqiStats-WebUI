@@ -11,7 +11,6 @@
     'viewer-sgf-find.js',
     'viewer-sgf.js',
   ];
-  let sgfLoadPromise = null;
   let openSequence = 0;
 
   function ensureStylesheet(href) {
@@ -24,44 +23,11 @@
     document.head.appendChild(link);
   }
 
-  function loadScriptSequential(src) {
-    return new Promise((resolve, reject) => {
-      const url = window.GoViewerUI.assetUrl(src);
-      if ([...document.scripts].some(script => script.src === url)) {
-        resolve();
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = url;
-      script.async = false;
-      script.onload = () => resolve();
-      script.onerror = () => {
-        script.remove();
-        reject(new Error(`加载失败：${src}`));
-      };
-      document.body.appendChild(script);
-    });
-  }
-
-  function ensureSgfAssets() {
-    if (typeof window.GoViewerSgf?.openMatch === 'function') {
-      return Promise.resolve(window.GoViewerSgf);
-    }
-    if (sgfLoadPromise) return sgfLoadPromise;
+  async function ensureSgfAssets() {
     ensureStylesheet('viewer-sgf.css');
-    sgfLoadPromise = (async () => {
-      for (const src of SGF_SCRIPTS) {
-        await loadScriptSequential(src);
-      }
-      if (typeof window.GoViewerSgf?.openMatch !== 'function') {
-        throw new Error('棋谱组件初始化失败。');
-      }
-      return window.GoViewerSgf;
-    })().catch(error => {
-      sgfLoadPromise = null;
-      throw error;
-    });
-    return sgfLoadPromise;
+    await window.GoViewerUI.loadScripts(SGF_SCRIPTS);
+    if (typeof window.GoViewerSgf?.openMatch !== 'function') throw new Error('棋谱组件初始化失败。');
+    return window.GoViewerSgf;
   }
 
   function ensureDialog() {

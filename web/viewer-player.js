@@ -756,7 +756,7 @@
     return rows.filter(M.countsForRecord);
   }
 
-  function attachIntervalStats(container, years, {hasFormal = false, isFormalMode = false} = {}) {
+  function attachIntervalStats(container, years, {hasFormal = false, isFormalMode = false, exportOnly = false} = {}) {
     const panel = container.querySelector('#careerIntervalStats');
     const toggle = container.querySelector('#careerIntervalToggle');
     const body = panel?.querySelector('.career-interval-body');
@@ -768,10 +768,6 @@
     const altLabel = isFormalMode ? '全部' : '正式';
     const key = `${pid}:${from}:${to}:${scopeKey}`;
     const period = {date_from: `${from}-01-01`, date_to: `${to}-12-31`, ...(isFormalMode ? {match_scope: 'formal'} : {})};
-    if (openIntervalKey !== key) openIntervalKey = '';
-    // A redraw can replace the panel; abort its outstanding work rather than writing to stale DOM.
-    intervalController?.abort();
-    intervalController = null;
     const setOpen = open => {
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
@@ -828,6 +824,20 @@
       ${cols ? `<div class="career-year-splits">${cols}</div>` : ''}`;
       panel.querySelector('[data-interval-export]').hidden = false;
     };
+    if (exportOnly) {
+      // The open interval already has both sets of totals, in the page's display order.
+      const data = intervalCache.get(openIntervalKey);
+      if (data) {
+        const swap = key !== openIntervalKey && data.altTotals;
+        setOpen(true);
+        draw(swap ? {totals: data.altTotals, detail: data.altDetail || data.detail}
+          : {totals: data.totals, detail: data.detail});
+      }
+      return;
+    }
+    if (openIntervalKey !== key) openIntervalKey = '';
+    intervalController?.abort();
+    intervalController = null;
     const countTotals = list => {
       const totals = [0, 0, 0, 0];
       for (const row of list) {
@@ -921,19 +931,20 @@
   }
   let analyticsAdaptiveAxis = false;
 
-  function renderCareerAnalytics(summary) {
-    const container = document.getElementById('playerCareerAnalytics');
-    if (!container || !summary) return;
+  function renderCareerAnalytics(summary, exportScope = null) {
+    const live = document.getElementById('playerCareerAnalytics');
+    if (!live || !summary) return;
+    const container = exportScope ? live.cloneNode(false) : live;
     const hasFormal = Boolean(summary.formal);
-    if (!hasFormal && analyticsMatchScope !== 'all') analyticsMatchScope = 'all';
-    const isFormalMode = hasFormal && analyticsMatchScope === 'formal';
-    const activeSource = isFormalMode ? summary.formal : summary;
-    const altSource = hasFormal ? (isFormalMode ? summary : summary.formal) : null;
+    if (!exportScope && !hasFormal) analyticsMatchScope = 'all';
+    const isFormalMode = (exportScope || analyticsMatchScope) === 'formal';
+    const activeSource = isFormalMode && hasFormal ? summary.formal : summary;
+    const altSource = !exportScope && hasFormal ? (isFormalMode ? summary : summary.formal) : null;
     const altLabel = isFormalMode ? '全部' : '正式';
     // Keep the same year axis and selections when switching scopes. An empty
     // formal year must not trigger the fallback request for all games.
     const formalYears = new Map((summary.formal?.by_year || []).map(item => [item.year, item]));
-    const allYears = (summary.by_year || []).map(item => isFormalMode
+    const allYears = (summary.by_year || []).map(item => isFormalMode && hasFormal
       ? formalYears.get(item.year) || {
           year: item.year, ...zeroRecordBucket(), by_color: {}, by_month: [],
           top_tournaments: [], max_win_streak: 0, max_loss_streak: 0,
@@ -1039,7 +1050,7 @@
       return `
         <div class="career-breakdown-card">
           <div class="career-breakdown-head"><h3>${E(title)}</h3>${headAction}</div>
-          ${breakdownListHtml(items, filterType, null, hasFormal ? altLabel : '')}
+          ${breakdownListHtml(items, filterType, null, altSource ? altLabel : '')}
           ${footHtml}
         </div>`;
     };
@@ -1180,6 +1191,14 @@
       </div>`;
     container.hidden = false;
 
+    const chartWrap = container.querySelector('.career-annual-chart-wrap');
+    const detailEl = container.querySelector('#careerYearDetail');
+    if (exportScope) {
+      attachIntervalStats(container, years, {isFormalMode, exportOnly: true});
+      renderYearDetail();
+      return container;
+    }
+
     for (const [id, assign] of [
       ['analyticsStrictToggle', checked => { careerDomesticStrict = checked; }],
       ['analyticsWomenStrictToggle', checked => { careerWomenStrict = checked; }],
@@ -1241,19 +1260,16 @@
     const exportAnalyticsBtn = document.getElementById('btnExportAnalytics');
     if (exportAnalyticsBtn) {
       exportAnalyticsBtn.addEventListener('click', () => {
-        openStatsExport(exportAnalyticsBtn, '导出年度胜负统计', includeCaption =>
-          exportAnalyticsSnapshot(includeCaption));
+        openAnnualExport(exportAnalyticsBtn, '导出年度胜负统计', summary, exportAnalyticsSnapshot);
       });
     }
 
     attachIntervalStats(container, years, {hasFormal, isFormalMode});
-    const chartWrap = container.querySelector('.career-annual-chart-wrap');
     const scrollEl = container.querySelector('.career-annual-scroll');
     if (scrollEl && scrollEl.scrollWidth > scrollEl.clientWidth) {
       scrollEl.scrollLeft = scrollEl.scrollWidth;
     }
     const tipEl = document.getElementById('careerAnnualTooltip');
-    const detailEl = document.getElementById('careerYearDetail');
 
     const clearHoveredYear = () => {
       chartWrap?.querySelectorAll('.is-hovered').forEach(el => {
@@ -1331,7 +1347,7 @@
       applyExternalGamesFilter(patch);
     };
 
-    const renderYearDetail = () => {
+    function renderYearDetail() {
       chartWrap?.querySelectorAll('.career-year-bar').forEach(el => {
         const active = Number(el.dataset.year) === selectedAnalyticsYear;
         el.classList.toggle('is-selected', active);
@@ -1414,7 +1430,7 @@
       if (!detailSource) {
         detailEl.innerHTML = `${headHtml}${kpiHtml}<p class="career-year-detail-loading">正在加载当年统计…</p>`;
         detailEl.hidden = false;
-        loadYearDetailFallback(item.year);
+        if (!exportScope) loadYearDetailFallback(item.year);
         return;
       }
       if (detailSource.error) {
@@ -1516,7 +1532,7 @@
 
       detailEl.innerHTML = `${headHtml}${kpiHtml}${mainGridHtml}<div class="career-year-splits">${splitCols.join('')}</div>`;
       detailEl.hidden = false;
-    };
+    }
     refreshYearDetailView = renderYearDetail;
 
     if (scrollEl) {
@@ -1568,8 +1584,8 @@
         if (exportYearBtn) {
           const y = Number(exportYearBtn.dataset.yearExport);
           if (Number.isFinite(y)) {
-            openStatsExport(exportYearBtn, y + ' 年战绩截图', includeCaption =>
-              exportYearDetailSnapshot(y, exportYearBtn, includeCaption));
+            openAnnualExport(exportYearBtn, y + ' 年战绩截图', summary, (container, caption, scope) =>
+              exportYearDetailSnapshot(container, caption, scope, y, exportYearBtn));
           }
           return;
         }
@@ -2924,7 +2940,30 @@
   const statsExportDialog = document.getElementById('playerStatsExportDialog');
   let statsExportControl;
   let onStatsExport;
-  function openStatsExport(trigger, title, runExport, {allowChart = false} = {}) {
+  function openAnnualExport(trigger, title, summary, runExport) {
+    openStatsExport(trigger, title, async (caption, _chart, scope) => {
+      const live = document.getElementById('playerCareerAnalytics');
+      if (!live || live.hidden) return;
+      if (scope === 'compare') return runExport(live, caption, analyticsMatchScope === 'formal' ? '仅正式对局' : '');
+
+      // Mount separately for computed styles without changing the live filters or selection.
+      const card = renderCareerAnalytics(summary, scope);
+      const host = document.createElement('div');
+      host.inert = true;
+      Object.assign(host.style, {position: 'fixed', left: '-100000px', top: '0', width: live.offsetWidth + 'px'});
+      card.removeAttribute('id');
+      card.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      host.append(card);
+      live.after(host);
+      try {
+        await runExport(card, caption, scope === 'formal' ? '仅正式对局' : '全部对局');
+      } finally {
+        host.remove();
+      }
+    }, {allowScope: true});
+  }
+
+  function openStatsExport(trigger, title, runExport, {allowChart = false, allowScope = false} = {}) {
     if (document.body.dataset.spoiler === 'hidden') return;
     if (!statsExportDialog || exportingAnalytics || statsExportDialog.open) return;
     if (!statsExportControl) {
@@ -2938,8 +2977,9 @@
         const includeCaption = !checkbox.disabled && checkbox.checked;
         const chartCheckbox = statsExportDialog.querySelector('[data-interval-export-chart]');
         const includeChart = !chartCheckbox.disabled && chartCheckbox.checked;
+        const scope = statsExportDialog.querySelector('#playerStatsScope').value;
         await statsExportControl.requestClose();
-        try { await action(includeCaption, includeChart); }
+        try { await action(includeCaption, includeChart, scope); }
         catch (err) { console.error('Stats export failed:', err); }
       });
     }
@@ -2951,6 +2991,8 @@
     statsExportDialog.querySelector('#playerStatsChartOptions').hidden = !allowChart;
     chartCheckbox.disabled = !allowChart;
     chartCheckbox.checked = false;
+    statsExportDialog.querySelector('#playerStatsScopeOptions').hidden = !allowScope;
+    statsExportDialog.querySelector('#playerStatsScope').value = 'compare';
     statsExportDialog.querySelector('h3').textContent = title;
     statsExportDialog.querySelector('#playerStatsExportHint').textContent = byAssociation
       ? '说明对手地区按对局时所属棋院统计，无法确认时使用原籍。'
@@ -3113,9 +3155,7 @@
     }
   }
 
-  async function exportAnalyticsSnapshot(includeCaption) {
-    const container = document.getElementById('playerCareerAnalytics');
-    if (!container || container.hidden) return;
+  async function exportAnalyticsSnapshot(container, includeCaption, scopeLabel) {
     const svgEl = container.querySelector('.career-annual-svg');
     const targetWidth = analyticsExportWidth(container, svgEl);
     const allYears = latestSummaryData?.by_year || [];
@@ -3123,7 +3163,7 @@
     const span = years.length > 1
       ? `${years[0].year}—${years[years.length - 1].year}`
       : (years[0]?.year ? `${years[0].year}年` : '');
-    const headerSub = [analyticsMatchScope === 'formal' ? '仅正式对局' : '', span].filter(Boolean).join(' · ');
+    const headerSub = [scopeLabel, span].filter(Boolean).join(' · ');
     const name = activePlayer.name_zh || activePlayer.id || '棋手';
     const yearSuffix = selectedAnalyticsYear ? `_${selectedAnalyticsYear}` : '';
     await exportCardToPng({
@@ -3166,8 +3206,8 @@
     });
   }
 
-  async function exportYearDetailSnapshot(year, btnEl, includeCaption) {
-    const detailEl = document.getElementById('careerYearDetail');
+  async function exportYearDetailSnapshot(container, includeCaption, scopeLabel, year, btnEl) {
+    const detailEl = container.querySelector('.career-year-detail:not(.career-interval-stats)');
     if (!detailEl || detailEl.hidden) return;
     const targetWidth = analyticsExportWidth(detailEl);
     const name = activePlayer.name_zh || activePlayer.id || '棋手';
@@ -3175,7 +3215,7 @@
       sourceEl: detailEl,
       filename: `${name}_${year}年战绩统计`,
       headerTitle: `${year}年战绩统计`,
-      headerSub: [analyticsMatchScope === 'formal' ? '仅正式对局' : '', ...careerPersonalOnlyLabels()].filter(Boolean).join(' · '),
+      headerSub: [scopeLabel, ...careerPersonalOnlyLabels()].filter(Boolean).join(' · '),
       targetWidth,
       includeCaption,
       buttonEl: btnEl,
@@ -3437,7 +3477,7 @@
   }
 
   // 概览需要档案、战绩摘要与等级分；下方列表独立按需加载。
-  const profileTask = dataClient.player(query, {page_size: 1}).then(payload => {
+  const profileTask = dataClient.player(query, {profile_only: 1}).then(payload => {
     const player = payload?.player;
     if (!player) {
       aborted = true;
@@ -3542,6 +3582,7 @@
     }
   }
   const summaryTask = loadPlayerSummary();
+  const overviewReady = Promise.all([profileTask, summaryTask]);
 
   window.addEventListener('go:opponent-region-basis-changed', () => {
     if (aborted) return;
@@ -3574,10 +3615,15 @@
       activate();
       return;
     }
-    observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) activate();
-    });
-    observer.observe(section);
+    // The empty overview briefly places both lists above the fold. Explicit
+    // navigation stays immediate even while the overview is loading.
+    overviewReady.then(() => {
+      if (started || aborted) return;
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) activate();
+      });
+      observer.observe(section);
+    }).catch(() => {});
     section.addEventListener('focusin', activate);
     link?.addEventListener('click', activate);
     window.addEventListener('hashchange', fromHash);
@@ -3605,7 +3651,7 @@
       window.addEventListener(type, cancel, {passive: true, signal: gamesLink.signal});
     }
   }
-  Promise.all([profileTask, summaryTask]).then(() => {
+  overviewReady.then(() => {
     if (!aborted && gamesLink && !gamesLink.signal.aborted && location.hash === '#games') {
       document.getElementById('games')?.scrollIntoView({behavior: 'instant', block: 'start'});
     }

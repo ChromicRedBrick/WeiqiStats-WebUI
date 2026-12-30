@@ -352,6 +352,38 @@
     return url.href;
   }
 
+  // Start dependency downloads together. Execute in order, stopping on failure
+  // so a retry cannot leave a dependent module bound to a missing global.
+  const scripts = new Map();
+  async function loadScripts(paths) {
+    const urls = paths.map(assetUrl);
+    const hints = urls.slice(1).filter(url => !scripts.has(url)).map(href => {
+      const link = Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href});
+      document.head.append(link);
+      return link;
+    });
+    try {
+      for (const src of urls) {
+        if (!scripts.has(src)) {
+          scripts.set(src, new Promise((resolve, reject) => {
+            const node = document.createElement('script');
+            node.src = src;
+            node.onload = () => resolve();
+            node.onerror = () => {
+              scripts.delete(src);
+              node.remove();
+              reject(new Error(src));
+            };
+            document.head.append(node);
+          }));
+        }
+        await scripts.get(src);
+      }
+    } finally {
+      hints.forEach(link => link.remove());
+    }
+  }
+
   function tabs(container, {onActivate, manual = false}) {
     const buttons = () => [...container.querySelectorAll('[role="tab"]')].filter(tab => !tab.disabled && !tab.hidden);
     function set(selected, {focus = false} = {}) {
@@ -472,6 +504,6 @@
     mobile: root.matchMedia?.('(max-width: 760px)'),
     match: {players: matchPlayers, actions: matchActions, href: matchHref},
     pager: {state: pageState, update: updatePager, render: renderPager},
-    combobox, tabs, dialog, assetUrl, uniqueExactPlayerName, isSearchShortcut,
+    combobox, tabs, dialog, assetUrl, loadScripts, uniqueExactPlayerName, isSearchShortcut,
   };
 })(typeof window === 'undefined' ? globalThis : window);

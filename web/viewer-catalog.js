@@ -11,7 +11,7 @@
     {id: 'all', label: '全部赛事'},
     {id: 'world', label: '世界大赛'},
     {id: 'women_world', label: '女子世界大赛'},
-    {id: 'international', label: '其他国际'},
+    {id: 'international', label: '国际赛事'},
     {id: 'domestic', label: '国内赛事'},
     {id: 'archive_only', label: '仅赛事档案'},
   ];
@@ -40,7 +40,7 @@
     item.tournament_short, item.tournament_name, item.tournament_id, item.name_zh, item.short_name,
   ].join(' '), query);
 
-  const categoryOf = item => item.category || 'world';
+  const categoryOf = item => item.catalog_category || item.category || 'world';
   function countryOf(item, allData) {
     if (categoryOf(item) !== 'domestic') return null;
     if (item.domestic_country) return item.domestic_country;
@@ -116,7 +116,7 @@
     'kb', 'kr_wleague', 'kr_myeongin', 'kr_guksu', 'kr_gs', 'kr_maxim', 'kr_crown',
   ]);
   function ongoingPriority(item, allData) {
-    const category = item.category;
+    const category = categoryOf(item);
     if (category === 'world' || category === 'women_world') return [0, 0];
     if (category === 'international') return [1, 0];
     if (category !== 'domestic') return [4, 0];
@@ -1450,13 +1450,17 @@
       activeTournamentId: () => activeTournamentId,
       state: () => ({view, activeTournamentId, editionSort, allFilters: {...allFilters}, totalTournaments, totalEditions}),
       initView: async ({mode = 'home', tournamentId = '', editionId = ''} = {}) => {
-        if (!featuredData) await loadFeatured().catch(() => null);
         renderPromptRecent();
         if (mode === 'tournament' && tournamentId) {
           view = 'tournament';
           activeTournamentId = tournamentId;
-          await loadTournament(tournamentId, {render: true});
+          // Start both requests before yielding. Navigation invalidates the
+          // tournament token, so a late response cannot reopen the old view.
+          const featured = featuredData ? null : loadFeatured().catch(() => null);
+          await Promise.all([featured, loadTournament(tournamentId, {render: false})]);
+          if (view === 'tournament' && activeTournamentId === tournamentId) renderTournamentEditions();
         } else {
+          if (!featuredData) await loadFeatured().catch(() => null);
           view = 'home';
           renderHome();
           if (tournamentId) {

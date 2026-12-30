@@ -55,9 +55,10 @@
     return a === b && Object.hasOwn(countries, a) ? a : '';
   }
   function teamCode(context, team) {
-    if (team?.pair) return pairCode(team.pair.members);
+    const projectedRepresentative=Boolean(context?.project_key && context?.representative_multi_event);
+    if (team?.pair && !projectedRepresentative) return pairCode(team.pair.members);
     const tid = typeof context === 'string' ? context : context?.tournament?.id || context?.tournament_id;
-    if (!representativeEvents.has(tid)) return '';
+    if (!representativeEvents.has(tid) && !projectedRepresentative) return '';
     const region = normalize(team?.region);
     return Object.hasOwn(countries, region) ? region : '';
   }

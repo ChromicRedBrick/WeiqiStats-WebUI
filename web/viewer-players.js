@@ -151,8 +151,6 @@
       const rawRomanized = String(p.name_romanized || '').trim();
       const nameRomanized = M.romanizedDisplayName(rawRomanized);
       const normNameZh = normText(nameZh);
-      const normNative = normText(nameNative);
-      const normRomanized = normText(nameRomanized);
       const normId = normText(p.id);
 
       const aliasDisplay = [];
@@ -162,7 +160,7 @@
         const key = normText(clean);
         if (!clean || !key || seenDisplay.has(key)) return;
         seenDisplay.add(key);
-        aliasDisplay.push({raw: clean, norm: key, compact: key.replace(/\s/g, ''), spaced: normText(splitCamel(clean))});
+        aliasDisplay.push({raw: clean, compact: key.replace(/\s/g, ''), spaced: normText(splitCamel(clean))});
       };
 
       for (const a of (namesMap[p.id] || [])) pushAlias(a);
@@ -193,17 +191,6 @@
       if (countryCode && countryCode !== 'UNK') completeness += 1;
       if (nameNative) completeness += 1;
 
-      const haystackParts = [
-        normNameZh,
-        normText(splitCamel(nameZh)),
-        normNative,
-        normRomanized,
-        normText(splitCamel(nameRomanized)),
-        normId,
-        ...aliasDisplay.flatMap(a => [a.norm, a.spaced]),
-        ...idAliases,
-      ].filter(Boolean);
-
       return {
         raw: p,
         id: String(p.id || ''),
@@ -216,7 +203,6 @@
         normId,
         aliases: aliasDisplay,
         idAliases,
-        haystack: haystackParts.flatMap(part => [part, part.replace(/\s/g, '')]).join('\n'),
         countryCode: countryCode || 'UNK',
         countryName: countryInfo.name || '—',
         kiin,
@@ -231,14 +217,10 @@
     });
   }
 
-  function scoreEntry(entry, qNorm) {
-    const pinyin = M.pinyinQueryKey(qNorm);
+  function scoreEntry(entry, qNorm, compact, pinyin) {
     if (pinyin && entry.namePinyin.includes(pinyin)) {
       return {score: entry.namePinyin === pinyin ? 75 : entry.namePinyin.startsWith(pinyin) ? 60 : 35, matchedAlias: ''};
     }
-    const compact = qNorm.replace(/\s/g, '');
-    if (!entry.haystack.includes(qNorm) && !entry.haystack.includes(compact)) return null;
-
     if (entry.normNameZh === qNorm) return {score: 100, matchedAlias: ''};
     if (entry.normNameZhCompact.startsWith(compact) || entry.normNameZhSpaced.startsWith(qNorm)) {
       return {score: 80, matchedAlias: ''};
@@ -381,21 +363,12 @@
     if (sortKey === 'name_asc') {
       return byName.compare(a.nameZh, b.nameZh) || a.id.localeCompare(b.id);
     }
-    if (sortKey === 'birth_desc') {
-      if (a.birthYear === null && b.birthYear === null) return a.nameZh.localeCompare(b.nameZh, 'zh-Hans-CN');
+    if (sortKey === 'birth_desc' || sortKey === 'birth_asc') {
+      if (a.birthYear === null && b.birthYear === null) return byName.compare(a.nameZh, b.nameZh);
       if (a.birthYear === null) return 1;
       if (b.birthYear === null) return -1;
-      return (b.birthYear - a.birthYear) || b.birthDate.localeCompare(a.birthDate) || a.nameZh.localeCompare(b.nameZh, 'zh-Hans-CN');
-    }
-    if (sortKey === 'birth_asc') {
-      if (a.birthYear === null && b.birthYear === null) return a.nameZh.localeCompare(b.nameZh, 'zh-Hans-CN');
-      if (a.birthYear === null) return 1;
-      if (b.birthYear === null) return -1;
-      return (a.birthYear - b.birthYear) || a.birthDate.localeCompare(b.birthDate) || a.nameZh.localeCompare(b.nameZh, 'zh-Hans-CN');
-    }
-    if (sortKey === 'status') {
-      const diff = STATUS_META[a.statusKey].order - STATUS_META[b.statusKey].order;
-      if (diff !== 0) return diff;
+      const byDate = a.birthYear - b.birthYear || a.birthDate.localeCompare(b.birthDate);
+      return (sortKey === 'birth_desc' ? -byDate : byDate) || byName.compare(a.nameZh, b.nameZh);
     }
     // 默认排序：已核实优先 -> 核心信息完整度降序 -> 中文姓名稳定排序
     const statusDiff = STATUS_META[a.statusKey].order - STATUS_META[b.statusKey].order;
@@ -408,6 +381,8 @@
     clearTimeout(state.debounceTimer);
     const f = state.filters;
     const qNorm = normText(f.q);
+    const compact = qNorm.replace(/\s/g, '');
+    const pinyin = qNorm && M.pinyinQueryKey(qNorm);
     const matched = [];
 
     for (const item of state.indexed) {
@@ -434,7 +409,7 @@
       }
 
       if (qNorm) {
-        const hit = scoreEntry(item, qNorm);
+        const hit = scoreEntry(item, qNorm, compact, pinyin);
         if (!hit) continue;
         matched.push({...item, _score: hit.score, _matchedAlias: hit.matchedAlias});
       } else {

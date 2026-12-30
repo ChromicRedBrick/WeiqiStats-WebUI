@@ -483,12 +483,14 @@
   }
   function scopedRounds(data) {
     if (!data) return [];
-    const hasPrelim = data.rounds.some(round => M.isPrelimRound(round));
+    const ties = new Set((data.team_competition?.ties || []).map(t => t.round_id));
+    const rounds = data.rounds.filter(r => !M.isHistoricalEmptyRound(r) || ties.has(r.id));
+    const hasPrelim = rounds.some(round => M.isPrelimRound(round));
     const scope = window.GoViewerScope?.current || 'main';
-    if (hasPrelim && scope === 'prelim') return data.rounds.filter(r => M.isPrelimRound(r));
+    if (hasPrelim && scope === 'prelim') return rounds.filter(r => M.isPrelimRound(r));
     if (scope === 'unclassified') return M.roundsForView(data).unclassifiedRounds;
-    if (scope === 'main') return data.rounds.filter(r => !M.isPrelimRound(r) && (M.isTeamCompetition(data) || !M.isUnclassifiedRound(r)));
-    return data.rounds;
+    if (scope === 'main') return rounds.filter(r => !M.isPrelimRound(r) && (M.isTeamCompetition(data) || !M.isUnclassifiedRound(r)));
+    return rounds;
   }
   function populateRounds() {
     const edition = $('tableEdition').value;

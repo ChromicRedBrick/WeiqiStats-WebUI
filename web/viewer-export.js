@@ -823,7 +823,7 @@
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
       // Layout containers can be as tall as the viewport; crop to painted bracket content.
-      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-final-games .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider')]
+      const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-final-games .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider, .ryusei-ladder-groups')]
         .filter(el => getComputedStyle(el).display !== 'none')
         .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
       const overview = canvas.querySelector('.prelim-overview, .prelim-summary-grid');
@@ -926,6 +926,13 @@
         header.innerHTML = `<h1 style="font-size:${titleSize};line-height:1.35;letter-spacing:-0.01em;margin:0 0 8px;color:${text}">${escape(context.title)}</h1>
         ${metaLines}`;
         const h1 = header.querySelector('h1');
+        if (h1 && context.unofficialEdition) {
+          const badge = document.createElement('span');
+          badge.textContent = '非正式';
+          badge.className = 'unofficial-badge edition-unofficial-badge';
+          Object.assign(badge.style, {display: 'inline-block', marginInlineStart: '0.6em', padding: '0.1em 0.45em', borderRadius: '4px', background: badgeBg, color: textSecondary, fontSize: '0.55em', fontWeight: '500', verticalAlign: 'middle', whiteSpace: 'nowrap'});
+          h1.append(badge);
+        }
         if (h1) {
           Object.assign(h1.style, {
             fontFamily: titleFont,

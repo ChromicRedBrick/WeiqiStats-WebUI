@@ -3,7 +3,7 @@
  * - local-lazy（本地 HTTP）：读取 /api/page-data/* 按需加载届次与表格检索；
  * - public：请求 /api/v1/*，按届次、轮次、检索、棋手、棋谱按需读取。
  *
- * 目录索引来自 data/tournaments_index.js；届次数据按需读取并以
+ * 目录与届次数据按需读取，以
  * window.ALL_TOURNAMENTS_DATA 作为“已载入届次缓存”（不再是整库快照）。
  * 约定：所有方法返回 Promise；失败抛出带可读消息的 Error；同一届次的并发请求
  * 合并为一次；赛事缓存上限 10 届或 30 MiB（先到者为准）；数据版本变化时派发
@@ -28,10 +28,8 @@
     editionBytes: 0,
     catalogPages: new Map(),
     catalogCache: new Map(),
-    cachedTournamentEditions: new Map(),
     cachedOptions: null,
     optionsPromise: null,
-    catalogMeta: null,
     bootstrapPromise: null,
     compactBootstrapPromise: null,
     queryCache: new Map(),
@@ -39,29 +37,32 @@
     queryEpoch: 0,
   };
 
-  function rememberQuery(key, payload) {
-    if (state.queryCache.has(key)) state.queryCache.delete(key);
-    state.queryCache.set(key, payload);
-    while (state.queryCache.size > MAX_QUERY_CACHE) {
-      const oldest = state.queryCache.keys().next().value;
-      state.queryCache.delete(oldest);
+  function rememberQuery(cache, key, payload) {
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, payload);
+    while (cache.size > MAX_QUERY_CACHE) {
+      const oldest = cache.keys().next().value;
+      cache.delete(oldest);
     }
     return payload;
   }
 
-  function cachedQuery(key, loader, options) {
-    if (!(options && options.fresh) && state.queryCache.has(key)) {
-      const hit = state.queryCache.get(key);
-      state.queryCache.delete(key);
-      state.queryCache.set(key, hit);
+  function cachedQuery(key, loader, options, cache = state.queryCache) {
+    if (!(options && options.fresh) && cache.has(key)) {
+      const hit = cache.get(key);
+      cache.delete(key);
+      cache.set(key, hit);
       return Promise.resolve(hit);
     }
     // Do not share requests that one caller can cancel, or forced refreshes.
     const share = !(options?.fresh || options?.signal || options?.controller);
     if (share && state.queryInflight.has(key)) return state.queryInflight.get(key);
+    if (options?.fresh) state.queryInflight.delete(key);
     const epoch = state.queryEpoch;
     const task = loader().then(payload => {
-      if (epoch === state.queryEpoch) rememberQuery(key, payload);
+      if (epoch === state.queryEpoch && (!share || state.queryInflight.get(key) === task)) {
+        rememberQuery(cache, key, payload);
+      }
       return payload;
     });
     if (share) {
@@ -81,7 +82,6 @@
   function invalidateCatalog() {
     state.catalogPages.clear();
     state.catalogCache.clear();
-    state.cachedTournamentEditions.clear();
     state.cachedOptions = null;
     state.optionsPromise = null;
     state.bootstrapPromise = null;
@@ -159,6 +159,10 @@
       if (error && error.name === 'AbortError') throw error;
       throw new Error('无法连接公开资料服务，请稍后重试。');
     }
+    return readPayload(response);
+  }
+
+  async function readPayload(response) {
     let payload = null;
     try { payload = await response.json(); } catch (_) { payload = null; }
     if (!response.ok) {
@@ -330,8 +334,7 @@
   }
 
   // ---------------------------------------------------------------- local
-  // 目录索引随页面加载（data/tournaments_index.js），按页切片即可；届次数据
-  // 一律按需读取，本地模式没有整库内存快照。
+  // 仅对本页已接触的届次索引切片。
   const local = {
     catalogPage(page, size) {
       const index = root.TOURNAMENTS_INDEX || [];
@@ -500,88 +503,6 @@
       if (matrix && seen.size !== first.page.total) throw new Error('生涯目录数量不一致');
       return first;
     },
-    ensureEdition(id) {
-      if (!id) return Promise.resolve(null);
-      const cached = state.editions.get(id);
-      if (cached) {
-        state.editions.delete(id);                   // LRU：最近使用移到队尾
-        state.editions.set(id, cached);
-        return Promise.resolve(cached.data);
-      }
-      if (state.inflight.has(id)) return state.inflight.get(id);
-      const task = fetchEdition(id).then(data => {
-        state.inflight.delete(id);
-        if (data) rememberEdition(id, data);
-        return data;
-      }, error => {
-        state.inflight.delete(id);
-        throw error;
-      });
-      state.inflight.set(id, task);
-      return task;
-    },
-    annualYears(options) {
-      return cachedQuery('annual:years', () => request('/annual/years', {}, options), options);
-    },
-    search(params, options) { return request('/matches', params, options); },
-    searchCatalog(q, limit) { return this.catalogSearch(q, limit); },
-    async catalogFeatured(opts) {
-      const o = opts || {};
-      const params = o.custom ? {custom: '1', ids: (o.ids || []).join(',')} : {};
-      const key = 'featured:' + (params.custom ? params.ids : 'default');
-      if (!o.fresh && state.catalogCache.has(key)) return state.catalogCache.get(key);
-      const payload = await request('/catalog/featured', params, o);
-      state.catalogCache.set(key, payload);
-      return payload;
-    },
-    async catalogTournaments(params, options) {
-      const p = {};
-      for (const [k, v] of Object.entries(params || {})) {
-        if (v === undefined || v === null || v === '' || (k !== 'q' && v === 'all')) continue;
-        p[k] = v;
-      }
-      const key = 'tournaments:' + query(p);
-      if (!(options && options.fresh) && state.catalogCache.has(key)) return state.catalogCache.get(key);
-      const payload = await request('/catalog/tournaments', p, options);
-      state.catalogCache.set(key, payload);
-      return payload;
-    },
-    async tournamentEditions(tournamentId, params, options) {
-      if (!tournamentId) return {tournament: null, items: [], total: 0};
-      const p = {};
-      for (const [k, v] of Object.entries(params || {})) {
-        if (v === undefined || v === null || v === '' || v === 'all') continue;
-        p[k] = v;
-      }
-      const key = 'ted:' + tournamentId + ':' + query(p);
-      if (!(options && options.fresh) && state.catalogCache.has(key)) return state.catalogCache.get(key);
-      const payload = await request('/catalog/tournaments/' + encodeURIComponent(tournamentId) + '/editions', p, options);
-      state.catalogCache.set(key, payload);
-      if (!p.year_from && !p.year_to && !p.form && (!p.sort || p.sort === 'desc')) {
-        state.cachedTournamentEditions.set(tournamentId, payload);
-      }
-      return payload;
-    },
-    catalogSearch(q, limit, options) {
-      const term = String(q || '').trim().slice(0, 60);
-      if (!term) return Promise.resolve({items: [], editions: [], tournaments: []});
-      const params = {q: term, limit: limit || 8};
-      return cachedQuery('catalog:search:' + query(params),
-        () => request('/catalog/search', params, options), options);
-    },
-    catalogOptions() {
-      if (state.cachedOptions) return Promise.resolve(state.cachedOptions);
-      if (!state.optionsPromise) {
-        state.optionsPromise = request('/catalog/options', {}).then(payload => {
-          state.cachedOptions = payload;
-          return payload;
-        }, error => {
-          state.optionsPromise = null;
-          throw error;
-        });
-      }
-      return state.optionsPromise;
-    },
     player(id, params, options) {
       return cachedQuery('player:' + id + query(params),
         () => request('/players/' + encodeURIComponent(id), params, options), options);
@@ -627,17 +548,7 @@
       if (error && error.name === 'AbortError') throw error;
       throw new Error('无法连接资料服务，请稍后重试。');
     }
-    let payload = null;
-    try { payload = await response.json(); } catch (_) { payload = null; }
-    if (!response.ok) {
-      const message = payload && payload.error ? payload.error : 'HTTP ' + response.status;
-      const failure = new Error(message);
-      failure.status = response.status;
-      failure.code = payload?.code;
-      throw failure;
-    }
-    noteVersion(payload);
-    return payload;
+    return readPayload(response);
   }
 
   const localLazy = {
@@ -653,92 +564,6 @@
         });
       }
       return state[slot];
-    },
-    ensureEdition(id) {
-      if (!id) return Promise.resolve(null);
-      const cached = state.editions.get(id);
-      if (cached) {
-        state.editions.delete(id);
-        state.editions.set(id, cached);
-        if (root.ALL_TOURNAMENTS_DATA) root.ALL_TOURNAMENTS_DATA[id] = cached.data;
-        return Promise.resolve(cached.data);
-      }
-      if (root.ALL_TOURNAMENTS_DATA && root.ALL_TOURNAMENTS_DATA[id]) {
-        const existing = root.ALL_TOURNAMENTS_DATA[id];
-        rememberEdition(id, existing);
-        return Promise.resolve(existing);
-      }
-      if (state.inflight.has(id)) return state.inflight.get(id);
-      const task = requestPageData('/editions/' + encodeURIComponent(id), {}).then(data => {
-        state.inflight.delete(id);
-        if (data) rememberEdition(id, data);
-        return data;
-      }, error => {
-        state.inflight.delete(id);
-        throw error;
-      });
-      state.inflight.set(id, task);
-      return task;
-    },
-    annualYears(options) {
-      return cachedQuery('annual:years', () => requestPageData('/annual/years', {}, options), options);
-    },
-    search(params, options) { return requestPageData('/matches', params, options); },
-    searchCatalog(q, limit) { return this.catalogSearch(q, limit); },
-    async catalogFeatured(opts) {
-      const o = opts || {};
-      const params = o.custom ? {custom: '1', ids: (o.ids || []).join(',')} : {};
-      const key = 'featured:' + (params.custom ? params.ids : 'default');
-      if (!o.fresh && state.catalogCache.has(key)) return state.catalogCache.get(key);
-      const payload = await requestPageData('/catalog/featured', params, o);
-      state.catalogCache.set(key, payload);
-      return payload;
-    },
-    async catalogTournaments(params, options) {
-      const p = {};
-      for (const [k, v] of Object.entries(params || {})) {
-        if (v === undefined || v === null || v === '' || (k !== 'q' && v === 'all')) continue;
-        p[k] = v;
-      }
-      const key = 'tournaments:' + query(p);
-      if (!(options && options.fresh) && state.catalogCache.has(key)) return state.catalogCache.get(key);
-      const payload = await requestPageData('/catalog/tournaments', p, options);
-      state.catalogCache.set(key, payload);
-      return payload;
-    },
-    async tournamentEditions(tournamentId, params, options) {
-      if (!tournamentId) return {tournament: null, items: [], total: 0};
-      const p = {};
-      for (const [k, v] of Object.entries(params || {})) {
-        if (v === undefined || v === null || v === '' || v === 'all') continue;
-        p[k] = v;
-      }
-      const key = 'ted:' + tournamentId + ':' + query(p);
-      if (!(options && options.fresh) && state.catalogCache.has(key)) return state.catalogCache.get(key);
-      const payload = await requestPageData('/catalog/tournaments/' + encodeURIComponent(tournamentId) + '/editions', p, options);
-      state.catalogCache.set(key, payload);
-      if (!p.year_from && !p.year_to && !p.form && (!p.sort || p.sort === 'desc')) {
-        state.cachedTournamentEditions.set(tournamentId, payload);
-      }
-      return payload;
-    },
-    catalogSearch(q, limit, options) {
-      const term = String(q || '').trim().slice(0, 60);
-      if (!term) return Promise.resolve({items: [], editions: [], tournaments: []});
-      return requestPageData('/catalog/search', {q: term, limit: limit || 8}, options);
-    },
-    catalogOptions() {
-      if (state.cachedOptions) return Promise.resolve(state.cachedOptions);
-      if (!state.optionsPromise) {
-        state.optionsPromise = requestPageData('/catalog/options', {}).then(payload => {
-          state.cachedOptions = payload;
-          return payload;
-        }, error => {
-          state.optionsPromise = null;
-          throw error;
-        });
-      }
-      return state.optionsPromise;
     },
     playerCareer(id, includeCatalog) { return requestPageData('/player-career', {id, catalog: includeCatalog ? '1' : undefined}); },
     player(id, params, options) {
@@ -771,6 +596,72 @@
     stats() { return this.bootstrap({compact: true}).then(payload => payload.stats || null); },
   };
 
+  const requestData = PUBLIC ? request : requestPageData;
+
+  function ensureEdition(id) {
+    if (!id) return Promise.resolve(null);
+    const cached = state.editions.get(id);
+    if (cached) {
+      state.editions.delete(id);
+      state.editions.set(id, cached);
+      if (!PUBLIC && root.ALL_TOURNAMENTS_DATA) root.ALL_TOURNAMENTS_DATA[id] = cached.data;
+      return Promise.resolve(cached.data);
+    }
+    const existing = !PUBLIC && root.ALL_TOURNAMENTS_DATA?.[id];
+    if (existing) {
+      rememberEdition(id, existing);
+      return Promise.resolve(existing);
+    }
+    if (state.inflight.has(id)) return state.inflight.get(id);
+    const load = PUBLIC ? fetchEdition(id) : requestPageData('/editions/' + encodeURIComponent(id), {});
+    const task = load.then(data => {
+      if (data && state.inflight.get(id) === task) rememberEdition(id, data);
+      return data;
+    }).finally(() => {
+      if (state.inflight.get(id) === task) state.inflight.delete(id);
+    });
+    state.inflight.set(id, task);
+    return task;
+  }
+
+  function catalogRequest(path, params, options) {
+    return cachedQuery(path + query(params), () => requestData(path, params, options),
+      options, state.catalogCache);
+  }
+
+  function catalogParams(params, keepQuery = false) {
+    const result = {};
+    for (const key of Object.keys(params || {}).sort()) {
+      const value = params[key];
+      if (value == null || value === '' || (value === 'all' && !(keepQuery && key === 'q'))) continue;
+      result[key] = value;
+    }
+    return result;
+  }
+
+  const editionsPath = tid => '/catalog/tournaments/' + encodeURIComponent(tid) + '/editions';
+  function catalogSearch(q, limit, options) {
+    const term = String(q || '').trim().slice(0, 60);
+    if (!term) return Promise.resolve({items: [], editions: [], tournaments: []});
+    const params = {q: term, limit: limit || 8};
+    return PUBLIC ? catalogRequest('/catalog/search', params, options)
+      : requestPageData('/catalog/search', params, options);
+  }
+
+  function catalogOptions() {
+    if (state.cachedOptions) return Promise.resolve(state.cachedOptions);
+    if (!state.optionsPromise) {
+      const task = requestData('/catalog/options', {}).then(payload => {
+        if (state.optionsPromise === task) state.cachedOptions = payload;
+        return payload;
+      }).finally(() => {
+        if (state.optionsPromise === task) state.optionsPromise = null;
+      });
+      state.optionsPromise = task;
+    }
+    return state.optionsPromise;
+  }
+
   const backend = MODE === 'public' ? remote : localLazy;
 
   root.GoStatsDataClient = {
@@ -788,21 +679,32 @@
     invalidateCatalog,
     bootstrap: options => backend.bootstrap ? backend.bootstrap(options) : Promise.resolve(null),
     playerCareer: (id, includeCatalog) => backend.playerCareer ? backend.playerCareer(id, includeCatalog) : Promise.resolve(null),
-    edition: id => backend.edition ? backend.edition(id) : backend.ensureEdition(id),
-    ensureEdition: id => backend.ensureEdition ? backend.ensureEdition(id) : backend.edition(id),
+    edition: ensureEdition,
+    ensureEdition,
     catalogPage: (page, size) => backend.catalogPage(page, size),
     catalogAllPages: (size, onPage, matrix = false, options) => backend.catalogAllPages
       ? backend.catalogAllPages(size, onPage, matrix, options) : Promise.resolve(),
-    catalogFeatured: opts => backend.catalogFeatured(opts),
-    catalogTournaments: (params, options) => backend.catalogTournaments(params, options),
-    tournamentEditions: (tid, params, options) => backend.tournamentEditions(tid, params, options),
-    catalogSearch: (q, limit, options) => backend.catalogSearch(q, limit, options),
-    catalogOptions: () => backend.catalogOptions(),
-    getCachedTournamentEditions: tid => (state.cachedTournamentEditions.get(tid) || {}).items || null,
-    getCachedOptions: () => (state.cachedOptions || {}).tournaments || null,
-    annualYears: options => backend.annualYears(options),
-    search: (params, options) => backend.search(params, options),
-    searchCatalog: (q, limit) => backend.searchCatalog(q, limit),
+    catalogFeatured(options = {}) {
+      const params = options?.custom ? {custom: '1', ids: (options.ids || []).join(',')} : {};
+      return catalogRequest('/catalog/featured', params, options);
+    },
+    catalogTournaments(params, options) {
+      return catalogRequest('/catalog/tournaments', catalogParams(params, true), options);
+    },
+    tournamentEditions(tid, params, options) {
+      if (!tid) return Promise.resolve({tournament: null, items: [], total: 0});
+      const filters = catalogParams(params);
+      // The sidebar's descending order is the API default.
+      if (filters.sort === 'desc') delete filters.sort;
+      return catalogRequest(editionsPath(tid), filters, options);
+    },
+    catalogSearch,
+    searchCatalog: catalogSearch,
+    catalogOptions,
+    getCachedTournamentEditions: tid => state.catalogCache.get(editionsPath(tid))?.items || null,
+    getCachedOptions: () => state.cachedOptions?.tournaments || null,
+    annualYears: options => cachedQuery('annual:years', () => requestData('/annual/years', {}, options), options),
+    search: (params, options) => requestData('/matches', params, options),
     player: (id, params, options) => backend.player(id, params, options),
     playerSummary: (id, options) => backend.playerSummary ? backend.playerSummary(id, options) : Promise.resolve(null),
     playerGames: (id, filters, options) => backend.playerGames(id, filters, options),
@@ -849,7 +751,7 @@
     ratingArchive: (params, options) => backend.ratingArchive(params, options),
     prefetchPlayer(id) {
       if (!id) return;
-      Promise.resolve(this.player(id, {page_size: 1})).catch(() => {});
+      Promise.resolve(this.player(id, {profile_only: 1})).catch(() => {});
       Promise.resolve(this.playerSummary(id)).catch(() => {});
     },
     monthlyRanking: params => backend.monthlyRanking(params),

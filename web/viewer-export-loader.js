@@ -2,20 +2,6 @@
 (() => {
   const button = document.getElementById('btnExportBracket');
   if (!button) return;
-  function load(src) {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = window.GoViewerUI.assetUrl(src);
-      script.async = false;
-      script.onload = resolve;
-      script.onerror = () => {
-        script.remove();
-        reject(new Error(src));
-      };
-      document.body.appendChild(script);
-    });
-  }
-
   let loading = false;
   button.addEventListener('click', async () => {
     if (loading) return;
@@ -23,9 +9,10 @@
       loading = true;
       button.setAttribute('aria-busy', 'true');
       try {
-        if (!window.GoViewerExportStyle) await load('viewer-export-style.js');
-        if (!window.GoViewerExportWatermark) await load('viewer-export-watermark.js');
-        await load('viewer-export.js');
+        const scripts = [];
+        if (!window.GoViewerExportStyle) scripts.push('viewer-export-style.js');
+        if (!window.GoViewerExportWatermark) scripts.push('viewer-export-watermark.js');
+        await window.GoViewerUI.loadScripts([...scripts, 'viewer-export.js']);
         if (!window.GoViewerOpenExport) throw new Error('export');
       } catch {
         window.alert('导出组件加载失败，请重试。');

@@ -1,7 +1,7 @@
 /* Read-only career matrix. Never backfill results or infer absence from missing records. */
 (function (root) {
   'use strict';
-  const M = typeof module !== 'undefined' && module.exports ? require('./viewer-model.js') : root.GoViewerModel;
+  const M = typeof module !== 'undefined' && module.exports ? require('./viewer-model-core.js') : root.GoViewerModel;
   const TEAM_IDS = new Set(['nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'jinlongcheng_team']);
   const COUNTRY_LABELS = {CHN: '中国', KOR: '韩国', JPN: '日本', TWN: '中国台湾'};
   const COUNTRY_ORDER = ['CHN', 'KOR', 'JPN', 'TWN'];

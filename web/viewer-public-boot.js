@@ -111,6 +111,8 @@
       rules: edition.rules,
       komi: edition.komi,
       time_limit: edition.time_limit,
+      format_summary: edition.format_summary,
+      rule_notes: edition.rule_notes,
       notes: edition.notes,
       category: tournament.category,
       status: tournament.status,
@@ -151,24 +153,29 @@
     }
   }
 
+  // A direct link can draw the bracket while catalog summaries are building.
+  // Keep the normal boot promise for the home page and missing editions.
+  function loadRequestedEdition() {
+    const id = requestedEditionFromUrl();
+    if (!id) return null;
+    return client.ensureEdition(id).then(data => {
+      if (data) mergeIndex([indexItemFromEdition(data)]);
+      return data;
+    }).catch(() => null);
+  }
+
   async function startPublic() {
     try {
-      const requestedEd = requestedEditionFromUrl();
-      const [version, featured, requestedData] = await Promise.all([
+      boot.editionReady = loadRequestedEdition();
+      const [version, featured] = await Promise.all([
         client.version(),
         client.catalogFeatured(readFeaturedPreference()),
-        requestedEd ? client.ensureEdition(requestedEd).catch(() => null) : Promise.resolve(null),
       ]);
       boot.version = version;
       boot.stats = version.records || null;
       boot.featured = featured || null;
       boot.defaultEdition = (featured && featured.default_edition) || null;
       if (boot.defaultEdition) mergeIndex([boot.defaultEdition]);
-      if (requestedData) mergeIndex([indexItemFromEdition(requestedData)]);
-      const activeTid = requestedData?.tournament?.id;
-      if (activeTid) {
-        client.tournamentEditions(activeTid).catch(() => null);
-      }
     } catch (error) {
       boot.error = error;
       root.dispatchEvent(new CustomEvent('go-stats:boot-error', {detail: {error}}));
@@ -179,16 +186,12 @@
   async function startLocalLazy() {
     if (root.location && root.location.protocol === 'file:') return;
     try {
-      const requestedEd = requestedEditionFromUrl();
       const isPlayerPage = /\/player\.html$/i.test((root.location && root.location.pathname) || '');
-      const tasks = [
+      if (!isPlayerPage) boot.editionReady = loadRequestedEdition();
+      const [payload, featured] = await Promise.all([
         client.bootstrap({compact: true}),
         client.catalogFeatured(readFeaturedPreference()).catch(() => null),
-      ];
-      if (!isPlayerPage && requestedEd) {
-        tasks.push(client.ensureEdition(requestedEd).catch(() => null));
-      }
-      const [payload, featured, requestedData] = await Promise.all(tasks);
+      ]);
       if (payload) {
         boot.hasLocalIndex = true;
         boot.stats = payload.stats || null;
@@ -196,7 +199,6 @@
         boot.defaultEdition = payload.defaultEdition || (featured && featured.default_edition) || null;
         boot.featured = featured || null;
         if (boot.defaultEdition) mergeIndex([boot.defaultEdition]);
-        if (requestedData) mergeIndex([indexItemFromEdition(requestedData)]);
         if (Array.isArray(payload.championsRanking)) {
           root.CHAMPIONS_RANKING.splice(0, root.CHAMPIONS_RANKING.length, ...payload.championsRanking);
         }
@@ -207,10 +209,6 @@
           Object.assign(root.PLAYER_ID_ALIASES, payload.playerAliases.ids || {});
           Object.assign(root.PLAYER_NAME_ALIASES, payload.playerAliases.names || {});
         }
-      }
-      const targetTid = requestedData?.tournament?.id;
-      if (!isPlayerPage && targetTid) {
-        client.tournamentEditions(targetTid).catch(() => null);
       }
       root.dispatchEvent(new CustomEvent('go-stats:bootstrap-ready', {detail: payload || {}}));
     } catch (error) {
@@ -242,6 +240,8 @@
 
   if (mode === 'public') boot.ready = startPublic();
   else boot.ready = startLocalLazy();
+  // A failed catalog already emits boot-error. An available edition remains usable.
+  if (boot.editionReady) boot.ready.catch(() => {});
 
   root.GoStatsBoot = boot;
 })(window);

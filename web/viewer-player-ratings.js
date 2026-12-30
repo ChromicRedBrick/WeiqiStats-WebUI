@@ -29,33 +29,13 @@
 
   const instances = new WeakMap();
   let uidCounter = 0;
-  let chartScriptPromise = null;
 
-  function ensureChartScript() {
-    if (window.GoViewerRatingsChart && typeof window.GoViewerRatingsChart.create === 'function') {
-      return Promise.resolve(window.GoViewerRatingsChart);
+  async function ensureChartScript() {
+    if (!window.GoViewerRatingsChart?.create) {
+      await window.GoViewerUI.loadScripts(['viewer-ratings-chart.js']);
     }
-    if (chartScriptPromise) return chartScriptPromise;
-    chartScriptPromise = new Promise((resolve, reject) => {
-      const src = window.GoViewerUI.assetUrl('viewer-ratings-chart.js');
-      const existing = [...document.scripts].find(script => script.src === src);
-      if (existing) {
-        existing.addEventListener('load', () => resolve(window.GoViewerRatingsChart), {once: true});
-        existing.addEventListener('error', () => reject(new Error('图表组件加载失败')), {once: true});
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = src;
-      script.async = true;
-      script.onload = () => resolve(window.GoViewerRatingsChart);
-      script.onerror = () => {
-        script.remove();
-        chartScriptPromise = null;
-        reject(new Error('图表组件加载失败'));
-      };
-      document.body.appendChild(script);
-    });
-    return chartScriptPromise;
+    if (!window.GoViewerRatingsChart?.create) throw new Error('图表组件加载失败');
+    return window.GoViewerRatingsChart;
   }
 
   const esc = value => String(value === null || value === undefined ? '' : value)

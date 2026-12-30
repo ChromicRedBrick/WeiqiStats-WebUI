@@ -4394,7 +4394,7 @@ body[data-view-mode] .round-col.team-results.nongshim-results {
   min-width: min(82rem, calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 3.5rem));
   max-width: calc(100vw - var(--sidebar-offset, var(--sidebar-width)) - 3.5rem);
 }
-.nongshim-bracket {
+:is(.nongshim-bracket, .ryusei-ladder-groups) {
   --nongshim-th-bg: var(--bg-tertiary);
   --nongshim-empty-bg: var(--bg-primary);
   --nongshim-alt-bg: color-mix(in srgb, var(--bg-tertiary) 55%, var(--surface-card));
@@ -9313,6 +9313,15 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
   flex-direction: column;
 }
 
+/* Reserve space for offscreen rounds. The last row has no separator. */
+@media screen {
+  body:not(.export-capture) .main-list-matches.defer-round-layout {
+    --match-height: calc(1.5rem + 2 * var(--space-1-5) + 1px);
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--match-rows) * var(--match-height) - 1px);
+  }
+}
+
 .prelim-match,
 .main-list-match {
   display: grid;
@@ -9446,6 +9455,10 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
   }
   .prelim-match-date,
   .main-list-match-date { grid-column: 1 / -1; }
+  body:not(.export-capture) .main-list-matches.defer-round-layout {
+    /* The date occupies its own line above the players on narrow screens. */
+    --match-height: calc(1.5rem + 2 * var(--space-2) + var(--space-1) + var(--text-2xs) * var(--leading-normal) + 1px);
+  }
   .prelim-view,
   .main-list-view {
     width: 100%;
@@ -10560,6 +10573,12 @@ html.standalone-document body { height: auto; min-height: 100dvh; overflow: visi
 .gsl-col-r3 {
   justify-content: center;
 }
+
+/* Three-player groups keep the direct winner route above the second game. */
+.gsl-card--three-player .gsl-bracket-cols { grid-template-rows: repeat(2, auto); }
+.gsl-card--three-player .gsl-col-r1 { grid-area: 1 / 1; }
+.gsl-card--three-player .gsl-col-r2 { grid-area: 2 / 2; }
+.gsl-card--three-player .gsl-col-r3 { grid-area: 1 / 3 / 3 / 4; }
 
 .gsl-match {
   display: flex;
@@ -12847,4 +12866,31 @@ body:has(dialog[open], .modal-overlay.open, .ratings-fullscreen-modal.open, .hea
   line-height: 1.6;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+#bannerTitle .edition-unofficial-badge { flex: none; align-self: center; margin-inline-start: .35em; font-family: var(--font-body); font-weight: 500; }
+
+#canvas[data-ryusei-ladders="true"] { flex-direction: column; align-items: flex-start; gap: 2rem; }
+.ryusei-ladder-groups { width: 72rem; max-width: none; color: var(--text-main); }
+.ryusei-ladder-title { margin: 0 0 .65rem; font-size: var(--text-lg); }
+.ryusei-ladder-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .9rem; }
+.ryusei-ladder-panel { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); overflow: hidden; padding: .7rem; }
+.ryusei-ladder-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: .5rem; }
+.ryusei-ladder-head h4 { margin: 0; font-size: var(--text-lg); }
+.ryusei-ladder-head > span { color: var(--text-muted); font-size: var(--text-sm); }
+.ryusei-qualifiers { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:.45rem; margin: 0 0 .5rem; }
+.ryusei-qualifier { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.3rem; padding:.35rem .25rem; background:var(--award-soft); border:1px solid var(--award-border); border-radius:var(--radius-md); text-align:center; }
+.ryusei-qualifier strong { font-size:var(--text-md); }
+.ryusei-qualifier small { font-size:var(--text-xs); color:var(--award); }
+/* The group table uses the same merged winner cells and streak badges as every relay. */
+.ryusei-ladder-panel .nongshim-streak-table { width:100%; }
+.ryusei-ladder-panel .nongshim-streak-table :is(th,td) { padding:.4rem .5rem; }
+.ryusei-ladder-panel .nongshim-result-btn { white-space:normal; }
+body[data-spoiler="hidden"] .ryusei-qualifiers { visibility:hidden; }
+body[data-spoiler="hidden"] .ryusei-ladder-panel .nongshim-streak-table tbody { filter:blur(7px); pointer-events:none; }
+#canvas[data-ryusei-ladders="true"] .ryusei-playoff { align-self:center; }
+
+.mobile-edition-unofficial-badge { display: none; }
+@media (max-width: 760px) {
+  body:not(.mobile-edition-info-open):not(.edit-mode):not([data-table-query="global"]) .mobile-edition-unofficial-badge:not([hidden]) { display: inline-block; flex: none; }
 }

@@ -392,6 +392,12 @@ body[data-spoiler="hidden"]:not([data-content-view="table"]) .spoiler-opening:no
   .asian-games-qualifiers { grid-template-columns:minmax(0,1fr); }
 }
 
+/* Pair placement routes stay horizontally connected on small screens. */
+.asian-games-pair-scroll { min-width:0; max-width:100%; overflow-x:auto; }
+@media (max-width: 760px) {
+  .asian-games-pair-draw { min-width:calc(var(--asian-cols,3) * 15rem); grid-template-columns:repeat(var(--asian-cols,3),minmax(0,1fr)); column-gap:1.65rem; }
+  .asian-games-pair-draw .asian-games-connections { display:block; }
+}
 .asian-games-table-scroll { overflow-x:auto; margin:0.55rem 0 0.85rem; }
 .asian-games-table { width:100%; border-collapse:collapse; font-size:var(--text-base); line-height:1.5; text-align:left; }
 .asian-games-table caption { text-align:left; font-weight:700; padding:0.4rem 0; }

@@ -1,4 +1,4 @@
-/* 四人分组双败（GSL）迷你卡片渲染、卡内短连线与跨段棋手高亮。
+/* 分组晋级（四人GSL及三人晋级赛）迷你卡片渲染、卡内短连线与跨段棋手高亮。
  * 只基于已录入的对局胜负关系渲染展示副本，不推测或修改原始赛果。 */
 (function (root) {
   'use strict';
@@ -75,11 +75,10 @@
       const won = Boolean(winId && p?.id && p.id === winId);
       const lost = Boolean(winId && p?.id && !won);
       const color = stoneColor(game, p);
-      const winBadgeHtml = won
-        ? (advQual && advQual.player?.id === p.id
-          ? `<span class="gsl-adv-tag" title="${esc(advQual.tag)} 晋级">${advQual.seed === 1 ? '①' : '②'}</span>`
-          : '<span class="gsl-win-tag" aria-label="胜">胜</span>')
-        : '';
+      const qual = (Array.isArray(advQual) ? advQual : [advQual]).find(q => q?.player?.id === p.id);
+      const winBadgeHtml = qual
+        ? `<span class="gsl-adv-tag" title="${esc(qual.tag)} 晋级">${qual.seed === 1 ? '①' : '②'}</span>`
+        : won ? '<span class="gsl-win-tag" aria-label="胜">胜</span>' : '';
       const metaHtml = `<span class="gsl-player-meta">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}</span>`;
       return `<div class="gsl-player-row${won ? ' is-winner' : lost ? ' is-loser' : ''}" data-player-name="${esc(p?.id ? pName : '')}" data-player-id="${esc(p?.id || '')}" role="button" tabindex="0">
         ${p?.id ? flagHtml(p, game) : ''}
@@ -103,7 +102,7 @@
       ? group.qualifiers.map(q => {
           const p = q.player;
           const pName = p?.name_zh || p?.id || '';
-          return `<button type="button" class="gsl-qual-chip" data-player-id="${esc(p?.id || '')}" data-player-name="${esc(pName)}" title="${esc(q.tag)}（${q.seed === 1 ? '胜者战出线' : '出线战晋级'}）">
+          return `<button type="button" class="gsl-qual-chip" data-player-id="${esc(p?.id || '')}" data-player-name="${esc(pName)}" title="${esc(q.tag)}（${group.format === 'three_player' ? (q.seed === 1 ? '小组第一' : '小组第二') : q.seed === 1 ? '胜者战出线' : '出线战晋级'}）">
             <span class="gsl-seed-mark">${q.seed === 1 ? '①' : '②'}</span>${p?.id ? flagHtml(p) : ''}<span class="gsl-qual-name">${esc(pName)}</span>
           </button>`;
         }).join('')
@@ -120,7 +119,8 @@
         }).join('')}</div>`
       : '';
 
-    return `<article class="gsl-card" data-group-key="${esc(group.key)}">
+    const three = group.format === 'three_player';
+    return `<article class="gsl-card${three ? ' gsl-card--three-player' : ''}" data-group-key="${esc(group.key)}">
       <header class="gsl-card-head">
         <span class="gsl-group-badge">${esc(group.label)}</span>
         <div class="gsl-qualifiers" aria-label="${esc(group.label)}出线棋手">${qualsHtml}</div>
@@ -130,14 +130,14 @@
         <div class="gsl-bracket-cols">
           <div class="gsl-col gsl-col-r1">
             ${renderMatchBox(group.first[0] || null, '首轮', 'r1a', null, flagHtml)}
-            ${renderMatchBox(group.first[1] || null, '首轮', 'r1b', null, flagHtml)}
+            ${three ? '' : renderMatchBox(group.first[1] || null, '首轮', 'r1b', null, flagHtml)}
           </div>
           <div class="gsl-col gsl-col-r2">
-            ${renderMatchBox(group.winners, '胜者战', 'win', winQual, flagHtml)}
-            ${renderMatchBox(group.losers, '败者战', 'lose', null, flagHtml)}
+            ${three ? '' : renderMatchBox(group.winners, '胜者战', 'win', winQual, flagHtml)}
+            ${renderMatchBox(group.losers, three ? '第二轮' : '败者战', 'lose', null, flagHtml)}
           </div>
           <div class="gsl-col gsl-col-r3">
-            ${renderMatchBox(group.decider, '出线战', 'decider', decQual, flagHtml)}
+            ${renderMatchBox(group.decider, three ? '小组决定战' : '出线战', 'decider', three ? group.qualifiers : decQual, flagHtml)}
           </div>
         </div>
       </div>
@@ -315,6 +315,12 @@
         appendEdge(src, dst, kind, mover?.name_zh || '', ySrcOff, yDstOff, xShift);
       };
 
+      if (card.classList.contains('gsl-card--three-player')) {
+        linkIfConsistent(r1a, lose, 'lose', false, 4, 0, 0);
+        linkIfConsistent(r1a, decider, 'win', true, -4, -5, 0);
+        linkIfConsistent(lose, decider, 'win', true, 0, 5, 0);
+        continue;
+      }
       // R1 -> Winners / Losers (separate vertical fork channels by ±2.5px so solid & dashed stay crisp)
       linkIfConsistent(r1a, win, 'win', true, -4, -6, -2.5);
       linkIfConsistent(r1b, win, 'win', true, -4, 6, -2.5);

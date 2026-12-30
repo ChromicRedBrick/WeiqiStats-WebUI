@@ -50,6 +50,15 @@
       <button type="button" class="close-btn" data-ui-dialog-close aria-label="关闭导出"><svg data-icon="x" aria-hidden="true"></svg></button>
     </div>
     <div class="modal-body">
+      <div id="playerStatsScopeOptions" hidden>
+        <label class="export-setting">统计口径
+          <select id="playerStatsScope">
+            <option value="formal">仅正式</option>
+            <option value="all">全部</option>
+            <option value="compare" selected>同时显示正式、非正式（同网页）</option>
+          </select>
+        </label>
+      </div>
       <label class="export-check" for="playerStatsCaption">
         <input type="checkbox" id="playerStatsCaption" data-opp-region-caption aria-describedby="playerStatsExportHint">
         <span>附上棋院统计图注</span>
@@ -69,7 +78,7 @@
   </dialog>
   <script defer src="viewer-data-client.js"></script>
   <script defer src="viewer-deceased.js"></script>
-  <script defer src="viewer-model.js"></script>
+  <script defer src="viewer-model-core.js"></script>
   <script defer src="viewer-flags.js"></script>
   <script src="viewer-icons.js"></script>
   <script defer src="viewer-prefs.js"></script>

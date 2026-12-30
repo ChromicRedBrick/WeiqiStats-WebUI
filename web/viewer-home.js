@@ -27,7 +27,7 @@
   };
   const loaded = new Set();
   const dependencies = [
-    'viewer-dialogs.css', 'viewer-model.js', 'viewer-flags.js',
+    'viewer-dialogs.css', 'viewer-model-core.js', 'viewer-flags.js',
     'viewer-data-client.js', 'viewer-ui.js', 'viewer-shell.js'
   ];
   function load(name) {

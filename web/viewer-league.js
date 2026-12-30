@@ -223,8 +223,13 @@
     const hasMainLeague = preliminary && M.visibleRounds(data).some(r => !M.isPrelimRound(r) && isLeagueRound(r));
     const rankingData = hasMainLeague ? {...data, league_rankings: (data.league_rankings || []).filter(row => row.stage_round_id || officialScore(row))} : data;
     const scoreGroups = new Set((rankingData.league_rankings || []).map(officialScore).filter(Boolean).map(x => x.group));
-    if (M.isTeamCompetition(data)) return {groups: [], rest: rounds, leagueRounds};
+    const teamCompetition = M.isTeamCompetition(data);
+    if (teamCompetition && !preliminary) return {groups: [], rest: rounds, leagueRounds};
+    // Team championships can select individual national representatives by round-robin.
+    // Keep real team encounters in their team renderer, even inside preliminary stages.
+    const teamRoundIds = new Set((data.team_competition?.ties || []).map(tie => tie.round_id));
     for (const round of rounds) {
+      if (teamCompetition && (teamRoundIds.has(round.id) || /团体赛|團體賽|团体对抗|團體對抗/.test(clean(round.round_name)))) {rest.push(round); continue;}
       // Source-verified two-group league (Korea Ki-in 1506), also documented
       // by viewer-model.js; its imported labels omit the word "循环".
       const inauguralFuture = data.edition?.id === 'kr_future_01' && /^本赛[｜|]?[AB]组[｜|]?第\d+局$/.test(clean(round.round_name));
