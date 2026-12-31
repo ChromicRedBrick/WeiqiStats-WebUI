@@ -607,6 +607,7 @@
         if (currentScope === 'side_event' && !(M.sourceRoundsForView(allData[edId]).sideEventRounds || []).length) currentScope = 'main';
         if (currentScope === 'unclassified' && !effectiveUnclassifiedRounds(allData[edId]).length) currentScope = 'main';
         const data = allData[edId];
+        if (currentScope === 'main' && onlyPrelimScope(data)) currentScope = 'prelim';
         const meta = indexList.find(x => x.id === edId)
           || (boot && boot.indexItemFromEdition ? boot.indexItemFromEdition(data) : {id: edId, tournament_id: data.tournament?.id});
 
@@ -1063,6 +1064,12 @@
         if (data.tournament?.id === 'jp_kisei' && rounds.every(r => /^(?:全段争霸战|帕拉马斯战)/.test(r.round_name || ''))) return '前置赛段';
         return '附设赛';
       }
+      function onlyPrelimScope(data) {
+        if (M.isTeamCompetition(data) && window.GoViewerTeam.verifiedPrelimOnlyRounds(data).length) return false;
+        const rounds = M.visibleRounds(data, {includeAdvancement:true});
+        return rounds.some(M.isPrelimRound) && !M.sourceRoundsForView(data, {includeAdvancement:true}).mainRounds.length
+          && !data.team_competition?.ties?.length && M.prelimGroups(data, {includeAdvancement:true}).length > 0;
+      }
       function updateScopeButtons(data) {
         const group = document.getElementById('scopeToggleGroup');
         if (!group) return;
@@ -1095,7 +1102,11 @@
         if (btnPrelim && M.isAsianGamesMultiEvent(data)) btnPrelim.textContent = '代表队选拔';
         else if (btnPrelim) btnPrelim.innerHTML = `预选赛${hasPrelim ? `<small> ${games}局</small>` : ''}`;
         const btnMain = document.getElementById('btnScopeMain');
-        if (btnMain) {btnMain.textContent = teamPrelimOnly ? '预选赛' : '正赛'; btnMain.classList.toggle('active', currentScope === 'main');}
+        if (btnMain) {
+          btnMain.hidden = hasPrelim && onlyPrelimScope(data);
+          btnMain.textContent = teamPrelimOnly ? '预选赛' : '正赛';
+          btnMain.classList.toggle('active', currentScope === 'main');
+        }
         btnPrelim?.classList.toggle('active', currentScope === 'prelim');
       }
 
@@ -1924,7 +1935,7 @@
               const archiveGames = ps.activeGroup.tree.archiveRounds.reduce((n, r) => n + (r.matches?.length || 0), 0);
               archiveWrap.innerHTML = `<section class="prelim-region" data-region="${esc(ps.activeGroup.region)}" data-prelim-archive="true">
                 <header class="prelim-region-head"><h3>未挂线档案记录</h3><span>${ps.activeGroup.tree.archiveRounds.length} 轮 · ${archiveGames} 局</span></header>
-                ${ps.activeGroup.tree.archiveRounds.map(round => prelimRoundBlock(round, ps.activeGroup, data)).join('')}
+                ${prelimListSections({...ps.activeGroup, rounds:ps.activeGroup.tree.archiveRounds}, data).map(prelimRoundBlock).join('')}
               </section>`;
               canvas.appendChild(archiveWrap);
               archiveWrap.querySelectorAll('[data-player-id]').forEach(el => {
@@ -3177,29 +3188,22 @@
           ${colorCell(loserColor)}
         </div>`;
       }
-      function prelimRoundBlock(round, section, data) {
-        // 综合预选组的轮名去掉“（统合）”括注，组标题已表达地区口径
-        let label = M.hideRoundParticipantCount(String(round.round_name || '').replace('（统合）', ''));
-        // 按组别分节时，节标题已给出组别，轮标题只留「第N轮／决赛」这样的后段
-        if (section && section.label) {
-          const index = label.indexOf(section.label);
-          if (index >= 0) {
-            const tail = label.slice(index + section.label.length).replace(/^[｜|]\s*/, '').trim();
-            if (tail) label = tail;
-          }
-        }
-        label = M.roundLabelForDisplay({...round, round_name: label}, data?.tournament?.id, data?.edition?.id);
-        const recorded = round.matches.filter(m => M.listedMatch(m)).length;
-        const advancement = round.matches.filter(M.isAdvancementOnly).length;
+      function prelimRoundBlock({label, rounds}) {
         return `<section class="prelim-round">
-          <header class="prelim-round-head">
-            ${publicMode
-              ? `<h4>${esc(label)}</h4>`
-              : `<h4 data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0" title="编辑赛段资料">${esc(label)}</h4>`}
-            <span class="prelim-round-meta">${esc(round.date_range || '—')} · ${recorded}局${advancement ? ' · '+advancement+'场仅确认晋级' : ''}</span>
-          </header>
-          <div class="prelim-matches">${round.matches.map(m => prelimMatchRow(m)).join('')}</div>
+          ${rounds.map((round, i) => {
+            const recorded = round.matches.filter(m => M.listedMatch(m)).length;
+            const advancement = round.matches.filter(M.isAdvancementOnly).length;
+            const edit = publicMode ? '' : ` data-object-table="rounds" data-object-id="${esc(round.id)}" role="button" tabindex="0" title="编辑赛段资料"`;
+            return `<header class="prelim-round-head">
+              ${i ? '' : `<h4${edit}>${esc(label)}</h4>`}
+              <span class="prelim-round-meta"${i ? edit : ''}>${esc(round.date_range || '—')} · ${recorded}局${advancement ? ' · '+advancement+'场仅确认晋级' : ''}</span>
+            </header>
+            <div class="prelim-matches">${round.matches.map(m => prelimMatchRow(m)).join('')}</div>`;
+          }).join('')}
         </section>`;
+      }
+      function prelimListSections(group, data) {
+        return M.prelimListSections(group, data.tournament?.id, data.edition?.id);
       }
       function renderPrelimPanel(data) {
         canvas.querySelectorAll('.round-col, .prelim-view, .main-list-view, .team-results').forEach(el => el.remove());
@@ -3211,11 +3215,15 @@
         wrap.className = 'prelim-view';
         const totalGames = groups.reduce((n, g) => n + g.games, 0);
         wrap.innerHTML = `<div class="prelim-intro">${unknown ? '未明确本赛或预选归属，或暂未接入晋级图；点击对局可查看详情与棋谱。' : '按阶段、地区与组别分组；点击对局可查看详情与棋谱。'}共 ${groups.length} 组 · ${totalGames} 局。</div>` +
-          groups.map(g => `
+          groups.map(g => {
+            const sections = prelimListSections(g, data);
+            const advancement = g.rounds.flatMap(r => r.matches || []).filter(M.isAdvancementOnly).length;
+            return `
           <section class="prelim-region" data-region="${esc(g.region)}" data-prelim-section="${esc(g.key || `${g.region}::${g.label || ''}`)}"${g.label ? ` data-group="${esc(g.label)}"` : ''}>
-            <header class="prelim-region-head"><h3>${esc(M.canonicalStageLabel(prelimGroupTitle(g), data?.tournament?.id, data?.edition?.id))}</h3><span>${g.label && !g.title ? `${esc(g.region)} · ` : ''}${g.rounds.length} 轮 · ${g.games} 局${g.rounds.flatMap(r => r.matches || []).filter(M.isAdvancementOnly).length ? ' · '+g.rounds.flatMap(r => r.matches || []).filter(M.isAdvancementOnly).length+'场仅确认晋级' : ''}</span></header>
-            ${g.rounds.map(round => prelimRoundBlock(round, g, data)).join('')}
-          </section>`).join('');
+            <header class="prelim-region-head"><h3>${esc(M.canonicalStageLabel(prelimGroupTitle(g), data?.tournament?.id, data?.edition?.id))}</h3><span>${g.label && !g.title ? `${esc(g.region)} · ` : ''}${sections.length} 轮 · ${g.games} 局${advancement ? ' · '+advancement+'场仅确认晋级' : ''}</span></header>
+            ${sections.map(prelimRoundBlock).join('')}
+          </section>`;
+          }).join('');
         canvas.appendChild(wrap);
         wrap.querySelectorAll('[data-player-id]').forEach(el => {
           el.onclick = event => { event.stopPropagation(); if (el.dataset.playerId) window.showPlayer(el.dataset.playerId); };
@@ -3286,7 +3294,7 @@
           const label=esc(M.participantDisplayName(p) || p.name_zh || p.id);
           if (!p.id) return label;
           return '<button type="button" class="asian-table-player" data-player-id="'+esc(p.id)
-            +'" data-player-name="'+esc(p.name_zh || p.id)+'">'+getFlagSvg(p,m)+label+'</button>';
+            +'" data-player-name="'+esc(p.name_zh || p.id)+'">'+getFlagSvg(p,m)+label+eventRank(p,m)+'</button>';
         };
         const status = m => {
           if (hidden) return '已隐藏';
@@ -3491,7 +3499,7 @@
                 const medal=node.stage==='gold' && node.winner && side.id ? (win?(explicitProject?'冠军':'金牌'):(explicitProject?'亚军':'银牌')) : '';
                 return '<span class="asian-games-side'+(win?' is-winner':'')+'">'
                   +(side.team?window.GoViewerFlags.teamHtml(data,side.team):side.nationality?getFlagSvg(side,node.match):'')
-                  +'<span>'+esc(side.name_zh || '—')+'</span>'
+                  +'<span>'+esc(side.name_zh || '—')+eventRank(side,node.match)+'</span>'
                   +(node.score?'<strong>'+esc(node.score[index] ?? '—')+'</strong>':'')
                   +(medal || win?'<span class="asian-games-win-label">'+(medal || '胜')+'</span>':'')+'</span>';
               };

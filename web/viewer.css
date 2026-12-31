@@ -7550,6 +7550,11 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
   flex-direction: column;
 }
 
+/* 混排时整张列表共用日期列宽，至少容纳日期和“非正式”标签。 */
+:is(.prelim-view, .main-list-view):has(.unofficial-badge) {
+  --match-date-column: minmax(max-content, calc(7.5rem * var(--bracket-scale)));
+}
+
 /* Reserve space for offscreen rounds. The last row has no separator. */
 @media screen {
   body:not(.export-capture) .main-list-matches.defer-round-layout {
@@ -7564,7 +7569,7 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
   display: grid;
   /* 日期 | 胜方 | 执色 | 胜法 | 负方 | 执色，与正赛对局行“棋手|执色|胜法”同序 */
   grid-template-columns:
-    calc(5.75rem * var(--bracket-scale))
+    var(--match-date-column, calc(5.75rem * var(--bracket-scale)))
     minmax(0, 1fr)
     calc(1.65rem * var(--bracket-scale))
     minmax(calc(4.5rem * var(--bracket-scale)), calc(6rem * var(--bracket-scale)))
@@ -7666,7 +7671,7 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
   .prelim-match,
   .main-list-match {
     grid-template-columns:
-      calc(5.5rem * var(--bracket-scale))
+      var(--match-date-column, calc(5.5rem * var(--bracket-scale)))
       minmax(0, 1fr)
       calc(1.5rem * var(--bracket-scale))
       minmax(calc(4.25rem * var(--bracket-scale)), calc(5.5rem * var(--bracket-scale)))

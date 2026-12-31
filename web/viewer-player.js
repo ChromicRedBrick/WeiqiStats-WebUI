@@ -3529,7 +3529,7 @@
         const dates = record.through ? `${E(record.date)} 至 ${E(record.through)}` : E(record.date);
         const label = window.GoViewerDeceased.isPosthumousRank(player, record) ? '追赠'
           : amateur ? '业余段位记录' : record.superseded_professional_rank ? '职业榜单旧段位'
-          : record.kind === 'observation' ? '等级分月榜'
+          : record.kind === 'observation' ? (record.is_monthly === false ? '段位记录' : '等级分月榜')
           : record.kind === 'entry' ? '入段' : '升段';
         const authority = record.authority || label;
         const source = /^https?:\/\//i.test(record.source_url || '')

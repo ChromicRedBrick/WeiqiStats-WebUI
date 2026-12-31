@@ -52,23 +52,33 @@
   // 跳段不要求逐级齐全。仅隐藏同一授段体系内已由正式履历覆盖的月榜。
   function visibleRankHistory(player) {
     const history = player.rank_history || [];
+    const authority = row => row.rank_authority || row.authority;
     const systems = new Map();
     for (const row of history) {
-      if (row.rank_system === 'amateur' || !row.authority || !row.date) continue;
-      if (!systems.has(row.authority)) systems.set(row.authority, {ranks: new Set(), observed: new Set()});
-      const system = systems.get(row.authority);
+      const key = authority(row);
+      if (row.rank_system === 'amateur' || !key || !row.date) continue;
+      if (!systems.has(key)) systems.set(key, {events: [], monthly: []});
+      const system = systems.get(key);
       if (row.kind === 'entry' || row.kind === 'promotion') {
-        system.ranks.add(row.dan);
+        system.events.push(row);
         if (row.kind === 'entry') system.entry = true;
-      } else if (row.kind === 'observation') {
-        system.observed.add(row.dan);
+      } else if (row.kind === 'observation' && row.is_monthly !== false) {
+        system.monthly.push(row);
       }
     }
     for (const system of systems.values()) {
-      system.complete = system.entry && [...system.observed].every(dan => system.ranks.has(dan));
+      system.complete = system.entry && system.monthly.every(row => system.events.some(event => {
+        // 升段后月榜可能仍列旧段位。日期只比较双方都明确的部分。
+        const size = Math.min(event.date.length, row.date.length);
+        return event.dan === row.dan || (event.dan > row.dan && event.date.slice(0, size) < row.date.slice(0, size));
+      }));
     }
-    return history.filter(row => row.kind !== 'observation' || row.rank_system === 'amateur'
-      || !row.date || !systems.get(row.authority)?.complete);
+    return history.filter(row => {
+      if (row.kind !== 'observation' || row.rank_system === 'amateur' || !row.date) return true;
+      const system = systems.get(authority(row));
+      if (!system?.complete) return true;
+      return row.is_monthly === false && !system.events.some(event => event.dan === row.dan);
+    });
   }
   function currentRankHtml(player, scope) {
     const rank = currentRankLabel(player);
@@ -513,8 +523,7 @@
   // 预选/复赛/资格赛等前置阶段在正赛前数月举行属正常口径，不按届次日期判冲突。
   // 初赛、选拔赛（含韩文 선발）与预选同属前置阶段；只影响日期归属判断，
   // 不改变 isPrelimRound 的赛段归类。
-  const PRELIM_ROUND_NAME = /预选|予選|预赛|复赛|资格|本选|初赛|选拔|선발/;
-  function isPrelimRoundName(name) { return PRELIM_ROUND_NAME.test(String(name || '')); }
+  function isPrelimRoundName(name) { return isPrelimRound({round_name: name}); }
   function prelimRoundIds(edition) {
     const ids = new Set();
     for (const round of edition?.rounds || []) if (isPrelimRoundName(round.round_name)) ids.add(round.id);
@@ -690,9 +699,14 @@
     'pro_m_3a1acc1561a03296','pro_m_26bbcf8bf3440288','pro_m_f64473da0ad604a3'
   ]);
   function teamBoardUnit(edition, game) {
+    if (edition?.id === 'zh_kr_young_03') return [
+      'pro_m_665307c1bbdd0c2d', 'pro_m_2d680bd538d7fb77', 'bw_m_192110',
+      'pro_m_cf89d957d81eca56', 'pro_m_7ac09ed78747c975',
+    ].includes(game?.id) ? '台' : '';
+    if (edition?.id === 'zh_kr_women_young_02') return ['bw_m_190002', 'bw_m_190006'].includes(game?.id) ? '台' : '';
     if (edition?.id === 'lotte_kr_cn_03' && LOTTE3_FIRST.has(game?.id)) return '';
     if (edition?.id === 'bw_e_c5b93976b6') return FIRST_STARS_BOARDS.has(game?.id) ? '台' : '';
-    if (['bw_e_e91c42c3f5', 'bw_e_f3b5652ebc', 'bw_e_d71d9ad461', 'bw_e_fc4d96b92d', 'lotte_kr_cn_04'].includes(edition?.id)) return '';
+    if (['bw_e_e91c42c3f5', 'bw_e_f3b5652ebc', 'bw_e_d71d9ad461', 'bw_e_fc4d96b92d', 'bw_e_46c0111b9c', 'zh_kr_young_02', 'bw_e_0b42452682', 'lotte_kr_cn_01', 'lotte_kr_cn_02', 'lotte_kr_cn_04'].includes(edition?.id)) return '';
     return edition?.id === 'bw_e_6713437973' ? '局' : '台';
   }
   // 目录只用明确的局次或台次，不用签表位置、流水号或分页顺序补号。
@@ -1028,8 +1042,17 @@
     if (r !== undefined) return (l ? vals.indexOf(l) : 1) * 10 + (r ? vals.indexOf(r) : 0);
     return vals.indexOf(value);
   }
+  function jointSelectionLabel(name) {
+    const m = /^预选[｜|]及未来联赛循环圈([123])次选拔战(第\d+轮)(?:[（(](\d+)组[）)])?(（最终）)?$/.exec(name);
+    if (!m) return name;
+    const group = m[3] ? '第' + m[3] + '组｜' : '';
+    return '预选｜' + '一二三'[Number(m[1]) - 1] + '次选拔｜' + group + m[2] + (m[4] || '');
+  }
   function canonicalStageLabel(roundName, tournamentId = '', editionId = '', options = {}) {
-    const original = String(roundName || '').trim().replace(/积分编排(?:赛)?/g, '积分赛');
+    // 旧档案偶有「团体赛个人对局｜)」，只略去单独成段的尾部右括号。
+    const original = jointSelectionLabel(String(roundName || '').trim()).replace(/\s*[｜|]\s*[）)]$/, '')
+      .replace(/(^|[｜|])([一二三四]次(?:预选|选拔))(?:[｜|]\2)+(?=[｜|]|$)/g, '$1$2')
+      .replace(/积分编排(?:赛)?/g, '积分赛');
     if (!original) return '';
     const isCompilation = Boolean(options?.isCompilation) || COMPILATION_TOURNAMENTS.has(tournamentId);
     if (/^历史(?:索引|赛段|轮次|预选索引)[（(]空[）)](?:[｜|].*)?$/.test(original)) return '历史索引（空）';
@@ -1193,6 +1216,7 @@
     const tid = tournamentId || round?.tournament_id || '';
     const eid = editionId || round?.edition_id || '';
     const name = canonicalStageLabel(round?.round_name, tid, eid, {editionNumber: round?.edition_number ?? null});
+    if (name === '决赛' && round.source_round_name && isPrelimRound({round_name:round.source_round_name})) return '资格决定战';
     if (name === '决赛' && round?.source_rounds?.length && round.source_rounds.every(r =>
       /^头衔挑战赛(?:｜|（|$)/.test(canonicalStageLabel(r.round_name, tid, eid, {editionNumber: r?.edition_number ?? null})))) return '头衔挑战赛';
     return hideRoundParticipantCount(regionDisplayText(name));
@@ -1222,9 +1246,10 @@
     // Do not classify by a word anywhere in the title (e.g. 正赛资格赛).
     const name = String(round.round_name || '').trim();
     if (isExhibitionRound(name)) return false;
+    if (/^(?:赛段待核|待归类赛段)[｜|].*(?:异文|归属不明|归属待核)/.test(name)) return false;
     if (/_pq_/.test(round.id || '') || PRELIM_STAGE_PREFIX.test(name) || PARKED_PRELIM_NAME.test(name)) return true;
     if (/^本赛\s*[｜|]/.test(name)) return false;
-    if (/预选|预赛|复赛|初赛|本选|予選|予戦|예선|선발전|选拔|ファースト/.test(name.replace(/\s+/g,''))) return true;
+    if (/预选|预赛|复赛|初赛|本选|予選|予戦|예선|선발전|选拔|ファースト|^资格(?:赛|决定战)(?=$|第|[｜|（(])/.test(name.replace(/\s+/g,''))) return true;
     const matches = round.matches || [];
     return matches.length > 0 && !PENDING_ROUND_NAME.test(name)
       && (round.matrix_prelim_origin_only ?? matches.every(m => PRELIM_ORIGIN.test(String(m.notes || ''))));
@@ -1252,8 +1277,10 @@
   const leagueCoreName = round => String(round?.round_name || '').trim().replace(LEAGUE_STAGE_PREFIX, '');
   // 16强A组这类分组赛与循环圈一样按表格呈现；「本赛8强」等淘汰阶段仍走连线。
   const isGroupTableRound = round => GROUP_TABLE_NAME.test(leagueCoreName(round));
+  const isLeagueSelection = name => /^预选[｜|](?:及未来联赛循环圈[123]次选拔战|挑战者循环圈选拔[｜|]循环圈选拔重建)/.test(name);
   const isLeagueRound = round => {
     const name = String(round?.round_name || '');
+    if (isLeagueSelection(name)) return false;
     const core = leagueCoreName(round);
     if (isGroupTableRound(round)) return true;
     if (/→|->|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽/.test(core)) return false;
@@ -1267,12 +1294,15 @@
   const finalNameVariants = name => String(name || '').replace(/[戰賽]/g, ch => FINAL_NAME_VARIANTS[ch]);
   function isFinalRound(round, options = {}) {
     const raw = String(round?.round_name || '').trim();
-    if (isExhibitionRound(raw) || isPrelimRound(round) || isSideEventRound(round) || isUnclassifiedRound(round)) return false;
+    if (isExhibitionRound(raw) || isPrelimRound(round) || isSideEventRound(round)
+        || isUnclassifiedRound(round) || isHistoricalEmptyRound(round)) return false;
     if (STAGE_CHALLENGER_DECIDER_RE.test(raw) || STAGE_CHALLENGER_LEAGUE_RE.test(raw)) return false;
     if (STAGE_FINAL_EXCLUDE_EXACT_TOURNAMENT_RE.test(raw)) return false;
     const name = finalNameVariants(raw
       .replace(LEAGUE_STAGE_PREFIX, '')
-      .replace(/^(?:本戦)?決勝トーナメント[｜|]/, ''));
+      .replace(/^(?:本戦)?決勝トーナメント[｜|]/, ''))
+      .replace(/決赛/g, '决赛').replace(/季后赛[｜|]?(?=总?决赛)/g, '');
+    if (/决赛资格|决赛入围|晋级决赛|直进决赛/.test(name)) return false;
     if (!/决赛|決賽|決勝|(?:^|[｜|])决胜(?:战|赛|局)?$|挑战赛|挑戦手合|挑战\s*\d+\s*番棋|三番战|五番战|七番战/.test(name)) return false;
     if (STAGE_FINAL_EXCLUDE_RE.test(name)) return false;
     const tid = options?.tournament_id || round?.tournament_id || '';
@@ -1879,7 +1909,7 @@
     editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing,
     dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds, isPrelimRound,
     isExhibitionRound, isSideEventRound, isPlacementRound, isUnclassifiedRound, isHistoricalEmptyRound,
-    isLeagueRound, isGroupTableRound, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
+    isLeagueRound, isLeagueSelection, jointSelectionLabel, isGroupTableRound, roundDisplayName, hideRoundParticipantCount, participantDisplayName,
     canonicalStageLabel, compactStageLabel, classifyStage, STAGE_PHASES, STAGE_ROLES, STAGE_KIND_LABELS,
     STAGE_CHAR_MAP, JP_NON_DOMESTIC: [...JP_NON_DOMESTIC], JP_LEGACY_DOMESTIC: [...JP_LEGACY_DOMESTIC],
     JP_TITLE_CHALLENGE: [...JP_TITLE_CHALLENGE], JP_CHALLENGE_TITLE_IDS: [...JP_CHALLENGE_TITLE_IDS],

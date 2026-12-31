@@ -1654,7 +1654,7 @@
       state.pagerFocus = null;
     }
     function appendLineup(article, tie, names, sharedDate, isScheduledTie) {
-      const unit = M.teamBoardUnit(data.edition, tie.boards?.[0]);
+      const unit = (tie.boards || []).map(b => M.teamBoardUnit(data.edition, b)).find(Boolean) || '';
       const replayFor = new Map((tie.boards || []).map(b=>[b.id,archivalReplayBoard(tie,b,s.matches)]));
       const boardOrder = b => Number(replayFor.get(b.id)?.board_number || b.board_number) || Number.MAX_SAFE_INTEGER;
       const boards = (tie.boards || []).slice().sort((a,b)=>
@@ -1673,7 +1673,7 @@
       for (const board of boards) {
         const replay = replayFor.get(board.id);
         const number = replay?.board_number || board.board_number;
-        const label = !number ? '—' : unit ? `第${number}${unit}` : String(number);
+        const label = !number || (unit && !M.teamBoardUnit(data.edition, board)) ? '—' : unit ? `第${number}${unit}` : String(number);
         const captain = board.is_captain === true, fast = board.is_fast === true;
         const role = replay ? '无胜负原局，不另计台次' : captain ? '主将台' : fast ? '快棋台' : '';
         const badge = replay ? '<span class="team-lineup-fast" title="无胜负原局，不另计台次" aria-hidden="true">原</span>'
