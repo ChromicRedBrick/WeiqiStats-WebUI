@@ -677,6 +677,24 @@
       labelledSeriesOrdinal(game?.sourceGameLabel) || labelledSeriesOrdinal(code) ||
       Number(titleLeg?.[1]) || Number(explicitCode?.[1]) || 0;
   }
+  // 2000年纵横年度表第4页只有中国队的三场明载第1到8台。
+  // 其余三场及次年大宝杯全届仅记场内次序。
+  const FIRST_STARS_BOARDS = new Set([
+    'bw_m_228486','bw_m_228487','bw_m_228488','bw_m_228489','bw_m_228490','bw_m_228491','bw_m_228492','bw_m_228493',
+    'bw_m_228469','bw_m_228470','bw_m_228471','bw_m_228472','bw_m_228473','bw_m_228474','bw_m_228475','bw_m_228476',
+    'bw_m_228434','bw_m_228435','bw_m_228436','bw_m_228437','bw_m_228438','bw_m_228439','bw_m_228440','bw_m_228441'
+  ]);
+  // 第3届乐天杯首场只知行序。第二场六局有台号，另一局的台号留缺。
+  const LOTTE3_FIRST = new Set([
+    'pro_m_3c54a655c5d05bab','pro_m_51ba7dd3f2361c6b','pro_m_216fa41ed12ae104','pro_m_3cd51ee570e46a45',
+    'pro_m_3a1acc1561a03296','pro_m_26bbcf8bf3440288','pro_m_f64473da0ad604a3'
+  ]);
+  function teamBoardUnit(edition, game) {
+    if (edition?.id === 'lotte_kr_cn_03' && LOTTE3_FIRST.has(game?.id)) return '';
+    if (edition?.id === 'bw_e_c5b93976b6') return FIRST_STARS_BOARDS.has(game?.id) ? '台' : '';
+    if (['bw_e_e91c42c3f5', 'bw_e_f3b5652ebc', 'bw_e_d71d9ad461', 'bw_e_fc4d96b92d', 'lotte_kr_cn_04'].includes(edition?.id)) return '';
+    return edition?.id === 'bw_e_6713437973' ? '局' : '台';
+  }
   // 目录只用明确的局次或台次，不用签表位置、流水号或分页顺序补号。
   function matchListGameLabel(game, roundName, edition, boardNumber = game.board_number) {
     // 单台擂台赛的每局都可能记为第 1 台。
@@ -684,7 +702,8 @@
     if (Number.isSafeInteger(ordinal) && ordinal > 0) return `第${ordinal}局`;
     const board = Number(boardNumber);
     if (Number.isSafeInteger(board) && board > 0 && !/擂台/.test(edition?.finals_type)) {
-      return `第${board}${edition?.id === 'bw_e_6713437973' ? '局' : '台'}`;
+      const unit = teamBoardUnit(edition, game);
+      return unit ? `第${board}${unit}` : '—';
     }
     const final = /^FINAL-0*([1-9]\d*)$/i.exec(game.bracket_code || '');
     const limit = {三番棋: 3, 五番棋: 5, 七番棋: 7}[edition?.finals_type];
@@ -1853,7 +1872,7 @@
 
   const api = {
     winText, isGenericWin, playerResultDetail, countsForRecord, listedTournament, listedMatch,
-    isAdvancementOnly, isUnofficialEdition, unofficialBadge, matchListGameLabel, editionIdentityMatch, regionDisplayText,
+    isAdvancementOnly, isUnofficialEdition, unofficialBadge, teamBoardUnit, matchListGameLabel, editionIdentityMatch, regionDisplayText,
     escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml,
     visibleRankHistory, matchRank, matchRankHtml, eventMatchIndex, eventRankHtml, hasPlayer, dateKey,
     dateLabel, editionYearLabel, editionSeasonLabel, editionTitle, editionTournamentTitle, editionLabel,

@@ -1383,11 +1383,13 @@
       const altLossStreak = hasYearDiff && altYearItem && typeof altYearItem.max_loss_streak === 'number'
         && altYearItem.max_loss_streak !== lossStreakCount
         ? `${altLabel} ${altYearItem.max_loss_streak > 0 ? `${altYearItem.max_loss_streak} 连败` : '—'}` : '';
+      const institute = summary.nihonkiin?.find(record => record.year === item.year);
       const headHtml = `
         <div class="career-year-detail-head">
           <div class="career-year-detail-title">
             <span class="career-year-badge">${item.year}年</span>
             <span class="career-year-detail-label">年度统计${isFormalMode ? '（仅正式）' : ''}</span>
+            ${institute ? `<span class="career-year-detail-label" title="按日本棋院年度口径单独核算，部分赛事及跨年归属为推定">日本棋院正式战绩（核算） ${institute.wins}胜 ${institute.losses}负</span>` : ''}
           </div>
           <div class="career-year-detail-actions">
             ${readyForExport ? `<button type="button" class="btn btn-small" data-year-export="${item.year}">导出图片</button>` : ''}

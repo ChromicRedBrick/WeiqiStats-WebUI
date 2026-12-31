@@ -331,7 +331,7 @@ body.annual-page {
   gap: .3rem;
 }
 
-@media (width > 760px) {
+@media not all and (max-width: 760px) {
   .annual-table :is(.match-player-first, .match-player-second),
   .annual-table .annual-player-link {
     white-space: nowrap;

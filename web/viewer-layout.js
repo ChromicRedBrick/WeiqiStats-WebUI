@@ -609,6 +609,49 @@
   // The horizontal connector meets the actual line between the two player
   // rows, not the midpoint of headers, dates, series controls or full cards.
   // Keep the physical box edges for vertical connectors and collision checks.
+  function roundedOrthogonalPath(rawPoints, radius = 4) {
+    const points = [];
+    for (const pt of rawPoints) {
+      if (!points.length || Math.hypot(pt[0] - points[points.length - 1][0], pt[1] - points[points.length - 1][1]) >= 0.5) {
+        points.push(pt);
+      }
+    }
+    const simplified = [];
+    for (const pt of points) {
+      while (simplified.length >= 2) {
+        const a = simplified[simplified.length - 2], b = simplified[simplified.length - 1];
+        const sameX = Math.abs(a[0] - b[0]) < 0.5 && Math.abs(b[0] - pt[0]) < 0.5;
+        const sameY = Math.abs(a[1] - b[1]) < 0.5 && Math.abs(b[1] - pt[1]) < 0.5;
+        if (sameX || sameY) simplified.pop();
+        else break;
+      }
+      simplified.push(pt);
+    }
+    if (simplified.length < 2) return '';
+    if (simplified.length === 2 || radius <= 0) {
+      return simplified.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' ');
+    }
+    const parts = [`M ${simplified[0][0]} ${simplified[0][1]}`];
+    for (let i = 1; i < simplified.length - 1; i++) {
+      const prev = simplified[i - 1], curr = simplified[i], next = simplified[i + 1];
+      const dx1 = curr[0] - prev[0], dy1 = curr[1] - prev[1];
+      const dx2 = next[0] - curr[0], dy2 = next[1] - curr[1];
+      const len1 = Math.hypot(dx1, dy1), len2 = Math.hypot(dx2, dy2);
+      if (len1 < 8 || len2 < 8) {
+        parts.push(`L ${curr[0]} ${curr[1]}`);
+        continue;
+      }
+      const r = Math.min(radius, len1 / 2, len2 / 2);
+      const xBefore = curr[0] - (dx1 / len1) * r;
+      const yBefore = curr[1] - (dy1 / len1) * r;
+      const xAfter = curr[0] + (dx2 / len2) * r;
+      const yAfter = curr[1] + (dy2 / len2) * r;
+      parts.push(`L ${xBefore} ${yBefore} Q ${curr[0]} ${curr[1]} ${xAfter} ${yAfter}`);
+    }
+    const last = simplified[simplified.length - 1];
+    parts.push(`L ${last[0]} ${last[1]}`);
+    return parts.join(' ');
+  }
   function connectorAnchor(el) {
     if (el.matches('.series-node, .finals-container') && el.firstElementChild)
       return connectorAnchor(el.firstElementChild);
@@ -831,6 +874,11 @@
   function centerWikiStagesHorizontal(stages, gap = 24, padding = 8) {
     return centerWikiStagesAxis(stages, gap, padding, 'horizontal');
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={connectorAnchor, arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
-  else root.GoViewerLayout={connectorAnchor, arrange, arrangeAxis, arrangeArchiveForest, arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay, arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages};
+  const api = {
+    connectorAnchor, roundedOrthogonalPath, arrange, arrangeAxis, arrangeArchiveForest,
+    arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay,
+    arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.GoViewerLayout = api;
 })(typeof window==='undefined' ? globalThis : window);

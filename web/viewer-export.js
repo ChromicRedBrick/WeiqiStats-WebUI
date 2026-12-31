@@ -5,7 +5,7 @@
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(reader.error || new Error('font read failed'));
+      reader.onerror = () => reject(reader.error || new Error('asset read failed'));
       reader.readAsDataURL(blob);
     });
   }
@@ -817,6 +817,7 @@
       teamGridExport = applyTeamGridExport(canvas);
       nongshimLanesExport = applyNongshimLanesExport(canvas, hideNongshimDetail, context.data);
       await frame(); window.prepareBracketExport();
+      if (useFlagImages) await embedVisibleFlags();
       await window.GoViewerFlags?.loadHistories?.();
       const notes = showAffiliationNotes?.checked ? await affiliationNotes(context.data, canvas) : [];
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
@@ -844,12 +845,16 @@
       }
       if (teamGridExport && canvas.querySelector('.team-results[data-team-view="round"]')) {
         // The open lineup table already carries both team names. Keep scored and collapsed headers intact.
-        copy.querySelectorAll('.team-tie:has(.team-lineup thead) .team-lineup-no-score').forEach(el => el.remove());
+        copy.querySelectorAll('.team-tie').forEach(tie => {
+          if (tie.querySelector('.team-lineup thead')) {
+            tie.querySelectorAll('.team-lineup-no-score').forEach(el => el.remove());
+          }
+        });
       }
       // 已在导出布局中隐藏，克隆后移除可避免编号或标签文字进入 SVG 文本层；同时去掉含编号的悬停标题。
       if (hideRoundNumber) stripHiddenBadges(copy, '.numbering-badge.numbering-round');
       if (hideMatchNumber) stripHiddenBadges(copy, '.numbering-badge:not(.numbering-round)');
-      copy.querySelectorAll('.series-footer:has(.series-unrecorded)').forEach(el => el.remove());
+      copy.querySelectorAll('.series-footer .series-unrecorded').forEach(el => el.closest('.series-footer').remove());
       if (!displaySeriesDates) copy.querySelectorAll('.series-outcome-date').forEach(el => el.remove());
       if (document.body.dataset.finalsBadges === 'off') {
         copy.querySelectorAll('.finals-award-badge, .wiki-finals-champion').forEach(el => el.remove());
@@ -1031,9 +1036,22 @@
     link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
+  // Standalone WebUI has the original SVGs and no offline flag bundle.
+  const useFlagImages = Boolean(document.querySelector('meta[name="go-stats-export-flags"][content="svg"]'));
+  async function embedVisibleFlags() {
+    const flags = window.GO_EXPORT_FLAGS ||= {};
+    const images = document.querySelectorAll('#canvas img, .banner img');
+    const paths = new Set([...images].map(img => img.getAttribute('src')));
+    await Promise.all([...paths].map(async src => {
+      if (!/^assets\/flags\/[A-Z]{2,3}\.svg$/.test(src) || flags[src]) return;
+      const response = await fetch(src);
+      if (!response.ok) throw new Error('旗帜导出资料缺失，请刷新页面后重试。');
+      flags[src] = await blobToDataUrl(new Blob([await response.arrayBuffer()], {type: 'image/svg+xml'}));
+    }));
+  }
   let exportFlagsTask = null;
   function loadExportFlags() {
-    if (window.GO_EXPORT_FLAGS) return Promise.resolve();
+    if (useFlagImages || window.GO_EXPORT_FLAGS) return Promise.resolve();
     if (!exportFlagsTask) {
       exportFlagsTask = new Promise(resolve => {
         const script = document.createElement('script');

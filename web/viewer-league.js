@@ -4,30 +4,8 @@
   'use strict';
   const M = typeof module !== 'undefined' && module.exports ? require('./viewer-model.js') : root.GoViewerModel;
   const esc = M.escape, states = new Map();
-  const clean = name => String(name || '').normalize('NFKC').trim().replace(/\s+/g, '').replace(/\|/g, '｜');
-  const STAGE_PREFIX = /^(?:本赛[｜|])?循环赛[｜|]/;
-  const SELECTION = /^预选(?:[\/／]复赛)?｜中国选拔赛｜(?:(?:积分编排(?:赛)?|积分赛)｜[男女]子组｜?|先期对阵｜)第\d+轮$/;
-  const SWISS_FINAL = /^本赛[｜|](?:瑞士制)?积分(?:编排(?:赛)?|赛)[｜|](?:第[1-9]\d*轮|轮次未载)$/;
-  const GROUPED_POINTS = /^(?:本赛|预选(?:赛)?)｜积分赛｜(?:.+组|第[1-9]\d*站(?:\([^()]+\))?)｜第[1-9]\d*轮$/;
-  const GROUP_NAME = /^(?:\d+强)?[A-H]组(?:\d+[场局轮])?$/;
-  const NOT_LEAGUE = /→|->|积分编排|积分赛|瑞士|スイス|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽|(?:32|16|8|4)强|番棋第\d+局/;
-  // Original official final tables use the existing league_rankings source note.
-  // Only opt a grouped Swiss stage into this view when an explicit score table exists.
-  const GROUPED_SWISS = /^(.+组)｜(?:积分编排(?:赛)?|积分赛)｜第\d+轮$/;
-  const officialScore = row => row?.score_group && row.points != null
-    ? {group: row.score_group, points: Number(row.points), opponentPoints: row.opponent_points == null ? null : Number(row.opponent_points), remark: [row.category && row.category_rank ? `${row.category}第${row.category_rank}名` : '', row.rank_remark || ''].filter(Boolean).join(' · '), ...(row.stage_round_id ? {scoped:true} : {})} : null;
-  const scoreGroup = round => GROUPED_SWISS.exec(clean(round.round_name))?.[1];
-  function isLeagueRound(round) {
-    const name = clean(round.round_name);
-    if (SELECTION.test(name)) return true;
-    const core = name.replace(STAGE_PREFIX, '');
-    // 16强A组这类分组赛按表格呈现；它不会进入淘汰连线。
-    if (SWISS_FINAL.test(core) || GROUPED_POINTS.test(name) || GROUP_NAME.test(core)) return true;
-    if (NOT_LEAGUE.test(core)) return false;
-    if (/循环|循環|リーグ/.test(core)) return true;
-    // 「循环赛｜」只是赛段前缀：其后若是循环圈轮次仍归表格，淘汰阶段已由上面的排除项拦下。
-    return STAGE_PREFIX.test(name);
-  }
+  const {clean, STAGE_PREFIX, SELECTION, SWISS_FINAL, GROUPED_POINTS, GROUP_NAME,
+    officialScore, scoreGroup, isLeagueRound, outcome} = M.leagueRules;
   function groupLabel(round) {
     return clean(round.round_name)
       .replace(STAGE_PREFIX, '')
@@ -42,22 +20,6 @@
       .replace(/([A-H]组)\d+[场局]$/, '$1')
       .replace(/[｜|]+$/, '')
       .replace(/(?:瑞士制)?积分编排(?:赛)?|瑞士制积分赛/g, '积分赛') || '循环圈';
-  }
-  function outcome(game, player) {
-    const pair = M.participants(game), winner = game.winner?.id || game.winner_id;
-    if (game.result_method === 'double_loss' && !winner) return {kind: 'loss', label: '双方判负'};
-    if (M.isNoResult(game)) return {kind: 'no-result', label: M.matchResult(game)};
-    if (M.isDraw(game)) return {kind: 'draw', label: M.matchResult(game)};
-    if (game.match_status === 'bye' || game.result_method === 'bye' || game.result_type === '轮空') return {kind: 'bye', label: '轮空'};
-    if (winner && pair.some(p => p.id === winner) && pair.filter(p => p.id).length === 2) {
-      if (M.isForfeit(game)) {
-        const won = winner === player.id;
-        return {kind: won ? 'win' : 'loss', label: M.forfeitOutcomeLabel(game, won)};
-      }
-      return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '胜' : '负'};
-    }
-    const pendingText = (typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public') ? '待定' : '赛果待补';
-    return game.match_status === 'scheduled' ? {kind: 'scheduled', label: '待赛'} : {kind: 'pending', label: pendingText};
   }
   function buildGroup(group, data, qualifiers) {
     const players = new Map(), pairs = new Map(), columns = new Map();

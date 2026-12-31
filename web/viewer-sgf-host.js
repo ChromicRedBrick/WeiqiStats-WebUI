@@ -1,6 +1,5 @@
-/* 跨页就地看谱宿主：在棋手页与对手交锋页挂载共享棋谱弹窗，
-   拦截普通左键点击“棋谱”链接以就地打谱，保留 Ctrl/中键新标签跳转与原始 href。
-   棋手页按需注入棋谱脚本与样式，首次点击看谱时才加载。 */
+/* 赛事页沿用对局详情弹窗，其他页面按需创建看谱弹窗。
+   首次打开棋盘时再加载样式和脚本，保留普通链接的新标签跳转行为。 */
 (function () {
   'use strict';
 
@@ -13,21 +12,86 @@
   ];
   let openSequence = 0;
 
+  let stylesheet;
   function ensureStylesheet(href) {
+    if (stylesheet) return stylesheet;
     const url = window.GoViewerUI.assetUrl(href);
-    if ([...document.querySelectorAll('link[rel="stylesheet"]')].some(link => link.href === url)) return;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = url;
-    link.onerror = () => link.remove();
-    document.head.appendChild(link);
+    if ([...document.styleSheets].some(sheet => sheet.href === url)) return Promise.resolve();
+    stylesheet = new Promise((resolve, reject) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = url;
+      link.onload = resolve;
+      link.onerror = () => {
+        stylesheet = null;
+        link.remove();
+        reject(new Error('棋谱样式加载失败。'));
+      };
+      document.head.appendChild(link);
+    });
+    return stylesheet;
   }
 
   async function ensureSgfAssets() {
-    ensureStylesheet('viewer-sgf.css');
-    await window.GoViewerUI.loadScripts(SGF_SCRIPTS);
-    if (typeof window.GoViewerSgf?.openMatch !== 'function') throw new Error('棋谱组件初始化失败。');
+    await Promise.all([
+      ensureStylesheet('viewer-sgf.css'),
+      window.GoViewerUI.loadScripts(SGF_SCRIPTS.slice(0, -1)),
+    ]);
+    await window.GoViewerUI.loadScripts(SGF_SCRIPTS.slice(-1));
+    if (typeof window.GoViewerSgf?.openMatch !== 'function' || window.GoViewerSgf.lazy) {
+      throw new Error('棋谱组件初始化失败。');
+    }
     return window.GoViewerSgf;
+  }
+
+  // Tournament details already own a dialog. Keep info and keyboard tabs
+  // usable before the first board request, even if the download fails.
+  const existing = document.getElementById('matchDialog');
+  if (existing) {
+    if (window.GO_STATS_DATA_MODE !== 'public' || window.GoViewerSgf) return;
+    const info = document.getElementById('matchTabInfo');
+    const tab = document.getElementById('matchTabSgf');
+    const tabs = window.GoViewerUI.tabs(document.getElementById('matchTabs'), {
+      manual: true,
+      onActivate: button => window.GoViewerSgf.selectTab(button === tab ? 'sgf' : 'info'),
+    });
+    let games = [], sequence = 0, pending;
+    function update(next) {
+      ++sequence;
+      games = next || [];
+      tab.hidden = !games.length;
+      tab.textContent = games.some(g => g.sgf?.present || g.has_sgf) && !window.GoViewerSpoiler?.isHidden?.()
+        ? '棋谱 · 已关联' : '棋谱';
+      tabs.set(info);
+    }
+    function request(action, id) {
+      if (!games.length || !existing.open) return;
+      const ticket = ++sequence;
+      tab.textContent = '加载中…';
+      pending ??= ensureSgfAssets().then(sgf => {
+        existing.removeEventListener('click', openGame);
+        if (existing.open) sgf.updateMatchDialog(games);
+        return sgf;
+      }).finally(() => { pending = null; });
+      return pending.then(sgf => {
+        if (ticket === sequence && existing.open) sgf[action](id);
+      }).catch(() => {
+        if (ticket === sequence && existing.open) tab.textContent = '棋谱加载失败，重试';
+      });
+    }
+    function openGame(event) {
+      const button = event.target.closest('[data-sgf-open]');
+      if (button) request('openMatch', button.dataset.sgfOpen);
+    }
+    existing.addEventListener('click', openGame);
+    window.GoViewerSgf = {
+      lazy: true, matchTabs: tabs, updateMatchDialog: update, syncGames: update,
+      reset: () => update([]),
+      selectTab: (name, id) => name === 'sgf' ? request('openMatch', id) : update(games),
+      openMatch: id => request('openMatch', id),
+      openStudy: id => request('openStudy', id),
+    };
+    return;
   }
 
   function ensureDialog() {
@@ -113,8 +177,8 @@
       loaded.openMatch(matchId);
     }).catch(() => {
       if (!dialog.open || sequence !== openSequence || !panel) return;
-      const safeHref = href ? String(href).replace(/"/g, '&quot;') : 'tournaments.html';
-      panel.innerHTML = `<p class="sgf-message error" role="alert">棋谱组件加载失败。<a class="btn btn-small" href="${safeHref}">在赛事页打开</a></p>`;
+      panel.innerHTML = '<p class="sgf-message error" role="alert">棋谱组件加载失败。<a class="btn btn-small">在赛事页打开</a></p>';
+      panel.querySelector('a').setAttribute('href', href || 'tournaments.html');
     });
     return true;
   }

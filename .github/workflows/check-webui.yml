@@ -1,0 +1,21 @@
+name: Check WebUI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python -B scripts/check_webui.py
+      - run: python -B tests/unit/test_webui_assets.py
+      - run: for file in web/*.js; do node --check "$file" || exit 1; done

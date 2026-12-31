@@ -4,15 +4,8 @@
 (function () {
 'use strict';
 
-const esc = (text) => {
-  if (text === null || text === undefined) return '';
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-};
+const { escape: esc } = typeof module !== 'undefined' && module.exports
+  ? require('./viewer-model-core.js') : window.GoViewerModel;
 
 const chartIcon = (name, size = 14) => {
   return window.GoViewerRatingsChart?.iconSvg ? window.GoViewerRatingsChart.iconSvg(name, size) : '';
@@ -510,7 +503,7 @@ async function renderRankingView() {
             <select id="selRankingMonth">
               ${months.slice().reverse().map(m => {
                 const count = m.summary?.valid_entries ?? m.summary?.total_entries;
-                return `<option value="${m.month_key}" ${m.month_key === currentMonth ? 'selected' : ''}>${esc(m.month_str)}${count == null ? '' : ` (${count}人)`}</option>`;
+                return `<option value="${esc(m.month_key)}" ${m.month_key === currentMonth ? 'selected' : ''}>${esc(m.month_str)}${count == null ? '' : ` (${esc(count)}人)`}</option>`;
               }).join('')}
             </select>
             <button class="btn btn-sm ratings-step-btn" id="btnRankNextMonth" type="button" title="下一期" aria-label="下一期">›</button>
@@ -605,7 +598,7 @@ async function renderRankingView() {
   const csvButton = document.getElementById('btnExportCurrentMonthCsv');
   if (csvButton) csvButton.onclick = () => {
     if (!currentMonth) return;
-    window.open(`/api/ratings/export/month?system=${encodeURIComponent(currentSystem)}&month=${currentMonth}`, '_blank');
+    window.open(`/api/ratings/export/month?system=${encodeURIComponent(currentSystem)}&month=${encodeURIComponent(currentMonth)}`, '_blank', 'noopener,noreferrer');
   };
 
   const search = document.getElementById('txtRankingSearch');
@@ -719,7 +712,7 @@ async function fetchAndDisplayRanking() {
   try {
     const limit = 100;
     const pagination = isPublicRatings() ? 'monthly?page_size' : 'snapshot?limit';
-    const url = ratingReadPath(`${pagination}=${limit}&system=${encodeURIComponent(currentSystem)}&month=${currentMonth}&valid_only=0${inactiveFilterParam()}`);
+    const url = ratingReadPath(`${pagination}=${limit}&system=${encodeURIComponent(currentSystem)}&month=${encodeURIComponent(currentMonth)}&valid_only=0${inactiveFilterParam()}`);
     const data = await apiGet(`${url}&page=1`);
     if (!isCurrent()) return;
     const entries = [...(data.entries || [])];
@@ -901,13 +894,13 @@ async function renderCompareView() {
         </label>
         <label>${currentSystem === 'goratings' ? '基准期' : '基准月'}
           <select id="selCompareBase">
-            ${months.slice().reverse().map(m => `<option value="${m.month_key}" ${m.month_key === defaultBase ? 'selected' : ''}>${esc(m.month_str)}</option>`).join('')}
+            ${months.slice().reverse().map(m => `<option value="${esc(m.month_key)}" ${m.month_key === defaultBase ? 'selected' : ''}>${esc(m.month_str)}</option>`).join('')}
           </select>
         </label>
         <button class="btn btn-sm" id="btnSwapCompareMonths" type="button" title="互换基准期与目标期" aria-label="互换基准期与目标期">⇄</button>
         <label>${currentSystem === 'goratings' ? '目标期' : '目标月'}
           <select id="selCompareTarget">
-            ${months.slice().reverse().map(m => `<option value="${m.month_key}" ${m.month_key === defaultTarget ? 'selected' : ''}>${esc(m.month_str)}</option>`).join('')}
+            ${months.slice().reverse().map(m => `<option value="${esc(m.month_key)}" ${m.month_key === defaultTarget ? 'selected' : ''}>${esc(m.month_str)}</option>`).join('')}
           </select>
         </label>
         <span class="compare-quick-spans" role="group" aria-label="快捷对比跨度">
@@ -1261,7 +1254,7 @@ function renderComparisonTable() {
   const score = value => Number.isFinite(value) ? value.toFixed(1) : '—';
   const rowsHtml = rows.slice(offset, offset + limit).map(r => `
     <tr>
-      <td class="cell-player"><a href="javascript:void(0)" class="player-link" data-player="${esc(r.player_clean)}">${esc(r.player_clean)}</a>${playerProfileLinkHtml(r.player_id, r.player_clean)}</td>
+      <td class="cell-player"><button type="button" class="player-link" data-player="${esc(r.player_clean)}">${esc(r.player_clean)}</button>${playerProfileLinkHtml(r.player_id, r.player_clean)}</td>
       <td><span class="badge-cat badge-cat-${esc(r.category)}">${esc(r.category_label)}</span></td>
       <td class="cell-rank">${esc(r.base_rank ?? '—')}</td>
       <td class="cell-rating">${score(r.base_rating)}</td>
@@ -2625,7 +2618,7 @@ function updateChartControls(chartData) {
   }
 
   modeSelect.innerHTML = modeOptions.map(m => `
-    <option value="${m.id}" ${m.id === currentChartMode ? 'selected' : ''}>${esc(m.label)}</option>
+    <option value="${esc(m.id)}" ${m.id === currentChartMode ? 'selected' : ''}>${esc(m.label)}</option>
   `).join('');
 
   // 填充起止月份下拉
@@ -2640,10 +2633,10 @@ function updateChartControls(chartData) {
   }
   if (months.length > 0) {
     startSelect.innerHTML = months.map((m, idx) => `
-      <option value="${m.month_key}" ${idx === 0 ? 'selected' : ''}>${esc(m.month_str)}</option>
+      <option value="${esc(m.month_key)}" ${idx === 0 ? 'selected' : ''}>${esc(m.month_str)}</option>
     `).join('');
     endSelect.innerHTML = months.map((m, idx) => `
-      <option value="${m.month_key}" ${idx === months.length - 1 ? 'selected' : ''}>${esc(m.month_str)}</option>
+      <option value="${esc(m.month_key)}" ${idx === months.length - 1 ? 'selected' : ''}>${esc(m.month_str)}</option>
     `).join('');
     if (currentTimePreset === 'custom') {
       const keys = months.map(month => String(month.month_key));

@@ -158,13 +158,13 @@
     ['fan_yunruo', '2020-07-02'], // 范蕴若 · 中文维基百科/范蕴若
     ['hashimoto_shoji', '2009-12-02'], // 桥本昌二 · 中文维基百科/桥本昌二
     ['hong_taesun', ''], // 洪太善
-    ['huang_chunqi', ''], // 黄春棋
+    ['huang_chunqi', '2021-09-18'], // 黄春棋 · https://www.foxwq.com/news/12379.html
     ['jeong_hyeonsan', ''], // 丁铉山
     ['kansaikiin_inline_7eda024f81', ''], // 森山玄之
     ['kim_cheoljung', ''], // 金哲中
     ['kim_in', '2021-04-04'], // 金寅 · 中文维基百科/金寅
     ['lim_seongeun', ''], // 林宣根
-    ['liu_jun', ''], // 刘钧
+    ['liu_jun', '2004-03-16'], // 刘钧 · https://sports.sina.com.cn/s/2004-03-17/1621194493s.shtml
     ['local_verified_koyama_yasuo', ''], // 小山靖男
     ['nie_weiping', '2026-01-14'], // 聂卫平 · 中文维基百科/聂卫平
     ['p_071a5c87308f', ''], // 出云荣次
@@ -220,7 +220,7 @@
     ['p_fb54aa5ab7fd', ''], // 铃木越雄
     ['p_ff3c11e37743', '1994-07-24'], // 桥本宇太郎 · 中文维基百科/桥本宇太郎
     ['pro_01cbf300dc7d8e67', ''], // 权庆彦
-    ['pro_021a0962a8ce149d', ''], // 赵之云
+    ['pro_021a0962a8ce149d', '1996-08-07'], // 赵之云 · https://newsxmwb.xinmin.cn/2017/09/22/31300219.html
     ['pro_045817a5744a2627', ''], // 李锡泓
     ['pro_06591bebe862bcc8', ''], // 柳镇河
     ['pro_095194cd976b0378', ''], // 金益英
@@ -233,7 +233,7 @@
     ['pro_1828129050f3a0fd', ''], // 刘棣怀
     ['pro_1874b50993526f1b', ''], // 陈岱
     ['pro_1a2c53120bf81e63', ''], // 金井春子
-    ['pro_1a7f4842259f9b6a', ''], // 刘乾利
+    ['pro_1a7f4842259f9b6a', ''], // 刘乾利 · https://bkso.baidu.com/item/刘乾利/10631010
     ['pro_1ae1c697159a0697', ''], // 闵永铉
     ['pro_1f237eb9c82099e0', ''], // 河灿锡
     ['pro_20523cc83f18295b', ''], // 楳田晴彦
@@ -243,20 +243,20 @@
     ['pro_2754c0da95a3347b', ''], // 东野政治
     ['pro_27e678d4ff9fcd74', ''], // 高光洛
     ['pro_2f56155cfa4899e5', ''], // 山口赞石
-    ['pro_30706750dca56521', ''], // 杜维新
+    ['pro_30706750dca56521', '2019-01-25'], // 杜维新 · https://web.archive.org/web/20200709093827/https://share.yikeweiqi.com/gonews/detail?id=22959
     ['pro_362e8805907db92d', ''], // 藤木人见
     ['pro_36be749c5bd2b336', ''], // 滨田守哉
     ['pro_36cb9996946e8af6', ''], // 木下敬章
     ['pro_39e87a3b28130a8a', ''], // 李康日
     ['pro_3ad3804d73d68424', ''], // 岛田义邦
     ['pro_3ce057260c792c81', ''], // 井上孝平
-    ['pro_3f077bfd6d4c2656', ''], // 郭春林
+    ['pro_3f077bfd6d4c2656', '1990'], // 郭春林 · https://blog.sina.com.cn/s/blog_54028f030100ee8g.html
     ['pro_41fe9be6d4efc140', ''], // 武田贤子
     ['pro_4f2d1566fdafe58e', ''], // 植村四郎
     ['pro_53af6b9d5556bbaf', ''], // 邵福棠
-    ['pro_589eac9d83d90f11', ''], // 陈德龙
+    ['pro_589eac9d83d90f11', '2022-01-07'], // 陈德龙 · https://www.foxwq.com/news/13878.html?lang=zh
     ['pro_5bc3ee82bbd237e0', ''], // 郑怀德
-    ['pro_5cf3056989a2fd75', ''], // 黄成俊
+    ['pro_5cf3056989a2fd75', '2015-01-03'], // 黄成俊 · https://sports.sina.com.cn/go/2015-01-24/19327495726.shtml
     ['pro_5fde36d8eb60b911', ''], // 王宇飞
     ['pro_61cba126d8b0050a', ''], // 金钟范
     ['pro_639f727ef26f3481', ''], // 郑昌铉
@@ -288,7 +288,7 @@
     ['pro_907881c0685889ba', ''], // 岸本一男
     ['pro_927d757610aa43a5', ''], // 新村信一
     ['pro_92c8eb3b928f8f18', ''], // 鲷中新
-    ['pro_92cd0e18f4b9172b', ''], // 陶坚海
+    ['pro_92cd0e18f4b9172b', '2009-09-29'], // 陶坚海 · https://sports.sina.com.cn/go/2009-10-19/11394644079.shtml
     ['pro_9624565a01286d92', ''], // 酒井利雄
     ['pro_9748fc32c3720081', ''], // 金亚贤
     ['pro_97cfbab0556c639c', ''], // 金圭澈
@@ -301,9 +301,9 @@
     ['pro_a6754fc701d8fff4', ''], // 小林正昌
     ['pro_a67699e0c026a95b', ''], // 佐藤直男
     ['pro_a7f375601ae230cc', ''], // 黄汝平
-    ['pro_a84993a0c3750a08', ''], // 黄希文
+    ['pro_a84993a0c3750a08', '2018-06-15'], // 黄希文 · https://foxwq.com/news/listid/id/11669.html
     ['pro_a8e4481fa2cf2d56', ''], // 金在九
-    ['pro_aa0cbee5a009a6d7', ''], // 马石
+    ['pro_aa0cbee5a009a6d7', '2018-09-25'], // 马石 · https://sports.sina.com.cn/go/2018-09-28/doc-ihkmwytp6384299.shtml
     ['pro_aa7a1c7280ff4180', ''], // 过惕生
     ['pro_ac3734916a19e146', ''], // 朴钟烈
     ['pro_ac8e47cbe7b269f0', ''], // 辛镐烈
@@ -313,7 +313,7 @@
     ['pro_b6b1c2397fc52f82', ''], // 中山繁行
     ['pro_b8ef18eff517780c', ''], // 朴震焕
     ['pro_b8f5cb5098ded41b', ''], // 崔云趾
-    ['pro_b9e365fdee99095f', ''], // 华伟荣
+    ['pro_b9e365fdee99095f', '1998-09-16'], // 华伟荣 · https://www.foxwq.com/news/listid/id/12051.html?lang=tw
     ['pro_bbc5077c104e164c', ''], // 陈锡明
     ['pro_bbd6b7d29a43dc28', ''], // 刘禹欣
     ['pro_bc03f66031b23ca8', ''], // 石岭真一
@@ -332,7 +332,7 @@
     ['pro_d128b41a4abda189', ''], // 影山利郎
     ['pro_827780d90a8e0922', ''], // 洪彩霞（홍꽃노을）
     ['pro_d2c53524eafc0e60', ''], // 洪彩霞旧编号
-    ['pro_d3a5696238de8d74', ''], // 雷贞倜
+    ['pro_d3a5696238de8d74', ''], // 雷贞倜 · https://zh.wikipedia.org/wiki/圍棋棋士列表
     ['pro_d54665e33ba2b15a', ''], // 小川正治
     ['pro_d95abce96cc7ede5', ''], // 孔凡章
     ['pro_d95f09eeb5018858', ''], // 金明焕
@@ -340,14 +340,14 @@
     ['pro_de6f4b79b945db73', ''], // 姜哲民
     ['pro_e0602e5051ad08df', ''], // 苏磊
     ['pro_e4f1e789f4905564', ''], // 酒井康雄
-    ['pro_ee522d9b804e6486', ''], // 梁鹤年
-    ['pro_ef34043e072cee6c', ''], // 唐锦潮
+    ['pro_ee522d9b804e6486', '2012-09-30'], // 梁鹤年 · https://www.foxwq.com/news/listid/id/11973.html
+    ['pro_ef34043e072cee6c', '2011-05-27'], // 唐锦潮 · https://www.foxwq.com/news/mlist/id/11879.html
     ['pro_f363c7fe8408c89d', ''], // 星川信明
     ['pro_f5022124dc2ff018', ''], // 横山达也
     ['pro_f538d82cd19c8592', ''], // 小林将宏
     ['pro_f59ab0ce04bb1b7a', ''], // 饭野靖峰
     ['pro_f81bb106a15cd6b6', ''], // 大熊千久子
-    ['pro_f9983ae0e3b14f59', ''], // 李豫川
+    ['pro_f9983ae0e3b14f59', '2020-03-21'], // 李豫川 · https://web.archive.org/web/20200326132103/https://share.yikeweiqi.com/gonews/detail?id=32753
     ['pro_fabb84227110b458', ''], // 水野弘士
     ['pro_fd6103c2ac83c0b6', ''], // 横地进
     ['pro_fd97a0b4b9145885', '2017'], // 田中莳子：野狐围棋记卒年；日本棋院列入物故准棋士

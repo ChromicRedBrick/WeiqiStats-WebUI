@@ -12,7 +12,51 @@ const isPublic = () => Boolean(window.GoStatsDataClient && window.GoStatsDataCli
 let host = null;
 let drawerStatusMessage = '';
 let drawerStatusIsError = false;
-function init(adapter) { host = adapter; }
+function init(adapter) {
+  host = adapter;
+  const drawer = document.getElementById('playerDrawer');
+  if (!drawer.showModal) {
+    document.addEventListener('focusin', event => {
+      if (drawer.classList.contains('open') && !drawer.contains(event.target)
+          && !event.target.closest('dialog[open]')) {
+        document.getElementById('closeDrawerBtn').focus();
+      }
+    });
+  }
+  drawer.addEventListener('cancel', event => {
+    event.preventDefault();
+    host.close();
+  });
+  drawer.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      host.close();
+    } else if (event.key === 'Tab') {
+      const stops = [...drawer.querySelectorAll('button, a[href], input, select, textarea, [tabindex], summary')]
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length
+          && getComputedStyle(el).visibility !== 'hidden');
+      const first = stops[0], last = stops[stops.length - 1];
+      if (first && document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+  });
+  drawer.addEventListener('click', event => {
+    if (event.target === drawer && event.clientX < drawer.getBoundingClientRect().left) host.close();
+  });
+}
+
+function hide() {
+  const drawer = document.getElementById('playerDrawer');
+  drawer.classList.remove('open');
+  if (drawer.showModal) drawer.close();
+  else {
+    drawer.removeAttribute('open');
+    document.body.classList.remove('drawer-fallback');
+  }
+}
 
 function setDrawerStatus(message, isError = false) {
   drawerStatusMessage = String(message || '').trim();
@@ -244,7 +288,15 @@ function show(playerNameOrId, profile = null) {
     ${!isPublic() && pInfo?.id ? '<div class="drawer-review" id="playerReviewInfo"></div>' : ''}
   `;
 
-  drawer.classList.add("open");
+  if (!drawer.classList.contains('open')) {
+    drawer.classList.add('open');
+    if (drawer.showModal) drawer.showModal();
+    else {
+      drawer.setAttribute('open', '');
+      document.body.classList.add('drawer-fallback');
+    }
+    document.getElementById('closeDrawerBtn').focus();
+  }
   const client = window.GoStatsDataClient;
   if (!profile && client?.player && location.protocol !== 'file:' && !window.GoViewerEditor?.enabled()) {
     client.player(pInfo?.id || playerNameOrId).then(payload => {
@@ -263,5 +315,5 @@ function show(playerNameOrId, profile = null) {
   }
 }
 
-window.GoViewerDrawer = {init, show};
+window.GoViewerDrawer = {init, show, hide};
 })();

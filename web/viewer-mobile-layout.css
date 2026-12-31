@@ -1,6 +1,4 @@
 /* Mobile-only layout and progressive disclosure; desktop controls remain visible. */
-button[data-mobile-disclosure] { display: none; }
-
 @media screen and (max-width: 760px) {
   body:not(.export-capture) [data-mobile-collapsed]:not(.compare-export-frame *) { display: none !important; }
   button[data-mobile-disclosure] {
@@ -209,7 +207,7 @@ button[data-mobile-disclosure] { display: none; }
     grid-column: 2 / 4;
     justify-self: start;
   }
-  @media (width > 600px) {
+  @media not all and (max-width: 600px) {
     #rankingTableWrap tbody tr { grid-template-columns: 2.5rem 1fr 1fr 1fr 1fr auto; gap: var(--space-2); }
     #rankingTableWrap .cell-player { grid-column-end: 5; }
     #rankingTableWrap .cell-age { grid-area: 2 / 3; }
@@ -244,10 +242,6 @@ button[data-mobile-disclosure] { display: none; }
   .players-table tbody td.players-rank-cell::before { content: none; }
   .players-table td.players-action-cell:not(:has(button, a:not(.players-row-arrow))) { display: none; }
 }
-
-/* Preserve the desktop flex structure; on phones keep the two navigation levels distinct. */
-.player-section-links { display: contents; }
-.player-nav-count { font: inherit; }
 
 @media screen and (max-width: 760px) {
 
@@ -321,19 +315,6 @@ button[data-mobile-disclosure] { display: none; }
   .player-profile-page :is(.player-ratings-anchor, #career, #playerOverviewSection) { scroll-margin-top: 5.75rem; }
 }
 
-/* Keep each page's controls in view while wide records scroll inside their region. */
-:where(.annual-page, .players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page)
-  :is(main, .subpage-bar, .data-table) { min-inline-size: 0; }
-:where(.annual-page, .players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page)
-  :is(.subpage-bar-label, h1, h2) { overflow-wrap: anywhere; }
-:where(.annual-page, .players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page)
-  :is(.data-table, .ratings-tabs, .annual-controls, .opponents-controls) { font-variant-numeric: tabular-nums; }
-.ratings-page .ratings-page-nav-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
 @media screen and (max-width: 760px) {
   :where(.players-page, .player-profile-page, .h2h-page, .compare-page, .ratings-page) .mobile-disclosure {
     min-block-size: 44px;

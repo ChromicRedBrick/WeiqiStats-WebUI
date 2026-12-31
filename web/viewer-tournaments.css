@@ -511,9 +511,11 @@ body[data-spoiler="hidden"] .team-round-actions #btnExpandAll { display: none; }
 .export-capture #canvas .team-round-actions { display: none; }
 
 .mobile-board { display: none; }
-@media screen and (width > 760px) {
+@media screen {
+@media not all and (max-width: 760px) {
   #matchesTable .match-board { white-space: nowrap; }
   #matchesTable .match-result { min-width: 6em; text-wrap: pretty; }
+}
 }
 
 #promptCatalog, #promptRecent, .team-board-number { display: none; }

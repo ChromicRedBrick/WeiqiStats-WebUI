@@ -33,7 +33,7 @@ body.player-profile-page { height: auto; min-height: 100%; overflow: visible; di
 .player-hero { display: flex; flex-direction: column; gap: 1.25rem; }
 .player-hero-main { min-width: 0; }
 .player-hero-aside { display: flex; flex-direction: column; justify-content: space-between; gap: .85rem; min-width: 0; }
-@media (width > 1150px) {
+@media not all and (max-width: 1150px) {
 @container player-main (min-width: 57rem) {
   .player-hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: stretch; gap: 1.5rem; }
   .player-hero-aside { border-left: 1px solid var(--border-color); padding-left: 1.5rem; }

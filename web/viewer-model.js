@@ -13,6 +13,63 @@
     samePlayer, seriesDateKey, winnerId
   } = core;
 
+  const RELAY_TOURNAMENTS = new Set([
+    'nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'huanglongshi',
+    'cn_jp_super', 'bw_t_e4481646f0', 'bw_t_951332c48b', 'bw_t_216db9a7f0'
+  ]);
+  function isRelayCompetition(data) {
+    const format = String(data?.edition?.finals_type || '').trim();
+    if (format) return format.includes('擂台');
+    const id = data?.tournament?.id;
+    return RELAY_TOURNAMENTS.has(id) && !(id === 'huanglongshi' && Number(data?.edition?.year) === 2011);
+  }
+
+  // Classification and result labels are needed before loading a table renderer.
+  const leagueRules = (() => {
+    const clean = name => String(name || '').normalize('NFKC').trim().replace(/\s+/g, '').replace(/\|/g, '｜');
+    const STAGE_PREFIX = /^(?:本赛[｜|])?循环赛[｜|]/;
+    const SELECTION = /^预选(?:[\/／]复赛)?｜中国选拔赛｜(?:(?:积分编排(?:赛)?|积分赛)｜[男女]子组｜?|先期对阵｜)第\d+轮$/;
+    const SWISS_FINAL = /^本赛[｜|](?:瑞士制)?积分(?:编排(?:赛)?|赛)[｜|](?:第[1-9]\d*轮|轮次未载)$/;
+    const GROUPED_POINTS = /^(?:本赛|预选(?:赛)?)｜积分赛｜(?:.+组|第[1-9]\d*站(?:\([^()]+\))?)｜第[1-9]\d*轮$/;
+    const GROUP_NAME = /^(?:\d+强)?[A-H]组(?:\d+[场局轮])?$/;
+    const NOT_LEAGUE = /→|->|积分编排|积分赛|瑞士|スイス|加赛|加賽|プレーオフ|勝者|胜者|败者|敗者|決定戦|决定战|决定赛|決定賽|(?:32|16|8|4)强|番棋第\d+局/;
+    // Original official final tables use the existing league_rankings source note.
+    // Only opt a grouped Swiss stage into this view when an explicit score table exists.
+    const GROUPED_SWISS = /^(.+组)｜(?:积分编排(?:赛)?|积分赛)｜第\d+轮$/;
+    const officialScore = row => row?.score_group && row.points != null
+      ? {group: row.score_group, points: Number(row.points), opponentPoints: row.opponent_points == null ? null : Number(row.opponent_points), remark: [row.category && row.category_rank ? `${row.category}第${row.category_rank}名` : '', row.rank_remark || ''].filter(Boolean).join(' · '), ...(row.stage_round_id ? {scoped:true} : {})} : null;
+    const scoreGroup = round => GROUPED_SWISS.exec(clean(round.round_name))?.[1];
+    function isLeagueRound(round) {
+      const name = clean(round.round_name);
+      if (SELECTION.test(name)) return true;
+      const core = name.replace(STAGE_PREFIX, '');
+      // 16强A组这类分组赛按表格呈现；它不会进入淘汰连线。
+      if (SWISS_FINAL.test(core) || GROUPED_POINTS.test(name) || GROUP_NAME.test(core)) return true;
+      if (NOT_LEAGUE.test(core)) return false;
+      if (/循环|循環|リーグ/.test(core)) return true;
+      // 「循环赛｜」只是赛段前缀：其后若是循环圈轮次仍归表格，淘汰阶段已由上面的排除项拦下。
+      return STAGE_PREFIX.test(name);
+    }
+    function outcome(game, player) {
+      const pair = core.participants(game), winner = game.winner?.id || game.winner_id;
+      if (game.result_method === 'double_loss' && !winner) return {kind: 'loss', label: '双方判负'};
+      if (core.isNoResult(game)) return {kind: 'no-result', label: core.matchResult(game)};
+      if (core.isDraw(game)) return {kind: 'draw', label: core.matchResult(game)};
+      if (game.match_status === 'bye' || game.result_method === 'bye' || game.result_type === '轮空') return {kind: 'bye', label: '轮空'};
+      if (winner && pair.some(p => p.id === winner) && pair.filter(p => p.id).length === 2) {
+        if (core.isForfeit(game)) {
+          const won = winner === player.id;
+          return {kind: won ? 'win' : 'loss', label: core.forfeitOutcomeLabel(game, won)};
+        }
+        return {kind: winner === player.id ? 'win' : 'loss', label: winner === player.id ? '胜' : '负'};
+      }
+      const pendingText = (typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public') ? '待定' : '赛果待补';
+      return game.match_status === 'scheduled' ? {kind: 'scheduled', label: '待赛'} : {kind: 'pending', label: pendingText};
+    }
+    return {clean, STAGE_PREFIX, SELECTION, SWISS_FINAL, GROUPED_POINTS, GROUP_NAME,
+      officialScore, scoreGroup, isLeagueRound, outcome};
+  })();
+
   function asianGamesQualifiers(data) {
     if (!isAsianGamesMultiEvent(data)) return {groups:[], rounds:[]};
     const rounds = (data.rounds || []).filter(r => isPrelimRound(r) && r.matches?.length).map(r => {
@@ -311,6 +368,17 @@
       const final=stages.at(-1).matches[0], champion=participants(final).find(p=>p.id===(final.winner?.id || final.winner_id));
       const runner=participants(final).find(p=>p.id && p.id!==champion?.id);
       if (!champion || !runner) return result;
+      // 青少年赛有独立季军战时，四强缺局不能把决赛另一席画成轮空。
+      const placement=rounds.find(r=>/｜(?:季军战|季军赛|三四名决定战)$/.test(r.round_name) && r.matches?.length);
+      if (size===4 && stages[0].matches.length===1 && isYouthAgeGroupEdition(data) && placement) {
+        const semifinal=stages[0].matches[0];
+        const losers=participants(semifinal).filter(p=>p.id!==(semifinal.winner?.id || semifinal.winner_id));
+        const bronzeIds=participants(placement.matches[0]).map(p=>p.id);
+        const finalIds=participants(final).map(p=>p.id);
+        if (placement.matches.length===1 && new Set([...bronzeIds,...finalIds]).size===4 &&
+            losers.length===1 && bronzeIds.includes(losers[0].id)) result.partialEdges=edges;
+        return result;
+      }
       const entrants=stages[0].matches.length+2*stages[1].matches.length;
       const bronze=rounds.find(r=>/｜(?:季军赛|三四名决定战)$/.test(r.round_name));
       const thirdPlaceRound=bronze ? {...bronze,source_round_name:bronze.round_name,round_name:'本赛｜季军赛'} : null;
@@ -659,9 +727,34 @@
     }
     return skips === spec[3] && middle.every(from => valid(from, m3.get(from.next_match_id)));
   };
+  // NEC 杯三个组分别决出胜者。按每组实战复算，缺局、串组或比分矛盾仍交给常规检查。
+  const isParallelNecSeries = data => {
+    if (data.tournament?.id !== 'hist_cn_27c3d1a121ff' || data.rounds?.length !== 3) return false;
+    const women = data.edition?.id === 'hist_cn_27c3d1a121ff_1998' ? '女子组' : '女子新秀组';
+    const labels = new Set(['冠军组｜三番棋','新秀组｜三番棋',women+'｜三番棋']);
+    const seen = new Set();
+    return data.rounds.every(round => {
+      const games = [...(round.matches || [])].sort((a,b) => a.match_number - b.match_number);
+      if (!labels.delete(round.round_name) || ![2,3].includes(games.length)) return false;
+      const champion = games[0].series_winner_id;
+      const ids = [games[0].black_player_id, games[0].white_player_id];
+      if (!ids.includes(champion) || ids[0] === ids[1] || ids.some(id => !id || seen.has(id))) return false;
+      ids.forEach(id => seen.add(id));
+      let wins = 0;
+      for (const [idx,m] of games.entries()) {
+        if (m.match_number !== idx+1 || m.next_match_id || m.next_slot || wins === 2 ||
+            !ids.includes(m.winner_id) || !ids.includes(m.black_player_id) || !ids.includes(m.white_player_id)
+            || m.black_player_id === m.white_player_id || m.series_winner_id !== champion
+            || m.series_score !== '2-'+(games.length-2) || (idx && m.date < games[idx-1].date)) return false;
+        if (m.winner_id === champion) wins++;
+      }
+      return wins === 2 && games.at(-1).winner_id === champion;
+    });
+  };
   // In the second Guksu, the tie playoff and the seven played title games are
   // two matches of series, not consecutive knockout rounds of one single-game tree.
   const isHistoricalSeriesSequence = data => {
+    if (isParallelNecSeries(data)) return true;
     if (data.edition?.id === 'kr_top_vs_young_1982') {
       const rs = (data.rounds || []).filter(r => r.matches?.length).sort((a,b) => a.round_order - b.round_order);
       return rs.length === 12 && rs.every((r,i) =>
@@ -1660,6 +1753,9 @@
   const PRELIM_GROUP_WORDS = ['预选赛', '预选', '预赛', '予選', '初赛', '复赛'];
   function prelimGroupLabelFromSegment(seg) {
     const last = String(seg || '').trim();
+    if (last === '初赛组' || last === '复赛组') return last;
+    // 日本分阶段选拔中，各次预选从第1组重新编号，阶段属于组名。
+    if (/^(?:[一二三]次预选·(?:东京本院|大阪|中部|关西·中部·关西棋院)|三次预选合流|最终预选)第\d+组$/.test(last)) return last;
     if (!last) return null;
     const parenthetical = PRELIM_GROUP_PARENTHETICAL.exec(last);
     let label = parenthetical?.[1] || last.replace(PRELIM_GROUP_TAIL, '').replace(/(?:预选|予選|本战)$/, '').trim();
@@ -1684,6 +1780,8 @@
     for (let i = parts.length - 1; i >= 1; i--) {
       const seg = parts[i];
       if (PRELIM_LANE_GROUP_SEG.test(seg)) continue;
+      // 同一天同一出线组可能并列两个轮次，日期是轮次说明。
+      if (i > 1 && /^\d{1,2}月\d{1,2}日（第\d+(?:、\d+)+轮）$/.test(seg)) continue;
       const candidate = prelimGroupLabelFromSegment(seg);
       if (candidate) return candidate;
       if (!PRELIM_PURE_STAGE_SEG.test(seg)) return null;
@@ -1764,11 +1862,65 @@
     }
     return skip.length ? skip.map(([a,b,i,,j]) => [a,b,i,feeds.get(b).size,j]) : null;
   }
-  function buildPrelimGroupTree(rawRounds, groupLabel, {allowStaggeredFeed = false, showOpeningReplays = false, verifiedByeFeed = null} = {}) {
+  // 第21届富士通杯东京本院第9组，原签第56格与逐局表的对手不同。
+  // 仅展示断点两侧已核对的部分，春山勇两次出现之间不画线、不补轮空。
+  function fujitsu21TokyoGap(rounds, data) {
+    if (data?.edition?.id !== 'fujitsu_21' || rounds.length !== 6 ||
+        rounds[0].id !== 'fujitsu_21_jp_29909') return null;
+    const before = rounds[2].matches.find(m => m.id === 'bw_m_306258');
+    const after = rounds[4].matches.find(m => m.id === 'bw_m_305436');
+    const player = before?.winner?.id || before?.winner_id;
+    if (!before || !after || before.next_match_id || before.next_slot ||
+        player !== 'pro_5af0fbe845e27be4' || !hasPlayer(after, {id: player})) return null;
+    const matches = rounds.flatMap(r => r.matches);
+    if (matches.length !== 11 || matches.some(m => m.id === 'bw_m_306222' || m.next_match_id === after.id) ||
+        matches.filter(m => m.next_match_id === before.id).length !== 2) return null;
+    return before.id;
+  }
+  // 第18届关西第3组，两份原表的胜者和下轮对手分别为北野亮、古家正大。
+  // 只允许这个孤立断点，另一席和前后轮必须仍由已核实的对局供给。
+  function fujitsu18KansaiGap(rounds, data) {
+    if (data?.edition?.id !== 'fujitsu_18' || rounds.length !== 6 ||
+        rounds[0].id !== 'fujitsu_18_jp_28969') return null;
+    const before = rounds[1].matches.find(m => m.id === 'bw_m_270217');
+    const after = rounds[2].matches.find(m => m.id === 'bw_m_269281');
+    const player = before?.winner?.id || before?.winner_id;
+    if (!before || !after || before.next_match_id || before.next_slot ||
+        player !== 'pro_96f332d264bbea2a' || !hasPlayer(after, {id: player})) return null;
+    const matches = rounds.flatMap(r => r.matches);
+    const other = matches.filter(m => m.next_match_id === after.id);
+    const incoming = matches.filter(m => m.next_match_id === before.id);
+    if (matches.length !== 13 || other.length !== 1 || other[0].id !== 'bw_m_270215' ||
+        other[0].next_slot !== 'black' || incoming.length !== 1 || incoming[0].id !== 'bw_m_270206' ||
+        after.next_match_id !== 'bw_m_269311') return null;
+    return before.id;
+  }
+  // 第16届富士通杯日本二次预选，日方原格写入了未参加该局的棋手。
+  // 逐局表能确认双方实际参赛，但三处跨格关系存疑，只展示其余明确的连线。
+  const FUJITSU16_GAPS = {
+    fujitsu_16_jp_26899: [0, 'bw_m_249814', 'bw_m_249819', 'pro_15ef61a700257aa6'],
+    fujitsu_16_jp_25959: [0, 'bw_m_249744', 'bw_m_249761', 'pro_a1cad24597a465b7'],
+    fujitsu_16_jp_24989: [1, 'bw_m_249753', 'bw_m_249185', 'nakano_hironari'],
+  };
+  function fujitsu16JapanGap(rounds, data) {
+    if (data?.edition?.id !== 'fujitsu_16' || rounds.length !== 3) return null;
+    const gap = FUJITSU16_GAPS[rounds[0].id];
+    if (!Array.isArray(gap)) return null;
+    const [i, from, to, player] = gap;
+    const a = rounds[i].matches.find(m => m.id === from);
+    const b = rounds[i+1].matches.find(m => m.id === to);
+    if (!a || !b || a.next_match_id || a.next_slot || (a.winner?.id || a.winner_id) !== player
+        || !hasPlayer(a, {id: player}) || !hasPlayer(b, {id: player})
+        || a.date !== '2002-09-23' || b.date !== (i ? '2002-10-07' : '2002-09-23')) return null;
+    return from;
+  }
+  function buildPrelimGroupTree(rawRounds, groupLabel, {allowStaggeredFeed = false, showOpeningReplays = false, verifiedByeFeed = null, data = null} = {}) {
     if (rawRounds.length < 2) return null;
     if (rawRounds.some(round => !(round?.matches || []).length)) return null;
     const lastRound = rawRounds[rawRounds.length - 1];
     if ((lastRound.matches || []).length !== 1) return null;
+    const separateEnd = fujitsu21TokyoGap(rawRounds, data) || fujitsu18KansaiGap(rawRounds, data)
+      || fujitsu16JapanGap(rawRounds, data);
 
     // STICK's five-player qualifying groups have two opening games. One
     // winner goes to the intermediate game, the other directly to the final.
@@ -1791,6 +1943,7 @@
       for (const match of (rawRounds[i].matches || [])) {
         if (!match?.id) return null;
         if (!match.next_match_id) {
+          if (match.id === separateEnd) continue;
           // A no-result game (for example a quadruple-ko replay) does not
           // advance anyone. It remains visible in its source round, but it
           // must not suppress the otherwise complete group tree.
@@ -1828,7 +1981,7 @@
           && stageMaps[verifiedSkip?.[4] ?? i + 2]?.get(match.next_match_id));
         if (!target) return null;
         const winId = match.winner?.id || match.winner_id || '';
-        if (staggered || verifiedByeFeed) {
+        if (staggered || verifiedByeFeed || separateEnd) {
           const slot = match.next_slot;
           const day = dateKey(match.date), later = dateKey(target.date);
           const slotKey = {black:'black_player',white:'white_player',participant_1:'participant_1',participant_2:'participant_2'}[slot];
@@ -1873,7 +2026,7 @@
     return {
       rounds,
       edges,
-      qualifier: finalMatch?.winner?.id ? finalMatch.winner : null,
+      qualifier: finalMatch?.winner?.id && separateEnd !== 'bw_m_249753' ? finalMatch.winner : null,
       allExplicit: true,
     };
   }
@@ -1982,8 +2135,13 @@
       const players = participants(match).map(p => p.id), winner = match.winner?.id || match.winner_id;
       if (!match.id || nodes.has(match.id) || players.length !== 2 || !players.every(Boolean)
           || players[0] === players[1] || !players.includes(winner) || !prelimDateInterval(match.date)) return null;
-      if (round === first) for (const id of players) { if (entrants.has(id)) return null; entrants.add(id); }
-      nodes.set(match.id, {match, round, index, players, winner});
+      // 首届中环杯台湾选拔，周可平与林至涵直接从胜部第二轮相遇（棋院第27号签表）。
+      const direct = data?.edition?.id === 'world_cmc_01' && match.id === 'world_cmc_01_tw_w202'
+        && index === 1 && laneOf(round) === 'winner' && players[0] === 'hist_tw_zhou_keping_19670719'
+        && players[1] === 'lin_zhihan' && winner === players[0];
+      const opening = round === first || direct;
+      if (opening) for (const id of players) { if (entrants.has(id)) return null; entrants.add(id); }
+      nodes.set(match.id, {match, round, index, players, winner, opening});
     }
     const edges = edgesForView(data || {edition: {}, tournament: {}}, {mainRounds: rawRounds, individualPrelim: true});
     const bySource = new Map();
@@ -1999,8 +2157,8 @@
       if (!bySource.has(source.match.id)) bySource.set(source.match.id, []);
       bySource.get(source.match.id).push(edge.kind);
     }
-    for (const {match, round, players, winner} of nodes.values()) {
-      if (!players.every(id => entrants.has(id)) || (round !== first && !players.every(id => occupied.has(match.id + ':' + id)))) return null;
+    for (const {match, round, players, winner, opening} of nodes.values()) {
+      if (!players.every(id => entrants.has(id)) || (!opening && !players.every(id => occupied.has(match.id + ':' + id)))) return null;
       const terminal = round === last.get(laneOf(round)), outgoing = bySource.get(match.id) || [];
       if (outgoing.filter(kind => kind === 'winner').length !== Number(!terminal)
           || outgoing.filter(kind => kind === 'loser').length !== Number(laneOf(round) === 'winner')) return null;
@@ -2068,6 +2226,11 @@
   // Only source-confirmed byes may skip a recorded stage. Never extend this
   // rule to a similarly sized group whose bracket might merely be incomplete.
   const VERIFIED_PRELIM_BYE_FEEDS = {
+    // 第6届农心杯韩选。两位首轮胜者下一次实到第三轮，未见第二轮记录，原因不明。
+    nongshim_06_auto_pre_090: [['bw_m_272196', 'bw_m_270704', 0, 2, 2]],
+    nongshim_06_kr_4_1: [['bw_m_271500', 'bw_m_271109', 0, 2, 2]],
+    // 第3届丰田杯中部总本部第3组。日本棋院原表第147行跨第14、15列，接第146行第16列。
+    toyota_03_jp_27969: [['bw_m_280690', 'bw_m_279852', 1, 1, 3]],
     // LG19 Taiwan: Four report-confirmed feeds skip exactly one recorded round.
     lg_19_pq_tw1: [
       ["lg_19_m74", "lg_19_m79", 0, 2], ["lg_19_m90", "lg_19_m78", 0, 2],
@@ -2195,12 +2358,12 @@
   ]);
   // 烂柯杯、棋仙战部分预选按日期或赛区归档，同一轮可能有多个出线口。
   // 只在展示副本中沿胜者的下一次出场连线，原始轮次仍用于列表和编辑。
-  function regionalQualifyingTrees(data, groups) {
+  function regionalQualifyingTrees(data, groups, {explicitOnly = false} = {}) {
     const main = new Set(visibleRounds(data).filter(r => !isPrelimRound(r))
       .flatMap(r => r.matches.flatMap(m => participants(m).map(p => p.id))));
     const pools = new Map(), used = new Set(), trees = [];
     for (const group of groups) {
-      if (group.tree) continue;
+      if (group.tree || (data.edition.id === 'world_cmc_01' && group.label !== '初赛组')) continue;
       for (const round of group.rounds) {
         const name = round.round_name;
         if (/败者组|循环|积分编排|积分赛/.test(name)) continue;
@@ -2256,7 +2419,13 @@
           if (a.win !== id) continue;
           if (a.match.next_match_id) {
             if (a.match.next_match_id !== b.match.id) continue;
+            if (explicitOnly) {
+              const slot = a.match.next_slot;
+              const key = ['black','white'].includes(slot) ? slot + '_player_id' : slot + '_id';
+              if (!slot || b.match[key] !== id) continue;
+            }
           } else {
+            if (explicitOnly) continue;
             const ambiguous = (x,y) => x && y && x.day === y.day && (!x.step || !y.step || x.step === y.step);
             if (ambiguous(games[i-1],a) || ambiguous(a,b) || ambiguous(b,games[i+2])) continue;
             if (a.label && b.label && a.label !== b.label) continue;
@@ -2282,7 +2451,14 @@
         const nodes = levels.flat(), labels = new Set(nodes.map(n => n.label).filter(Boolean));
         if (labels.size > 1 || new Set(nodes.flatMap(n => n.ids)).size !== nodes.length + 1) continue;
         const label = [...labels][0], region = root.region;
-        const rounds = levels.reverse().map((level, i) => {
+        // 第3届正官庄杯韩选仅左、中两路各有一局第二轮。按原轮次分列，
+        // 避免按距离决胜局的层数将其他首轮对局挪到第二轮。
+        const originalStages = ['zhengguanzhuang_01','zhengguanzhuang_02','zhengguanzhuang_03'].includes(data.edition.id) && region === '韩国';
+        const stages = originalStages
+          ? [...new Set(nodes.map(n => n.step))].sort((a,b) => a-b).map(step =>
+              nodes.filter(n => n.step === step).sort((a,b) => a.match.draw_order-b.match.draw_order))
+          : levels.reverse();
+        const rounds = stages.map((level, i) => {
           const dates = [...new Set(level.map(n => n.day))].sort();
           const names = [...new Set(level.map(n => n.caption))];
           return {id: root.match.id + '_stage_' + i, round_order: i + 1, source_rounds: [...new Set(level.map(n => n.round))],
@@ -2290,10 +2466,22 @@
             date_range: dates.join(' / '), matches: level.map(n => n.target
               ? {...n.match, next_match_id: n.target.match.id} : n.match)};
         });
-        const tree = buildPrelimGroupTree(rounds, label);
+        let verifiedByeFeed = null;
+        if (originalStages && rounds.length === 4) {
+          const pairs = {
+            pro_m_0929729532bda95f: [[270055,269963],[270054,269962],[270053,269962]],
+            pro_m_8730a68b7f9c666e: [[270051,269967],[270050,269966],[270049,269966]]
+          }[root.match.id];
+          if (!pairs) continue;
+          verifiedByeFeed = pairs.map(([from,to]) => ['bw_m_'+from,'bw_m_'+to,0,2]);
+        }
+        const tree = buildPrelimGroupTree(rounds, label, {verifiedByeFeed});
         if (!tree) continue;
         tree.allExplicit = nodes.every(n => !n.target || n.match.next_match_id);
-        if (!main.has(root.win)) tree.qualifier = null;
+        // 农心杯韩选出线者另有断开的早期分支，只有资格决定战能标出线。
+        const earlierBranch = ['nongshim_01','nongshim_02','nongshim_03','nongshim_04'].includes(data.edition.id) && region === '韩国'
+          && !root.round.round_name.includes('资格决定战');
+        if (!main.has(root.win) || earlierBranch) tree.qualifier = null;
         const title = QUALIFIER_REGION_LABELS[region] || region;
         const branch = root.match.winner?.name_zh || root.day;
         // 公开18组同日三劫循环后重赛，首局没有胜者，晋级只取重赛结果。
@@ -2354,9 +2542,16 @@
         }
         trees.push({key: 'qualifying::' + root.match.id, region, label, rounds, games: rounds.reduce((n,r) => n + r.matches.length, 0),
           namedByWinner: !label && Boolean(tree.qualifier),
-          title: region === '北美选拔' ? title : [title, label || (tree.qualifier ? branch + '晋级组' : branch + '分支')].join(' · '), tree});
+          title: data.edition.id === 'world_cmc_01' && label === '初赛组'
+            ? [title, label, root.match.id.endsWith('_p501') ? '决胜分支' : branch + '前两轮'].join(' · ')
+            : data.edition.id === 'toyota_02' && label === '东京本院第4组'
+              ? [title, label, branch + '分支'].join(' · ')
+            : region === '北美选拔' ? title : [title, label || (tree.qualifier ? branch + '晋级组' : branch + '分支')].join(' · '), tree});
         for (const n of nodes) used.add(n.match.id);
       }
+    }
+    if (['zhengguanzhuang_01','zhengguanzhuang_02','zhengguanzhuang_03'].includes(data.edition.id)) {
+      trees.sort((a,b) => a.rounds[0].matches[0].draw_order-b.rounds[0].matches[0].draw_order);
     }
     const remaining = groups.flatMap(g => {
       if (g.tree) return [g];
@@ -2468,8 +2663,13 @@
         allowStaggeredFeed: data.tournament?.id === 'kr_stick' && Number(data.edition?.edition_number) === 1,
       }),
     }));
-    const display = /^(?:lanke_0[1-4]|shinhan_0[12])$/.test(data.edition?.id)
-      ? regionalQualifyingTrees(data, groups) : groups;
+    // 大理杯、正官庄杯的韩国选拔有多个出线席位。原表没有组号，只展示已核的去向和签位。
+    // 第2届丰田杯东京本院第4组原签横杠和胜者异文处保持断开，只展示已核实的两段。
+    // 首届中环杯选拔有两处对手异文，不能跨过缺局自动连线。
+    // 第3、4届农心杯韩选的跨轮、弃权占位及存疑执色不自动连线。
+    const explicitOnly = ['nongshim_01','nongshim_02','ing_04','nongshim_03','nongshim_04','hist_cn_ac774c5e748d_2006','toyota_02','world_cmc_01','zhengguanzhuang_01','zhengguanzhuang_02','zhengguanzhuang_03','zhengguanzhuang_04'].includes(data.edition?.id);
+    const display = explicitOnly || /^(?:lanke_0[1-4]|shinhan_0[12])$/.test(data.edition?.id)
+      ? regionalQualifyingTrees(data, groups, {explicitOnly}) : groups;
     return {groups: display, hasTrees: display.some(group => Boolean(group.tree)), overviews: prelimOverviews(display)};
   }
   const QUALIFIER_REGION_LABELS = Object.freeze({
@@ -2487,6 +2687,11 @@
     const country = PRELIM_NAMED_REGION_RE.exec(bare);
     if (country) region = canonicalPrelimRegion(country[1]);
     let phase = label && country?.[2].endsWith('次预选') ? country[2] : '';
+    if (['lotte_kr_cn_03', 'lotte_kr_cn_04'].includes(editionId) && region === '韩国' && !label) {
+      // 两轮团体赛前的个人选拔，原表只明列预选阶段，未载分组。
+      if (/预选第1次|一次预选/.test(name)) label = '一次预选';
+      if (/预选第2次|二次预选|资格决定战/.test(name)) label = '二次预选';
+    }
     if (lg) {
       if (editionId === 'lg_20' && /^预选赛[｜|]20周年新锐挑战者赛/.test(name)) {
         region = '20周年新锐挑战者赛';
@@ -3730,11 +3935,11 @@
   }
 
   const api = {
-    ...core,
+    ...core, leagueRules, isRelayCompetition, groupLadderRule,
     sortGroupLabels, visibleRounds, ryuseiLadderGroups, historicalStreakTable, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree,
     prelimTreeGroups, PRELIM_REGION_ORDER, stageNodesForRounds, isConfirmedLadder,
     isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout,
-    hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence,
+    hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, isParallelNecSeries,
     evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges,
     isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks,
     doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination, scheduledRedrawRounds,

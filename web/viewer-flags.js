@@ -67,13 +67,15 @@
     return region ? markup(region) : '';
   }
   const textLabels = {
-    AI:'AI', ARM:'亚美尼亚', CYP:'塞浦路斯', URU:'乌拉圭', COL:'哥伦比亚',
-    PER:'秘鲁', PHI:'菲律宾', TCH:'捷克斯洛伐克', YUG:'南斯拉夫', GTM:'危地马拉'
+    ARM:'亚美尼亚', CYP:'塞浦路斯', URU:'乌拉圭', COL:'哥伦比亚',
+    PER:'秘鲁', PHI:'菲律宾', TCH:'捷克斯洛伐克', YUG:'南斯拉夫', GTM:'危地马拉',
+    CIV:'科特迪瓦', CUB:'古巴', MDG:'马达加斯加', NIC:'尼加拉瓜', PAN:'巴拿马', TUR:'土耳其'
   };
   function info(value) {
     const code = normalize(value), name = countries[code];
-    if (Object.hasOwn(textLabels, code)) return {code, name:textLabels[code],
-      title:code === 'AI' ? '围棋 AI' : textLabels[code]};
+    // AI shares the flag slot and offline asset bundle, but is never a team region.
+    if (code === 'AI') return {code, name:'AI', title:'围棋 AI', file:'assets/flags/AI.svg'};
+    if (Object.hasOwn(textLabels, code)) return {code, name:textLabels[code], title:textLabels[code]};
     if (name) return {code, name, file:`assets/flags/${code}.svg`,
       title: name};
     return {code:code || 'UNK', name:code && code !== 'UNK' ? code : '—', title:'地区未知'};

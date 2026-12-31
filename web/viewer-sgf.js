@@ -213,10 +213,10 @@
   }
 
   const tabBar = document.getElementById('matchTabs');
-  const matchTabs = tabBar && window.GoViewerUI.tabs(tabBar, {
+  const matchTabs = window.GoViewerSgf?.matchTabs || (tabBar && window.GoViewerUI.tabs(tabBar, {
     manual: true,
     onActivate: tab => selectTab(tab === tabSgf ? 'sgf' : 'info'),
-  });
+  }));
   matchTabs?.set(tabInfo);
 
   function syncTabClass(active) {

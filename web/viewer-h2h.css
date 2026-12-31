@@ -682,7 +682,7 @@ a.h2h-trend-link { color: var(--accent); font-size: var(--text-xs); font-weight:
 .h2h-stone.h2h-stone-black { border-color: var(--stone-marker-stroke); }
 .h2h-color-cell .h2h-stone-none { border-style: dashed; }
 
-@media (width > 760px) {
+@media not all and (max-width: 760px) {
   .h2h-games-table :is(.match-color, .match-winner) {
     white-space: nowrap;
   }

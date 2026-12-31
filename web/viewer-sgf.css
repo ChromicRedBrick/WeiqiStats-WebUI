@@ -1,115 +1,6 @@
 /* 棋谱（SGF）面板、棋盘材质与四档响应式布局。 */
 
 @layer page {
-/* ==========================================================================
-   1. 宿主弹窗与全视口铺满
-   ========================================================================== */
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
-.match-dialog {
-  width: min(67.5rem, calc(100vw - 1.5rem));
-  max-width: calc(100vw - 1.5rem);
-  max-height: var(--dialog-max-block);
-  overflow: hidden;
-}
-
-.match-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-.match-dialog > .modal-header,
-.match-dialog > .match-tabs {
-  flex: 0 0 auto;
-}
-
-.match-tabs {
-  display: flex;
-  gap: var(--space-1);
-  padding: 0 var(--space-5);
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-primary);
-  overflow-x: auto;
-}
-
-.match-tab {
-  flex: 0 0 auto;
-  padding: 0.625rem var(--space-3) 0.5625rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.match-tab.active {
-  border-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.match-dialog #matchDialogBody {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.game-detail {
-  margin: 0 0 var(--space-4);
-  padding: 2px 0 1.125rem;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.game-detail h4 {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-base);
-}
-
-.game-detail p {
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.game-note {
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.dialog-sync-note {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-block-end: var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--state-warning-border);
-  border-radius: var(--radius-sm);
-  background: var(--state-warning-bg);
-  color: var(--state-warning-text);
-  white-space: normal;
-}
-
-.dialog-sync-note .btn {
-  min-height: var(--control-sm);
-  padding-inline: var(--space-2);
-}
-
-.sgf-open-btn {
-  margin-left: var(--space-1);
-}
-
 /* 激活棋谱页签或跨页宿主时，直接铺满当前视口；安全区只在面板外框扣除一次。 */
 .match-dialog.sgf-tab-active[open],
 .match-dialog--sgf-only[open] {
@@ -1228,7 +1119,7 @@ body[data-spoiler="hidden"] .sgf-spoiler-move-suffix {
   min-height: 1.5em;
   line-height: 1.5;
 }
-@media (width < 900px), (max-height: 500px) {
+@media not all and (min-width: 900px), (max-height: 500px) {
   .sgf-trial-banner .sgf-trial-btn-exit { display: none; }
 }
 
@@ -1591,13 +1482,19 @@ body[data-theme="dark"] .sgf-control-group--nav .btn:disabled {
   opacity: .65;
 }
 
-@media (orientation: portrait) and (width > 760px) {
+@media (orientation: portrait) {
+@media not all and (max-width: 760px) {
   .sgf-controls { flex-wrap: wrap; }
   .sgf-desktop-deck-tools { display: inline-flex; }
   .sgf-desktop-deck-tools .sgf-number-group { display: inline-flex; }
 }
-@media (orientation: portrait) and (760px < width < 900px) {
+}
+@media (orientation: portrait) {
+@media not all and (max-width: 760px) {
+@media not all and (min-width: 900px) {
   .sgf-desktop-deck-tools [data-sgf-open-layer] { display: none; }
+}
+}
 }
 @media (min-width: 1150px) and (min-height: 501px) {
   .sgf-desktop-deck-tools .sgf-number-group {

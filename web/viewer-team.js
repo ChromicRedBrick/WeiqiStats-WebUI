@@ -10,16 +10,7 @@
   const STAGE_NAMES = ['第一阶段', '第二阶段', '第三阶段', '第四阶段'];
   const STAGE_GAP_DAYS = 10;
 
-  const RELAY_TOURNAMENTS = new Set([
-    'nongshim', 'jinro', 'sbs_world', 'zhengguanzhuang', 'huanglongshi',
-    'cn_jp_super', 'bw_t_e4481646f0', 'bw_t_951332c48b', 'bw_t_216db9a7f0'
-  ]);
-  function isRelayCompetition(data) {
-    const format = String(data?.edition?.finals_type || '').trim();
-    if (format) return format.includes('擂台');
-    const id = data?.tournament?.id;
-    return RELAY_TOURNAMENTS.has(id) && !(id === 'huanglongshi' && Number(data?.edition?.year) === 2011);
-  }
+  const {isRelayCompetition} = M;
   const hasNongshimTies = data => {
     const ties = data?.team_competition?.ties;
     return isRelayCompetition(data) && Boolean(ties?.length)
@@ -125,7 +116,8 @@
     const players = new Map();
     for (const game of games) {
       const status = M.matchStatus(game), winner = game.winner?.id || game.winner_id;
-      counts[M.isDraw(game) ? 'draw' : status]++; if (game.sgf?.present) counts.sgf++;
+      counts[M.isDraw(game) ? 'draw' : status]++;
+      if (game.has_sgf || game.sgf?.present) counts.sgf++;
       if (status === 'scheduled') continue;
       const pair = M.participants(game), validWinner = pair.some(p => p.id && p.id === winner);
       if (pair.some(M.isGroupedPlayerLabel) || (useVerifiedBoards && !assigned.has(game.id))) continue;
@@ -138,7 +130,9 @@
         else row.pending++;
       }
     }
-    const isPartialScore = tie => /不代表全场比分|只记已知局分|不推断完整局分/.test(tie.notes || '');
+    // 公开投影不带备注。1999 年中韩青少年赛两轮各只查到三局。
+    const isPartialScore = tie => (!tie.winner_team_id && ({bw_e_f3b5652ebc: 3, bw_e_d71d9ad461: 8, bw_e_fc4d96b92d: 10})[data.edition?.id] === tie.boards?.length && tie.boards?.length > 0)
+      || /不代表全场比分|只记已知局分|不推断完整局分/.test(tie.notes || '');
     const isDraw = tie => !isPartialScore(tie) && Number.isFinite(tie.score_1) && tie.score_1 === tie.score_2 && !tie.winner_team_id
       && ((tie.score_1 > 0 && /(?:赛史|原表|官方)明确整场比分/.test(tie.notes || ''))
         || (tie.boards?.length > 0 && tie.boards.every(b => matches.has(b.id) && M.hasResult(matches.get(b.id))))
@@ -400,7 +394,7 @@
       const isDraw = M.isDraw(match);
       const isDecided = status === 'decided' && !isDraw;
       const pair = M.participants(match);
-      const hasSgf = Boolean(match.sgf?.present);
+      const hasSgf = Boolean(match.has_sgf || match.sgf?.present);
 
       if (!isDecided) {
         const team1 = teamsById.get(tie.team_1_id) || null;
@@ -560,7 +554,8 @@
 
     // Team records & ordered player stats.
     const teamStats = new Map(teams.map(t => {
-      const rawPlayers = (t.players || []).slice();
+      // 原名单保留被替换者。未出场者不占接力席位，已有实战仍由下方逐局统计。
+      const rawPlayers = (t.players || []).filter(p => p.role !== '被替换');
       const hasMemberOrder = rawPlayers.length > 0 && rawPlayers.every(p => p.member_order != null && Number.isFinite(Number(p.member_order)));
       const rosterSource = t.roster_source === 'members' ? 'members'
         : t.roster_source === 'games' ? 'games'
@@ -1465,21 +1460,33 @@
         ${s.loose.length ? `<p class="team-scope-note">${s.loose.length} 局未归入团体场次，可在对应轮次查看。</p>` : ''}`);
       const snapshots = data.team_competition?.standings || [];
       const phases = [...new Set(snapshots.map(r => r.phase))].sort((a, b) => Number(b === 'regular') - Number(a === 'regular'));
+      // WMSG official source has group win counts including bye, and separately
+      // knockout final ranks. Preserve both; do not invent a match-point multiplier.
+      const wmsgGroups=M.isBeijingMindSportsGames(data) && phases.some(k=>/^wmsg_group_[A-D]$/.test(k));
+      if (wmsgGroups) phases.unshift('wmsg_final_rank');
       if (!phases.includes(state.standingPhase)) state.standingPhase = phases[0] || '';
       const source = snapshots.filter(r => r.phase === state.standingPhase);
       const standingRounds = [...new Set(source.map(r => r.after_round))].sort((a,b) => b - a);
       const standingRound = standingRounds.includes(state.standingRound) ? state.standingRound : standingRounds[0];
       const latest = source.filter(r => r.after_round === standingRound);
       const estimated = latest.some(row => row.is_calculated);
-      const standingLabel = k => standingsLabels[k] || '积分榜';
+      const standingLabel = k => k==='wmsg_final_rank' && wmsgGroups ? '淘汰赛最终名次'
+        : wmsgGroups && /^wmsg_group_[A-D]$/.test(k) ? k.at(-1)+'组' : standingsLabels[k] || '积分榜';
+      const wmsgGroup=wmsgGroups && /^wmsg_group_[A-D]$/.test(state.standingPhase) ? state.standingPhase.at(-1) : '';
+      const inWmsgGroup=tie=>wmsgGroup && String(tiedRounds.get(tie.round_id)?.round_name || '').includes('小组预赛｜'+wmsgGroup+'组｜');
+      const groupTeamIds=new Set(s.ties.filter(inWmsgGroup).flatMap(t=>[t.team_1_id,t.team_2_id]));
+      const groupUnconfirmed=wmsgGroup ? [...groupTeamIds].filter(id=>!latest.some(r=>r.team_id===id)).map(id=>byTeam.get(id)?.name_zh || '—') : [];
+      const wmsgNote=wmsgGroup ? '官方胜场采用EGF原表win栏（含轮空）；已录胜局和实赛胜/平/负不计轮空。'
+        +(groupUnconfirmed.length ? ' 原表异文未列确认名次：'+groupUnconfirmed.join('、')+'。' : '') : '';
       const afterRound = tie => {
         const r = tiedRounds.get(tie.round_id);
+        if (wmsgGroup && !inWmsgGroup(tie)) return null;
         if (data.project_key) return r ? Number(/第(\d+)轮/.exec(r.round_name)?.[1] || r.round_order) : null;
         if (data.tournament.id !== 'cwql') return r?.round_order;
         if (!r || roundPhase(r) !== state.standingPhase) return null;
         return Number(/第(\d+)轮/.exec(r.round_name)?.[1] || r.round_order);
       };
-      const winsLabel = data.tournament.id === 'kb' && Number(data.edition.year) <= 2025 ? '场胜数' : '场分';
+      const winsLabel = wmsgGroup ? '官方胜场（含轮空）' : data.tournament.id === 'kb' && Number(data.edition.year) <= 2025 ? '场胜数' : '场分';
       // Without a standings snapshot, never invent a match-points system.
       // Verified fixtures can still supply real board and captain wins.
       const showBoardWins = !latest.length && fieldCoverage && s.ties.length > 0;
@@ -1504,12 +1511,13 @@
         const losses = decidedTies.filter(x => x.winner_team_id && x.winner_team_id !== t.id).length;
         return `<tr>${rankCell(t.finish_rank)}<td class="team-name-cell">${teamFlag(t.id)}${teamLabelHtml(t, true)}${teamEditButton(t)}</td><td class="${decidedTies.length ? '' : 'is-zero'}">${decidedTies.length ? `${wins} / ${draws} / ${losses}` : '—'}</td>${showBoardWins ? `<td>${s.teamRecords.get(t.id)?.boardWins ?? '—'}</td>` : ''}${showCaptainWins ? `<td>${s.teamRecords.get(t.id)?.captainWins ?? '—'}</td>` : ''}</tr>`;
       }).join('');
-      block.insertAdjacentHTML('beforeend', `<section class="team-standing"><h3>${latest.length ? `${esc(standingLabel(state.standingPhase).replace(/^积分榜$/, ''))}积分榜 · 第${standingRound}轮` : showBoardWins ? '团体成绩表' : '已收录队伍名次'}</h3>
+      block.insertAdjacentHTML('beforeend', `<section class="team-standing"><h3>${latest.length ? `${esc(standingLabel(state.standingPhase).replace(/^积分榜$/, ''))}积分榜 · 第${standingRound}轮` : wmsgGroups && state.standingPhase==='wmsg_final_rank' ? '淘汰赛最终名次' : showBoardWins ? '团体成绩表' : '已收录队伍名次'}</h3>
+        ${wmsgNote ? `<p class="team-scope-note">${esc(wmsgNote)}</p>` : ''}
         ${estimated ? '<p class="team-scope-note">按已录赛果计算，不代替官方排名。</p>' : ''}
         ${phases.length > 1 || standingRounds.length > 1 ? `<div class="team-controls">
           ${phases.length > 1 ? `<label>赛段 <select class="ui-select team-standing-phase" aria-label="选择赛段">${phases.map(phase => `<option value="${esc(phase)}"${state.standingPhase === phase ? ' selected' : ''}>${esc(standingLabel(phase))}</option>`).join('')}</select></label>` : ''}
           ${standingRounds.length > 1 ? `<label>轮次 <select class="ui-select team-standing-round" aria-label="选择轮次">${standingRounds.map(n => `<option value="${n}"${n === standingRound ? ' selected' : ''}>第${n}轮</option>`).join('')}</select></label>` : ''}</div>` : ''}
-        ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>胜局</th>` : ''}<th>${s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负'}</th>${showBoardWins ? '<th>胜局</th>' : ''}${showCaptainWins ? '<th>主将胜</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
+        ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>${wmsgGroup ? '已录胜局' : '胜局'}</th>` : ''}<th>${wmsgGroup ? '实赛胜 / 平 / 负' : s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负'}</th>${showBoardWins ? '<th>胜局</th>' : ''}${showCaptainWins ? '<th>主将胜</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
       block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th>${s.counts.draw ? '<th>和</th>' : ''}<th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td><button class="team-player" type="button" data-player-id="${esc(r.player.id)}">${esc(r.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, r.player, 'events')}</button></td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>${s.counts.draw ? `<td>${r.draws}</td>` : ''}<td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);
@@ -1561,10 +1569,10 @@
             const winner = g?.winner?.id || g?.winner_id;
             const symbol = g && M.isDraw(g) ? (M.matchResult(g) === '和棋' ? '和' : '—') : status === 'no_result' ? '—' : status === 'scheduled' ? '…' : status !== 'decided'
               || ![b.team_1_player_id, b.team_2_player_id].includes(winner) ? '?' : winner === b.team_1_player_id ? '○' : '×';
-            const unit = data.edition?.id === 'bw_e_6713437973' ? '局' : '台';
+            const unit = M.teamBoardUnit(data.edition, b);
             const board = b.board_number ? `${b.board_number}${unit}` : '';
             const captain = b.is_captain === true;
-            const label = `${board ? '第' + board : ''}${captain ? '主将' : ''}：${g && (M.isDraw(g) || status === 'no_result') ? M.matchResult(g) : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
+            const label = `${board ? (unit ? '第' : '序号') + board : ''}${captain ? '主将' : ''}：${g && (M.isDraw(g) || status === 'no_result') ? M.matchResult(g) : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
             const useText = typeof document !== 'undefined' && document.body?.dataset?.seriesMarkStyle === 'text';
             const markHtml = (symbol === '○' || symbol === '×')
               ? (useText
@@ -1646,13 +1654,15 @@
       state.pagerFocus = null;
     }
     function appendLineup(article, tie, names, sharedDate, isScheduledTie) {
+      const unit = M.teamBoardUnit(data.edition, tie.boards?.[0]);
       const replayFor = new Map((tie.boards || []).map(b=>[b.id,archivalReplayBoard(tie,b,s.matches)]));
+      const boardOrder = b => Number(replayFor.get(b.id)?.board_number || b.board_number) || Number.MAX_SAFE_INTEGER;
       const boards = (tie.boards || []).slice().sort((a,b)=>
-        Number(replayFor.get(a.id)?.board_number || a.board_number)-Number(replayFor.get(b.id)?.board_number || b.board_number)
+        boardOrder(a)-boardOrder(b)
         || Number(Boolean(replayFor.get(b.id)))-Number(Boolean(replayFor.get(a.id))));
       const showResult = !isScheduledTie;
       const columnCount = showResult ? 4 : 3;
-      article.insertAdjacentHTML('beforeend', `<table class="team-lineup" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="team-lineup-board">${data.edition?.id === 'bw_e_6713437973' ? '局次' : '台次'}</th>
+      article.insertAdjacentHTML('beforeend', `<table class="team-lineup" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="team-lineup-board">${unit ? unit + '次' : '序号'}</th>
         ${names.map((name, i) => `<th role="columnheader" scope="col" class="team-lineup-team">${teamFlag(i ? tie.team_2_id : tie.team_1_id)}${esc(name)}</th>`).join('')}
         ${showResult ? '<th role="columnheader" scope="col" class="team-lineup-result-head">赛果</th>' : ''}</tr></thead><tbody role="rowgroup"></tbody></table>`);
       const rows = article.querySelector('tbody');
@@ -1662,7 +1672,8 @@
       }
       for (const board of boards) {
         const replay = replayFor.get(board.id);
-        const label = `第${replay?.board_number || board.board_number}${data.edition?.id === 'bw_e_6713437973' ? '局' : '台'}`;
+        const number = replay?.board_number || board.board_number;
+        const label = !number ? '—' : unit ? `第${number}${unit}` : String(number);
         const captain = board.is_captain === true, fast = board.is_fast === true;
         const role = replay ? '无胜负原局，不另计台次' : captain ? '主将台' : fast ? '快棋台' : '';
         const badge = replay ? '<span class="team-lineup-fast" title="无胜负原局，不另计台次" aria-hidden="true">原</span>'

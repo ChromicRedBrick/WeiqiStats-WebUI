@@ -21,7 +21,8 @@ body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .stage-kn
   gap: 2.75rem;
 }
 
-body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .round-col {
+/* Only actual bracket columns turn sideways; team and league tables are full-width sections. */
+body[data-bracket-orientation="vertical"]:not([data-view-mode="draw"]) .round-col:not(.team-results, .league-results) {
   display: flex;
   flex-direction: row;
   align-items: stretch;
