@@ -111,6 +111,7 @@
       mast: PALETTES.blue.mast,
       board: 'wood',
       resultColor: false,
+      playerRecordMode: 'compare',
       currentRank: {enabled: true, profiles: true, events: true, games: false},
       spoiler: 'visible',
       exportLight: false,
@@ -174,6 +175,7 @@
     if (src.mast === 'indigo' || src.mast === 'obsidian') base.mast = src.mast;
     if (VALID_BOARDS.includes(src.board)) base.board = src.board;
     if (src.resultColor !== undefined) base.resultColor = Boolean(src.resultColor);
+    if (['compare', 'all', 'formal'].includes(src.playerRecordMode)) base.playerRecordMode = src.playerRecordMode;
     for (const key of Object.keys(base.currentRank)) {
       if (typeof src.currentRank?.[key] === 'boolean') base.currentRank[key] = src.currentRank[key];
     }
@@ -447,6 +449,11 @@
       btn.setAttribute('aria-pressed', String(active));
     });
     const densityLabel = DENSITY_LABELS[current.density];
+    target.querySelectorAll('[data-player-record-mode]').forEach(btn => {
+      const active = btn.dataset.playerRecordMode === current.playerRecordMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
     target.querySelectorAll('[data-density-range]').forEach(input => {
       input.value = String(VALID_DENSITIES.indexOf(current.density));
       input.setAttribute('aria-valuetext', densityLabel);
@@ -597,6 +604,21 @@
     currentRoot = target;
     if (!target || !target.querySelectorAll) return;
     bindPalettes(target);
+    const panel = target.querySelector('.ui-settings-panel');
+    if (panel && !panel.querySelector('[data-player-record-mode]')) {
+      panel.querySelector('.ui-settings-row')?.insertAdjacentHTML('afterend', `
+        <div class="ui-settings-row">
+          <span class="ui-settings-label">棋手战绩</span>
+          <div class="view-toggle-group ui-settings-group" role="group" aria-label="棋手资料页战绩">
+            <button class="view-toggle-btn" type="button" data-player-record-mode="compare">全部与正式</button>
+            <button class="view-toggle-btn" type="button" data-player-record-mode="all">仅全部</button>
+            <button class="view-toggle-btn" type="button" data-player-record-mode="formal">仅正式</button>
+          </div>
+        </div>`);
+    }
+    target.querySelectorAll('[data-player-record-mode]').forEach(btn => {
+      btn.onclick = () => update({playerRecordMode: btn.dataset.playerRecordMode}, {controlsRoot: target});
+    });
 
     target.querySelectorAll('[data-preset-option]').forEach(btn => {
       btn.onclick = () => applyPreset(btn.dataset.presetOption, {controlsRoot: target, toggle: true});

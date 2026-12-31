@@ -13,6 +13,8 @@
   const dataClient = window.GoStatsDataClient;
   const publicMode = dataClient.isPublic;
   const career = window.GoViewerCareer;
+  let recordMode = window.GoViewerPrefs.get().playerRecordMode;
+  const defaultGamesScope = () => recordMode === 'formal' ? 'formal' : 'all';
 
   if (!query) {
     root.innerHTML = '<h1>未找到棋手档案</h1><p>请返回赛事档案选择棋手。</p><a class="btn" href="tournaments.html">返回赛事档案</a>';
@@ -52,7 +54,7 @@
     const rawPage = parseInt(p.get(GAMES_URL_KEYS.page) || '1', 10);
     const rawSize = parseInt(p.get(GAMES_URL_KEYS.pageSize) || '50', 10);
     const rawStage = p.get(GAMES_URL_KEYS.stage) || 'all';
-    const rawMatchScope = p.get(GAMES_URL_KEYS.match_scope) || 'all';
+    const rawMatchScope = p.get(GAMES_URL_KEYS.match_scope);
     const scope = p.get(GAMES_URL_KEYS.compare_scope);
     return {
       q: (p.get(GAMES_URL_KEYS.q) || '').slice(0, 120),
@@ -61,7 +63,7 @@
       strict: ['1', 'true'].includes(String(p.get(GAMES_URL_KEYS.strict) || '').toLowerCase()),
       color: p.get(GAMES_URL_KEYS.color) || 'all',
       outcome: p.get(GAMES_URL_KEYS.outcome) || 'all',
-      match_scope: ['all', 'formal', 'unofficial'].includes(rawMatchScope) ? rawMatchScope : 'all',
+      match_scope: ['all', 'formal', 'unofficial'].includes(rawMatchScope) ? rawMatchScope : defaultGamesScope(),
       sgf_only: ['1', 'true'].includes(String(p.get(GAMES_URL_KEYS.sgf_only) || '').toLowerCase()),
       sort: p.get(GAMES_URL_KEYS.sort) === 'asc' ? 'asc' : 'desc',
       year: Number.isFinite(rawYear) && rawYear >= 1900 && rawYear <= 2100 ? rawYear : null,
@@ -117,7 +119,7 @@
     setOrDel(GAMES_URL_KEYS.strict, gamesFilterState.category !== 'world' && gamesFilterState.strict ? '1' : '');
     setOrDel(GAMES_URL_KEYS.color, gamesFilterState.color !== 'all' ? gamesFilterState.color : '');
     setOrDel(GAMES_URL_KEYS.outcome, gamesFilterState.outcome !== 'all' ? gamesFilterState.outcome : '');
-    setOrDel(GAMES_URL_KEYS.match_scope, gamesFilterState.match_scope !== 'all' ? gamesFilterState.match_scope : '');
+    setOrDel(GAMES_URL_KEYS.match_scope, gamesFilterState.match_scope !== defaultGamesScope() ? gamesFilterState.match_scope : '');
     setOrDel(GAMES_URL_KEYS.sgf_only, gamesFilterState.sgf_only ? '1' : '');
     setOrDel(GAMES_URL_KEYS.sort, gamesFilterState.sort !== 'desc' ? gamesFilterState.sort : '');
     setOrDel(GAMES_URL_KEYS.year, gamesFilterState.year);
@@ -597,24 +599,24 @@
     };
   }
 
-  async function loadYearDetailFallback(year) {
+  async function loadYearDetailFallback(year, scope) {
     const token = ++yearDetailToken;
     const pid = activePlayer.id || query;
     const allRows = [];
     try {
       for (let page = 1; page <= 5; page += 1) {
-        const payload = await dataClient.playerGames(pid, {year, page, page_size: 100, sort: 'asc'});
+        const payload = await dataClient.playerGames(pid, {year, match_scope: scope, page, page_size: 100, sort: 'asc'});
         if (aborted || token !== yearDetailToken) return;
         allRows.push(...(payload?.items || []).filter(M.countsForRecord));
         if (!payload?.page?.has_more) break;
       }
-      yearDetailCache.set(year, computeYearDetailFromGames(allRows));
+      yearDetailCache.set(`${scope}:${year}`, computeYearDetailFromGames(allRows));
       if (!aborted && selectedAnalyticsYear === year && typeof refreshYearDetailView === 'function') {
         refreshYearDetailView();
       }
     } catch (_) {
       if (aborted || token !== yearDetailToken) return;
-      yearDetailCache.set(year, {error: true});
+      yearDetailCache.set(`${scope}:${year}`, {error: true});
       if (selectedAnalyticsYear === year && typeof refreshYearDetailView === 'function') {
         refreshYearDetailView();
       }
@@ -726,7 +728,7 @@
   let analyticsYearRange = 'all';
   let analyticsCustomYears = null;
   let analyticsCustomOpen = false;
-  let analyticsMatchScope = 'all';
+  let analyticsMatchScope = defaultGamesScope();
   let openIntervalKey = '';
   let intervalController = null;
   const intervalCache = new Map();
@@ -756,7 +758,7 @@
     return rows.filter(M.countsForRecord);
   }
 
-  function attachIntervalStats(container, years, {hasFormal = false, isFormalMode = false, exportOnly = false} = {}) {
+  function attachIntervalStats(container, years, {compare = false, isFormalMode = false, exportOnly = false} = {}) {
     const panel = container.querySelector('#careerIntervalStats');
     const toggle = container.querySelector('#careerIntervalToggle');
     const body = panel?.querySelector('.career-interval-body');
@@ -764,22 +766,23 @@
     const pid = activePlayer.id || query;
     const from = years[0].year, to = years.at(-1).year;
     const span = from === to ? `${from}年` : `${from}—${to}年`;
-    const scopeKey = isFormalMode ? 'formal' : 'all';
     const altLabel = isFormalMode ? '全部' : '正式';
-    const key = `${pid}:${from}:${to}:${scopeKey}`;
+    const key = `${pid}:${from}:${to}`;
     const period = {date_from: `${from}-01-01`, date_to: `${to}-12-31`, ...(isFormalMode ? {match_scope: 'formal'} : {})};
     const setOpen = open => {
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
     };
     const metric = (label, value, css = '', sub = '') => `<div class="career-year-kpi"><span>${E(label)}</span><strong class="${css}">${E(value)}</strong>${sub ? `<small class="career-year-kpi-alt">${E(sub)}</small>` : ''}</div>`;
-    const draw = data => {
+    const draw = ({all, formal}) => {
+      const data = isFormalMode ? formal : all;
+      const alternate = compare ? (isFormalMode ? all : formal) : null;
       const [wins, losses, draws, unresolved] = data.totals;
       const total = wins + losses + draws + unresolved;
       const rate = wins + losses ? wins / (wins + losses) : null;
       const stats = data.detail;
-      const altTotals = data.altTotals || null;
-      const altDetail = data.altDetail || null;
+      const altTotals = alternate?.totals;
+      const altDetail = alternate?.detail;
       const [aWins, aLosses, aDraws, aUnresolved] = altTotals || [0, 0, 0, 0];
       const aTotal = aWins + aLosses + aDraws + aUnresolved;
       const aRate = aWins + aLosses ? aWins / (aWins + aLosses) : null;
@@ -825,13 +828,10 @@
       panel.querySelector('[data-interval-export]').hidden = false;
     };
     if (exportOnly) {
-      // The open interval already has both sets of totals, in the page's display order.
-      const data = intervalCache.get(openIntervalKey);
+      const data = key === openIntervalKey && intervalCache.get(key);
       if (data) {
-        const swap = key !== openIntervalKey && data.altTotals;
         setOpen(true);
-        draw(swap ? {totals: data.altTotals, detail: data.altDetail || data.detail}
-          : {totals: data.totals, detail: data.detail});
+        draw(data);
       }
       return;
     }
@@ -860,14 +860,9 @@
         const rows = await collectIntervalGames(pid, {date_from: `${from}-01-01`, date_to: `${to}-12-31`}, controller.signal);
         if (controller.signal.aborted || openIntervalKey !== key || !panel.isConnected) return;
         const formalRows = rows.filter(r => !r.statistics_scope && r.category !== 'archive_only');
-        const activeRows = isFormalMode ? formalRows : rows;
-        const altRows = hasFormal ? (isFormalMode ? rows : formalRows) : null;
-        const data = {
-          totals: countTotals(activeRows),
-          detail: computeYearDetailFromGames(activeRows),
-          altTotals: altRows ? countTotals(altRows) : null,
-          altDetail: altRows && altRows.length !== activeRows.length ? computeYearDetailFromGames(altRows) : null,
-        };
+        const aggregate = list => ({totals: countTotals(list), detail: computeYearDetailFromGames(list)});
+        const all = aggregate(rows);
+        const data = {all, formal: formalRows.length === rows.length ? all : aggregate(formalRows)};
         if (intervalCache.size >= 4) intervalCache.delete(intervalCache.keys().next().value);
         intervalCache.set(key, data);
         draw(data);
@@ -936,10 +931,11 @@
     if (!live || !summary) return;
     const container = exportScope ? live.cloneNode(false) : live;
     const hasFormal = Boolean(summary.formal);
-    if (!exportScope && !hasFormal) analyticsMatchScope = 'all';
-    const isFormalMode = (exportScope || analyticsMatchScope) === 'formal';
+    const compare = !exportScope && recordMode === 'compare' && hasFormal;
+    const scope = exportScope || analyticsMatchScope;
+    const isFormalMode = scope === 'formal';
     const activeSource = isFormalMode && hasFormal ? summary.formal : summary;
-    const altSource = !exportScope && hasFormal ? (isFormalMode ? summary : summary.formal) : null;
+    const altSource = compare ? (isFormalMode ? summary : summary.formal) : null;
     const altLabel = isFormalMode ? '全部' : '正式';
     // Keep the same year axis and selections when switching scopes. An empty
     // formal year must not trigger the fallback request for all games.
@@ -1094,7 +1090,7 @@
       : peakParts.length ? ` · ${peakParts.join(' · ')}` : '';
     const midTick = maxTotal >= 2 ? Math.round(maxTotal / 2) : null;
 
-    const scopeBtns = hasFormal
+    const scopeBtns = compare
       ? `<span class="career-annual-range career-scope-toggle" role="group" aria-label="统计口径">${[
           ['all', '全部'],
           ['formal', '仅正式'],
@@ -1172,7 +1168,7 @@
           <div class="career-year-detail-head">
             <div class="career-year-detail-title">
               <span class="career-year-badge">${E(years.length === 1 ? `${years[0].year}年` : `${years[0].year}—${years.at(-1).year}年`)}</span>
-              <span id="careerIntervalHeading" class="career-year-detail-label">区间统计</span>
+              <span id="careerIntervalHeading" class="career-year-detail-label">区间统计${isFormalMode ? '（仅正式）' : ''}</span>
             </div>
             <div class="career-year-detail-actions">
               <button class="btn btn-small" type="button" data-interval-export hidden>导出图片</button>
@@ -1264,7 +1260,7 @@
       });
     }
 
-    attachIntervalStats(container, years, {hasFormal, isFormalMode});
+    attachIntervalStats(container, years, {compare, isFormalMode});
     const scrollEl = container.querySelector('.career-annual-scroll');
     if (scrollEl && scrollEl.scrollWidth > scrollEl.clientWidth) {
       scrollEl.scrollLeft = scrollEl.scrollWidth;
@@ -1366,9 +1362,7 @@
         return;
       }
 
-      let detailSource = null;
-      if (hasRichYearDetail(item)) detailSource = item;
-      else if (yearDetailCache.has(item.year)) detailSource = yearDetailCache.get(item.year);
+      const detailSource = hasRichYearDetail(item) ? item : yearDetailCache.get(`${scope}:${item.year}`);
 
       const readyForExport = Boolean(detailSource && !detailSource.error);
       const winStreakValue = readyForExport && detailSource.max_win_streak > 0
@@ -1383,7 +1377,7 @@
       const altLossStreak = hasYearDiff && altYearItem && typeof altYearItem.max_loss_streak === 'number'
         && altYearItem.max_loss_streak !== lossStreakCount
         ? `${altLabel} ${altYearItem.max_loss_streak > 0 ? `${altYearItem.max_loss_streak} 连败` : '—'}` : '';
-      const institute = summary.nihonkiin?.find(record => record.year === item.year);
+      const institute = !exportScope && recordMode === 'compare' && summary.nihonkiin?.find(record => record.year === item.year);
       const headHtml = `
         <div class="career-year-detail-head">
           <div class="career-year-detail-title">
@@ -1432,7 +1426,7 @@
       if (!detailSource) {
         detailEl.innerHTML = `${headHtml}${kpiHtml}<p class="career-year-detail-loading">正在加载当年统计…</p>`;
         detailEl.hidden = false;
-        if (!exportScope) loadYearDetailFallback(item.year);
+        if (!exportScope) loadYearDetailFallback(item.year, scope);
         return;
       }
       if (detailSource.error) {
@@ -1632,14 +1626,17 @@
     renderYearDetail();
   }
 
-  function applySummary(summary) {
-    if (!summary || aborted) return;
-    latestSummaryData = summary;
+  function renderRecordStats(summary) {
+    const formalOnly = recordMode === 'formal';
+    // When the counts are identical the API omits the second aggregate.
+    const active = formalOnly && summary.formal ? summary.formal : summary;
+    const yearsArr = active.by_year || [];
+    const span = yearsArr.length ? careerYearSpan([yearsArr[0].year, yearsArr.at(-1).year]) : '';
     const stats = document.getElementById('playerCareerStats');
     if (stats) {
       const titlesN = summary.world_titles_count ?? 0;
       const runnersN = summary.world_runners_count ?? 0;
-      const ov = summary.overall || {};
+      const ov = active.overall || {};
       const wins = ov.wins ?? 0;
       const losses = ov.losses ?? 0;
       const rateStr = ov.win_rate != null ? `${(ov.win_rate * 100).toFixed(1)}%` : '—';
@@ -1653,11 +1650,10 @@
           : `<strong>${titlesN}</strong><span>世界冠军</span>`;
       }
       if (runnerCell) runnerCell.innerHTML = `<strong>${runnersN}</strong><span>世界亚军</span>`;
-      const formalSummary = summary.formal || null;
+      const formalSummary = recordMode === 'compare' ? summary.formal : null;
       const formalOv = formalSummary?.overall || null;
       if (recordCell) {
-        const span = careerYearSpan(summary.career_years);
-        const yearsSpan = span ? span + ' · ' : '';
+        const yearsSpan = (span ? span + ' · ' : '') + (formalOnly ? '正式' : '');
         const hasFormalDiff = Boolean(formalOv && recordBucketsDiffer(ov, formalOv));
         const formalRate = hasFormalDiff && formalOv.win_rate != null
           ? `${(formalOv.win_rate * 100).toFixed(1)}%` : '—';
@@ -1670,12 +1666,11 @@
         });
       }
       if (yearCell) {
-        const yearsArr = summary.by_year || [];
         const curYear = new Date().getFullYear();
         const yearRow = yearsArr.find(y => y.year === curYear) || yearsArr[yearsArr.length - 1] || null;
         if (yearRow) {
           const yRate = yearRow.win_rate != null ? `${(yearRow.win_rate * 100).toFixed(1)}%` : '—';
-          const yLabel = yearRow.year === curYear ? `${curYear} 年` : `${yearRow.year} 年（最近）`;
+          const yLabel = `${yearRow.year} 年${formalOnly ? '正式战绩' : ''}${yearRow.year === curYear ? '' : '（最近）'}`;
           const fYearRow = formalSummary
             ? ((formalSummary.by_year || []).find(y => y.year === yearRow.year) || zeroRecordBucket())
             : null;
@@ -1693,12 +1688,20 @@
             applyExternalGamesFilter({year: yearRow.year, match_scope: 'formal'});
           });
         } else {
-          yearCell.innerHTML = `<strong>—</strong><span>${curYear} 年战绩</span>`;
+          yearCell.innerHTML = `<strong>—</strong><span>${curYear} 年${formalOnly ? '正式' : ''}战绩</span>`;
         }
       }
       stats.hidden = false;
     }
 
+    renderRecentFormFromSummary(active.recent_form, active.streak);
+    renderCareerAnalytics(summary);
+  }
+
+  function applySummary(summary) {
+    if (!summary || aborted) return;
+    latestSummaryData = summary;
+    renderRecordStats(summary);
     const titles = summary.titles || [];
     const allTitles = Array.isArray(summary.all_titles)
       ? summary.all_titles
@@ -1836,7 +1839,6 @@
       }
     }
 
-    renderRecentFormFromSummary(summary.recent_form, summary.streak);
     const matrixMetaEl = document.getElementById('careerMatrixSummaryMeta');
     if (matrixMetaEl) {
       const span = careerYearSpan(summary.career_years);
@@ -1844,7 +1846,6 @@
       const parts = [span, evN].filter(Boolean);
       matrixMetaEl.textContent = parts.length ? `${parts.join(' · ')} · 国际 / 国内赛事成绩表` : '世界大赛 · 国际 · 国内赛事成绩表';
     }
-    renderCareerAnalytics(summary);
   }
 
   // ---------------------------------------------------------------------------
@@ -1876,6 +1877,7 @@
     setVal('gamesColorFilter', gamesFilterState.color);
     setVal('gamesResultFilter', gamesFilterState.outcome);
     setVal('gamesScopeFilter', gamesFilterState.match_scope);
+    document.querySelector('[data-games-chip="all"]').textContent = recordMode === 'formal' ? '全部正式' : '全部';
     setVal('gamesSgfOnly', gamesFilterState.sgf_only);
     setVal('gamesYearFilter', gamesFilterState.year || '');
     setVal('gamesOppCountryFilter', gamesFilterState.opp_country || '');
@@ -1888,7 +1890,7 @@
       if (chip === 'all') {
         active = !gamesFilterState.q && gamesFilterState.category === 'all' && gamesFilterState.stage === 'all'
           && !gamesFilterState.strict && gamesFilterState.color === 'all'
-          && gamesFilterState.outcome === 'all' && gamesFilterState.match_scope === 'all'
+          && gamesFilterState.outcome === 'all' && gamesFilterState.match_scope === defaultGamesScope()
           && !gamesFilterState.sgf_only && !gamesFilterState.year && !gamesFilterState.opp_country && !hasGamesPeriod();
       } else if (chip === 'win') active = gamesFilterState.outcome === 'win';
       else if (chip === 'loss') active = gamesFilterState.outcome === 'loss';
@@ -1907,8 +1909,8 @@
         const stageLabel = {main: '本赛', prelim: '预选', side: '附设／排位', exhibition: '热身／表演', unclassified: '待归类赛段'}[gamesFilterState.stage] || gamesFilterState.stage;
         addPill('stage', `赛段：${stageLabel}`);
       }
-      if (gamesFilterState.match_scope !== 'all') {
-        addPill('match_scope', gamesFilterState.match_scope === 'formal' ? '仅正式对局' : '仅非正式对局');
+      if (gamesFilterState.match_scope !== defaultGamesScope()) {
+        addPill('match_scope', {all: '全部对局', formal: '仅正式对局', unofficial: '仅非正式对局'}[gamesFilterState.match_scope]);
       }
       if (gamesFilterState.category !== 'world' && gamesFilterState.strict) {
         addPill('strict', '仅个人赛');
@@ -1939,7 +1941,7 @@
     return Object.entries(EMPTY_GAMES_PERIOD).some(([key, fallback]) => gamesFilterState[key] !== fallback);
   }
 
-  function applyExternalGamesFilter(patch) {
+  function resetGamesFilters(patch = {}) {
     Object.assign(gamesFilterState, {
       q: '',
       category: 'all',
@@ -1947,12 +1949,16 @@
       strict: false,
       color: 'all',
       outcome: 'all',
-      match_scope: 'all',
+      match_scope: defaultGamesScope(),
       sgf_only: false,
       year: null,
       opp_country: '',
       ...EMPTY_GAMES_PERIOD
     }, patch);
+  }
+
+  function applyExternalGamesFilter(patch) {
+    resetGamesFilters(patch);
     gamesPage = 1;
     syncGamesFilterControls();
     writeGamesUrl('push');
@@ -2022,9 +2028,11 @@
 
     const {q, category, stage, strict, color, outcome, match_scope, sgf_only, sort, year, opp_country} = gamesFilterState;
     const isFiltered = Boolean(q || category !== 'all' || stage !== 'all' || strict
-      || color !== 'all' || outcome !== 'all' || match_scope !== 'all'
+      || color !== 'all' || outcome !== 'all' || match_scope !== defaultGamesScope()
       || sgf_only || year || opp_country || hasGamesPeriod());
     document.getElementById('gamesResetFilters').hidden = !isFiltered;
+    lastGamesSlice = [];
+    if (btnExportGamesCsv) btnExportGamesCsv.disabled = true;
     body.setAttribute('aria-busy', 'true');
 
     let payload;
@@ -2061,8 +2069,9 @@
     const {items: slice, counts, total, page: pagination} = payload;
     const {total: filteredCount, pages: totalPages} = pagination;
     gamesPage = pagination.page;
+    const formalOnly = recordMode === 'formal' && match_scope === 'formal';
     const summary = [
-      isFiltered ? `筛选 ${filteredCount} / ${total} 局` : `共 ${total} 局`,
+      formalOnly ? `正式对局 ${filteredCount} 局` : isFiltered ? `筛选 ${filteredCount} / ${total} 局` : `共 ${total} 局`,
       `${counts.win || 0} 胜 ${counts.loss || 0} 负`,
     ];
     for (const [key, label] of [['no_result', '无胜负'], ['draw', '和棋'], ['forfeit', '含弃权／不战'], ['review', '统计待核'], ['scheduled', '待赛'], ...(publicMode ? [] : [['pending', '待定']])]) {
@@ -2084,12 +2093,16 @@
     summaryEl.textContent = summary.join(' · ');
 
     const navEl = document.getElementById('playerGamesNav');
-    if (navEl && total >= 0) {
+    if (navEl && formalOnly && isFiltered) {
+      navEl.textContent = '历史对局';
+      navEl.removeAttribute('aria-label');
+    } else if (navEl && total >= 0) {
+      const navTotal = formalOnly ? filteredCount : total;
       const count = document.createElement('small');
       count.className = 'player-nav-count';
-      count.textContent = ' ' + total;
+      count.textContent = ' ' + navTotal;
       navEl.replaceChildren('历史对局', count);
-      navEl.setAttribute('aria-label', '历史对局，共 ' + total + ' 局');
+      navEl.setAttribute('aria-label', '历史对局，共 ' + navTotal + ' 局');
     }
 
     if (!latestSummaryData && !isFiltered && sort === 'desc' && gamesPage === 1) {
@@ -2102,24 +2115,22 @@
     }
 
     if (!slice.length) {
-      lastGamesSlice = [];
-      const csvBtn = document.getElementById('btnExportGamesCsv');
-      if (csvBtn) csvBtn.disabled = true;
       body.innerHTML = `<p class="player-games-empty">${isFiltered ? '没有符合筛选条件的对局。' : '暂无对局记录。'}</p>`;
       return;
     }
 
     lastGamesSlice = slice;
-    const csvBtn = document.getElementById('btnExportGamesCsv');
-    if (csvBtn) csvBtn.disabled = !slice.length;
+    if (btnExportGamesCsv) btnExportGamesCsv.disabled = false;
     const rowsHtml = slice.map(gamesRowHtml).join('');
     const existingTbody = body.querySelector('.player-games-table tbody');
+    const orderLabel = gamesFilterState.sort === 'asc' ? '按日期升序' : '按日期倒序';
+    const tableLabel = `${activePlayer.name_zh || ''}历史对局，${orderLabel}，共 ${filteredCount} 局`;
     if (existingTbody) {
       existingTbody.innerHTML = rowsHtml;
+      existingTbody.closest('table').setAttribute('aria-label', tableLabel);
     } else {
-      const orderLabel = gamesFilterState.sort === 'asc' ? '按日期升序' : '按日期倒序';
       body.innerHTML = `<div class="player-games-scroll" tabindex="0" role="region" aria-label="${E(activePlayer.name_zh || '')}历史对局，可滚动查看">
-        <table role="table" class="mobile-game-table matches-table player-games-table data-table" aria-label="${E(activePlayer.name_zh || '')}历史对局，${orderLabel}，共 ${filteredCount} 局">
+        <table role="table" class="mobile-game-table matches-table player-games-table data-table" aria-label="${E(tableLabel)}">
           <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">日期</th><th role="columnheader" scope="col">赛事／届次</th><th role="columnheader" scope="col">轮次</th><th role="columnheader" scope="col">对手</th><th role="columnheader" scope="col">黑白</th><th role="columnheader" scope="col">赛果</th><th role="columnheader" scope="col">棋谱</th></tr></thead>
           <tbody role="rowgroup">${rowsHtml}</tbody>
         </table></div><div class="table-pager player-games-pager"></div>`;
@@ -2227,7 +2238,7 @@
     if (chipBtn) {
       const chip = chipBtn.dataset.gamesChip;
       if (chip === 'all') {
-        Object.assign(gamesFilterState, {q: '', category: 'all', stage: 'all', strict: false, color: 'all', outcome: 'all', match_scope: 'all', sgf_only: false, year: null, opp_country: ''}, EMPTY_GAMES_PERIOD);
+        resetGamesFilters();
       } else if (chip === 'win' || chip === 'loss') {
         gamesFilterState.outcome = gamesFilterState.outcome === chip ? 'all' : chip;
       } else if (chip === 'sgf') {
@@ -2248,7 +2259,7 @@
     if (pillBtn) {
       const key = pillBtn.dataset.clearPill;
       if (key === 'stage') gamesFilterState.stage = 'all';
-      else if (key === 'match_scope') gamesFilterState.match_scope = 'all';
+      else if (key === 'match_scope') gamesFilterState.match_scope = defaultGamesScope();
       else if (key === 'strict') gamesFilterState.strict = false;
       else if (key === 'year') gamesFilterState.year = null;
       else if (key === 'period') Object.assign(gamesFilterState, EMPTY_GAMES_PERIOD);
@@ -2257,7 +2268,7 @@
     }
   });
   document.getElementById('gamesResetFilters').onclick = () => {
-    Object.assign(gamesFilterState, {q: '', category: 'all', stage: 'all', strict: false, color: 'all', outcome: 'all', match_scope: 'all', sgf_only: false, year: null, opp_country: ''}, EMPTY_GAMES_PERIOD);
+    resetGamesFilters();
     refreshGames(true);
   };
 
@@ -2962,7 +2973,7 @@
       } finally {
         host.remove();
       }
-    }, {allowScope: true});
+    }, {allowScope: recordMode === 'compare'});
   }
 
   function openStatsExport(trigger, title, runExport, {allowChart = false, allowScope = false} = {}) {
@@ -2994,7 +3005,7 @@
     chartCheckbox.disabled = !allowChart;
     chartCheckbox.checked = false;
     statsExportDialog.querySelector('#playerStatsScopeOptions').hidden = !allowScope;
-    statsExportDialog.querySelector('#playerStatsScope').value = 'compare';
+    statsExportDialog.querySelector('#playerStatsScope').value = recordMode;
     statsExportDialog.querySelector('h3').textContent = title;
     statsExportDialog.querySelector('#playerStatsExportHint').textContent = byAssociation
       ? '说明对手地区按对局时所属棋院统计，无法确认时使用原籍。'
@@ -3352,10 +3363,24 @@
   let opponentMinGames = 5;
 
   const includeUnofficial = document.getElementById('h2hIncludeUnofficial');
-  includeUnofficial.checked = new URLSearchParams(location.search).get('include_unofficial') !== '0';
   const opponentScope = () => includeUnofficial.checked ? '' : '&include_unofficial=0';
   const h2hLink = opponentId =>
     `head-to-head.html?a=${encodeURIComponent(activePlayer.id || query)}&b=${encodeURIComponent(opponentId)}${opponentScope()}`;
+
+  function syncOpponentScope() {
+    const compare = recordMode === 'compare';
+    includeUnofficial.closest('label').hidden = !compare;
+    includeUnofficial.checked = compare
+      ? new URLSearchParams(location.search).get('include_unofficial') !== '0'
+      : recordMode === 'all';
+    document.getElementById('h2hTitle').textContent = recordMode === 'formal' ? '对手交锋（仅正式）' : '对手交锋';
+    document.getElementById('h2hPickOpponent').href =
+      `player-opponents.html?id=${encodeURIComponent(activePlayer.id || query)}${opponentScope()}`;
+    searchResults.querySelectorAll('[data-search-opponent]').forEach(link => {
+      link.href = h2hLink(link.dataset.searchOpponent);
+    });
+  }
+  syncOpponentScope();
 
   function opponentRow(item) {
     const wins = item.a_wins || 0;
@@ -3442,13 +3467,17 @@
     if (includeUnofficial.checked) url.searchParams.delete('include_unofficial');
     else url.searchParams.set('include_unofficial', '0');
     history.replaceState(history.state, '', url);
-    document.getElementById('h2hPickOpponent').href =
-      `player-opponents.html?id=${encodeURIComponent(activePlayer.id || query)}${opponentScope()}`;
+    syncOpponentScope();
     loadOpponents();
   });
 
   async function loadOpponents() {
     const request = ++opponentRequest;
+    if (request > 1) {
+      loadedOpponents = [];
+      opponentList.setAttribute('aria-busy', 'true');
+      opponentList.replaceChildren();
+    }
     try {
       const payload = await dataClient.opponents({player_id: activePlayer.id || query, limit: 20,
         include_unofficial: includeUnofficial.checked ? undefined : 0});
@@ -3512,8 +3541,7 @@
     }
     const isPair = player.profile_type === 'pair';
     document.title = `${player.name_zh} · ${isPair ? '组合资料' : '棋手资料'} · 经纬·WeiqiStats`;
-    const h2hBtn = document.getElementById('h2hPickOpponent');
-    if (h2hBtn) h2hBtn.href = `player-opponents.html?id=${encodeURIComponent(player.id)}${opponentScope()}`;
+    syncOpponentScope();
     const headEl = document.getElementById('playerIdentityHead');
     if (headEl) {
       headEl.removeAttribute('aria-busy');
@@ -3585,6 +3613,26 @@
   }
   const summaryTask = loadPlayerSummary();
   const overviewReady = Promise.all([profileTask, summaryTask]);
+
+  window.addEventListener('go:prefs-changed', event => {
+    const next = event.detail.prefs.playerRecordMode;
+    if (aborted || next === recordMode) return;
+    const previousOpponents = includeUnofficial.checked;
+    recordMode = next;
+    analyticsMatchScope = defaultGamesScope();
+    if (statsExportDialog?.open) statsExportControl.requestClose();
+    if (latestSummaryData) renderRecordStats(latestSummaryData);
+    else renderRecentFormFromSummary([], null);
+
+    syncOpponentScope();
+    if (opponentRequest && previousOpponents !== includeUnofficial.checked) loadOpponents();
+    const changed = gamesFilterState.match_scope !== defaultGamesScope();
+    gamesFilterState.match_scope = defaultGamesScope();
+    if (changed) gamesPage = 1;
+    syncGamesFilterControls();
+    writeGamesUrl('replace');
+    if (gamesStarted) renderGames();
+  });
 
   window.addEventListener('go:opponent-region-basis-changed', () => {
     if (aborted) return;
