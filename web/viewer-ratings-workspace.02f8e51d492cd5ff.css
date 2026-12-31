@@ -1,0 +1,202 @@
+/* 棋手走势沿用站内纸色、字号、分段控件，完整表格和编辑模式仍由原视图管理。 */
+/* 双栏模式使用宽画布，仍尊重界面设置里的自定义宽度。 */
+html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
+  width:100%; max-width:1580px; padding:0 clamp(12px,3vw,48px);
+}
+#ratingsContent:has(#trendStudio) {padding:10px 0 24px}
+#trendStudio {
+  --rule: 1px solid var(--border-color);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--text-main);
+}
+#trendStudio small {font-size:var(--text-sm); color:var(--text-muted)}
+#trendStudio .trend-compact-toolbar {
+  align-items:center; flex-wrap:wrap; min-height:60px;
+  background:none; border:0; border-bottom:var(--rule); padding:6px 0 10px; gap:6px 12px;
+  margin:0; border-radius:0; box-shadow:none;
+}
+#trendStudio .trend-compact-toolbar :is(select,input,.btn) {
+  font-size:var(--text-sm); min-height:34px; height:auto; padding-block:5px;
+}
+#trendStudio .ratings-filter-group {flex-wrap:wrap; gap:8px}
+#trendStudio #trendSystemPills {margin-left:auto}
+#trendStudio .btn-sys-pill {background:transparent; border:0; color:var(--accent); padding:3px 5px}
+#trendFavorites {display:flex; gap:8px; align-items:center; padding-top:6px; color:var(--text-muted)}
+#trendStudio #trendNotice:empty {display:none}
+#trendStudio .ratings-info-banner {padding:6px 12px; font-size:var(--text-sm)}
+#trendActiveChipsList:not(:empty) {
+  display:grid; align-items:center; min-height:146px; padding:12px 0; gap:0;
+  grid-template-columns:repeat(3,minmax(0,1fr)); overflow:visible;
+}
+#trendActiveChipsList[data-layout="solo"] {grid-template-columns:26% minmax(0,1fr)}
+#trendActiveChipsList[data-layout="pair"] {grid-template-columns:1fr 24% 1fr}
+#trendActiveChipsList[data-layout="many"] {grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:12px 0}
+#trendActiveChipsList .trend-active-chip,#trendStudio .trend-gap {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;
+  padding:2px 6px; gap:4px; border:0; border-radius:0; background:none; color:inherit;
+  max-width:100%; min-width:0; height:auto; white-space:normal; box-shadow:none;
+}
+#trendStudio #trendActiveChipsList > *+* {border-left:var(--rule)}
+#trendActiveChipsList .trend-identity,#trendActiveChipsList .trend-latest {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:7px;
+}
+#trendActiveChipsList .chip-name {background:none; border:0; color:inherit; padding:0; cursor:pointer; font:700 var(--text-xl)/1.35 var(--font-display); overflow-wrap:anywhere; white-space:normal}
+#trendActiveChipsList .chip-name:is(:hover,:focus-visible) {color:var(--accent); text-decoration:underline; text-underline-offset:.2em}
+#trendActiveChipsList .trend-latest b {color:var(--chip-color,var(--accent)); font-size:var(--text-3xl); line-height:1.22}
+#trendActiveChipsList .chip-color-dot {background:var(--chip-color); width:11px; height:11px; border-radius:50%}
+#trendActiveChipsList[data-layout="many"] :is(.trend-latest b,.chip-name) {font-size:var(--text-lg)}
+#trendStudio .trend-gap b, #trendStudio .trend-extreme b {font-size:var(--text-xl)}
+.trend-extremes {padding-left:20px}
+.trend-extremes>small {padding-left:12px}
+.trend-extremes>div {display:grid; grid-template-columns:repeat(4,1fr); margin-top:4px}
+.trend-extreme {
+  display:grid; position:relative; text-align:left; color:inherit; background:none;
+  padding:5px 12px; gap:2px; border:0; border-radius:var(--radius); cursor:pointer;
+}
+.trend-extreme:hover,.trend-extreme:focus-visible,.trend-extreme[aria-pressed=true] {background:var(--accent-soft)}
+.trend-extreme em {font-style:normal; position:absolute; top:5px; right:9px; color:var(--accent); visibility:hidden}
+.trend-extreme:is(:hover,:focus-visible,[aria-pressed=true]) em {visibility:visible}
+#trendWorkspace {display:grid; gap:14px; grid-template-columns:minmax(0,1fr)}
+#trendWorkspace :is(#ratingsChartContainer,#trendDetailPanel) {
+  margin:0; border:var(--rule); background:var(--surface-card);
+  border-radius:var(--radius); min-width:0; min-height:0; height:auto; box-shadow:none;
+}
+#trendWorkspace #ratingsChartContainer {overflow:visible; display:block}
+#trendWorkspace #chartControlsBar {
+  padding:9px 12px; border-bottom:var(--rule); display:flex; align-items:center;
+  flex-wrap:wrap; justify-content:flex-start; gap:6px 10px; font-size:var(--text-sm); background:transparent;
+}
+#trendWorkspace .ratings-chart-controls-left {display:contents}
+#goratingsDiffAlignWrap {order:2}
+#trendWorkspace .ratings-chart-controls-right {
+  margin-left:auto; order:1; flex-shrink:0; min-height:38px;
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0;
+}
+#trendWorkspace #chartControlsBar :is(.btn,.view-toggle-btn,select) {
+  min-height:32px; padding:5px 8px; font-size:var(--text-sm); height:auto;
+}
+#trendWorkspace .context-switch {gap:2px; margin:0}
+#trendWorkspace .context-switch button {
+  cursor:pointer; min-height:28px; padding:4px 8px; font-size:var(--text-sm); border:0;
+  color:var(--text-muted); background:none; font-weight:400;
+}
+#trendWorkspace .context-switch button:is(.active,[aria-pressed=true]) {
+  background:var(--surface-card); color:var(--accent); font-weight:600; box-shadow:var(--shadow-control);
+}
+#trendWorkspace .context-switch button:hover:not(:disabled) {color:var(--accent)}
+#trendWorkspace .context-switch button:disabled {opacity:.48; cursor:default}
+#trendReading,#trendLegend,.trend-step,#trendDetailPanel>div:first-child {display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px}
+#trendReading {padding:10px 12px 0; gap:6px 16px; min-height:48px}
+#trendReading .btn {width:34px; min-height:34px; font-size:var(--text-xl); padding:0}
+#trendCurrent {font-size:var(--text-lg)}
+#trendLegend :is(button,span) {
+  display:inline-flex; align-items:center; gap:6px; border:none;
+  color:inherit; background:none; padding:4px; font-size:var(--text-sm);
+}
+#trendLegend button {cursor:pointer}
+#trendLegend button:hover {background:var(--surface-sunken)}
+#trendLegend button[aria-pressed=false] {opacity:.55; text-decoration:line-through}
+#trendLegend b {font-size:var(--text-md)}
+#trendLegend i,#trendRows th i {display:inline-block; width:20px; border-top:3px solid var(--line)}
+#trendLegend i.dashed {border-top-style:dashed}
+#trendWorkspace .ratings-trend-plot {padding:0 12px}
+#trendWorkspace #trendChartWrap, #trendWorkspace #trendChartWrap>.ratings-chart-svg-wrap {
+  padding:0; margin:0; min-height:0; max-height:none; height:auto; min-width:0; overflow:visible;
+}
+#trendWorkspace #trendChartWrap svg.ratings-chart-svg {display:block; min-width:0; max-height:none; width:100%; height:auto}
+#trendChartWrap .chart-title,#trendChartWrap .chart-legend {display:none}
+#trendChartWrap :is(.chart-axis text,.chart-axis-label) {font-size:var(--text-xs); fill:var(--text-muted)}
+#trendChartWrap .ratings-chart-tooltip {pointer-events:none; z-index:calc(var(--z-raised) + 3); max-width:100%}
+#trendStudio #trendInteractionHint {
+  padding:9px 14px; border:0; border-top:1px solid var(--border-subtle);
+  margin:0; font-size:var(--text-sm); background:none; color:var(--text-muted)
+}
+#trendDetailPanel {display:flex; flex-direction:column; overflow:hidden}
+#trendDetailPanel>div:first-child {padding:9px 12px; justify-content:start; min-height:54px; border-bottom:var(--rule)}
+#trendDetailPanel h2 {font:700 var(--text-lg)/1.4 var(--font-display); margin:0}
+#trendLatest {margin-left:auto}
+#trendRows {overflow:auto; max-height:360px; overscroll-behavior:contain}
+#trendRows table {width:100%; white-space:nowrap; border-collapse:separate; border-spacing:0; font-size:var(--text-sm)}
+#trendRows :is(th,td) {
+  text-align:right; padding:9px 10px; border:0; border-bottom:1px solid var(--border-subtle);
+  background:var(--cell,var(--surface-card));
+}
+#trendRows th {position:sticky; top:0; z-index:var(--z-raised); background:var(--surface-sunken); font-weight:600}
+#trendRows th i {width:12px; margin-right:5px; vertical-align:middle}
+#trendRows :is(td,th):first-child {position:sticky; left:0; z-index:calc(var(--z-base) + 1); text-align:center}
+#trendRows th:first-child {z-index:calc(var(--z-raised) + 1)}
+#trendRows td button {font:inherit; color:inherit; border:0; background:none; cursor:pointer; padding:0}
+#trendRows tbody tr {cursor:pointer}
+#trendRows tbody tr:nth-child(even) {--cell:var(--accent-tint-bg)}
+#trendRows tbody tr:is(:hover,.hovered) {--cell:var(--accent-soft)}
+#trendRows tbody tr.selected {--cell:var(--accent-soft-strong); color:var(--accent); font-weight:600}
+#trendRows tr.selected td:first-child {box-shadow:inset 3px 0 var(--accent)}
+#trendStatistics {margin-top:12px; color:var(--text-muted)}
+#trendStatistics summary {cursor:pointer; width:fit-content; padding:6px 0}
+#trendStudio .trend-compact-toolbar .ratings-filter-group {flex:0 1 auto}
+#trendStudio #trendActiveChipsList .trend-active-chip {font-weight:400}
+#trendActiveChipsList .trend-latest small {white-space:nowrap}
+#trendWorkspace .trend-dates {display:flex; align-items:center; flex-wrap:wrap; gap:8px; width:100%; order:2}
+#trendWorkspace .trend-dates label {white-space:nowrap}
+#trendWorkspace #trendChartWrap svg.ratings-chart-svg>.chart-axis-label {fill:var(--text-secondary)}
+#trendWorkspace #trendChartWrap svg.ratings-chart-svg>text:not([class]) {fill:var(--text-secondary)}
+#trendStudio #trendChartWrap .chart-line-rank {opacity:1; stroke-width:1.8}
+#trendWorkspace #trendChartWrap .chart-line-rating {stroke-width:2.2}
+#trendStudio #trendChartWrap .chart-line {stroke-linejoin:round}
+#trendChartWrap .ratings-chart-svg>text:not([class]) {font-size:var(--text-xs)}
+#trendStudio .trend-active-chip .trend-latest {font-weight:400}
+#trendStudio .trend-active-chip .trend-latest b {font-weight:600}
+#trendStudio .trend-active-chip .trend-latest small {font-weight:400}
+#trendWorkspace:not(.is-single) #trendRows table {max-width:1120px; margin:auto}
+#trendWorkspace:not(.is-single) #trendRows td {min-width:110px}
+
+@media not all and (max-width: 1150px) {
+  #trendWorkspace.is-single {grid-template-columns:minmax(0,1fr) clamp(334px,26%,390px)}
+  #trendWorkspace.is-single #trendRows {height:0; flex:1 1 0px; max-height:none}
+}
+@media (max-width: 1150px) {
+  #trendWorkspace.is-single #trendRows {height:310px}
+  .trend-extremes {padding-left:8px}
+  .trend-extreme {padding:4px}
+  .trend-extreme em {display:none}
+}
+@media (max-width: 760px) {
+  #trendStudio #trendActiveChipsList[data-layout="solo"] {grid-template-columns:1fr}
+  #trendStudio #trendActiveChipsList[data-layout="pair"] {grid-template-columns:1fr 1fr}
+  #trendStudio #trendActiveChipsList[data-layout="many"] {grid-template-columns:repeat(2,1fr)}
+  #trendStudio #trendActiveChipsList .trend-extra {border:0; padding:8px 0 0}
+  #trendStudio #trendActiveChipsList .trend-gap {order:3; grid-column:1/-1; flex-direction:row; flex-wrap:wrap}
+  #trendStudio #trendActiveChipsList .trend-active-chip {padding:3px}
+  #trendActiveChipsList .trend-identity {flex-wrap:nowrap; max-width:100%; gap:4px}
+  #trendActiveChipsList .trend-identity > :not(.chip-name) {flex-shrink:0}
+  #trendStudio #trendActiveChipsList .chip-name {min-width:0; font-size:var(--text-md)}
+  #trendStudio #trendActiveChipsList .trend-latest b {font-size:var(--text-xl)}
+  #trendStudio .trend-extreme b {font-size:var(--text-md)}
+  #trendStudio small {font-size:var(--text-xs)}
+  #trendStudio .trend-extremes>div {grid-template-columns:repeat(2,1fr)}
+  .trend-extreme {padding:4px 12px}
+  #trendWorkspace #chartControlsBar {padding:7px}
+  #trendWorkspace .ratings-trend-plot {padding:0 3px}
+  #trendWorkspace .ratings-chart-controls-right {margin-left:0; flex-shrink:1; min-height:0}
+  #trendReading .btn {width:42px; min-height:42px}
+
+  #trendStudio .trend-compact-toolbar .ratings-filter-group {display:flex; flex-direction:row; align-items:center; gap:6px; width:100%}
+  #trendStudio .trend-compact-toolbar .ratings-filter-group label {font-size:var(--text-xs); width:auto; gap:3px}
+  #trendStudio #selTrendSystem {width:145px}
+  #trendStudio #trendPlayerForm {display:flex;flex:1 1 160px; gap:5px; min-width:0; margin:0}
+  #trendStudio #trendPlayerForm #txtTrendPlayer {width:0; flex:1; min-width:80px}
+  #trendStudio .ratings-search-label,#trendStudio .pills-label {display:none}
+  #trendStudio .trend-compact-toolbar .btn {padding-inline:7px}
+  #trendStudio #trendSystemPills {margin:0; padding:0; gap:3px; flex-wrap:wrap}
+  #trendStudio #trendSystemPills .btn {font-size:var(--text-xs); padding:0}
+  #trendStudio #trendActiveChipsList[data-layout="solo"] .trend-active-chip {flex-direction:row; flex-wrap:wrap; column-gap:10px}
+  #trendWorkspace #trendTimePresetsBar {flex-wrap:nowrap; max-width:100%; overflow:auto}
+  #trendWorkspace .context-switch button {padding-inline:6px}
+  #trendWorkspace #chartControlsBar {gap:6px}
+  #trendWorkspace #chartControlsBar .mobile-disclosure-toggle {order:1}
+  #trendWorkspace .trend-dates {order:2}
+  #trendStudio #trendWorkspace .trend-dates select {max-width:128px}
+  #trendStudio .trend-compact-toolbar {min-height:0}
+}

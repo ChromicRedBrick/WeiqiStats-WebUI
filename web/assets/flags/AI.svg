@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16" width="24" height="16">
+  <title>围棋 AI</title>
+  <path fill="#19375d" d="M0 0h24v16H0z"/>
+  <path stroke="#8fe5e1" stroke-width="1.6" d="M2 5h20M2 8h20M2 11h20M9 1v14M12 1v14M15 1v14"/>
+  <rect x="6.6" y="2.7" width="10.8" height="10.6" rx="2" fill="#fff"/>
+  <circle cx="12" cy="8" r="3.3" fill="#08172a"/>
+</svg>

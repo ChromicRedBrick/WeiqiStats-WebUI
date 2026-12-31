@@ -8,16 +8,18 @@
   <link rel="icon" href="assets/favicon.svg?v=ff6bdaed" type="image/svg+xml">
   <!-- Catalog, editions and export assets load on demand. -->
 
-  <link rel="stylesheet" href="viewer-tokens.css">
-  <link rel="stylesheet" href="viewer.css">
-  <link rel="stylesheet" href="viewer-bracket-orient.css">
-  <link rel="stylesheet" href="viewer-sgf.css">
-  <link rel="stylesheet" href="viewer-dialogs.css">
-  <link rel="stylesheet" href="viewer-mobile-matches.css" media="screen and (max-width: 760px)">
-  <link rel="stylesheet" href="viewer-tournaments.css">
+  <link rel="stylesheet" href="viewer-tokens.81484f903d48b36d.css">
+  <link rel="stylesheet" href="viewer.5db5679c41d7bbaa.css">
+  <link rel="stylesheet" href="viewer-bracket-orient.64f5423337996fb1.css">
+  <link rel="stylesheet" href="viewer-competition.e1f218d291b91bb0.css">
+
+  <link rel="stylesheet" href="viewer-dialogs.2c0b144186451782.css">
+  <link rel="stylesheet" href="viewer-mobile-matches.83df92268f9e9d5b.css" media="screen and (max-width: 760px)">
+  <link rel="stylesheet" href="viewer-tournaments.069a239786babb46.css">
 </head>
 <body data-view-mode="wiki" data-boot-index="1" data-edition-state="directory">
-  <script src="viewer-theme-boot.js"></script>
+  <a class="btn skip-to-main" href="#mainView">跳到主要内容</a>
+  <script src="viewer-theme-boot.f3610c7c51e40810.js"></script>
 
   <!-- Top Navigation Header -->
   <header class="app-header app-header--tournaments app-header--global">
@@ -211,7 +213,7 @@
     </aside>
 
     <!-- Main View: Tournament Banner & Bracket -->
-    <main id="mainView" class="app-main" data-view-mode="wiki">
+    <main tabindex="-1" id="mainView" class="app-main" data-view-mode="wiki">
       <div class="workspace-toolbar context-bar">
         <div class="workspace-location">
           <button class="btn sidebar-expand-btn" id="btnExpandSidebar" type="button" aria-controls="editionCatalog" aria-expanded="false" title="展开赛事目录 (Ctrl+B)" aria-label="展开赛事目录">
@@ -425,7 +427,7 @@
   </div>
 
   <!-- Player Profile Drawer -->
-  <div class="drawer" id="playerDrawer">
+  <dialog class="drawer" id="playerDrawer" aria-labelledby="drawerPlayerName" aria-modal="true" role="dialog">
     <div class="drawer-header">
       <div class="drawer-title" id="drawerPlayerName">棋手名录</div>
       <button class="close-btn" id="closeDrawerBtn" type="button" aria-label="关闭棋手资料">&times;</button>
@@ -433,7 +435,7 @@
     <div class="drawer-body" id="drawerBody">
       <!-- Player content -->
     </div>
-  </div>
+  </dialog>
 
   <!-- App Core JavaScript Logic -->
   <dialog id="matchDialog" class="match-dialog" aria-labelledby="matchDialogTitle">
@@ -533,34 +535,29 @@
       </div>
     </div>
   </dialog>
-  <script src="viewer-ui.js"></script>
-  <script src="viewer-data-client.js"></script>
-  <script src="viewer-public-boot.js"></script>
-  <script src="viewer-deceased.js"></script>
-  <script src="viewer-model-core.js"></script>
-  <script src="viewer-model.js"></script>
-  <script src="viewer-flags.js"></script>
-  <script src="viewer-layout.js"></script>
-  <script src="viewer-drawer.js"></script>
+  <script src="viewer-ui.a0d41d570265f5d4.js"></script>
+  <script src="viewer-data-client.0bdac502cfef18d1.js"></script>
+  <script src="viewer-public-boot.b5823f76f54a3e46.js"></script>
+  <script src="viewer-deceased.652b76997ce008d1.js"></script>
+  <script src="viewer-model-core.d63696d564d0a4ed.js"></script>
+  <script src="viewer-model.e8807b57df63ac54.js"></script>
+  <script src="viewer-flags.c3fa108cca29db6e.js"></script>
+  <script src="viewer-layout.65d8228ed5508162.js"></script>
+  <script src="viewer-drawer.4bb982513b2eae5f.js"></script>
 
-  <script src="viewer-catalog.js"></script>
-  <script src="viewer-team.js"></script>
-  <script src="viewer-league.js"></script>
-  <script src="viewer-group-double.js"></script>
-  <script src="viewer-icons.js"></script>
-  <script src="viewer-prefs.js"></script>
-  <script src="viewer-favorites.js"></script>
-  <script src="viewer-theme.js"></script>
-  <script src="viewer-router.js"></script>
-  <script src="viewer.js"></script>
-  <script src="viewer-query.js"></script>
-  <script src="viewer-sgf-engine.js"></script>
-  <script src="viewer-sgf-trial.js"></script>
-  <script src="viewer-sgf-find.js"></script>
+  <script src="viewer-catalog.e07adda032f29568.js"></script>
 
-  <script src="viewer-sgf.js"></script>
-  <script src="viewer-export-loader.js"></script>
-  <script src="viewer-shell.js"></script>
-  <script src="viewer-about-data.js" defer></script>
+  <script src="viewer-icons.3cd7a63bafc87967.js"></script>
+  <script src="viewer-prefs.9e1117104377589e.js"></script>
+  <script src="viewer-favorites.eeeae55e7b8fbca8.js"></script>
+  <script src="viewer-theme.19ac1981a4fab4a4.js"></script>
+  <script src="viewer-router.5e10f53eaeed1a67.js"></script>
+  <script src="viewer-sgf-host.432f02d18c5b008f.js"></script>
+  <script src="viewer.be73e2fbc68bfe7e.js"></script>
+  <script src="viewer-query.2a1cac058c96f54b.js"></script>
+
+  <script src="viewer-export-loader.79d844796388b9ef.js"></script>
+  <script src="viewer-shell.df03207bb8822010.js"></script>
+  <script src="viewer-about-data.7112d0f436588294.js" defer></script>
 </body>
 </html>
