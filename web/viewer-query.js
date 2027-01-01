@@ -47,6 +47,7 @@
   const lazyMode = !!(dataClient && (dataClient.isLazy || dataClient.isPublic));
   let serverTotal = null, serverToken = 0;
   let restoreScroll = null, restoringFilters = false;
+  let lastLocation = null, restoreMatch = '';
   const tableFields = {
     q: 'tablePlayer', tournament: 'tableTournament', filter_ed: 'tableEdition', round: 'tableRound',
     round_dim: 'tableRoundDim', status: 'tableStatus', from: 'tableDateFrom', to: 'tableDateTo', sort: 'tableSort'
@@ -294,6 +295,7 @@
       return Boolean(b && b !== '—');
     });
     $('matchesTable')?.classList.toggle('hide-board-col', !hasBoardValues);
+    const editRow = isEditModeActive() ? ' tabindex="0"' : '';
     $('matchesTableBody').innerHTML = slice.map(row => {
       const m = row.match;
       const labels = M.matchListLabels({...row.meta, edition_id: row.editionId ?? row.meta?.edition_id}, row.roundName, m.display_round);
@@ -301,8 +303,8 @@
       const board = M.matchListGameLabel(m, row.roundName, row.edition, row.boardNumber);
       const roundText = M.hideRoundParticipantCount(labels.round) || '—';
       const showBoard = board && board !== '—' && !roundText.includes(board);
-      return `<tr role="row" data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}" tabindex="0">
-        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)}${M.unofficialBadge(row.meta.category || row.tournament?.category, row.match.statistics_scope, row.match.id)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
+      return `<tr role="row" data-table-match="${E(m.id)}" data-table-edition="${E(row.editionId)}" data-object-table="matches" data-object-id="${E(m.id)}"${editRow}>
+        <td role="cell" class="match-event${labels.smallCompilation ? ' match-compilation' : ''}">${E(labels.smallCompilation ? (labels.tournament || '—') : row.meta.tournament_short)}${M.unofficialBadge(row.meta.category || row.tournament?.category, row.match.statistics_scope, row.match.id)}${M.cwaRatingBadge(row.match.cwa_rated)} ${E(labels.smallCompilation ? '' : M.editionLabel(row.meta))}<br><span class="table-muted">${E(row.meta.year ?? '')}</span></td>
         <td role="cell" class="match-round">${E(roundText)}${showBoard ? `<span class="mobile-board"> · ${E(board)}</span>` : ''}</td>
         <td role="cell" class="match-board">${E(board)}</td>
         ${window.GoViewerUI.match.players(m, row.players, colors)}
@@ -323,6 +325,16 @@
         $('tableView').closest('.app-container').scrollTop = restoreScroll[2] || 0;
       }
       restoreScroll = null;
+    }
+    if (restoreMatch) {
+      const button = $('matchesTableBody').querySelector(`[data-locate-match="${CSS.escape(restoreMatch)}"]`);
+      restoreMatch = '';
+      // 视图切换会先收起工具菜单并移交焦点，待结束后再落回原按钮。
+      if (button) requestAnimationFrame(() => {
+        if (active && button.isConnected && !$('tableView').contains(document.activeElement)) {
+          button.focus({preventScroll: true});
+        }
+      });
     }
     return {list, slice, pages};
   }
@@ -548,13 +560,13 @@
     return {...state, sgf: $('tableSgfOnly')?.checked ? '1' : '', unknown: $('tableDateUnknown')?.checked === false ? '0' : '',
       page: page > 0 ? String(page + 1) : ''};
   }
-  function rememberPosition() {
+  function rememberPosition(tableMatch = '') {
     if (!active) return;
     const scroll = $('tableView').querySelector('.table-scroll');
     const container = $('tableView').closest('.app-container');
     const tableScroll = [scroll.scrollTop, scroll.scrollLeft, container.scrollTop];
-    if (tableScroll.every((value, index) => value === history.state?.tableScroll?.[index])) return;
-    try { history.replaceState({...history.state, tableScroll}, ''); } catch (_) {}
+    if (tableMatch === history.state?.tableMatch && tableScroll.every((value, index) => value === history.state?.tableScroll?.[index])) return;
+    try { history.replaceState({...history.state, tableScroll, tableMatch}, ''); } catch (_) {}
   }
   function isEditModeActive() {
     return Boolean(document.body.classList.contains('edit-mode') || window.GoViewerEditor?.enabled?.());
@@ -666,7 +678,10 @@
       if (typeof options.query === 'string') $('tablePlayer').value = options.query;
       editionSynced = true;
     }
-    restoreScroll = options.fromRoute ? history.state?.tableScroll : null;
+    const position = options.fromRoute ? history.state : options.position;
+    restoreScroll = position?.tableScroll;
+    restoreMatch = position?.tableMatch || '';
+    lastLocation = null;
     page = Math.min(9999, Math.max(0, (parseInt(filters?.page, 10) || 1) - 1));
     render();
     restoringFilters = false;
@@ -676,13 +691,20 @@
     }));
   }
   function hide(options = {}) {
-    if (!options.fromRoute && !options.silentRoute) rememberPosition();
+    if (!options.fromRoute && !options.silentRoute) rememberPosition(options.locate?.locateMatch);
+    if (options.locate) {
+      lastLocation = {
+        edition: options.locate.locateEdition, tableMatch: options.locate.locateMatch,
+        tableScroll: history.state?.tableScroll, route: {table: routeFilters(), tableScope: queryScope()},
+      };
+    }
     if ($('tableView').contains(document.activeElement)) $('btnViewChart').focus();
     active = false;
     ++serverToken;
     delete document.body.dataset.tableQuery;
     if (options.reset) {
       editionSynced = false;
+      lastLocation = null;
       restoreScroll = null;
       resetFilters(true);
       $('matchesTableBody').replaceChildren();
@@ -843,7 +865,11 @@
       window.GoViewerBatchEditor?.open(getCurrentFilterScope());
     };
     $('tableSearchRetry').onclick = render;
-    $('btnViewTable').onclick = () => { if (!active) show(); };
+    $('btnViewTable').onclick = () => {
+      if (active) return;
+      const back = lastLocation?.edition === window.GoViewerNavigate?.currentEdition?.() ? lastLocation : null;
+      show(back ? {route: back.route, position: back} : {});
+    };
     $('btnViewChart').onclick = () => hide();
     $('tableRounds').addEventListener('scroll', updateRoundFade, {passive: true});
     new ResizeObserver(updateRoundFade).observe($('tableRounds'));
@@ -862,7 +888,7 @@
     $('matchesTableBody').onclick = event => {
       const locate = event.target.closest('[data-locate-match]');
       if (locate) {
-        hide();
+        hide({locate: locate.dataset});
         window.GoViewerNavigate?.focusMatch(locate.dataset.locateMatch, locate.dataset.locateEdition);
         return;
       }
@@ -895,18 +921,13 @@
       }
       const player = event.target.closest('[data-table-player]');
       if (player) { window.showPlayer(player.dataset.tablePlayer); return; }
-      const row = event.target.closest('tr[data-table-match]');
-      if (row && window.GoViewerEditor?.enabled()) window.GoViewerEditor.open('matches', row.dataset.tableMatch);
+      // 编辑模式下的整行点击和按键由 viewer-editor 的 data-object-table 委托统一处理。
     };
-    $('matchesTableBody').onkeydown = event => {
-      if (!['Enter', ' '].includes(event.key)) return;
-      const row = event.target.closest('tr[data-table-match]');
-      if (!row || event.target.closest('button,input,select,a')) return;
-      event.preventDefault();
-      if (window.GoViewerEditor?.enabled()) window.GoViewerEditor.open('matches', row.dataset.tableMatch);
-    };
+    let editing = isEditModeActive();
     const editModeObserver = new MutationObserver(() => {
-      if (!active) return;
+      const wasEditing = editing;
+      editing = isEditModeActive();
+      if (!active || wasEditing === editing) return;
       const prevScope = $('tableView')?.dataset.tableScope;
       const prevSort = $('tableSort')?.value;
       if (!isEditModeActive() && tableScopeMode === 'edition' && queryScope() === 'global') {
@@ -920,6 +941,11 @@
       } else if (nextScope !== prevScope || $('tableSort')?.value !== prevSort) {
         page = 0;
         render();
+      } else {
+        for (const row of $('matchesTableBody').querySelectorAll('tr[data-table-match]')) {
+          if (editing) row.tabIndex = 0;
+          else row.removeAttribute('tabindex');
+        }
       }
     });
     editModeObserver.observe(document.body, {attributes: true, attributeFilter: ['class']});

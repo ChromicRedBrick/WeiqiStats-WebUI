@@ -636,7 +636,7 @@
     const dateHint = precisionHint(item);
     return `<tr role="row" data-match-id="${E(item.match_id)}" data-edition-id="${E(item.edition_id)}" data-outcome="${E(item.outcome)}">
       <td role="cell" data-label="日期" class="h2h-date"><span class="h2h-date-value">${E(dateText(item))}</span>${dateHint ? `<small>${E(dateHint)}</small>` : ''}</td>
-      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.match_id)}
+      <td role="cell" class="match-event" data-label="赛事／届次"><a href="tournaments.html?ed=${encodeURIComponent(item.edition_id)}">${E(editionText(item))}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.match_id)}${M.cwaRatingBadge(item.cwa_rated)}
         <small>${E(item.edition_year_label || '')}年${item.category_label ? ` · ${E(item.category_label)}` : ''}${item.is_team ? ' · 团体赛' : ''}</small></td>
       <td role="cell" class="match-round" data-label="轮次"><span>${E(M.hideRoundParticipantCount(M.matchListLabels(item, item.round_name).round) || '—')}</span><small>${E(item.stage_label || '')}</small></td>
       <td role="cell" class="match-color" data-label="黑白"><span class="h2h-color-cell" title="${E(colorText)}"><span class="h2h-stone h2h-stone-${item.color_a || 'none'}" aria-hidden="true"></span><span class="h2h-color-label">${E(colorText)}</span></span></td>

@@ -161,6 +161,7 @@
         </div>
       </div>
     </section>
+    <div id="playerCwaGames" hidden></div>
     <section id="career" class="player-career-section player-career-auto" aria-labelledby="careerTitle">
       <div id="playerCareerTitles"></div>
       <div id="playerCareerAnalytics" class="player-career-analytics" hidden></div>
@@ -379,7 +380,60 @@
     el.hidden = false;
   }
 
+  function renderCwaGames(payload) {
+    const host = document.getElementById('playerCwaGames');
+    if (!host) return;
+    const months = payload?.selected_system?.id === 'china'
+      ? [...(payload.items || []), ...(payload.cwa_game_only || [])]
+        .filter(item => item.cwa_games?.games?.length).sort((a, b) => b.month_key - a.month_key) : [];
+    host.hidden = !months.length;
+    if (!months.length) {
+      host.replaceChildren();
+      return;
+    }
+    const monthLabel = item => Math.floor(item.month_key / 100) + ' 年 ' + (item.month_key % 100) + ' 月';
+    host.innerHTML = `<details class="cwa-month" data-expand-entry>
+      <summary><strong>中国等级分对局</strong><span></span></summary>
+      ${months.length > 1 ? `<label class="cwa-month-picker">计分月份
+        <select aria-label="计分月份">${months.map(item =>
+          `<option value="${item.month_key}">${monthLabel(item)} · ${item.cwa_games.games.length} 局</option>`
+        ).join('')}</select></label>` : ''}
+      <div class="cwa-month-body" aria-live="polite"></div>
+    </details>`;
+    const signed = value => value == null ? '—' : (value > 0 ? '+' : '') + value.toFixed(1);
+    const renderMonth = item => {
+      const {games, wins, losses, net, monthly_change: monthly} = item.cwa_games;
+      const month = monthLabel(item);
+      host.querySelector('summary span').textContent = `${month} · ${games.length} 局`;
+      const diff = monthly == null ? 0 : Math.round(monthly * 10) - Math.round(net * 10);
+      const rows = games.map(game => `<tr>
+        <td><time datetime="${E(game.date)}">${E(game.date.slice(5))}</time></td>
+        <td>${E(game.event)}</td><td>${E(game.opponent)}</td>
+        <td class="${game.won ? 'is-won' : 'is-lost'}">${game.won ? '胜' : '负'}</td>
+        <td class="${game.won ? 'is-won' : 'is-lost'}">${signed(game.change)}</td>
+      </tr>`).join('');
+      host.querySelector('.cwa-month-body').innerHTML = `
+        <div class="cwa-month-stats">
+          <span><b>${wins}</b> 胜 <b>${losses}</b> 负</span>
+          <span>胜率 <b>${(100 * wins / games.length).toFixed(1)}%</b></span>
+          <span>逐局合计 <b>${signed(net)}</b></span>
+          <span>月榜变动 <b>${signed(monthly)}</b></span>
+          ${diff ? `<span class="cwa-difference">月榜比逐局合计${diff > 0 ? '高' : '低'} ${(Math.abs(diff) / 10).toFixed(1)} 分</span>` : ''}
+        </div>
+        <table aria-label="${month}中国等级分对局">
+          <thead><tr><th scope="col">日期</th><th scope="col">赛事</th>
+            <th scope="col">对手</th><th scope="col">胜负</th><th scope="col">分值</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <p>中国围棋协会${games.some(g => g.group) ? ' · 部分对手按协会分组显示' : ''}</p>`;
+    };
+    const picker = host.querySelector('select');
+    picker?.addEventListener('change', () => renderMonth(months[picker.selectedIndex]));
+    renderMonth(months[0]);
+  }
+
   function syncHeroRatings(payload) {
+    renderCwaGames(payload);
     const ratingCell = document.querySelector('#playerCareerStats [data-kpi="rating"]');
     if (!payload || payload.status !== 'ok') {
       latestRatingSummary = null;
@@ -1849,7 +1903,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 概览只读取走势数据，完整图表在「棋手走势」展示。
+  // 概览共用一次档案请求取得走势和当期计分对局。
   const ratingsController = new AbortController();
   const ratingParams = {player_id: query};
   const requestedSystem = new URLSearchParams(location.search).get('rating_system');
@@ -1985,7 +2039,7 @@
     const editionMeta = labels.smallCompilation ? String(row.editionMeta || '').replace(/^第[^ ·]+届\s*(?:·\s*)?/, '') : row.editionMeta;
     const flag = row.opponent.id ? window.GoViewerFlags.html(row.opponent, row) : '';
     const name = E(row.opponent.name_zh || '—');
-    const opponent = row.opponent.id
+    const opponent = row.opponent.id && !row.opponent.event_only
       ? `<a class="player-games-opponent" href="player.html?id=${encodeURIComponent(row.opponent.id)}">${flag}<span>${name}</span></a>`
       : `<span class="player-games-opponent">${flag}<span>${name}</span></span>`;
     const stone = row.color === 'black' ? 'player-games-stone-black'
@@ -2007,7 +2061,7 @@
       : '';
     return `<tr role="row" data-player-game="${E(row.id)}" data-edition-id="${E(row.editionId)}">
       <td role="cell" data-label="日期" class="player-games-date"><a class="player-games-match-link" href="${link}">${E(M.dateKey(row.date) || row.date || '—')}</a></td>
-      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a>${M.unofficialBadge(row.category, row.statistics_scope, row.id)}<small>${E(editionMeta || '—')}</small></td>
+      <td role="cell" data-label="赛事／届次" class="player-games-edition match-event"><a href="tournaments.html?ed=${encodeURIComponent(row.editionId)}">${E(labels.tournament || '—')}</a>${M.unofficialBadge(row.category, row.statistics_scope, row.id)}${M.cwaRatingBadge(row.cwa_rated)}<small>${E(editionMeta || '—')}</small></td>
       <td role="cell" class="match-round" data-label="轮次">${E(M.hideRoundParticipantCount(labels.round) || '—')}</td>
       <td role="cell" class="match-opponent" data-label="对手">${opponent}${opponentRank}</td>
       <td role="cell" data-label="黑白" class="player-games-color"><span class="player-games-stone ${stone}">${stoneText}</span></td>
@@ -3550,21 +3604,7 @@
         : [window.GoViewerFlags.info(player.nationality).name, player.default_kiin,
         window.GoViewerDeceased.lifeDates(player)].filter(Boolean).map(E).join(' · ');
       const affiliationLine = window.GoViewerFlags.affiliationLabels(player.affiliations).map(E).join(' · ');
-      const rankHistory = M.visibleRankHistory(player).map(record => {
-        const amateur = record.rank_system === 'amateur';
-        const rank = amateur ? `业余${record.dan}段` : M.formatRank(record.dan, true);
-        if (!rank) return '';
-        const dates = record.through ? `${E(record.date)} 至 ${E(record.through)}` : E(record.date);
-        const label = window.GoViewerDeceased.isPosthumousRank(player, record) ? '追赠'
-          : amateur ? '业余段位记录' : record.superseded_professional_rank ? '职业榜单旧段位'
-          : record.kind === 'observation' ? (record.is_monthly === false ? '段位记录' : '等级分月榜')
-          : record.kind === 'entry' ? '入段' : '升段';
-        const authority = record.authority || label;
-        const source = /^https?:\/\//i.test(record.source_url || '')
-          ? `<a href="${E(record.source_url)}" target="_blank" rel="noopener noreferrer">${E(authority)}</a>`
-          : E(authority);
-        return `<li>${dates} · ${E(rank)} · ${label} · ${source}</li>`;
-      }).filter(Boolean).join('');
+      const rankHistory = M.rankHistoryHtml(player);
       headEl.innerHTML = `
         <h1>${window.GoViewerFlags.html(player)}${E(player.name_zh)}${M.currentRankHtml(player, 'profiles')}${window.GoViewerDeceased.badge(player)}</h1>
         ${M.nativeNameHtml(player)}

@@ -360,21 +360,58 @@
     return player?.known !== false && deaths.has(player?.id)
       ? '<span class="player-deceased">已故</span>' : '';
   }
+  function deathDate(player) {
+    return player?.known === false ? '' : deaths.get(player?.id) || '';
+  }
   function lifeDates(player) {
     const birth = player?.birth_date;
-    const death = player?.known !== false && deaths.get(player?.id);
+    const death = deathDate(player);
     if (birth && death) return `生卒日期：${birth} — ${death}`;
     if (death) return `卒于 ${death}`;
     return birth ? `生于 ${birth}` : '';
   }
-  // 追赠不按卒年推测，只收录棋院明确注明的段位与日期精度。
+  // 日本棋院个人档案逐项核对「追贈…段」，以棋院档案编号和段位匹配。
+  // 来源 https://www.nihonkiin.or.jp/player/htm/{编号}.html
+  const nihonAwards = new Map();
+  for (const [dan, profiles] of [
+    [2, 'ki000262 ki000264'],
+    [3, 'ki000249 ki000260 ki000261 ki000263 ki000266 ki000267 ki000498'],
+    [4, 'ki000247'],
+    [5, 'ki000224 ki000225 ki000227 ki000229 ki000253 ki001035 ki001037'],
+    [6, 'ki000149 ki000188 ki000189 ki000190 ki000191 ki000192 ki000193 ki000197 ki000204 ki000309 ki000354 ki001020 ki001021 ki001024 ki001025 ki001027 ki001030 ki001031 ki001032 ki001034'],
+    [7, 'ki000112 ki000122 ki000150 ki000151 ki000152 ki000154 ki000155 ki000156 ki000160 ki000163 ki000198 ki000200 ki000212 ki000226 ki001018'],
+    [8, 'ki000071 ki000076 ki000083 ki000102 ki000103 ki000104 ki000105 ki000108 ki000109 ki000113 ki000115 ki000119 ki000123 ki000133 ki000215 ki000237 ki001011 ki001028'],
+    [9, 'ki000051 ki000069 ki000070 ki000072 ki000074 ki000082 ki000086 ki000090 ki000106 ki000107 ki000116 ki000118 ki000120 ki000124 ki000125 ki000127 ki000161 ki000172 ki000220'],
+  ]) {
+    for (const profile of profiles.split(' ')) nihonAwards.set(profile, dan);
+  }
+  // 物故棋士名录的采集日不能当作追赠日期。
   const rankAwards = new Map([
-    ['pro_fd97a0b4b9145885', [2017, 4]], // https://www.nihonkiin.or.jp/player/others/
+    ['pro_10f1b1a1f9cf818e', ['2019-05-09', 9]], // 关西棋院 谷田治巳
+    // https://www.nihonkiin.or.jp/player/others/
+    ['pro_fd97a0b4b9145885', ['2017', 4]], // 田中莳子
+    ['nihonkiin_special_others_53b60136cb', ['2017', 4]], // 小山嘉代
+    ['nihonkiin_special_others_44ed72060f', [null, 6]], // 炭野佐千代
+    ['nihonkiin_special_others_396ed927cc', [null, 4]], // 細川昭六
+    ['nihonkiin_special_others_a6153f154e', [null, 7]], // 上村収蔵
+    ['nihonkiin_special_others_4e78dff0d9', [null, 6]], // 佐藤和男
   ]);
   function isPosthumousRank(player, record) {
+    if (!record || player?.known === false) return false;
+    if (record.authority === '日本棋院' && (record.kind === 'promotion'
+        || (record.kind === 'observation' && record.is_monthly === false))) {
+      return [record.source_url, ...(record.other_sources || [])].some(url => {
+        const match = /^https?:\/\/www\.nihonkiin\.or\.jp\/player\/htm\/(ki\d{6})\.html?$/i.exec(url);
+        return match && nihonAwards.get(match[1]) === Number(record.dan);
+      });
+    }
     const award = rankAwards.get(player?.id);
-    return Boolean(award && record?.kind === 'promotion'
-      && +record.dan === award[1] && +String(record.date).slice(0, 4) === award[0]);
+    if (!award || +record.dan !== award[1]) return false;
+    if (!award[0]) return record.kind === 'observation' && record.is_monthly === false
+      && record.authority?.startsWith('日本棋院') && record.date === '2026-12-04';
+    return record.kind === 'promotion' && String(record.date).startsWith(award[0]);
   }
-  root.GoViewerDeceased = {badge, lifeDates, isPosthumousRank};
+  const api = {badge, lifeDates, deathDate, isPosthumousRank};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.GoViewerDeceased = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -278,6 +278,10 @@ body.annual-page {
 
 /* --- 列表与表格 ------------------------------------------------------- */
 
+.annual-list[aria-busy="true"] :is(.annual-table-scroll, .annual-pager) {
+  opacity: .5;
+}
+
 .annual-list-head {
   display: flex;
   align-items: center;

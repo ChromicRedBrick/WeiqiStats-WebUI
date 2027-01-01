@@ -21,10 +21,23 @@
     m.white_player?.id ? m.white_player : (m.participant_2?.id ? m.participant_2 : {name_zh:m.participant_2_label})];
   const DAN_DIGITS = '一二三四五六七八九';
   const PROFESSIONAL_DAN = '初二三四五六七八九';
+  function kyuNumber(rank) {
+    const match = /^(?:[业業][余餘]\s*)?([1-9]\d?|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])\s*[级級](?:\s*\([业業][余餘]\))?$/.exec(rank)
+      || /^([1-9]\d?)\s*k(?:yu)?$/i.exec(rank);
+    if (!match) return null;
+    const token = match[1];
+    if (/^\d+$/.test(token)) return Number(token);
+    const digit = ch => ch ? DAN_DIGITS.indexOf(ch) + 1 : 0;
+    if (!token.includes('十')) return digit(token);
+    const [tens, ones] = token.split('十');
+    return (digit(tens) || 1) * 10 + digit(ones);
+  }
   function formatRank(value, professional = false) {
     const original = String(value ?? '').trim();
     const rank = original.normalize('NFKC');
     if (/^[业業][余餘]$/.test(rank)) return '';
+    const kyu = kyuNumber(rank);
+    if (kyu !== null) return `${kyu}级`;
     const amateur = /^[业業][余餘]\s*(\d+|[初一二三四五六七八九])\s*段$/.exec(rank)
       || /^(\d+|[初一二三四五六七八九])\s*段\s*\([业業][余餘]\)$/.exec(rank)
       || /^(\d+)\s*d$/i.exec(rank);
@@ -49,36 +62,107 @@
     const rank = String(player?.default_rank ?? '').trim();
     return current || (rank === '—' ? '' : formatRank(rank));
   }
-  // 跳段不要求逐级齐全。仅隐藏同一授段体系内已由正式履历覆盖的月榜。
+  const deceased = typeof module !== 'undefined' && module.exports
+    ? require('./viewer-deceased.js') : root.GoViewerDeceased;
+
+  function rankDateAfter(date, limit) {
+    // 只比较双方都确定的日期部分，不能将卒年当作当年元旦。
+    if (!date || !limit) return false;
+    const size = Math.min(date.length, limit.length);
+    return date.slice(0, size) > limit.slice(0, size);
+  }
+
   function visibleRankHistory(player) {
     const history = player.rank_history || [];
-    const authority = row => row.rank_authority || row.authority;
+    const death = deceased?.deathDate(player);
     const systems = new Map();
+    const hidden = new Set();
+    const sources = new Map();
+    const hideDuplicate = (row, kept) => {
+      hidden.add(row);
+      if (row.source_url && row.source_url !== kept.source_url) {
+        if (!sources.has(kept)) sources.set(kept, new Set());
+        sources.get(kept).add(row.source_url);
+      }
+    };
     for (const row of history) {
-      const key = authority(row);
-      if (row.rank_system === 'amateur' || !key || !row.date) continue;
-      if (!systems.has(key)) systems.set(key, {events: [], monthly: []});
+      const key = row.rank_authority || row.authority;
+      if (row.kind === 'observation' && row.rank_system !== 'amateur'
+          && (row.superseded_professional_rank || (row.is_monthly !== false && rankDateAfter(row.date, death)))) {
+        hidden.add(row);
+        continue;
+      }
+      if (!key || !row.date || row.rank_system === 'amateur' || !/^[1-9]$/.test(row.dan)) continue;
+      if (!systems.has(key)) systems.set(key, {events: [], records: [], monthly: []});
       const system = systems.get(key);
-      if (row.kind === 'entry' || row.kind === 'promotion') {
-        system.events.push(row);
-        if (row.kind === 'entry') system.entry = true;
-      } else if (row.kind === 'observation' && row.is_monthly !== false) {
-        system.monthly.push(row);
+      if (row.kind === 'entry' || row.kind === 'promotion') system.events.push(row);
+      if (row.kind === 'observation') {
+        if (row.is_monthly === false) system.records.push(row);
+        else system.monthly.push(row);
       }
     }
-    for (const system of systems.values()) {
-      system.complete = system.entry && system.monthly.every(row => system.events.some(event => {
-        // 升段后月榜可能仍列旧段位。日期只比较双方都明确的部分。
-        const size = Math.min(event.date.length, row.date.length);
-        return event.dan === row.dan || (event.dan > row.dan && event.date.slice(0, size) < row.date.slice(0, size));
-      }));
+    for (const {events, records, monthly} of systems.values()) {
+      // 同一体系逐段核对。某次跳段缺记录，不应让其他已知段位的月榜重新出现。
+      const known = new Map(events.map(row => [Number(row.dan), row]));
+      for (const row of records) {
+        const event = known.get(Number(row.dan));
+        if (event && event.kind !== 'observation') hideDuplicate(row, event);
+        else known.set(Number(row.dan), row);
+      }
+      // 同段只取最早一份月榜，断档月份不拼成连续区间。
+      monthly.sort((a, b) => a.date.localeCompare(b.date));
+      for (const row of monthly) {
+        const same = known.get(Number(row.dan));
+        if (same) hideDuplicate(row, same);
+        // 月榜与同一体系的明确升段顺序相反时，不把它当作缺失的履历。
+        else if (events.some(event => +event.dan > +row.dan
+          ? rankDateAfter(row.date, event.date) : rankDateAfter(event.date, row.date))) {
+          hidden.add(row);
+        } else known.set(Number(row.dan), row);
+      }
     }
-    return history.filter(row => {
-      if (row.kind !== 'observation' || row.rank_system === 'amateur' || !row.date) return true;
-      const system = systems.get(authority(row));
-      if (!system?.complete) return true;
-      return row.is_monthly === false && !system.events.some(event => event.dan === row.dan);
+    return history.filter(row => !hidden.has(row)).map(row => {
+      const extra = sources.get(row);
+      const trim = row.kind === 'observation' && row.is_monthly !== false
+        && row.rank_system !== 'amateur' && rankDateAfter(row.through, death);
+      if (!extra && !trim) return row;
+      return {...row, ...(trim ? {through: null} : {}), ...(extra ? {other_sources: [...extra]} : {})};
     });
+  }
+
+  function rankHistoryHtml(player) {
+    const death = deceased?.deathDate(player);
+    const link = (url, text) => `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(text)}</a>`;
+    return visibleRankHistory(player).map(row => {
+      const amateur = row.rank_system === 'amateur';
+      const rank = amateur ? formatRank(`业余${row.dan}段`) : formatRank(row.dan, true);
+      if (!rank) return '';
+      const award = deceased?.isPosthumousRank(player, row);
+      const monthly = row.kind === 'observation' && row.is_monthly !== false && !amateur;
+      // 名录采集时间不是获段日期。追赠日期早于已知卒日时，也不展示冲突日期。
+      const undated = (row.kind === 'observation' && (award || rankDateAfter(row.date, death)))
+        || (award && rankDateAfter(death, row.date));
+      const date = undated ? '' : row.date;
+      const dates = date && row.through && !monthly ? `${date} 至 ${row.through}` : date;
+      let label = '';
+      if (award) label = '追赠';
+      else if (row.display_kind === 'appointment') label = '受聘';
+      else if (monthly) label = '月榜';
+      else if (!amateur && !rank.endsWith('品') && row.display_kind !== 'record') {
+        if (row.kind === 'promotion') label = '升段';
+        if (row.kind === 'entry') {
+          if (Number(row.dan) === 1) label = '入段';
+          else if (row.authority === '国家体委') label = '授段';
+          else if (row.authority === '中国围棋协会') label = '定段';
+        }
+      }
+      const urls = [row.source_url, ...(row.other_sources || [])].filter(url => /^https?:\/\//i.test(url || ''));
+      const name = amateur ? String(row.authority || '').replace(/（业余）$/, '') : row.authority;
+      const authority = urls.length ? link(urls[0], name || '来源') : escape(name);
+      const extra = urls.slice(1).map((url, i) => link(url, `来源 ${i + 2}`));
+      const parts = [escape(dates), escape(rank), label, authority, ...extra].filter(Boolean);
+      return `<li>${parts.join(' · ')}</li>`;
+    }).join('');
   }
   function currentRankHtml(player, scope) {
     const rank = currentRankLabel(player);
@@ -302,13 +386,20 @@
 
   const isPublicMode = () => typeof window !== 'undefined' && window.GO_STATS_DATA_MODE === 'public';
   const resultMethod = m => String(m.result_method || '').trim().toLowerCase();
-  const resultTokens = (m, pattern) => [m.result_type, m.result_detail].some(value => pattern.test(String(value || '')));
+  const resultTokens = (m, pattern) => [m.result_type, m.result_detail].some(value => pattern.test(String(value ?? '').trim()));
   const isNoResult = m => resultMethod(m) !== 'draw' && (resultMethod(m) === 'no_result' ||
-    m.match_status === 'no_result' || resultTokens(m, /无胜负|無勝負|无结果|無結果|no result|no_result/));
-  const isDraw = m => resultMethod(m) === 'draw' || (!isNoResult(m) && resultTokens(m, /和棋|和局|平局|draw|jigo|持碁/i));
+    m.match_status === 'no_result' || resultTokens(m, /无胜负|無勝負|无结果|無結果|no result|no_result|^void$/i));
+  // A verified ruling can have a historical explanation in parentheses.
+  // Standalone draw markers and contradictions still block the winner.
+  const isDraw = m => resultMethod(m) === 'draw' || (!isNoResult(m) && [m.result_type, m.result_detail].some(value => {
+    const text = String(value ?? '').trim();
+    if (resultMethod(m) === 'rule_decision' && m.cn_summary?.decision_basis === 'white_wins' &&
+        /^白(?:规则)?胜[（(]平局白胜[）)]$/.test(text)) return false;
+    return /和棋|和局|平局|draw|jigo|持碁|^0$/i.test(text);
+  }));
   const drawLabel = m => /^(无胜负|無勝負)$/.test(String(m.result_detail || m.result_type || '').trim()) ? '无胜负' : '和棋';
   const isForfeit = m => ['forfeit', 'walkover'].includes(resultMethod(m)) || (
-    !['resignation', 'points', 'timeout', 'penalty', 'draw', 'no_result'].includes(resultMethod(m)) &&
+    !['resignation', 'points', 'timeout', 'penalty', 'draw', 'no_result', 'rule_decision'].includes(resultMethod(m)) &&
     resultTokens(m, /弃权|棄權|不战|不戰|不戦|walkover/i));
   const isWalkover = m => resultMethod(m) === 'walkover' || resultTokens(m, /不[战戰戦]|walkover/i);
   const forfeitOutcomeLabel = (m, won) => {
@@ -327,7 +418,32 @@
     if (status === 'pending') return pendingLabel();
     return {scheduled: '待赛', decided: '有胜负', no_result: '无胜负'}[status];
   };
-  const winnerId = m => (!m || isDraw(m) || matchStatus(m) !== 'decided')
+  // Old snapshots may contain a winner even when the game is disputed.
+  // Do not use the series winner as a substitute for a single game's evidence.
+  function conflictingWin(m) {
+    if (m.result_format_status === 'color_conflict') return true;
+    const method = resultMethod(m);
+    if ((method === 'rule_decision' || resultTokens(m, /规则胜|規則勝|同数/)) &&
+        (method === 'points' || m.result_unit || String(m.result_margin ?? '').trim() ||
+         resultTokens(m, /[子目点]数胜|(?:\d|半|[¼½¾])\s*[子目点點]|[BW]\s*\+\s*\d/i))) return true;
+    const winner = m.winner?.id || m.winner_id;
+    if (!winner) return false;
+    if (isDraw(m) || isNoResult(m) || method === 'double_loss' ||
+        ['scheduled', 'pending'].includes(m.match_status) || resultTokens(m, /双方判负|양자패/)) return true;
+    const zero = /^(?:(?:执)?[黑白](?:棋|方)?(?:胜)?|[BW]\s*\+\s*)?0+(?:\.0+)?(?:子|目|点)?胜?$/i;
+    if (resultTokens(m, zero) || zero.test(String(m.result_margin ?? '').trim())) return true;
+    const black = m.black_player?.id || m.black_player_id, white = m.white_player?.id || m.white_player_id;
+    if (m.result_type === '平点胜' && winner !== black) return true;
+    const first = m.participant_1?.id || m.participant_1_id, second = m.participant_2?.id || m.participant_2_id;
+    if (first && second && (first === second || ![first, second].includes(winner))) return true;
+    if (black && white) {
+      if (black === white || (winner !== black && winner !== white)) return true;
+      if (first && second && ![first, second].includes(winner === black ? white : black)) return true;
+      if (resultTokens(m, winner === black ? /^[执執]?白|^W\s*\+/i : /^[执執]?黑|^B\s*\+/i)) return true;
+    }
+    return false;
+  }
+  const winnerId = m => (!m || conflictingWin(m) || isDraw(m) || resultMethod(m) === 'double_loss' || matchStatus(m) !== 'decided')
     ? ''
     : (m.winner?.id || m.winner_id || m.series_winner_id || '');
   function hasResult(m) {
@@ -355,7 +471,46 @@
     if (cause.startsWith('不')) return color + '不战胜';
     return color + '对手' + (cause.startsWith('超') ? '超时' : /[弃棄]/.test(cause) ? '弃权' : '犯规') + '胜';
   }
+  function structuredWinText(m) {
+    if (m.isSeries || m.isFinalSeries || !(m.winner_id || m.winner?.id)) return '';
+    const method = resultMethod(m);
+    if (method !== 'rule_decision' && !(method === 'points' && m.cn_summary)) return '';
+    const winner = winnerId(m);
+    if (!winner) return '';
+    const color = winner === (m.black_player?.id || m.black_player_id) ? '黑'
+      : winner === (m.white_player?.id || m.white_player_id) ? '白' : '';
+    if (method === 'rule_decision') return color + (m.result_type === '平点胜' ? '平点胜' : '规则胜');
+    const margin = String(m.result_margin ?? '');
+    return m.result_unit === '子' && /^\d+(?:\.\d+)?$/.test(margin) && Number(margin) > 0
+      ? color + margin + '子胜' : '';
+  }
+  function chineseResultLines(m) {
+    const s = m?.cn_summary;
+    if (!s || m.isSeries || m.isFinalSeries || matchStatus(m) !== 'decided' ||
+        conflictingWin(m) || (!m.winner_id && !m.winner?.id && !isDraw(m))) return [];
+    const lines = [];
+    const valid = value => typeof value === 'string' && /^(?:0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(value) && Number(value) <= 361;
+    if (valid(s.komi_zi)) lines.push(['本局贴子', '黑贴' + s.komi_zi + '子']);
+    const labels = {before: '贴前实数', after: '贴后实数', unknown: '实数（口径待核）', adjusted: '实数（有调整）'};
+    const counts = [];
+    if (valid(s.black_zi)) counts.push('黑 ' + s.black_zi + ' 子');
+    if (valid(s.white_zi)) counts.push('白 ' + s.white_zi + ' 子');
+    if (counts.length && Object.hasOwn(labels, s.count_basis)) lines.push([labels[s.count_basis], counts.join(' ／ ')]);
+    const ruleWin = resultMethod(m) === 'rule_decision';
+    const reason = ruleWin && s.decision_basis;
+    if (s.count_basis === 'tie' && !['white_wins', 'first_pass_wins'].includes(reason)) lines.push(['计数结果', '同数']);
+    if (reason === 'white_wins') lines.push(['赛会判定', '同数，按规程判白胜']);
+    if (reason === 'first_pass_wins') {
+      const side = s.first_pass_color === 'B' ? '黑方' : s.first_pass_color === 'W' ? '白方' : '';
+      lines.push(['赛会判定', '同数，最先放弃着手者胜']);
+      if (side) lines.push(['最先放弃着手', side]);
+    }
+    if (reason === 'other') lines.push(['赛会判定', '其他规则裁决']);
+    return lines;
+  }
   function winText(m) {
+    const confirmed = structuredWinText(m);
+    if (confirmed) return confirmed;
     const detail = String(m.result_detail || '').trim();
     const type = String(m.result_type || '').trim();
     let text = detail || type;
@@ -391,6 +546,8 @@
       case 'pending': return pendingLabel();
     }
     const detail = m.result_detail;
+    const confirmed = structuredWinText(m);
+    if (confirmed) return confirmed;
     if (m.series_score && (isGenericWin(detail) || detail === `${m.series_score} 胜出`)) {
       return `${m.series_score} 胜出`;
     }
@@ -400,6 +557,7 @@
   const editionPlayers = data => (data.roster || collectPlayers({edition:data})).slice().sort((a,b)=>a.name_zh.localeCompare(b.name_zh,'zh-CN'));
   const isGroupedPlayerLabel = player => /^(?:(?:[韩韓中日台]|韩国|中国|日本|外援)\s*\d+[-－—]\d+|台第[一二三四五六七八九十]+位|日大三冠)$/.test(player?.name_zh || '');
   const hasPlayer = (m, p) => participants(m).some(q => samePlayer(q, p));
+  const hasSgf = game => Boolean(game?.sgf?.present || game?.has_sgf);
   function singleGamePresentation(m) {
     // Individual game records can also carry the overall series score. Omit
     // that metadata only from the rendering copy, never from the source record.
@@ -548,9 +706,15 @@
     const core = view ? view.edition : edition;
     return dateConflict(m, core, prelimIds || (view ? prelimRoundIds(view) : null));
   }
+  // Never promote a disputed single game via a previously stored series score.
+  // Preserve the source object for the match editor and evidence display.
+  function bracketGame(m) {
+    return conflictingWin(m) ? {...m, winner: {}, winner_id: null, series_winner_id: null,
+      series_score: null, next_match_id: null, result_detail: '赛果待核'} : m;
+  }
   function aggregateSeries(round, finalId) {
     const matches = round?.matches || [];
-    if (matches.length <= 2) {
+    if (matches.length <= 2 && !matches.some(conflictingWin)) {
       if (matches.some(m => m.series_score)) {
         return [...matches].map(m => {
           if (!m.series_score) return m;
@@ -572,27 +736,29 @@
     const pairs = new Map();
     for (const m of matches) {
       const [a, b] = participants(m);
-      if (!a.id || !b.id) return matches;
+      if (!a.id || !b.id) return matches.map(bracketGame);
       const key = [a.id, b.id].sort().join('|');
       if (!pairs.has(key)) pairs.set(key, {a, b, games: []});
       pairs.get(key).games.push(m);
     }
     // A partial semifinal can have just one pair. Two ordinary single games
     // remain separate; unrelated multi-pair rounds must never be collapsed.
-    if (pairs.size > 2 || ![...pairs.values()].some(p => p.games.length > 1)) return matches;
+    if (pairs.size > 2 || ![...pairs.values()].some(p => p.games.length > 1)) return matches.map(bracketGame);
     return [...pairs.values()].map((pair, i) => {
-      if (pair.games.length === 1) return pair.games[0];
+      if (pair.games.length === 1) return bracketGame(pair.games[0]);
       const games = orderSeriesGames(pair.games, round);
-      const aWins = games.filter(g => samePlayer(g.winner, pair.a)).length;
-      const bWins = games.filter(g => samePlayer(g.winner, pair.b)).length;
-      const declared = round.series_winner_id || games.find(g => g.series_winner_id)?.series_winner_id;
+      const valid = games.filter(g => !conflictingWin(g));
+      const conflict = valid.length !== games.length;
+      const aWins = valid.filter(g => samePlayer(g.winner, pair.a)).length;
+      const bWins = valid.filter(g => samePlayer(g.winner, pair.b)).length;
+      const declared = !conflict && (round.series_winner_id || games.find(g => g.series_winner_id)?.series_winner_id);
       const declaredWinner = [pair.a, pair.b].find(p => p.id === declared);
       const complete = aWins + bWins === games.length && aWins !== bWins;
       const winner = declaredWinner || (complete ? (aWins > bWins ? pair.a : pair.b) : {});
       const subgames = effectiveSeriesGames(games, winner);
       const first = samePlayer(winner, pair.b) ? pair.b : pair.a;
       const second = samePlayer(first, pair.a) ? pair.b : pair.a;
-      const declaredScore = round.series_score || games.find(g => g.series_score)?.series_score;
+      const declaredScore = !conflict && (round.series_score || games.find(g => g.series_score)?.series_score);
       const calculatedScore = complete ? `${Math.max(aWins, bWins)}-${Math.min(aWins, bWins)}` : '赛果待核';
       const score = declaredScore || calculatedScore;
       const numeric = /^(\d+)-(\d+)$/.exec(score);
@@ -605,9 +771,8 @@
         black_player: first, white_player: second, winner,
         winner_score: numeric ? numeric[1] : '—', loser_score: numeric ? numeric[2] : '—',
         series_score: score, result_detail: numeric ? `${score} 胜出` : score,
-        player_scores: numeric && winner.id ? [numeric[1], numeric[2]] : [
-          games.filter(g => samePlayer(g.winner, first) && !isNoResult(g)).length,
-          games.filter(g => samePlayer(g.winner, second) && !isNoResult(g)).length],
+        player_scores: numeric && winner.id ? [numeric[1], numeric[2]]
+          : samePlayer(first, pair.a) ? [aWins, bWins] : [bWins, aWins],
         date: subgames[0].date === subgames.at(-1).date ? dateLabel(subgames[0].date)
           : `${dateLabel(subgames[0].date)} ～ ${dateLabel(subgames.at(-1).date)}`,
         next_match_id: winner.id ? finalId : '', subgames,
@@ -627,19 +792,21 @@
   function finalSeries(round, data) {
     const games = round.matches || [];
     if (!games.length) return null;
-    if (games.length === 1) return games[0];
+    if (games.length === 1) return bracketGame(games[0]);
     const [a, b] = participants(games[0]);
     if (!a.id || !b.id || !games.every(g => {
       const ids = participants(g).map(p => p.id);
       return ids.includes(a.id) && ids.includes(b.id);
     })) return null;
     const ordered = orderSeriesGames(games, round);
+    const valid = games.filter(g => !conflictingWin(g));
+    const conflict = valid.length !== games.length;
     const declared = games.find(g => g.series_winner_id)?.series_winner_id;
-    const winner = [a, b].find(p => p.id === (declared || data.champion?.id)) || {};
+    const winner = !conflict && [a, b].find(p => p.id === (declared || data.champion?.id)) || {};
     const subgames = effectiveSeriesGames(ordered, winner);
     const first = samePlayer(winner, b) ? b : a, second = samePlayer(first, a) ? b : a;
-    const wins = p => games.filter(g => !isNoResult(g) && samePlayer(g.winner, p)).length;
-    const score = data.edition?.finals_score || games.find(g => g.series_score)?.series_score || `${wins(first)}-${wins(second)}`;
+    const wins = p => valid.filter(g => samePlayer(g.winner, p)).length;
+    const score = conflict ? '赛果待核' : data.edition?.finals_score || games.find(g => g.series_score)?.series_score || `${wins(first)}-${wins(second)}`;
     const numeric = /^(\d+)\s*[-：:]\s*(\d+)/.exec(score);
     // A series node has one stable identity: the explicitly linked leg, or the first chronological game.
     // Raw API ordering is not chronological and must not disconnect the semifinal feeders.
@@ -659,10 +826,11 @@
     return effectiveSeriesGames(orderSeriesGames(m?.subgames), winner).map((g, i) => {
       const status = matchStatus(g);
       const won = samePlayer(g.winner, first);
+      const disputed = conflictingWin(g);
       const known = participants(g).some(p => samePlayer(p, first)) && participants(g).some(p => samePlayer(p, g.winner));
-      const label = isDraw(g) || status === 'no_result' ? matchResult(g) : status === 'scheduled' ? '待赛'
+      const label = disputed ? '赛果待核' : isDraw(g) || status === 'no_result' ? matchResult(g) : status === 'scheduled' ? '待赛'
         : status === 'decided' && known ? (won ? '胜' : '负') : pendingLabel();
-      const symbol = label === '和棋' ? '和' : label === '无胜负' ? '—' : status === 'scheduled' ? '…'
+      const symbol = disputed ? '?' : label === '和棋' ? '和' : label === '无胜负' ? '—' : status === 'scheduled' ? '…'
         : status === 'decided' && known ? (won ? '○' : '×') : '?';
       const dateStr = dateKey(g.date);
       const dateNote = dateStr ? ` (${dateStr})` : '';
@@ -698,7 +866,17 @@
     'pro_m_3c54a655c5d05bab','pro_m_51ba7dd3f2361c6b','pro_m_216fa41ed12ae104','pro_m_3cd51ee570e46a45',
     'pro_m_3a1acc1561a03296','pro_m_26bbcf8bf3440288','pro_m_f64473da0ad604a3'
   ]);
+  // 成绩表按同一方的棋手排列，行号不是台次。
+  const unnumberedExchanges = new Set([
+    'bw_e_7d098b119a', 'bw_e_48a71054f9', 'bw_e_a40bca48f1', 'bw_e_dc6be2ec5a',
+    'bw_e_27e850b098', 'bw_e_9decf3adef', 'bw_e_2eae6734f8', 'bw_e_3cdffb499b',
+    'bw_e_a4ac71fc6d', 'bw_e_25e8716dc8', 'bw_e_8381cc31b7', 'bw_e_c2a14b2f8b',
+    'bw_e_502124c28e', 'bw_e_9f6feb10bd', 'bw_e_4828f18933', 'cn_jp_exchange_16', 'bw_e_5cf3e6cd7b'
+  ]);
+  const isUnnumberedExchange = edition => unnumberedExchanges.has(edition?.id);
+
   function teamBoardUnit(edition, game) {
+    if (isUnnumberedExchange(edition) && game?.displayOrder && !game.board_number) return '';
     if (edition?.id === 'zh_kr_young_03') return [
       'pro_m_665307c1bbdd0c2d', 'pro_m_2d680bd538d7fb77', 'bw_m_192110',
       'pro_m_cf89d957d81eca56', 'pro_m_7ac09ed78747c975',
@@ -1427,7 +1605,7 @@
   }
   function collectPlayers(allData, directory = []) {
     const byId = new Map();
-    const add = p => {if (p?.id) byId.set(p.id, p);};
+    const add = p => {if (p?.id && !p.event_only) byId.set(p.id, p);};
     for (const ed of Object.values(allData)) {
       [ed.champion, ed.runner_up, ed.third_place, ed.fourth_place].forEach(add);
       for (const r of ed.rounds || []) for (const m of r.matches || []) {
@@ -1617,7 +1795,7 @@
             color: person.color,
             stage: isExhibitionRound(round) ? 'exhibition' : isPrelimRound(round) ? 'prelim' : isSideEventRound(round) ? 'side' : isUnclassifiedRound(round) ? 'unclassified' : 'main',
             outcome: outcome(match, person.opponent),
-            hasSgf: Boolean(match.has_sgf || match.sgf?.present),
+            hasSgf: hasSgf(match),
           });
         }
       }
@@ -1899,12 +2077,17 @@
     return category === 'archive_only' || (scope === 'unofficial' && !QUALIFIED_BEFORE_ENTRY_BADGE_EXCEPTIONS.has(matchId))
       ? '<span class="unofficial-badge" aria-label="非正式">非正式</span>' : '';
   }
+  function cwaRatingBadge(rated) {
+    if (typeof rated !== 'boolean') return '';
+    const label = rated ? '等级分' : '非等级分';
+    return `<span class="cwa-rating-badge" data-rated="${rated}" title="${rated ? '计入' : '不计入'}中国围棋协会等级分">${label}</span>`;
+  }
 
   const api = {
-    winText, isGenericWin, playerResultDetail, countsForRecord, listedTournament, listedMatch,
-    isAdvancementOnly, isUnofficialEdition, unofficialBadge, teamBoardUnit, matchListGameLabel, editionIdentityMatch, regionDisplayText,
+    winText, isGenericWin, playerResultDetail, countsForRecord, listedTournament, listedMatch, cwaRatingBadge, chineseResultLines,
+    isAdvancementOnly, isUnofficialEdition, unofficialBadge, isUnnumberedExchange, teamBoardUnit, matchListGameLabel, editionIdentityMatch, regionDisplayText,
     escape, raw, html, samePlayer, participants, formatRank, currentRankLabel, currentRankHtml,
-    visibleRankHistory, matchRank, matchRankHtml, eventMatchIndex, eventRankHtml, hasPlayer, dateKey,
+    visibleRankHistory, rankHistoryHtml, matchRank, matchRankHtml, eventMatchIndex, eventRankHtml, hasPlayer, hasSgf, dateKey,
     dateLabel, editionYearLabel, editionSeasonLabel, editionTitle, editionTournamentTitle, editionLabel,
     editionListTitle, editionHasChampion, editionOngoing, editionChampionText, isMainOngoing,
     dateConflict, dateConflictInEdition, isPrelimRoundName, prelimRoundIds, isPrelimRound,

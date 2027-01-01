@@ -202,6 +202,10 @@
 
   function activeGame() { return games.find(g => g.id === matchId) || null; }
 
+  function firstGameId() {
+    return games.find(M.hasSgf)?.id || (canEdit() ? games[0]?.id : null);
+  }
+
   function hasInfoTab() {
     return !dialog.classList.contains('match-dialog--sgf-only') && !!tabInfo && !tabInfo.hidden;
   }
@@ -272,7 +276,7 @@
     dialog.classList.remove('sgf-sidebar-collapsed');
     seq++;
     games = Array.isArray(nextGames) ? nextGames : [];
-    matchId = games[0]?.id || null;
+    matchId = firstGameId();
     data = null; navigator = null; nodeId = null; loadedFor = null;
     GoViewerSgfFind.reset();
     sgfEditorInstance?.resetState();
@@ -303,11 +307,12 @@
     panel.hidden = !sgf;
     dialog.dispatchEvent(new CustomEvent('go:match-tab', {detail: sgf ? 'sgf' : null}));
     if (!sgf) {
+      if (hasInfoTab() && !canEdit() && !M.hasSgf(activeGame())) matchId = firstGameId();
       if (leavingPanel) tabInfo?.focus({preventScroll: true});
       return;
     }
 
-    const id = requestedId || games[0]?.id;
+    const id = requestedId || firstGameId();
     if (!id) {
       renderMessageFrame(`<div class="sgf-empty"><p>请选择一盘对局。</p></div>`);
       return;
@@ -318,7 +323,7 @@
     const knownVersion = data?.current_version_id || null;
     const versionChanged = !!(data && loadedFor === id && summaryVersion && knownVersion &&
       String(summaryVersion) !== String(knownVersion));
-    const sgfRemoved = !!(data && loadedFor === id && summary && !summary.sgf?.present && !summary.has_sgf && data.sgf);
+    const sgfRemoved = !!(data && loadedFor === id && summary && !M.hasSgf(summary) && data.sgf);
     const needsLoad = !data || loadedFor !== id || versionChanged || sgfRemoved;
 
     if (needsLoad) {
@@ -351,9 +356,10 @@
 
   function updateTabLabel() {
     if (!tabSgf) return;
-    tabSgf.hidden = !games.length;
-    const has = games.some(g => g.sgf?.present || g.has_sgf);
-    tabSgf.textContent = has && !hideSpoilers() ? '棋谱 · 已关联' : '棋谱';
+    const has = games.some(M.hasSgf);
+    const importOnly = !has && games.length && canEdit();
+    tabSgf.hidden = !has && !importOnly;
+    tabSgf.textContent = importOnly ? '导入 SGF' : has && !hideSpoilers() ? '棋谱 · 已关联' : '棋谱';
   }
 
   /*
@@ -363,13 +369,18 @@
   function syncGames(nextGames) {
     games = Array.isArray(nextGames) ? nextGames : [];
     updateTabLabel();
-    if (!matchId) matchId = games[0]?.id || null;
-    if (!data || !matchId) return;
-    const summary = games.find(g => g.id === matchId);
+    const summary = activeGame();
+    if (!summary || (!M.hasSgf(summary) && !canEdit())) {
+      if (!panel.hidden) selectTab('info');
+      matchId = firstGameId();
+      loadedFor = null;
+      return;
+    }
+    if (!data) return;
     const summaryVersion = summary?.sgf?.present ? summary.sgf.id : null;
     const knownVersion = data.current_version_id || null;
     const changed = (summaryVersion && knownVersion && String(summaryVersion) !== String(knownVersion)) ||
-      (!summaryVersion && !!data.sgf);
+      (!M.hasSgf(summary) && !!data.sgf);
     if (!changed) return;
     loadedFor = null;
     staleNotice = '棋谱版本已变化，已重新载入当前版本。';
@@ -450,6 +461,13 @@
         : `/api/sgf/match/${encodeURIComponent(id)}`);
       if (request !== seq) return;
       const sgf = result.sgf;
+      // 届次摘要可能已过期。只在接口明确返回无谱时撤下入口，加载失败仍可重试。
+      if (!version && sgf === null && !result.error && M.hasSgf(activeGame())) {
+        const unlinked = {...activeGame(), sgf: null, has_sgf: false};
+        games = games.map(game => game.id === id ? unlinked : game);
+        updateTabLabel();
+        dialog.dispatchEvent(new CustomEvent('go:sgf-link-changed', {detail: unlinked}));
+      }
       const tree = sgf?.tree && (SHOW_SGF_VARIATIONS ? sgf.tree : engine.mainlineOnlyTree(sgf.tree));
       data = tree && tree !== sgf.tree ? {...result, sgf: {...sgf, tree}} : result;
       nodeId = tree?.root || null;
@@ -474,9 +492,14 @@
   }
 
   function gameSelector(id = 'sgfGameSelect') {
-    if (games.length <= 1) return '';
-    return `<label class="sgf-game-select"><span>本场对局</span><select id="${id}" data-sgf-game-select>${games.map((g, index) =>
-      `<option value="${E(g.id)}" ${g.id === matchId ? 'selected' : ''}>${E(gameLabel(g, index))}${g.sgf?.present ? ' · 有棋谱' : ''}</option>`).join('')}</select></label>`;
+    // 先按完整番棋确定局序，浏览时只允许切到有谱的对局。
+    const options = games.map((g, index) => {
+      const has = M.hasSgf(g);
+      if (!has && !canEdit()) return '';
+      return `<option value="${E(g.id)}" ${g.id === matchId ? 'selected' : ''}>${E(gameLabel(g, index))}${has ? ' · 有棋谱' : ''}</option>`;
+    }).filter(Boolean);
+    if (options.length <= 1) return '';
+    return `<label class="sgf-game-select"><span>本场对局</span><select id="${id}" data-sgf-game-select>${options.join('')}</select></label>`;
   }
 
   function versionSelector() {
@@ -516,8 +539,12 @@
     const dateVal = g?.date || match.date || sgf?.meta?.date || '';
     const dateStr = dateVal ? M.dateLabel(dateVal) : '';
     let resultStr = '';
-    if (g && M.hasResult(g)) {
+    if (match.cn_summary) {
+      resultStr = M.matchResult(match);
+    } else if (g && M.hasResult(g)) {
       resultStr = M.matchResult(g);
+    } else if (match.id && match.match_status) {
+      resultStr = M.matchResult(match);
     } else {
       resultStr = M.winText(match) || M.formatAdjudicatedResult(sgf?.meta?.result);
     }
@@ -535,8 +562,11 @@
     const ctx = matchContextInfo();
 
     const resultColor = /^B\+/.test(sgf?.meta?.result || '') ? 'B' : /^W\+/.test(sgf?.meta?.result || '') ? 'W' : '';
-    const winnerColor = hideSpoilers() ? '' : ctx.g?.winner_id && ctx.g.winner_id === ctx.g.black_player_id ? 'B'
-      : ctx.g?.winner_id && ctx.g.winner_id === ctx.g.white_player_id ? 'W' : (ctx.g ? '' : resultColor);
+    const official = ctx.match.cn_summary ? ctx.match : ctx.g || (ctx.match.id ? ctx.match : null);
+    const winner = official?.winner_id && M.winnerId(official);
+    const winnerColor = hideSpoilers() ? '' : !official ? resultColor
+      : winner && winner === official.black_player_id ? 'B'
+      : winner && winner === official.white_player_id ? 'W' : '';
 
     let titleHtml = '';
     if (ctx.players.mode === 'known' || ctx.players.mode === 'sgf_color') {
@@ -567,7 +597,7 @@
         <div class="sgf-event-eyebrow">${eyebrowHtml}</div>
         ${!compactOnly || data ? `<div class="sgf-match-row">
           <strong class="sgf-match-title" role="heading" aria-level="2">${titleHtml}</strong>
-          ${ctx.resultStr ? `<span class="sgf-head-result"><strong class="sgf-result-value">${E(ctx.resultStr)}</strong></span>` : ''}
+          ${!hideSpoilers() && ctx.resultStr ? `<span class="sgf-head-result"><strong class="sgf-result-value">${E(ctx.resultStr)}</strong></span>` : ''}
         </div>` : ''}
       </div>
       <div class="sgf-head-actions">
@@ -593,7 +623,8 @@
     const colorOrigin = ctx.players.mode === 'known' ? '对局记录'
       : ctx.players.mode === 'sgf_color' ? '棋谱元数据（对局记录未分黑白）' : '未记录';
     const extraHtml = !isPublicMode() ? (sgfEditor()?.extraTechDetailsHtml?.(data) || '') : '';
-    const mismatches = (!isPublicMode() && data?.comparison?.mismatches) || [];
+    const mismatches = isPublicMode() ? [] :
+      [...(data?.comparison?.mismatches || []), ...(data?.comparison?.review || [])];
     const diffHtml = mismatches.length ? `<div class="sgf-diff-alert" role="alert">
       <span${mismatches.some(m => m.field === 'result') ? ' class="sgf-result-value"' : ''}>元数据差异：${E(mismatches.map(m => m.message).join('；'))}</span>
     </div>` : '';
@@ -636,6 +667,7 @@
     const editable = canEdit() && data?.can_write;
     return `<div class="sgf-empty">
       <strong>暂无棋谱</strong>
+      ${canEdit() ? gameSelector() : ''}
       ${blocked ? `<p class="sgf-protected">本局受保护，仅支持只读查看。</p>` : editable
         ? `<p>选择 SGF 文件后可预览并导入。</p><button class="btn btn-gold" type="button" data-sgf-import>选择本地 SGF 文件</button>`
         : `<p>开启编辑模式后可导入 SGF。</p>`}

@@ -59,13 +59,12 @@
     function update(next) {
       ++sequence;
       games = next || [];
-      tab.hidden = !games.length;
-      tab.textContent = games.some(g => g.sgf?.present || g.has_sgf) && !window.GoViewerSpoiler?.isHidden?.()
-        ? '棋谱 · 已关联' : '棋谱';
+      tab.hidden = !games.some(window.GoViewerModel.hasSgf);
+      tab.textContent = !tab.hidden && !window.GoViewerSpoiler?.isHidden?.() ? '棋谱 · 已关联' : '棋谱';
       tabs.set(info);
     }
     function request(action, id) {
-      if (!games.length || !existing.open) return;
+      if (tab.hidden || !existing.open) return;
       const ticket = ++sequence;
       tab.textContent = '加载中…';
       pending ??= ensureSgfAssets().then(sgf => {

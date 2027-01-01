@@ -46,8 +46,7 @@
   let requestToken = 0;
   let metadataToken = 0;
   let activeController = null;
-  let queryTimer = 0;
-  let dateTimer = 0;
+  let filterTimer = 0;
 
   function formatNumber(n) {
     return Number(n || 0).toLocaleString('zh-CN');
@@ -434,7 +433,7 @@
     const title = labels.smallCompilation ? (labels.tournament || '—')
       : ([meta.tournament_short, edLabel].filter(Boolean).join(' ') || item.edition_id || '—');
     const href = `tournaments.html?ed=${encodeURIComponent(item.edition_id || '')}`;
-    return `<a class="annual-edition-link" href="${href}">${E(title)}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.id)}`;
+    return `<a class="annual-edition-link" href="${href}">${E(title)}</a>${M.unofficialBadge(item.category, item.statistics_scope, item.id)}${M.cwaRatingBadge(item.cwa_rated)}`;
   }
 
   function renderRows(payload) {
@@ -493,16 +492,35 @@
     });
   }
 
-  async function loadMatches() {
-    if (!state.showScheduled) {
-      $('annualTableBody')?.querySelectorAll('.table-status-scheduled').forEach(cell => cell.closest('tr').remove());
-    }
-    if (activeController) {
-      try { activeController.abort(); } catch (_) {}
-    }
+  function setListBusy(busy) {
+    const list = $('annualList');
+    list.inert = busy;
+    list.setAttribute('aria-busy', String(busy));
+    if (busy) $('annualCount').textContent = '';
+  }
+
+  // 先使旧页失效，再等待输入停止。切换月份或重置时可立即提交所有当前条件。
+  function beginListChange() {
+    clearTimeout(filterTimer);
     const token = ++requestToken;
+    activeController?.abort();
+    activeController = null;
+    if (state.year) {
+      setListBusy(true);
+      setStatus('正在加载对局列表…', 'loading');
+    }
+    return token;
+  }
+
+  function scheduleFilters() {
+    beginListChange();
+    filterTimer = setTimeout(() => applyFilterChange({push: false}), 240);
+  }
+
+  async function loadMatches() {
+    const token = beginListChange();
     if (!state.year) {
-      activeController = null;
+      setListBusy(false);
       if (state.yearsData) setStatus('当前暂无已收录的对局记录。', 'empty');
       else if (state.yearsError) setStatus(state.yearsError, 'error');
       else setStatus('正在加载年度目录…', 'loading');
@@ -549,7 +567,6 @@
       page_size: state.pageSize,
     };
 
-    setStatus('正在加载对局列表…', 'loading');
     try {
       const payload = await client.search(params, controller ? {controller} : undefined);
       if (token !== requestToken) return;
@@ -558,9 +575,17 @@
       renderRows(payload);
       if (state.page !== before) syncUrl(false);
     } catch (error) {
-      if (error && error.name === 'AbortError') return;
       if (token !== requestToken) return;
+      $('annualTableBody').replaceChildren();
+      $('annualCount').textContent = '';
+      $('annualPager').hidden = true;
+      $('annualPageInfo').replaceChildren();
       setStatus(client.isPublic ? '加载年度对局失败，请稍后重试。' : (error && error.message ? error.message : '加载年度对局失败，请稍后重试。'), 'error');
+    } finally {
+      if (token === requestToken) {
+        activeController = null;
+        setListBusy(false);
+      }
     }
   }
 
@@ -674,16 +699,10 @@
     });
 
     const onDateInput = () => {
-      clearTimeout(dateTimer);
-      dateTimer = setTimeout(() => {
-        const nextFrom = $('annualFrom')?.value.trim() || '';
-        const nextTo = $('annualTo')?.value.trim() || '';
-        if (nextFrom === state.dateFrom && nextTo === state.dateTo) return;
-        state.month = '';
-        state.dateFrom = nextFrom;
-        state.dateTo = nextTo;
-        applyFilterChange({push: false, resetPage: true});
-      }, 260);
+      state.month = '';
+      state.dateFrom = $('annualFrom').value.trim();
+      state.dateTo = $('annualTo').value.trim();
+      scheduleFilters();
     };
     $('annualFrom')?.addEventListener('input', onDateInput);
     $('annualTo')?.addEventListener('input', onDateInput);
@@ -694,13 +713,8 @@
     });
 
     $('annualQuery')?.addEventListener('input', event => {
-      const nextQ = event.target.value.trim();
-      clearTimeout(queryTimer);
-      queryTimer = setTimeout(() => {
-        if (nextQ === state.q) return;
-        state.q = nextQ;
-        applyFilterChange({push: false, resetPage: true});
-      }, 240);
+      state.q = event.target.value.trim();
+      scheduleFilters();
     });
 
     $('annualStatusFilter')?.addEventListener('change', event => {
@@ -747,8 +761,6 @@
     });
 
     window.addEventListener('popstate', () => {
-      clearTimeout(queryTimer);
-      clearTimeout(dateTimer);
       Object.assign(state, readUrlState());
       renderYearControls();
       syncControlsFromState();
