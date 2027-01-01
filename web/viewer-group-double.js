@@ -229,16 +229,6 @@
     return section;
   }
 
-  function matchOutcomePlayers(game) {
-    if (!game) return {winner: null, loser: null};
-    const parts = M.participants(game);
-    const winId = game.winner?.id || game.winner_id || '';
-    if (!winId) return {winner: null, loser: null};
-    const winner = parts.find(p => p?.id === winId) || game.winner || null;
-    const loser = parts.find(p => p?.id && p.id !== winId) || null;
-    return {winner, loser};
-  }
-
   function drawConnectors(canvas, stage) {
     if (!canvas || !stage) return;
     const section = canvas.querySelector('.group-double-section');
@@ -301,35 +291,34 @@
         const midX = (x1 + x2) / 2 + xShift;
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('class', `gsl-conn-path gsl-conn-${kind}`);
+        path.dataset.sourceId = src.game.id;
+        path.dataset.targetId = dst.game.id;
         path.setAttribute('d', roundCornersPath([[x1, y1], [midX, y1], [midX, y2], [x2, y2]], cornerRadius));
         if (playerName) path.dataset.playerName = playerName;
         svg.appendChild(path);
       };
 
-      const linkIfConsistent = (src, dst, kind, roleExpectWinner, ySrcOff, yDstOff, xShift) => {
+      const linkIfConsistent = (src, dst, kind, ySrcOff, yDstOff, xShift) => {
         if (!src || !dst) return;
-        const {winner, loser} = matchOutcomePlayers(src.game);
-        const mover = roleExpectWinner ? winner : loser;
-        const targetIds = dst.game ? M.participants(dst.game).map(p => p?.id).filter(Boolean) : [];
-        if (mover?.id && targetIds.length && !targetIds.includes(mover.id)) return;
-        appendEdge(src, dst, kind, mover?.name_zh || '', ySrcOff, yDstOff, xShift);
+        const mover = M.advancementPlayer(src.game, dst.game, kind === 'win' ? 'winner' : 'loser');
+        if (mover) appendEdge(src, dst, kind, mover.name_zh, ySrcOff, yDstOff, xShift);
       };
 
       if (card.classList.contains('gsl-card--three-player')) {
-        linkIfConsistent(r1a, lose, 'lose', false, 4, 0, 0);
-        linkIfConsistent(r1a, decider, 'win', true, -4, -5, 0);
-        linkIfConsistent(lose, decider, 'win', true, 0, 5, 0);
+        linkIfConsistent(r1a, lose, 'lose', 4, 0, 0);
+        linkIfConsistent(r1a, decider, 'win', -4, -5, 0);
+        linkIfConsistent(lose, decider, 'win', 0, 5, 0);
         continue;
       }
       // R1 -> Winners / Losers (separate vertical fork channels by ±2.5px so solid & dashed stay crisp)
-      linkIfConsistent(r1a, win, 'win', true, -4, -6, -2.5);
-      linkIfConsistent(r1b, win, 'win', true, -4, 6, -2.5);
-      linkIfConsistent(r1a, lose, 'lose', false, 4, -6, 2.5);
-      linkIfConsistent(r1b, lose, 'lose', false, 4, 6, 2.5);
+      linkIfConsistent(r1a, win, 'win', -4, -6, -2.5);
+      linkIfConsistent(r1b, win, 'win', -4, 6, -2.5);
+      linkIfConsistent(r1a, lose, 'lose', 4, -6, 2.5);
+      linkIfConsistent(r1b, lose, 'lose', 4, 6, 2.5);
 
       // R2 -> Decider
-      linkIfConsistent(win, decider, 'lose', false, 4, -6, 0);
-      linkIfConsistent(lose, decider, 'win', true, -4, 6, 0);
+      linkIfConsistent(win, decider, 'lose', 4, -6, 0);
+      linkIfConsistent(lose, decider, 'win', -4, 6, 0);
     }
   }
 

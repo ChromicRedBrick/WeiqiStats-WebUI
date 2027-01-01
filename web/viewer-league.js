@@ -147,7 +147,9 @@
       group.noRank = false;
       group.formatNote = standings.some(p => /复算/.test(official.get(p.player.id)?.score?.remark || ''))
         ? '积分按已核实成绩；标记复算的对手分或名次按已核实逐局成绩推算，未取得原完整终榜。已录战绩仅统计已收录对局。'
-        : '积分、对手分及名次采用官方最终成绩；已录战绩仅统计已收录对局。';
+        : standings.some(p => official.get(p.player.id)?.score?.opponentPoints != null)
+          ? '积分、对手分及名次采用官方最终成绩。'
+          : '积分按原表列示，仅显示已核实的名次。';
     }
     const officialCount = standings.filter(p => official.get(p.player.id)?.rank != null).length;
     group.hasOfficialRanks = officialCount > 0;
@@ -190,7 +192,19 @@
     // Team championships can select individual national representatives by round-robin.
     // Keep real team encounters in their team renderer, even inside preliminary stages.
     const teamRoundIds = new Set((data.team_competition?.ties || []).map(tie => tie.round_id));
-    for (const round of rounds) {
+    // 单一年龄组也可有完整积分表。仅在同组有分阶段成绩时转换显示顺序。
+    const ageGroupStages = new Set();
+    if (data.tournament?.id === 'ing_youth' && !M.isYouthAgeGroupEdition(data)) {
+      const sources = new Set((rankingData.league_rankings || []).filter(row => row.stage_round_id && officialScore(row)).map(row => row.stage_round_id));
+      for (const round of rounds) {
+        const age = /^本赛｜(少年组|青年组)｜积分赛｜第\d+轮$/.exec(clean(round.round_name));
+        if (age && sources.has(round.id)) ageGroupStages.add(age[1]);
+      }
+    }
+    for (const original of rounds) {
+      const age = ageGroupStages.size && /^本赛｜(少年组|青年组)｜积分赛｜(第\d+轮)$/.exec(clean(original.round_name));
+      const round = age && ageGroupStages.has(age[1])
+        ? {...original, round_name: '本赛｜积分赛｜' + age[1] + '｜' + age[2]} : original;
       if (teamCompetition && (teamRoundIds.has(round.id) || /团体赛|團體賽|团体对抗|團體對抗/.test(clean(round.round_name)))) {rest.push(round); continue;}
       // Source-verified two-group league (Korea Ki-in 1506), also documented
       // by viewer-model.js; its imported labels omit the word "循环".

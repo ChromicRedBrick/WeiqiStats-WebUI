@@ -468,10 +468,22 @@
     || (data.tournament?.id === 'kr_bc_rookie' && [12, 13, 14].includes(Number(data.edition?.edition_number)));
   // The 2025 Mungyeong board publishes two different elimination draws.
   // Validate the winner arrows separately before treating the edition as parallel.
-  function mungyeong18ClassStages(data) {
-    if ((data?.edition?.id !== 'kr_mungyeong_18') || data?.tournament?.id !== 'kr_mungyeong') return null;
-    const source=data.rounds||[];
-    const specs=[
+  function mungyeongClassStages(data) {
+    const id = data?.edition?.id;
+    if (!['kr_mungyeong_18','kr_mungyeong_19'].includes(id) || data?.tournament?.id !== 'kr_mungyeong') return null;
+    const source=(data.rounds||[]).map(round => {
+      if (id !== 'kr_mungyeong_18' || round.round_name !== '公开最强部64强') return round;
+      // 已留档的纵横异名行与有线正本共存，仅在分组图中排除明确指回本轮的副本。
+      const originals = new Set((round.matches || []).filter(m => m.next_match_id && m.statistics_scope !== 'archive_only').map(m => m.id));
+      const matches = (round.matches || []).filter(m => m.statistics_scope !== 'archive_only'
+        || m.next_match_id || !originals.has(/同局正本=([\w-]+)/.exec(m.notes || '')?.[1]));
+      return {...round,matches};
+    });
+    // 第19届元老组仅收录一场半决赛，缺口保留，绝不跨组连线。
+    const specs=id === 'kr_mungyeong_19' ? [
+      ['本赛｜公开最强部｜',[['半决赛',2],['决赛',1]]],
+      ['本赛｜男女元老公开最强部｜',[['半决赛',1],['决赛',1]]]
+    ] : [
       ['公开最强部',[['64强',32],['32强',16],['16强',8],['8强',4],['4强',2],['决赛',1]]],
       ['女子公开最强部',[['32强',5],['16强',8],['8强',4],['4强',2],['决赛',1]]]
     ];
@@ -496,7 +508,7 @@
       }
       groups.push(rr);
     }
-    return source.filter(r=>r.matches?.length).length===11 ? groups : null;
+    return source.filter(r=>r.matches?.length).length===groups.flat().length ? groups : null;
   }
   // Preserve 2014 title-selection business numbers. The stored ordinal rounds
   // remain archival buckets, but drawing them as one elimination tournament
@@ -597,8 +609,49 @@
     }
     return all.size===107 && used.size===104 ? groups : null;
   }
-  const isParallelClassKnockout = data => ['jp_k_open','bw_t_9c540fcd03'].includes(data.tournament?.id) || Boolean(mungyeong18ClassStages(data)) || Boolean(guksu2014ClassStages(data)) || Boolean(hwaseong2017ClassStages(data));
+  const isParallelClassKnockout = data => ['jp_k_open','bw_t_9c540fcd03'].includes(data.tournament?.id) || Boolean(mungyeongClassStages(data)) || Boolean(guksu2014ClassStages(data)) || Boolean(hwaseong2017ClassStages(data));
+  // JTBC 2018. Baek appears in rounds one and three. The individual and
+  // tournament records do not say how he passed the second round.
+  function hasOpeningGap(data) {
+    if (data.edition?.id!=='bw_e_9705767e26' || data.tournament?.id!=='bw_t_61a7697c12') return false;
+    const rounds=(data.rounds||[]).filter(r=>r.matches?.length).sort((a,b)=>a.round_order-b.round_order);
+    if (rounds.map(r=>r.matches.length).join(',')!=='32,63,32,16,8,4,2,1') return false;
+    const ids=new Set(), used=new Set(), players=new Set();
+    let missing=null;
+    for (const [i,r] of rounds.entries()) {
+      const inRound=new Set();
+      for (const m of r.matches) {
+        const winner=m.winner?.id || m.winner_id;
+        const pair=participants(m).map(p=>p.id);
+        if (!m.id || ids.has(m.id) || !winner || !pair.includes(winner) ||
+            !dateKey(m.date) || !pair[0] || !pair[1] || pair[0]===pair[1]) return false;
+        ids.add(m.id);
+        for(const pid of pair) {
+          if(inRound.has(pid)) return false;
+          inRound.add(pid);
+          players.add(pid);
+        }
+        if (i===rounds.length-1) {
+          if (m.next_match_id || m.next_slot) return false;
+          continue;
+        }
+        if (i===0 && m.id==='bw_m_474198' && !m.next_match_id && !m.next_slot) {
+          missing=winner;
+          continue;
+        }
+        const target=rounds[i+1].matches.find(x=>x.id===m.next_match_id);
+        const seat=m.next_match_id+':'+winner;
+        if (!target || occupant(target,m.next_slot)!==winner || dateKey(m.date)>dateKey(target.date)
+            || used.has(seat)) return false;
+        used.add(seat);
+      }
+    }
+    return !!missing && players.size===159 && used.size===156 &&
+      !rounds[1].matches.some(m=>hasPlayer(m,{id:missing})) &&
+      rounds[2].matches.some(m=>m.id==='bw_m_473972' && hasPlayer(m,{id:missing}) && !used.has(m.id+':'+missing));
+  }
   const hasStaggeredEarlyKnockout = data => {
+    if (hasOpeningGap(data)) return true;
     const id = data.edition?.id;
     if (['tw_zhonghuan_2009', 'tw_zhonghuan_2010'].includes(id)) return true;
     // First Kansai women's tournament: nine entrants opened in round 2
@@ -646,8 +699,8 @@
         const number = /^(?:本赛(?:[｜|])?)?第?([1-7])轮/.exec(label)
           || /[（(]([4-6])轮[）)]$/.exec(label);
         if (number) stages[Number(number[1]) - 1].push(...(round.matches || []));
-        else if (label === '半决赛') stages.at(-2).push(...(round.matches || []));
-        else if (/^决赛第1局$/.test(label)) stages.at(-1).push(...(round.matches || []));
+        else if (/^(?:本赛[｜|])?半决赛$/.test(label)) stages.at(-2).push(...(round.matches || []));
+        else if (/^决赛(?:[｜|]5番棋[｜|])?第1局$/.test(label)) stages.at(-1).push(...(round.matches || []));
       }
       if (stages.some((stage, i) => stage.length !== counts[i])) return false;
       const slots = {black: 'black_player', white: 'white_player',
@@ -767,6 +820,23 @@
       return wins === 2 && games.at(-1).winner_id === champion;
     });
   };
+  // Independent promotion sessions and cumulative-loss survival rounds do
+  // not send each winner into the next round. Preserve the original lists.
+  function independentRoundFormat(data) {
+    const tid = data.tournament?.id;
+    const promotion = tid === 'kr_kba_promotion_2015_event';
+    const survival = /生存赛/.test(data.edition?.format_summary || '');
+    const exchange = tid === 'bw_t_3eab33af40' && !isTeamCompetition(data);
+    if (!promotion && !survival && !exchange) return '';
+    const rounds = (data.rounds || []).filter(r => r.matches?.length);
+    if (!rounds.length || rounds.some(r => r.matches.some(m => m.next_match_id))) return '';
+    if (exchange && rounds.length===3 && rounds.every((r,i) =>
+        r.round_name==='团体赛｜第'+(i+1)+'轮' && r.matches.length===4)) return 'exchange_rounds';
+    if (promotion && rounds.every(r => /^第[1-9]\d*次$/.test(r.round_name))) return 'promotion_league';
+    if (survival && /(?:累计|连续).+负/.test(data.edition.format_summary)
+        && rounds.every(r => /^(?:本赛|决赛)[｜|]生存赛[｜|]?第[1-9]\d*轮$/.test(r.round_name))) return 'survival';
+    return '';
+  }
   // In the second Guksu, the tie playoff and the seven played title games are
   // two matches of series, not consecutive knockout rounds of one single-game tree.
   const isHistoricalSeriesSequence = data => {
@@ -856,7 +926,8 @@
       round: /^本戦｜([A-H]组)$/, playoff: /冠军决定淘汰赛|决胜淘汰赛|優勝決定トーナメント/,
     };
     if (data.tournament?.id === 'longxing_cn' && n >= 8) return {
-      groups: 2, games: 10, round: /^本赛｜([AB]组)(?:第(\d+)局)?$/, playoff: /半决赛|决赛/,
+      groups: 2, games: 10, round: /^本赛｜([AB]组)(?:第(\d+)局)?$/,
+      playoff: /(?:^|[｜|])(?:半决赛|决赛)/, strictPlayoff: true,
     };
     // Canonical ladder stage with documented participant count and threshold;
     // source-backed Korean editions may have 17, 20 or 25 participants.
@@ -870,6 +941,12 @@
     return null;
   }
   const isRyuseiLadderRound = (data, round) => Boolean(groupLadderRule(data)?.round.test(round.round_name || ''));
+  // 交叉半决赛以前的连胜赛不能按淘汰树反向裁剪。分组标签不足时保留原轮次。
+  function hasUnresolvedLadderRounds(data, rounds) {
+    const rule = groupLadderRule(data);
+    return rule?.strictPlayoff && rounds.some(r => r.matches?.length
+      && !rule.round.test(r.round_name || '') && !rule.playoff.test(r.round_name || ''));
+  }
   // Blocks are sequential winner-stays structures, not binary draws. Only a
   // verified ordered chain is drawable; incomplete groups stay lists.
   function ryuseiLadderGroups(data, rounds = []) {
@@ -1300,12 +1377,55 @@
     if(result.every(r=>orderOf(r)!=null)) result.sort((a,b)=>orderOf(a)-orderOf(b));
     return result;
   }
-  const isLoserRound = r => /败者|敗者|败部|敗部/.test(r.round_name || '');
+  const winnerName = /胜者|勝者|胜部|勝部/;
+  const loserName = /败者|敗者|败部|敗部/;
+  const isLoserRound = r => loserName.test(r.round_name || '');
+  const doubleFinalName = /(?:^|[｜|])(?:总决赛|總決賽|资格决定战|資格決定戰|代表决定战|代表決定戰)$/;
+  function doubleBranch(round) {
+    const name = round.round_name || '';
+    const upper = winnerName.test(name), lower = loserName.test(name);
+    return upper === lower ? '' : upper ? 'winner' : 'loser';
+  }
+  const destinationSeats = new Map([
+    ['black',['black_player','white_player']], ['white',['white_player','black_player']],
+    ['participant_1',['participant_1','participant_2']], ['participant_2',['participant_2','participant_1']],
+    ['A',['participant_1','participant_2']], ['B',['participant_2','participant_1']],
+  ]);
+  // Only a recorded participant can advance. The stored destination/seat
+  // describes the winner, never the player's first loss in a double draw.
+  function advancementPlayer(source, target, kind) {
+    if (!source?.id || !target?.id || source.id === target.id || !['winner','loser'].includes(kind)) return null;
+    const winner = source.winner?.id || source.winner_id;
+    const pair = participants(source);
+    if (!winner || (source.winner_id && source.winner_id !== winner)
+        || !pair.some(p => p.id === winner)) return null;
+    const player = pair.find(p => p.id && (kind === 'loser' ? p.id !== winner : p.id === winner));
+    if (!player || participants(target).filter(p => p.id === player.id).length !== 1) return null;
+    if (kind === 'winner' && source.next_match_id) {
+      // 番棋节点按系列胜者排座。原始去向和签位须在实际首局上验证。
+      if (source.next_match_id !== target.id && target.isSeries) {
+        const first = target.subgames?.[0];
+        if (!first || first.isSeries || source.next_match_id !== first.id) return null;
+        target = first;
+        if (participants(target).filter(p => p.id === player.id).length !== 1) return null;
+      }
+      if (source.next_match_id !== target.id) return null;
+      // The published draw order can coexist with colours assigned later.
+      // Participant one is not necessarily Black.
+      if (source.next_slot) {
+        const fields = destinationSeats.get(source.next_slot);
+        if (!fields) return null;
+        const [field,other] = fields;
+        if ([target[field]?.id, target[field+'_id']].some(id => id && id !== winner)
+            || [target[other]?.id, target[other+'_id']].includes(winner)) return null;
+      }
+    }
+    const a = prelimDateInterval(source.date), b = prelimDateInterval(target.date);
+    return a && b && a[0] > b[1] ? null : player;
+  }
   // Classify display nodes, including group stages where winners and losers
   // share a column. Unknown later stages converge without inventing a branch.
   function doubleEliminationLanes(rounds, edges) {
-    const winnerName = /胜者(?:组|組)?|勝者(?:组|組)?|胜部|勝部/;
-    const loserName = /败者(?:组|組|战|戰)?|敗者(?:组|組|战|戰)?|败部|敗部|败者复活|敗者復活/;
     const grouped = rounds.some(r => /双败|雙敗/.test(r.round_name || '') || (r.matches || []).some(m => m.draw_stage || /^GRP-[A-H]-[1-5]$/.test(m.bracket_code || '')));
     const named = rounds.some(r => loserName.test(r.round_name || '')) && rounds.some(r =>
       winnerName.test(r.round_name || '') || (/本戦|本赛|本賽/.test(r.round_name || '') && !loserName.test(r.round_name || '')));
@@ -1321,9 +1441,9 @@
         let lane;
         if (d) lane = d.step === 1 || d.branch === 'winner' ? 'winner' : d.branch === 'loser' ? 'loser' : 'final';
         else if (code) lane = Number(code[1]) <= 3 ? 'winner' : Number(code[1]) === 4 ? 'loser' : 'final';
-        else if (loserName.test(name) && !winnerName.test(name)) lane = 'loser';
-        else if (winnerName.test(name) && !loserName.test(name)) lane = 'winner';
-        else if (grouped && /双败|雙敗/.test(name)) {
+        else if (doubleBranch(round)) lane = doubleBranch(round);
+        else if (doubleFinalName.test(name)) lane = 'final';
+        else if ((grouped && /双败|雙敗/.test(name)) || (winnerName.test(name) && loserName.test(name))) {
           const incoming = edges.filter(e => e.targetId === m.id && known.has(e.sourceId));
           lane = incoming.length && incoming.every(e => e.kind === 'loser') ? 'loser'
             : /(?:第\s*[三3]\s*[轮輪回]|出线|出線)/.test(name) ? 'final' : 'winner';
@@ -1870,7 +1990,9 @@
   // numbered original slots must agree at every edge, and a skipped ancestor
   // slot must actually be empty. The winner and stored target slot are
   // mandatory, including no-colour games. Otherwise retain the strict rule.
-  function indexedPrelimByeFeeds(rounds) {
+  // null means unverified. A verified draw with no cross-round edges returns
+  // an empty array and can still establish later entry in the upper bracket.
+  function indexedPrelimDraw(rounds) {
     if (rounds.length < 3 || rounds.length > 12) return null;
     const byId = new Map(), byStage = [], feeds = new Map(), usedSlots = new Set(), skip = [];
     const slots = m => ['black', 'white', 'participant_1', 'participant_2'].map(s => {
@@ -1920,7 +2042,7 @@
         skip.push([a.m.id, b.m.id, a.i, 0, b.i]);
       }
     }
-    return skip.length ? skip.map(([a,b,i,,j]) => [a,b,i,feeds.get(b).size,j]) : null;
+    return skip.map(([a,b,i,,j]) => [a,b,i,feeds.get(b).size,j]);
   }
   // 第21届富士通杯东京本院第9组，原签第56格与逐局表的对手不同。
   // 仅展示断点两侧已核对的部分，春山勇两次出现之间不画线、不补轮空。
@@ -1987,8 +2109,8 @@
     // Preserve the recorded round numbers and require the real slot and date.
     const staggered = allowStaggeredFeed && rawRounds.length === 3
       && rawRounds[0].matches.length === 2 && rawRounds[1].matches.length === 1;
-    const indexedBye = !verifiedByeFeed && !staggered ? indexedPrelimByeFeeds(rawRounds) : null;
-    if (indexedBye) verifiedByeFeed = indexedBye;
+    const indexedBye = !verifiedByeFeed && !staggered ? indexedPrelimDraw(rawRounds) : null;
+    if (indexedBye?.length) verifiedByeFeed = indexedBye;
     const occupiedSlots = new Set();
     let skips = 0;
     const verifiedByeTargets = new Map();
@@ -2053,8 +2175,14 @@
           if (!direct) skips++;
           if (verifiedSkip) verifiedByeTargets.set(target.id, verifiedSkip[3]);
         }
-        const winnerObj = match.winner?.id ? match.winner : (winId ? {id: winId, name_zh: match.winner?.name_zh || ''} : null);
-        if (winId && !hasPlayer(target, winnerObj)) return null;
+        const winnerObj = winId && advancementPlayer(match, target, 'winner');
+        if (winId && !winnerObj) return null;
+        const seat = winId || match.next_slot;
+        if (seat) {
+          const key = target.id + ':entrant:' + seat;
+          if (occupiedSlots.has(key)) return null;
+          occupiedSlots.add(key);
+        }
         const feeders = (feederCounts.get(target.id) || 0) + 1;
         if (feeders > 2) return null;
         feederCounts.set(target.id, feeders);
@@ -2075,7 +2203,7 @@
       ...round,
       source_round_name: round.source_round_name || round.round_name,
       round_name: prelimRoundTailLabel(round, groupLabel),
-      ...(indexedBye ? {indexed_prelim_bye: true} : {}),
+      ...(indexedBye?.length ? {indexed_prelim_bye: true} : {}),
       matches: round.matches.filter(match => !replayedDrawIds.has(match.id)),
     }));
     const finalMatch = lastRound.matches[0];
@@ -2113,9 +2241,8 @@
   function completeDoubleFinalPrelimTree(rawRounds, groupLabel, data) {
     const finalRound = rawRounds.at(-1);
     const finalCount = finalRound?.matches?.length || 0;
-    if (!finalCount || !/(?:^|[｜|])(?:总决赛|资格决定战|代表决定战)$/.test(finalRound.round_name || '')) return null;
-    const lane = r => /胜者组|勝者組/.test(r.round_name || '') ? 'winner'
-      : /败者组|敗者組/.test(r.round_name || '') ? 'loser' : r === finalRound ? 'final' : '';
+    if (!finalCount || !doubleFinalName.test(finalRound.round_name || '')) return null;
+    const lane = r => doubleBranch(r) || (r === finalRound ? 'final' : '');
     const winners = rawRounds.filter(r=>lane(r)==='winner'), losers = rawRounds.filter(r=>lane(r)==='loser');
     if (winners.length<2 || !losers.length || rawRounds[0]!==winners[0] ||
         !rawRounds.every(r=>lane(r)&&r.matches?.length) || winners.at(-1).matches.length!==finalCount || losers.at(-1).matches.length!==finalCount) return null;
@@ -2183,11 +2310,12 @@
   function completeDoublePrelimTree(rawRounds, groupLabel, data) {
     const finalTree = completeDoubleFinalPrelimTree(rawRounds, groupLabel, data);
     if (finalTree) return finalTree;
-    const laneOf = r => /胜者组|勝者組/.test(r.round_name || '') ? 'winner'
-      : /败者组|敗者組/.test(r.round_name || '') ? 'loser' : '';
+    const laneOf = doubleBranch;
     if (rawRounds.length < 3 || !rawRounds.every(r => laneOf(r) && r.matches?.length)
         || !rawRounds.some(r => laneOf(r) === 'winner') || !rawRounds.some(r => laneOf(r) === 'loser')) return null;
-    const first = rawRounds.find(r => laneOf(r) === 'winner');
+    const upper = rawRounds.filter(r => laneOf(r) === 'winner');
+    const first = upper[0];
+    const indexed = indexedPrelimDraw(upper) !== null;
     const last = new Map(['winner','loser'].map(lane => [lane, rawRounds.filter(r => laneOf(r) === lane).at(-1)]));
     if (rawRounds[0] !== first) return null;
     const nodes = new Map(), entrants = new Set(), occupied = new Set(), exits = new Set();
@@ -2199,9 +2327,12 @@
       const direct = data?.edition?.id === 'world_cmc_01' && match.id === 'world_cmc_01_tw_w202'
         && index === 1 && laneOf(round) === 'winner' && players[0] === 'hist_tw_zhou_keping_19670719'
         && players[1] === 'lin_zhihan' && winner === players[0];
-      const opening = round === first || direct;
-      if (opening) for (const id of players) { if (entrants.has(id)) return null; entrants.add(id); }
-      nodes.set(match.id, {match, round, index, players, winner, opening});
+      // With a verified upper draw, an empty opening slot may have a seed
+      // opposite a winner or two new players paired in the second round.
+      const entering = round === first || direct ? players
+        : indexed && round === upper[1] ? players.filter(id => !entrants.has(id)) : [];
+      for (const id of entering) { if (entrants.has(id)) return null; entrants.add(id); }
+      nodes.set(match.id, {match, round, index, players, winner, entering});
     }
     const edges = edgesForView(data || {edition: {}, tournament: {}}, {mainRounds: rawRounds, individualPrelim: true});
     const bySource = new Map();
@@ -2217,8 +2348,8 @@
       if (!bySource.has(source.match.id)) bySource.set(source.match.id, []);
       bySource.get(source.match.id).push(edge.kind);
     }
-    for (const {match, round, players, winner, opening} of nodes.values()) {
-      if (!players.every(id => entrants.has(id)) || (!opening && !players.every(id => occupied.has(match.id + ':' + id)))) return null;
+    for (const {match, round, players, winner, entering} of nodes.values()) {
+      if (!players.every(id => entrants.has(id) && (entering.includes(id) !== occupied.has(match.id + ':' + id)))) return null;
       const terminal = round === last.get(laneOf(round)), outgoing = bySource.get(match.id) || [];
       if (outgoing.filter(kind => kind === 'winner').length !== Number(!terminal)
           || outgoing.filter(kind => kind === 'loser').length !== Number(laneOf(round) === 'winner')) return null;
@@ -2228,6 +2359,7 @@
       round_name: prelimRoundTailLabel(round, groupLabel)})), edges, qualifier: null, doublePrelim: true, allExplicit: true};
   }
   function prelimGroupTree(group, opts = {}) {
+    if (group?.indexedPool) return indexedPoolTree(group, opts.data);
     const rawRounds = group?.rounds || [];
     const double = completeDoublePrelimTree(rawRounds, group?.label, opts.data);
     if (double) return double;
@@ -2286,6 +2418,10 @@
   // Only source-confirmed byes may skip a recorded stage. Never extend this
   // rule to a similarly sized group whose bracket might merely be incomplete.
   const VERIFIED_PRELIM_BYE_FEEDS = {
+    // 台湾棋院第7届应氏杯初、决赛原签。王元均从初赛第一场直入决赛阶段第六席。
+    ing_07_tpe_selection_verified_1: [
+      ['ing_07_tw_selector_verified_3','ing_07_tw_selector_verified_9',0,1],
+    ],
     // 第6届农心杯韩选。两位首轮胜者下一次实到第三轮，未见第二轮记录，原因不明。
     nongshim_06_auto_pre_090: [['bw_m_272196', 'bw_m_270704', 0, 2, 2]],
     nongshim_06_kr_4_1: [['bw_m_271500', 'bw_m_271109', 0, 2, 2]],
@@ -2711,11 +2847,127 @@
     return result;
   }
 
+  // 第27届亚洲杯中国选拔。第一阶段四人入围，第二阶段两路各出一人。
+  // 跨阶段去向仍在来源记录上，绘制单个阶段时只取本阶段内部的边。
+  function asiaTvChinaTree(group, data) {
+    const first = group.key === '中国::第一阶段::';
+    if (!first && group.key !== '中国::第二阶段::') return null;
+    const rounds = group.rounds;
+    const counts = first ? [16,8,4] : [8,4,4,2,4,1,3,2,1];
+    if (rounds.length !== counts.length || !rounds.every((r,i) => r.matches.length === counts[i])) return null;
+    const target = new Map(visibleRounds(data).flatMap(r => r.matches.map(m => [m.id,{r,m}])));
+    const slots = {black:'black_player', white:'white_player', participant_1:'participant_1', participant_2:'participant_2'};
+    const seen = new Set(), exits = new Set();
+    for (const [i,r] of rounds.entries()) for (const m of r.matches) {
+      const p = participants(m).map(v=>v.id), w = m.winner?.id || m.winner_id;
+      const next = target.get(m.next_match_id), key = slots[m.next_slot];
+      const seat = next?.m.id + ':' + w;
+      if (!m.id || !w || !p.includes(w) || new Set(p).size !== 2 || !key || !next || seen.has(seat)
+          || (next.m[key]?.id || next.m[key+'_id']) !== w || !prelimDateInterval(m.date)
+          || prelimRouteDateConflict(m.date,next.m.date)) return null;
+      seen.add(seat);
+      if (first && i < 2) {
+        if (next.r.id !== rounds[i+1].id) return null;
+      } else if (first || i === 5 || i === 8) {
+        if (first ? !/第二阶段｜胜者组｜第1轮$/.test(next.r.round_name)
+                  : isPrelimRound(next.r) || next.r.round_order !== 1) return null;
+        exits.add(w);
+      }
+    }
+    const opening = rounds[0].matches.flatMap(m => participants(m).map(p=>p.id));
+    if (new Set(opening).size !== counts[0]*2 || exits.size !== (first ? 4 : 2)) return null;
+    const display = rounds.map((r,i) => ({...r, source_round_name:r.round_name,
+      round_name:r.round_name.replace(/^.*?阶段｜/,''),
+      matches:!first && (i===5 || i===8)
+        ? r.matches.map(m => ({...m, next_match_id:null, next_slot:null})) : r.matches}));
+    if (!first) return completeDoublePrelimTree(display, group.label, data);
+    const edges = edgesForView(data,{mainRounds:display,individualPrelim:true});
+    if (edges.length !== 24 || !edges.every(e=>e.kind==='winner')) return null;
+    return {rounds:display,edges,qualifier:null,allExplicit:true};
+  }
+  const occupant = (game, slot) => {
+    const side = {black:'black_player', white:'white_player',
+      participant_1:'participant_1', participant_2:'participant_2'}[slot];
+    return side && (game?.[side]?.id || game?.[side+'_id']);
+  };
+
+  // The sources give the main draw positions, but not original pool names.
+  // Read only recorded links. Never infer an intervening game from a name.
+  function treesByMainDraw(data, groups) {
+    const tongyang = data.edition?.id === 'kr_tongyang_02';
+    if (!tongyang && data.edition?.id !== 'kr_nosacho_15') return null;
+    const group = groups[0];
+    const sizes = tongyang ? [10,8,14,10,20,10] : [3,3,1];
+    if (groups.length!==1 || group.tree || group.rounds.length!==sizes.length ||
+        group.rounds.some((r,i)=>r.matches.length!==sizes[i])) return null;
+    const first = visibleRounds(data).filter(r=>r.round_name==='本赛｜32强').flatMap(r=>r.matches);
+    const seats = tongyang ? [4,5,8,12,20,22,24,25,27,32] : [1,16,27];
+    const main = new Map(first.map(m=>[m.id,m]));
+    if (main.size!==16 || first.length!==16 || new Set(first.map(m=>m.draw_order)).size!==16 ||
+        first.some(m=>!Number.isInteger(m.draw_order)||m.draw_order<1||m.draw_order>16)) return null;
+    const nodes=new Map(), used=new Set(), claimed=new Set(), exits=[];
+    const partial=[];
+    group.rounds.forEach((r,i)=>r.matches.forEach(m=>nodes.set(m.id,{m,i,incoming:[]})));
+    if (nodes.size!==group.games) return null;
+    for (const node of nodes.values()) {
+      const {m,i}=node;
+      const winner=m.winner?.id || m.winner_id;
+      const ids=participants(m).map(x=>x.id);
+      if (!m.id || !winner || !ids[0] || !ids[1] || ids[0]===ids[1] || !ids.includes(winner)) return null;
+      if (!tongyang && i===2) {
+        if (m.next_match_id || m.next_slot || group.rounds[i].round_name!=='预选｜首日入围轮') return null;
+        partial.push(m);
+        continue;
+      }
+      const next=nodes.get(m.next_match_id), target=next?.m || main.get(m.next_match_id);
+      const key=m.next_match_id+'::'+winner;
+      if (!target || !dateKey(m.date) || !dateKey(target.date) || dateKey(m.date)>dateKey(target.date)
+          || occupant(target,m.next_slot)!==winner || claimed.has(key)) return null;
+      claimed.add(key);
+      if (next) {
+        if (next.i!==i+1 || next.incoming.length>=2 || (!tongyang && next.i===2)) return null;
+        next.incoming.push(node);
+      } else {
+        if (i!==(tongyang?5:1) || exits.some(x=>x.draw===target.draw_order)) return null;
+        const seat=seats.find(n=>Math.ceil(n/2)===target.draw_order);
+        if (!seat) return null;
+        exits.push({root:node,draw:target.draw_order,seat});
+      }
+    }
+    if (exits.length!==seats.length) return null;
+    const result=[];
+    for (const {root,seat} of exits.sort((a,b)=>a.seat-b.seat)) {
+      const ids=new Set(), stack=[root];
+      while (stack.length) {
+        const n=stack.pop();
+        if (used.has(n.m.id)) return null;
+        ids.add(n.m.id);
+        used.add(n.m.id);
+        stack.push(...n.incoming);
+      }
+      const rounds=group.rounds.map(r=>({...r,source_round_id:r.id,id:r.id+'__seat'+seat,
+        matches:r.matches.filter(m=>ids.has(m.id))})).filter(r=>r.matches.length);
+      const tree=buildPrelimGroupTree(rounds,group.label,{data});
+      if (!tree || tree.edges.length!==ids.size-1 || tree.edges.some(e=>
+          nodes.get(e.sourceId)?.m.next_match_id!==e.targetId)) return null;
+      const label='本赛第'+seat+'签';
+      result.push({key:'qualifying::'+root.m.id,region:group.region,label,title:label,
+        games:ids.size,rounds,tree,
+        coverageNote:tongyang?'按实际对局衔接，签位按本赛原图从左至右计。':'仅列已核实的早轮对局。'});
+    }
+    if (used.size+partial.length!==group.games) return null;
+    if (partial.length) result.push({...group,key:group.key+'::other',title:'首日其他对局',
+      rounds:[group.rounds[2]],games:1,tree:null});
+    return result;
+  }
+
   function prelimTreeGroups(data) {
     const groups = prelimGroups(data, {includeAdvancement: true}).map(group => ({
       ...group,
       key: group.key || `${group.region}::${group.label || ''}`,
-      tree: /^samsung_\d+$/.test(data.edition?.id) && !group.label && group.region === '预选/复赛'
+      tree: data.edition?.id === 'tv_asia_27' && group.region === '中国'
+        ? asiaTvChinaTree(group, data)
+        : /^samsung_\d+$/.test(data.edition?.id) && !group.label && group.region === '预选/复赛'
         ? null : (data.edition?.id === 'lg_29' ? lg29ChinaPrelimTree(group) : null) || prelimGroupTree(group, {
         data,
         showOpeningReplays: data.edition?.id === 'samsung_25',
@@ -2723,11 +2975,13 @@
         allowStaggeredFeed: data.tournament?.id === 'kr_stick' && Number(data.edition?.edition_number) === 1,
       }),
     }));
+    const byDraw = treesByMainDraw(data, groups);
+    if (byDraw) return {groups:byDraw, hasTrees:true, overviews:[]};
     // 大理杯、正官庄杯的韩国选拔有多个出线席位。原表没有组号，只展示已核的去向和签位。
     // 第2届丰田杯东京本院第4组原签横杠和胜者异文处保持断开，只展示已核实的两段。
     // 首届中环杯选拔有两处对手异文，不能跨过缺局自动连线。
     // 第3、4届农心杯韩选的跨轮、弃权占位及存疑执色不自动连线。
-    const explicitOnly = ['nongshim_01','nongshim_02','ing_04','nongshim_03','nongshim_04','hist_cn_ac774c5e748d_2006','toyota_02','world_cmc_01','zhengguanzhuang_01','zhengguanzhuang_02','zhengguanzhuang_03','zhengguanzhuang_04'].includes(data.edition?.id);
+    const explicitOnly = ['nongshim_01','nongshim_02','ing_04','ing_07','nongshim_03','nongshim_04','hist_cn_ac774c5e748d_2006','toyota_02','world_cmc_01','zhengguanzhuang_01','zhengguanzhuang_02','zhengguanzhuang_03','zhengguanzhuang_04'].includes(data.edition?.id);
     const display = explicitOnly || /^(?:lanke_0[1-4]|shinhan_0[12])$/.test(data.edition?.id)
       ? regionalQualifyingTrees(data, groups, {explicitOnly}) : groups;
     return {groups: display, hasTrees: display.some(group => Boolean(group.tree)), overviews: prelimOverviews(display)};
@@ -2753,6 +3007,9 @@
     }
     // 晋级组名在前时，后面的次预选是同一签图中的轮名。前置的阶段仍用于区分同号组。
     if (label?.endsWith('晋级组') && phase && bare.endsWith(label+'｜'+phase)) phase = '';
+    if (editionId === 'tv_asia_27' && region === '中国') {
+      phase = bare.match(/(?:^|｜)(第[一二]阶段)｜/)?.[1] || '';
+    }
     if (label && editionId === 'asian_games_19') {
       const selection = bare.split(/[｜|]/).filter(part => /^(?:\d{4}(?:原选拔|重选|初选|决选循环赛)|(?:重选)?第[一二]阶段)$/.test(part));
       if (selection.length) phase = selection.join(' · ');
@@ -2828,8 +3085,76 @@
     });
   }
 
+  // KBA 4140 / 4413 print eight 16-place pools on one sheet. draw_order
+  // counts raw positions across all pools, including blank positions.
+  function taebaekPools(data, rounds) {
+    const second = data.edition?.id === 'bw_e_413344a137';
+    if (!second && data.edition?.id !== 'bw_e_2b63ed541b') return null;
+    const labels = ['第1轮', '第2轮', '第3轮', '资格决定战'];
+    const raw = rounds.filter(isPrelimRound);
+    const quarter = rounds.filter(r => r.round_name === '本赛｜8强').flatMap(r => r.matches);
+    if (raw.length !== 4 || quarter.length !== 4 || raw.some((r,i) =>
+      r.round_name !== '预选｜'+labels[i] || r.matches.length !== (second ? [38,31,16,8] : [48,32,16,8])[i])) return null;
+    const ids = new Set(), seats = new Set();
+    const pools = Array.from({length:8}, (_,i) => {
+      const label = '第'+(i+1)+'组';
+      return {region:'预选/复赛', label, title:label, key:'taebaek-'+(i+1), games:0, indexedPool:true,
+        ...(second && i===5 ? {coverageNote:'首轮第 70、71 签的比赛记录待核。'} : {}),
+        rounds:raw.map((r,j) => ({...r, id:r.id+'__view_g'+(i+1), source_round_id:r.id,
+          round_name:'预选｜'+label+'｜'+labels[j],matches:[]}))};
+    });
+    for (const [stage,round] of raw.entries()) {
+      const width = 8 >> stage;
+      for (const m of round.matches) {
+        const n=m.draw_order, pool=pools[Math.floor((n-1)/width)];
+        if (!Number.isInteger(n) || !pool || !m.id || ids.has(m.id)) return null;
+        ids.add(m.id);
+        const draw_order = (n-1)%width+1;
+        pool.rounds[stage].matches.push({...m,draw_order});
+        pool.games++;
+        if (stage === 3) {
+          const target = quarter.find(g => g.id===m.next_match_id);
+          const key = m.next_match_id+':'+m.next_slot, winner=m.winner?.id || m.winner_id;
+          if (!target || !winner || seats.has(key) || !dateKey(m.date) || !dateKey(target.date)
+              || dateKey(m.date)>dateKey(target.date) || occupant(target,m.next_slot)!==winner) return null;
+          seats.add(key);
+        }
+      }
+    }
+    for (const [i,pool] of pools.entries()) {
+      const first = !second ? '123567' : i===5 ? '1257' : i===7 ? '1235' : '12357';
+      const positions = [first,second && i===6 ? '234' : '1234','12','1'];
+      for (const [j,r] of pool.rounds.entries()) {
+        r.matches.sort((a,b)=>a.draw_order-b.draw_order);
+        if (r.matches.map(m=>m.draw_order).join('') !== positions[j]) return null;
+      }
+      if (second && i===6) pool.bothEliminated = true;
+    }
+    return pools;
+  }
+
+  function indexedPoolTree(group, data) {
+    let rounds=group.rounds, archiveRounds=[];
+    if (group.bothEliminated) {
+      const [advance, out] = rounds[0].matches;
+      if (out?.result_method!=='double_loss' || out.winner?.id || out.winner_id || out.next_match_id || out.next_slot
+          || !out.participant_1_id || !out.participant_2_id || out.participant_1_id===out.participant_2_id
+          || advance.next_match_id!==rounds[2].matches[0].id) return null;
+      archiveRounds=[{...rounds[0],id:rounds[0].id+'_extra',matches:[out]}];
+      rounds=[{...rounds[0],matches:rounds[0].matches.filter(m=>m!==out)}, ...rounds.slice(1)];
+    }
+    const skips=indexedPrelimDraw(rounds);
+    if (!skips || skips.length!==(group.bothEliminated ? 1 : 0)) return null;
+    const tree=buildPrelimGroupTree(rounds,group.label,{data});
+    return tree && {...tree, archiveRounds, archiveLabel:'首轮其他对局'};
+  }
+
   function prelimGroups(data, {includeAdvancement = false} = {}) {
     if (guksu2014ClassStages(data)) return [];
+    if (['bw_e_413344a137','bw_e_2b63ed541b'].includes(data.edition?.id)) {
+      const pools = taebaekPools(data, visibleRounds(data, {includeAdvancement}));
+      if (pools) return pools;
+    }
     const editionId = String(data.edition?.id || '');
     const structured = /^(?:samsung|lg)_\d+$/.test(editionId);
     const sections = new Map();
@@ -2941,7 +3266,7 @@
     const sparse = data.edition?.id === 'bw_e_ae0842f9b8';
     if (data.tournament?.id !== 'kr_leebung' && !sparse) return rounds;
     return rounds.map(round => {
-      if (!/^本赛(?:64|32|16|8)强（三番棋）$|^本赛半决赛（三番棋）$/.test(round.round_name || '')) return round;
+      if (!/^本赛[｜|]?(?:(?:64|32|16|8)强|半决赛)（三番棋）$/.test(round.round_name || '')) return round;
       const slots = new Map();
       for (const g of round.matches || []) {
         const code = /^BO3-(\d+)-G([123])$/.exec(g.bracket_code || '');
@@ -2999,7 +3324,7 @@
   function sourceRoundsForView(data, {checkGaps = false, includeAdvancement = false} = {}) {
     const recordedSelection = guksu2014ClassStages(data);
     if (recordedSelection) return { mainRounds: recordedSelection, thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
-    const parallelRounds = mungyeong18ClassStages(data) || hwaseong2017ClassStages(data);
+    const parallelRounds = mungyeongClassStages(data) || hwaseong2017ClassStages(data);
     if (parallelRounds) return { mainRounds: parallelRounds.flat(), thirdPlaceRound: null, prelimRounds: [], sideEventRounds: [], unclassifiedRounds: [] };
     // Validation and published redraw schedules need the gaps hidden in ordinary views.
     const rounds = checkGaps
@@ -3028,12 +3353,16 @@
       sideEventRounds:rounds.filter(isSideEventRound),
       unclassifiedRounds:rounds.filter(isUnclassifiedRound)};
     const mainRounds = [], thirdPlaceRounds = [], prelimRounds = [], sideEventRounds = [], unclassifiedRounds = [];
+    const commemorative = r => /^纪念对局(?:[｜|]|$)/.test(r.round_name || '');
+    const hasTitleRounds = rounds.some(r => !commemorative(r) && !isPrelimRound(r) && !isSideEventRound(r)
+      && isFinalRound(r) && r.matches?.length);
     const hasChallengeFinal = rounds.some(r =>
       !isPrelimRound(r) && !isSideEventRound(r) && !isUnclassifiedRound(r)
       && /挑戦手合|挑战赛|挑戦\s*\d+\s*番/.test(r.round_name || ''));
     for (const round of rounds) {
       if (isPrelimRound(round)) { prelimRounds.push(prelimDisplayRound(round)); continue; }
-      if (isSideEventRound(round) || isKansaiOpenOtherClass(data, round) || isHistoricalKiseiFeeder(data, round)) { sideEventRounds.push(round); continue; }
+      if (isSideEventRound(round) || (hasTitleRounds && commemorative(round))
+          || isKansaiOpenOtherClass(data, round) || isHistoricalKiseiFeeder(data, round)) { sideEventRounds.push(round); continue; }
       if (isUnclassifiedRound(round)) { unclassifiedRounds.push(round); continue; }
       if (/季军|季軍|三四名|三、四名|三位|3位|3rd/i.test(round.round_name || '')) {
         // Independently awarded groups can each have a placement game.
@@ -3054,6 +3383,14 @@
           || data.tournament?.id === 'jp_honinbo' || hasChallengeFinal;
         mainRounds.push(titleEvent && /^本戦(?:トーナメント)?[｜|]決勝$/.test(round.round_name || '')
           ? {...round,source_round_name:round.round_name,round_name:'本赛｜挑战者决定战'} : round);
+      }
+    }
+    // 忠岩第2届两阶段分组循环后才开始冠军赛。仅规范展示名，保留原始轮次。
+    if (data.edition?.id === 'kr_chungam_proam_02') {
+      for (const [i,r] of mainRounds.entries()) {
+        if (/^联赛｜第[12]阶段｜第\d+轮$/.test(r.round_name)) {
+          mainRounds[i] = {...r,source_round_name:r.round_name,round_name:r.round_name.replace(/^联赛/,'循环赛')};
+        }
       }
     }
     let arranged = combineSeriesLegStages(combineTrailingTitleSeries(combineFinalSeriesRounds(orderFullDouble(combineKnockoutAliases(combineSeriesLegs(combineGroupRounds(organizeParallelRounds(mainRounds, data))),data)))));
@@ -3231,6 +3568,7 @@
   }
   function edgesForView(data, view = roundsForView(data)) {
     if (isTeamCompetition(data) && !view.individualPrelim) return [];
+    if (independentRoundFormat(data)) return [];
     // League qualification is decided by group standings, not the winner of
     // the last recorded individual game (Korea Ki-in's inaugural Future Stars).
     if (data.edition?.id === 'kr_future_01') return [];
@@ -3244,6 +3582,12 @@
     nodes.forEach(m => {byId.set(m.id, m); (m.subgames || []).forEach(g => byId.set(g.id, m));});
     const edges = [], seen = new Set();
     const fullDouble=isFullDouble(mainRounds);
+    const doubleLanes = fullDouble && doubleEliminationLanes(mainRounds, []);
+    const groupedDouble = mainRounds.some(r => /双败|雙敗/.test(r.round_name || ''))
+      || nodes.some(m => m.draw_stage || /^GRP-/.test(m.bracket_code || ''));
+    const claims = new Map(), disputed = new Set();
+    const stageOf = new Map();
+    if (fullDouble || groupedDouble) rounds.forEach((stage,i) => stage.forEach(m => stageOf.set(m.id,i)));
     const league = mainRounds.map(isLeagueRound);
     const hasLeague = league.some(Boolean);
     const skip = mainRounds.map((r, i) => league[i] || isVagueRound(r));
@@ -3284,30 +3628,51 @@
     }
     const add = (source, target, p, kind) => {
       if (!target || source === target || !hasPlayer(target, p)) return;
+      if (groupedDouble && stageOf.get(target.id) < stageOf.get(source.id)) return;
+      if (groupedDouble && !source.isSeries && !target.isSeries
+          && advancementPlayer(source, target, kind)?.id !== p?.id) return;
       const targetRound = finalByMatch.get(target.id);
       if (targetRound) target = finalSeries(targetRound, data) || target;
-      const key = `${source.id}|${target.id}|${p.name_zh || p.id}`;
+      const key = `${source.id}|${target.id}|${p.id || p.name_zh}`;
       if (seen.has(key)) return;
-      seen.add(key); edges.push({sourceId: source.id, targetId: target.id, player: p.name_zh, kind});
+      const edge = {sourceId: source.id, targetId: target.id, player: p.name_zh, kind};
+      if (fullDouble || groupedDouble) {
+        const seat = target.id + '|' + p.id;
+        if (claims.has(seat)) {
+          disputed.add(claims.get(seat));
+          return;
+        }
+        claims.set(seat, edge);
+      }
+      seen.add(key); edges.push(edge);
     };
     rounds.forEach((matches, i) => matches.forEach(m => {
       // Games within a final series are not separate advancement stages.
       if (i === rounds.length - 1) return;
       if (skip[i]) return;
       if(fullDouble && !m.draw_stage) {
+        const lower = isLoserRound(mainRounds[i]);
+        const connect = (target,kind) => {
+          const j = stageOf.get(target?.id);
+          if (!(j > i) || skip[j]) return;
+          const lane = doubleLanes?.[j]?.[target.id] || (isLoserRound(mainRounds[j]) ? 'loser' : 'final');
+          if (kind === 'loser' ? lane !== 'loser' : lane !== 'final' && (lane === 'loser') !== lower) return;
+          const mover = advancementPlayer(m,target,kind);
+          if (mover) add(m,target,mover,kind);
+        };
         const advance=(p,kind)=>{
           if(!p?.id) return;
           for(let j=i+1;j<rounds.length;j++) {
-            if(kind==='loser' && !isLoserRound(mainRounds[j])) continue;
             const targets=targetsFor(j,p);
-            if(targets.length) {if(targets.length===1)add(m,targets[0],p,kind);return;}
+            if(targets.length) {if(targets.length===1)connect(targets[0],kind);return;}
           }
         };
         if(!finals[i]) {
-          const explicit=byId.get(m.next_match_id);
-          if(explicit && hasPlayer(explicit,m.winner)) add(m,explicit,m.winner,'winner');
+          // An inconsistent explicit route is a review item, not permission
+          // to substitute another game involving the same player.
+          if(m.next_match_id) connect(byId.get(m.next_match_id),'winner');
           else advance(m.winner,'winner');
-          if(!isLoserRound(mainRounds[i]) && m.winner?.id)
+          if(!lower && m.winner?.id)
             participants(m).filter(p=>p.id&&!samePlayer(p,m.winner)).forEach(p=>advance(p,'loser'));
         }
         return;
@@ -3342,7 +3707,7 @@
       if (m.winner?.id) {
         const explicit = byId.get(m.next_match_id);
         if (explicit && hasPlayer(explicit, m.winner)) add(m, explicit, m.winner, 'winner');
-        else {
+        else if (!(data.edition?.id==='bw_e_9705767e26' && m.id==='bw_m_474198')) {
           // Partial/parallel source rounds and byes can intervene. A unique
           // later appearance locates the branch; a known earlier game cannot
           // become its successor. Never jump across a league phase.
@@ -3355,11 +3720,27 @@
           }
         }
       }
-      // Some group double-elimination sources record only round numbers, not
-      // group codes. A loser's next recorded game within that same phase is
-      // still identifiable when the participant has exactly one next game.
-      if (/双败|雙敗/.test(mainRounds[i].round_name || '') && m.winner?.id) {
+      // In a coded four-player group only the two opening losses feed game
+      // 4, and only the loss in game 3 feeds game 5. Never pick the first
+      // subsequent occurrence of that player in an arbitrary group.
+      const group = /^(GRP-[A-H])-([1-5])$/.exec(m.bracket_code || '');
+      if (group && m.winner?.id) {
+        const step = Number(group[2]);
+        if (step <= 3) {
+          const code = group[1] + (step === 3 ? '-5' : '-4');
+          const targets = nodes.filter(n => n.bracket_code === code);
+          const loser = participants(m).find(p => p.id && !samePlayer(p, m.winner));
+          if (loser && targets.length === 1) add(m, targets[0], loser, 'loser');
+        }
+      } else if (/双败|雙敗/.test(mainRounds[i].round_name || '') && m.winner?.id) {
+        // Uncoded groups still need a first loss. A later appearance after
+        // elimination is not evidence of a second transfer.
         for (const p of participants(m).filter(p => p.id && !samePlayer(p, m.winner))) {
+          let firstLoss = true;
+          for (let j = i - 1; j >= 0 && /双败|雙敗/.test(mainRounds[j].round_name || ''); j--) {
+            if (targetsFor(j,p).some(game => !samePlayer(game.winner, p))) { firstLoss = false; break; }
+          }
+          if (!firstLoss) continue;
           for (let j = i + 1; j < rounds.length && /双败|雙敗/.test(mainRounds[j].round_name || ''); j++) {
             const targets = targetsFor(j, p).filter(n => !dateKey(m.date) || !dateKey(n.date) || dateKey(n.date) >= dateKey(m.date));
             if (!targets.length) continue;
@@ -3367,21 +3748,14 @@
             break;
           }
         }
-      }
-      // A winner-bracket loss is the first loss in a double-elimination event.
-      // The recorded later opponent pair identifies its loser-bracket entry.
-      if (/胜者组/.test(mainRounds[i].round_name || '') && m.winner?.id) {
+      } else if (doubleBranch(mainRounds[i]) === 'winner' && m.winner?.id) {
         for (const p of participants(m).filter(p => p.id && !samePlayer(p, m.winner))) {
-          const later = rounds.slice(i + 1).flat().find(n => hasPlayer(n, p));
-          add(m, later, p, 'loser');
-        }
-      }
-      const group = /^(GRP-[A-H])-([1-5])$/.exec(m.bracket_code || '');
-      if (group && m.winner?.id) {
-        for (const p of participants(m).filter(p => p.id && !samePlayer(p, m.winner))) {
-          const target = nodes.find(n => n.bracket_code?.startsWith(group[1] + '-') &&
-            Number(n.bracket_code.slice(-1)) > Number(group[2]) && hasPlayer(n, p));
-          add(m, target, p, 'loser');
+          for (let j = i + 1; j < rounds.length; j++) {
+            const targets = targetsFor(j,p);
+            if (!targets.length) continue;
+            if (targets.length === 1 && doubleBranch(mainRounds[j]) === 'loser') add(m, targets[0], p, 'loser');
+            break;
+          }
         }
       }
       if (data.tournament?.id === 'tianfu' && /小组决赛/.test(mainRounds[i].round_name)) {
@@ -3391,7 +3765,7 @@
         }
       }
     }));
-    return edges;
+    return disputed.size ? edges.filter(e => !disputed.has(e)) : edges;
   }
   // Only the single-elimination draw has a unique terminal advancement tree.
   // Keep incomplete draws anchored at their last identified stage; never infer
@@ -3399,6 +3773,7 @@
   function roundsForView(data) {
     // Preserve verified advancement-only nodes in the draw, not ordinary match lists.
     const view = sourceRoundsForView(data, {includeAdvancement: true});
+    if (independentRoundFormat(data) || hasUnresolvedLadderRounds(data, view.mainRounds)) return {...view, orphanRounds: []};
     const rounds = view.mainRounds.filter(r => !isRyuseiLadderRound(data, r));
     const ladder = view.mainRounds.filter(r => isRyuseiLadderRound(data, r));
     if (ladder.length && rounds.length === 1 && isFinalRound(rounds[0])) {
@@ -3533,8 +3908,7 @@
       const r1 = rounds[1].matches || [];
       const r2 = rounds[2]?.matches || [];
       const size = data.edition?.bracket_size;
-      const isGroupStage = (rounds[0].matches || []).some(m => /^GRP-/.test(m.bracket_code || ''));
-      const isByeBracket = !isGroupStage && (size === 24 || size === 48 ||
+      const isByeBracket = !doubleEliminationLanes(rounds, edges) && (size === 24 || size === 48 ||
         (size !== 32 && r0.length === 8 && r1.length === 8 && (r2.length === 4 || rounds.length === 2)) ||
         (size !== 32 && r0.length === 16 && r1.length === 16 && (r2.length === 8 || rounds.length === 2)));
       if (isByeBracket) {
@@ -3663,6 +4037,8 @@
     if (hasStaggeredEarlyKnockout(data)) return listResult('staggered_early_knockout');
     if (hasHistoricalDoubleLossRoute(data)) return listResult('historical_double_loss_route');
     if (isHistoricalSeriesSequence(data)) return listResult('historical_series_sequence');
+    const roundFormat = independentRoundFormat(data);
+    if (roundFormat) return listResult(roundFormat);
     if (isTeamCompetition(data, opts.meta)) {
       return {mode: 'team', canRenderBracket: true, substageList: false, useSourceRounds: false, reason: 'team', plan: null};
     }
@@ -3671,6 +4047,7 @@
     }
     const sourceView = sourceRoundsForView(data, {checkGaps: true, includeAdvancement: true});
     const view = opts.view || roundsForView(data);
+    if (hasUnresolvedLadderRounds(data, view.mainRounds)) return listResult('unresolved_ladder_rounds');
     const sourceMain = (sourceView.mainRounds || []).filter(r => !view.ladderRounds?.length || !isRyuseiLadderRound(data, r));
     if (!sourceMain.length || sourceMain.every(r => !(r.matches || []).length)) {
       return listResult('empty_main');
@@ -3810,7 +4187,33 @@
     const number = (game?.notes || '').match(/第([\d一二三四五六七八九十]+)局/)?.[1];
     return number ? '第' + number + '局' : '局次未注明';
   }
+  // 三位首轮胜者中一人直进决赛。只接受四个明确指向、实际胜者和席位完全吻合的签表。
+  function semifinalByeSource(view) {
+    const rounds = view?.mainRounds;
+    if (rounds?.length !== 3 || rounds[0].matches.length !== 3 ||
+        rounds[1].matches.length !== 1 || rounds[2].matches.length !== 1 ||
+        !/半决赛|準決勝/.test(rounds[1].round_name || '') || !isFinalRound(rounds[2])) return null;
+    const opening = rounds[0].matches, semi = rounds[1].matches[0], final = rounds[2].matches[0];
+    const seats = m => participants(m).map(p => p?.id).filter(Boolean);
+    const entrants = opening.flatMap(seats);
+    if (entrants.length !== 6 || new Set(entrants).size !== 6 || final.next_match_id) return null;
+    const feeds = (source, target) => {
+      const winner = source.winner?.id || source.winner_id;
+      const slot = source.next_slot;
+      if (!winner || !seats(source).includes(winner) || source.next_match_id !== target.id ||
+          !['black','white','participant_1','participant_2'].includes(slot)) return false;
+      const from = dateKey(source.date), to = dateKey(target.date);
+      if (from && to && from > to) return false;
+      const occupant = target[slot + '_id'] || target[slot]?.id || target[slot + '_player_id'] || target[slot + '_player']?.id;
+      return occupant === winner && seats(target).filter(id => id === winner).length === 1;
+    };
+    const direct = opening.filter(m => feeds(m, final));
+    if (direct.length !== 1 || !feeds(semi, final) ||
+        opening.filter(m => feeds(m, semi)).length !== 2) return null;
+    return direct[0].id;
+  }
   function foxArchiveEdges(view, {requireWinnerSlot = false} = {}) {
+    const byeSource = requireWinnerSlot && semifinalByeSource(view);
     if (!view) return [];
     const rows = new Map();
     view.mainRounds.forEach((round, stage) => {
@@ -3825,7 +4228,7 @@
         if (!winnerId || !participants(next.match).some(player => player?.id === winnerId)) continue;
         if (requireWinnerSlot) {
           const slot = match.next_slot;
-          if (next.stage !== stage + 1) continue;
+          if (next.stage !== stage + 1 && match.id !== byeSource) continue;
           // Announced participant slots are actual seats. Legacy black/white
           // values can instead be seed positions recorded before colors were set.
           if (slot === 'participant_1' || slot === 'participant_2') {
@@ -4015,10 +4418,10 @@
     sortGroupLabels, visibleRounds, ryuseiLadderGroups, historicalStreakTable, prelimRegionOf, prelimGroups, prelimGroupOf, prelimGroupTree,
     prelimRoundListLabel, prelimListSections, prelimTreeGroups, PRELIM_REGION_ORDER, stageNodesForRounds, isConfirmedLadder,
     isIndividualChallengeLadder, isHistoricalStreakQualifier, isParallelClassKnockout,
-    hasStaggeredEarlyKnockout, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, isParallelNecSeries,
-    evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges,
+    hasStaggeredEarlyKnockout, hasOpeningGap, hasHistoricalDoubleLossRoute, isHistoricalSeriesSequence, isParallelNecSeries, independentRoundFormat,
+    evaluateMainBracket, sourceRoundsForView, roundsForView, foxArchiveDrawView, foxArchiveEdges, semifinalByeSource,
     isFoxArchiveSummary, foxArchiveGameLabel, renderedMatches, edgesForView, unconfirmedLinks,
-    doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination, scheduledRedrawRounds,
+    doubleEliminationLanes, doubleEliminationBlocks, extractGroupDoubleElimination, scheduledRedrawRounds, advancementPlayer,
     supportsStageDrawView, compareDrawMatches, drawStartTime, drawZone, drawDisplayDateTime,
     groupRoundMatchesForDrawView, asianGamesProjects, asianGamesQualifiers, nationalGamesProjects,
     multiSportProjects, editionFormatChip, bracketEdgesForView, mainStagePlayers

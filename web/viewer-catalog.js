@@ -40,7 +40,7 @@
     item.tournament_short, item.tournament_name, item.tournament_id, item.name_zh, item.short_name,
   ].join(' '), query);
 
-  const categoryOf = item => item.catalog_category || item.category || 'world';
+  const categoryOf = (item, fallback = 'world') => item.catalog_category || item.category || fallback;
   function countryOf(item, allData) {
     if (categoryOf(item) !== 'domestic') return null;
     if (item.domestic_country) return item.domestic_country;
@@ -116,7 +116,8 @@
     'kb', 'kr_wleague', 'kr_myeongin', 'kr_guksu', 'kr_gs', 'kr_maxim', 'kr_crown',
   ]);
   function ongoingPriority(item, allData) {
-    const category = categoryOf(item);
+    // A missing category may use a legacy catalog default but earns no priority.
+    const category = categoryOf(item, '');
     if (category === 'world' || category === 'women_world') return [0, 0];
     if (category === 'international') return [1, 0];
     if (category !== 'domestic') return [4, 0];

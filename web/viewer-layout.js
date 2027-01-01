@@ -796,56 +796,184 @@
     const posKey = axis === 'horizontal' ? 'left' : 'top';
     const extent = n => n[sizeKey] || 0;
     const laneOf = (node, i) => typeof lanes[i] === 'string' ? lanes[i] : lanes[i][node.id] || 'final';
-    const winnerStages = stages.map((nodes, i) => nodes.filter(n => laneOf(n, i) === 'winner'));
-    const laneSize = Math.max(0, ...winnerStages.map(nodes => nodes.reduce((s, n) => s + extent(n), 0) + Math.max(0, nodes.length - 1) * gap));
-    const laneGap = Math.max(gap * 2.4, axis === 'horizontal' ? 56 : 60);
-    const loserStart = laneSize + laneGap;
-    const known = new Map(), placements = [];
-    const incoming = indexEdges(edges, 'targetId'), outgoing = indexEdges(edges, 'sourceId');
-    stages.forEach((nodes, i) => {
-      const stagePlaced = [];
-      for (const lane of ['winner', 'loser', 'final']) {
-        const ordered = nodes.filter(n => laneOf(n, i) === lane);
-        if (lane === 'winner' && ordered.length > 1 &&
-            !ordered.some(n => incoming.get(n.id)?.some(e => known.has(e.sourceId)))) {
-          const next = winnerStages.slice(i + 1).find(stage => stage.length) || [];
-          const nextOrder = new Map();
-          next.forEach((node, index) => {
-            if (!nextOrder.has(node.id)) nextOrder.set(node.id, index);
-          });
-          const rank = node => {
-            const edge = outgoing.get(node.id)?.find(e => e.kind === 'winner' && nextOrder.has(e.targetId));
-            return edge ? nextOrder.get(edge.targetId) : next.length;
-          };
-          ordered.sort((a, b) => rank(a) - rank(b));
-        }
-        const base = lane === 'loser' ? loserStart : 0;
-        const planned = ordered.map((node, order) => {
-          const feeders = [];
-          for (const edge of incoming.get(node.id) || []) {
-            const source = known.get(edge.sourceId);
-            if (source && (lane === 'final' || (lane === 'winner' ? edge.kind !== 'loser' : source.lane === 'loser'))) {
-              feeders.push(source);
-            }
+    // Both lanes are ordinary advancement forests. A first loss connects them,
+    // but must never pull a winner's next opponent into the other lane.
+    const success = edges.filter(e => e.kind !== 'loser');
+    const incoming = indexEdges(edges, 'targetId');
+    const placements = stages.map(() => []), known = new Map();
+    const put = (node, i, lane, pos) => {
+      const placed = {...node, lane, [posKey]:pos, center:pos + nodeAnchor(node, extent(node))};
+      known.set(node.id, placed);
+      placements[i].push(placed);
+    };
+    let end = 0;
+    for (const lane of ['winner','loser']) {
+      const rows = stages.map((nodes,i) => nodes.filter(n => laneOf(n,i) === lane));
+      const offset = lane === 'winner' ? 0 : end + Math.max(gap * 2.4, axis === 'horizontal' ? 56 : 60);
+      // When the lower bracket starts with several drops, keep their source
+      // order where possible. The later opponents still determine each fork.
+      let routes = success;
+      if (lane === 'loser') {
+        const origin = new Map();
+        for (const row of rows) {
+          for (const node of row) {
+            const sources = (incoming.get(node.id) || []).map(e =>
+              e.kind === 'loser' ? known.get(e.sourceId)?.center : origin.get(e.sourceId)).filter(Number.isFinite);
+            origin.set(node.id, sources.length ? Math.min(...sources) : Infinity);
           }
-          const ideal = feeders.length ? feeders.reduce((s, p) => s + p.center, 0) / feeders.length
-            : base + order * (extent(node) + gap) + nodeAnchor(node, extent(node));
-          return {...node, lane, order, ideal};
-        }).sort((a, b) => a.ideal - b.ideal || a.order - b.order);
-        let end = base - gap;
-        const placed = planned.map(node => {
-          const pos = Math.max(base, node.ideal - nodeAnchor(node, extent(node)), end + gap);
-          end = pos + extent(node);
-          const result = {...node, [posKey]: pos, center: pos + nodeAnchor(node, extent(node))};
-          known.set(node.id, result);
-          return result;
-        });
-        stagePlaced.push(...placed);
+          row.sort((a,b) => origin.get(a.id) - origin.get(b.id));
+        }
+        routes = success.filter(e => origin.has(e.sourceId))
+          .sort((a,b) => origin.get(a.sourceId) - origin.get(b.sourceId));
       }
-      placements.push(stagePlaced);
+      const forest = arrangeArchiveForest(rows, routes, gap, axis);
+      forest.stages.forEach((nodes,i) => nodes.forEach(node => {
+        const pos = offset + node[posKey];
+        put(node, i, lane, pos);
+        end = Math.max(end, pos + extent(node));
+      }));
+    }
+    // The two lanes meet only at actual final/qualification matches. Their
+    // input may contain several parallel (even cross-paired) finals.
+    stages.forEach((nodes,i) => {
+      const finals = nodes.filter(n => laneOf(n,i) === 'final').map(node => {
+        const feeds = (incoming.get(node.id) || []).map(e => known.get(e.sourceId)).filter(Boolean);
+        const center = feeds.length ? feeds.reduce((s,n) => s + n.center, 0) / feeds.length : 0;
+        return {node, center};
+      }).sort((a,b) => a.center - b.center);
+      let cursor = Math.max(0, ...placements[i].map(n => n[posKey] + extent(n) + gap));
+      for (const {node,center} of finals) {
+        const pos = Math.max(cursor, center - nodeAnchor(node, extent(node)));
+        put(node, i, 'final', pos);
+        cursor = pos + extent(node) + gap;
+        end = Math.max(end, cursor - gap);
+      }
     });
-    const total = Math.ceil(Math.max(0, ...placements.flat().map(n => n[posKey] + extent(n))));
+    const total = Math.ceil(end);
     return axis === 'horizontal' ? {stages: placements, width: total} : {stages: placements, height: total};
+  }
+  function orthogonalSegments(points) {
+    return points.slice(1).map(([u,v], i) => {
+      const [x,y] = points[i];
+      return u === x ? {axis:1, at:u, lo:Math.min(y,v), hi:Math.max(y,v)}
+        : {axis:0, at:v, lo:Math.min(x,u), hi:Math.max(x,u)};
+    });
+  }
+  // Work in (round, lane) coordinates for both orientations. Reserve the
+  // solid paths first. A drop may share a fork with another drop to the
+  // same game, never a long run with the winner of its source game.
+  function routeDoubleConnectors(plans, boxes) {
+    const paths = new Map(), used = [];
+    const groups = new Map();
+    for (const plan of plans) {
+      const key = (plan.edge.kind === 'loser' ? 'L:' : 'W:') + plan.edge.targetId;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(plan);
+    }
+    const drop = group => group[0].edge.kind === 'loser';
+    const ordered = [...groups.values()].sort((a,b) => Number(drop(a)) - Number(drop(b))
+      || a[0].u2 - b[0].u2 || a[0].v2 - b[0].v2);
+    const hit = (s,b) => s.axis
+      ? s.at > b.u0-2 && s.at < b.u1+2 && s.hi > b.v0-2 && s.lo < b.v1+2
+      : s.at > b.v0-2 && s.at < b.v1+2 && s.hi > b.u0-2 && s.lo < b.u1+2;
+    const overlap = (s,t) => s.axis === t.axis && Math.abs(s.at-t.at) < 3
+      ? Math.max(0, Math.min(s.hi,t.hi) - Math.max(s.lo,t.lo)) : 0;
+    for (const group of ordered) {
+      const end = group[0].u2;
+      const start = Math.max(...group.map(p => p.u1), ...boxes.filter(b => b.u1 < end-2).map(b => b.u1));
+      const room = end - start;
+      const mid = (start + end)/2;
+      const tracks = [mid];
+      // Keep the outer 10 px clear for the departure/arrival stubs. A
+      // through-track there would look like a junction with the next drop.
+      for (let d = 4; d <= room/2 - 10 && d <= 60; d += 4) tracks.push(mid-d,mid+d);
+      const candidates = group.map(p => {
+        const {u1,v1,u2,v2,edge} = p;
+        const obstacles = boxes.filter(b => b.id !== edge.sourceId && b.id !== edge.targetId
+          && b.u1 > u1-2 && b.u0 < u2+2);
+        // Fork at the source edge before continuing along a parallel track.
+        // Longer jumps may need to go around an intermediate match.
+        const stub = Math.min(6, (u2-u1)/5);
+        const split = drop(group) && groups.has('W:' + edge.targetId);
+        const entry = split ? v2 + (v1 < v2 ? -9 : 9) : v2;
+        const rows = new Set([v1, v1+10, v1-10]);
+        for (const b of obstacles) if (b.u0 < start && b.u1 > u1) {
+          rows.add(b.v0-8); rows.add(b.v1+8);
+        }
+        return bend => {
+          let best = null;
+          for (const row of rows) {
+            if (row < 0 || (best && Math.abs(row-v1) >= best.cost)) continue;
+            const points = [[u1,v1]];
+            if (row !== v1) points.push([u1+stub,v1],[u1+stub,row]);
+            points.push([bend,row],[bend,entry]);
+            if (split) points.push([u2-stub,entry],[u2-stub,v2]);
+            points.push([u2,v2]);
+            const clean = points.filter(([x,y],i) => !i || x !== points[i-1][0] || y !== points[i-1][1]);
+            const parts = orthogonalSegments(clean);
+            if (parts.some(s => obstacles.some(b => hit(s,b)))) continue;
+            let cost = Math.abs(row-v1);
+            for (const s of parts) for (const t of used) {
+              // A short stub at the common endpoint is intentional.
+              const length = overlap(s,t);
+              if (length > 0 && !(length <= stub + 0.01 && !s.axis &&
+                  ((s.lo === u1 && t.lo === u1) || (s.hi === u2 && t.hi === u2)))) cost += 100 + length;
+            }
+            if (!best || cost < best.cost) best = {cost, points:clean, parts};
+            if (!cost) break;
+          }
+          return best;
+        };
+      });
+      let best = null;
+      for (const bend of tracks) {
+        const routes = candidates.map(at => at(bend));
+        if (routes.some(r => !r)) continue;
+        const cost = routes.reduce((sum,r) => sum+r.cost, Math.abs(bend-mid)/10);
+        if (!best || cost < best.cost) best = {routes,cost};
+        if (!cost) break;
+      }
+      group.forEach((p,i) => {
+        const route = best?.routes[i];
+        if (route) {
+          paths.set(p,route.points);
+          used.push(...route.parts);
+        } else {
+          const outside = Math.max(p.v1,p.v2,...boxes.map(b => b.v1))+12;
+          paths.set(p,[[p.u1,p.v1],[p.u1+6,p.v1],[p.u1+6,outside],[end-6,outside],[end-6,p.v2],[end,p.v2]]);
+        }
+      });
+    }
+    return paths;
+  }
+  // A crossing is not a junction. Leave a small gap in the drop, preserving
+  // solid lines and actual forks. When two drops cross, cut only the one
+  // running across lanes. Keep each segment ordered for the SVG dash phase.
+  function doubleDropSegments(routes) {
+    const runs = [], drops = new Map();
+    for (const [plan,points] of routes) {
+      if (plan.edge.kind === 'loser') drops.set(plan, []);
+      for (const part of orthogonalSegments(points)) runs.push({...part, plan});
+    }
+    for (const s of runs) {
+      const output = drops.get(s.plan);
+      if (!output) continue;
+      const gaps = [];
+      for (const t of runs) {
+        if (s.axis === t.axis || s.at <= t.lo + 4 || s.at >= t.hi - 4
+            || t.at <= s.lo + 4 || t.at >= s.hi - 4) continue;
+        if (drops.has(t.plan) && (!s.axis || t.plan.edge.targetId === s.plan.edge.targetId)) continue;
+        gaps.push(t.at);
+      }
+      const point = x => s.axis ? [s.at,x] : [x,s.at];
+      let start = s.lo;
+      for (const x of gaps.sort((a,b) => a-b)) {
+        if (x - 3 > start) output.push([point(start),point(x-3)]);
+        start = x + 3;
+      }
+      if (s.hi > start) output.push([point(start),point(s.hi)]);
+    }
+    return drops;
   }
   // Scale the existing wiki bracket's centres uniformly. This preserves fork
   // midpoints (including compact first-round blocks) while making room for a
@@ -875,7 +1003,7 @@
     return centerWikiStagesAxis(stages, gap, padding, 'horizontal');
   }
   const api = {
-    connectorAnchor, roundedOrthogonalPath, arrange, arrangeAxis, arrangeArchiveForest,
+    connectorAnchor, roundedOrthogonalPath, arrange, arrangeAxis, arrangeArchiveForest, routeDoubleConnectors, doubleDropSegments,
     arrangeBinaryWithByes, arrangeByeHeadCompact, arrangeMultiStageBye, arrangeCrossRelay,
     arrangeDoubleElimination, centerWikiStages, centerWikiStagesHorizontal, orderBinaryStages, orderKnockoutStages
   };
