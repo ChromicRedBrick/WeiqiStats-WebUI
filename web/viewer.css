@@ -3969,6 +3969,36 @@ body:not(.edit-mode) .wiki-details-caption:focus-within {
   overflow-y: auto;
 }
 
+.cn-evidence {
+  grid-column: 1 / -1;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--text-base);
+}
+.cn-evidence summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
+.cn-evidence output:not(:empty) {
+  display: block;
+  padding: .35rem .65rem;
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-text);
+  border-radius: var(--radius-control);
+}
+.cn-evidence fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .65rem;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  margin: .7rem 0;
+  padding: .65rem;
+}
+.cn-evidence legend { font-weight: 600; padding-inline: .3rem; }
+.cn-evidence label { display: grid; gap: .25rem; min-width: 0; }
+.cn-evidence :is(input,select) { width: 100%; min-width: 0; }
+.batch-table .cn-evidence[open] { min-width: min(26rem, 70vw); }
 .editor-fields,
 .editor-match-grid {
   display: grid;
@@ -6366,8 +6396,85 @@ html:not([data-player-flag-basis="hidden"]) .player-picker-input.has-flag {
   line-height: 1.7;
 }
 
+#exportDialog {
+  width: min(72rem, calc(100vw - 1.5rem));
+  height: min(48rem, calc(100dvh - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+}
+#exportDialog .modal-body {
+  display: grid;
+  grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+}
+.export-options, .bracket-preview {
+  min-height: 0;
+  min-width: 0;
+  padding: var(--space-4);
+}
+.export-options {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-inline-end: 1px solid var(--border-color);
+}
+.bracket-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--bg-tertiary);
+}
+.bracket-preview-bar, #exportPages, .export-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+#exportPages { justify-content: center; }
+#exportViewport {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#exportPreview, #exportPreviewState { margin: auto; }
+#exportPreview {
+  flex: none;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+#exportViewport.is-zoomed #exportPreview {
+  max-width: none;
+  max-height: none;
+}
+.export-footer {
+  border-top: 1px solid var(--border-color);
+  padding: var(--space-3) var(--space-4);
+}
+.export-footer .dialog-actions { align-items: center; margin-inline-start: auto; }
+.export-footer .export-check { margin: 0; }
+@media (max-width: 760px) and (orientation: portrait) {
+  #exportDialog .modal-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .export-options { border-inline-end: 0; }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  #exportDialog :is(.modal-header, .bracket-preview, .export-options, .export-footer) {
+    padding: var(--space-2) var(--space-3);
+  }
+  .export-footer .dialog-actions { width: 100%; justify-content: flex-end; }
+  #exportDialog #exportStatus { font-size: var(--text-xs); }
+  #exportDialog .btn { min-height: 2.5rem; }
+}
 #exportStatus {
-  margin: 0 0 1.125rem;
+  margin: 0;
   color: var(--text-muted);
   font-size: var(--text-base);
   line-height: 1.7;
@@ -7994,6 +8101,23 @@ dialog[open] { animation: dialog-enter 180ms var(--ease-out-expo) both; }
   font-weight: 500;
   white-space: nowrap;
   pointer-events: auto;
+}
+
+.highlight-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.highlight-profile-link:not([href]) .btn {
+  display: none;
+}
+
+.highlight-profile-link[href]:is(:hover, :focus-visible) .highlight-status-label {
+  text-decoration: underline;
 }
 
 .highlight-status-label {
@@ -10320,6 +10444,25 @@ body:has(dialog[open], .modal-overlay.open, .ratings-fullscreen-modal.open, .hea
 .edition-star[aria-pressed="true"] svg { fill: currentColor; }
 .export-capture [data-favorite-type] { display:none; }
 
+.cwa-rating-badge { display: none; }
+:root[data-cwa-rating-labels] .cwa-rating-badge {
+  display: inline-block;
+  margin-inline-start: .45em;
+  padding: 0 .4em;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  line-height: 1.6;
+  font-weight: 500;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+:root[data-cwa-rating-labels] .cwa-rating-badge[data-rated="false"] {
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+}
+
 .unofficial-badge {
   display: inline-block;
   margin-inline-start: .45em;
@@ -10351,8 +10494,14 @@ body:has(dialog[open], .modal-overlay.open, .ratings-fullscreen-modal.open, .hea
 .ryusei-ladder-panel .nongshim-streak-table { width:100%; }
 .ryusei-ladder-panel .nongshim-streak-table :is(th,td) { padding:.4rem .5rem; }
 .ryusei-ladder-panel .nongshim-result-btn { white-space:normal; }
-body[data-spoiler="hidden"] .ryusei-qualifiers { visibility:hidden; }
-body[data-spoiler="hidden"] .ryusei-ladder-panel .nongshim-streak-table tbody { filter:blur(7px); pointer-events:none; }
+/* 合并的连胜格及连胜徽章会透露胜者，整块遮蔽，避免保留姓名色块与行间边线。 */
+body[data-spoiler="hidden"] .ryusei-ladder-panel :is(.ryusei-qualifiers, .nongshim-streak-table tbody) {
+  background: var(--spoiler-mask-bg);
+  pointer-events: none;
+}
+body[data-spoiler="hidden"] .ryusei-ladder-panel :is(.ryusei-qualifiers, .nongshim-streak-table tbody) > * {
+  visibility: hidden;
+}
 #canvas[data-ryusei-ladders="true"] .ryusei-playoff { align-self:center; }
 
 .mobile-edition-unofficial-badge { display: none; }

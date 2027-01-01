@@ -2322,6 +2322,27 @@ button.chip-color-dot:hover {
   line-height: 1.7;
 }
 
+.game-counting {
+  margin: var(--space-3) 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--accent);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.75;
+}
+.game-counting > div {
+  display: flex;
+  gap: 0 1em;
+  flex-wrap: wrap;
+}
+.game-counting dt { min-width: 6em; color: var(--text-muted); }
+.game-counting dd { margin: 0; }
+
+.match-player-link {
+  color: var(--accent);
+  text-underline-offset: 0.18em;
+}
+
 .game-note {
   color: var(--text-muted);
   overflow-wrap: anywhere;

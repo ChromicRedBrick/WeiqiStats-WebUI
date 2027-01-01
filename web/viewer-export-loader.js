@@ -12,6 +12,7 @@
         const scripts = [];
         if (!window.GoViewerExportStyle) scripts.push('viewer-export-style.js');
         if (!window.GoViewerExportWatermark) scripts.push('viewer-export-watermark.js');
+        if (!window.GoViewerExportFrames) scripts.push('viewer-export-frames.js');
         await window.GoViewerUI.loadScripts([...scripts, 'viewer-export.js']);
         if (!window.GoViewerOpenExport) throw new Error('export');
       } catch {

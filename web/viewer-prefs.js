@@ -112,6 +112,7 @@
       board: 'wood',
       resultColor: false,
       playerRecordMode: 'compare',
+      cwaRatingLabels: false,
       currentRank: {enabled: true, profiles: true, events: true, games: false},
       spoiler: 'visible',
       exportLight: false,
@@ -176,6 +177,7 @@
     if (VALID_BOARDS.includes(src.board)) base.board = src.board;
     if (src.resultColor !== undefined) base.resultColor = Boolean(src.resultColor);
     if (['compare', 'all', 'formal'].includes(src.playerRecordMode)) base.playerRecordMode = src.playerRecordMode;
+    base.cwaRatingLabels = src.cwaRatingLabels === true;
     for (const key of Object.keys(base.currentRank)) {
       if (typeof src.currentRank?.[key] === 'boolean') base.currentRank[key] = src.currentRank[key];
     }
@@ -401,6 +403,7 @@
       root.dataset.mast = prefs.mast;
       root.dataset.board = prefs.board;
       root.dataset.resultColor = prefs.resultColor ? 'on' : 'off';
+      root.toggleAttribute('data-cwa-rating-labels', prefs.cwaRatingLabels);
       for (const scope of ['profiles', 'events', 'games']) {
         root.toggleAttribute('data-rank-' + scope, prefs.currentRank.enabled && prefs.currentRank[scope]);
       }
@@ -496,6 +499,11 @@
       btn.setAttribute('aria-pressed', String(active));
     });
 
+    target.querySelectorAll('[data-cwa-labels]').forEach(btn => {
+      const active = (btn.dataset.cwaLabels === 'on') === current.cwaRatingLabels;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
     const pct = Math.round(current.fontScale * 100);
     target.querySelectorAll('[data-font-scale-range]').forEach(input => {
       input.value = String(pct);
@@ -614,8 +622,18 @@
             <button class="view-toggle-btn" type="button" data-player-record-mode="all">仅全部</button>
             <button class="view-toggle-btn" type="button" data-player-record-mode="formal">仅正式</button>
           </div>
+        </div>
+        <div class="ui-settings-row">
+          <span class="ui-settings-label">中国等级分标签</span>
+          <div class="view-toggle-group ui-settings-group" role="group" aria-label="中国等级分标签">
+            <button class="view-toggle-btn" type="button" data-cwa-labels="off">隐藏</button>
+            <button class="view-toggle-btn" type="button" data-cwa-labels="on">显示</button>
+          </div>
         </div>`);
     }
+    target.querySelectorAll('[data-cwa-labels]').forEach(btn => {
+      btn.onclick = () => update({cwaRatingLabels: btn.dataset.cwaLabels === 'on'}, {controlsRoot: target});
+    });
     target.querySelectorAll('[data-player-record-mode]').forEach(btn => {
       btn.onclick = () => update({playerRecordMode: btn.dataset.playerRecordMode}, {controlsRoot: target});
     });

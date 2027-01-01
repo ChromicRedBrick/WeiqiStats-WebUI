@@ -223,17 +223,32 @@
   });
   exportScale?.addEventListener('change', () => {
     updateScaleHint();
-    try { localStorage.setItem(SCALE_KEY, exportScale.value); } catch (_) {}
+    const key = frameSelect.value;
+    perFrameScale[key] = exportScale.value;
+    try { localStorage.setItem(key === 'original' ? SCALE_KEY : SCALE_KEY+'_'+key, exportScale.value); } catch (_) {}
   });
+  function showOption(input, hint, visible) {
+    if (input) input.closest('label').hidden = !visible;
+    if (hint) hint.hidden = !visible;
+  }
+  function seriesDatesEnabled() {
+    return Boolean(showSeriesDates?.checked && !showSeriesDates.closest('label').hidden);
+  }
   function updateHeaderStyle() {
     const isWeb = headerStyle.value === 'web';
     document.getElementById('exportHeaderStyleHint').textContent = isWeb
       ? '保留网页标题、赛事分类与资料标签。'
       : '包含赛事名称、冠亚军、比分与比赛资料。';
     if (omitNote) omitNote.disabled = busy || !isWeb;
+    showOption(omitNote, omitNoteHint, isWeb);
     if (omitNoteHint) omitNoteHint.textContent = isWeb
       ? '隐藏标题与赛事标签下方的说明文字。'
       : '仅适用于网页版标题。';
+    if (document.getElementById('exportFrame').value !== 'original') {
+      document.getElementById('exportHeaderStyleHint').textContent = isWeb
+        ? '将赛期、规则和说明另排一页。' : '显示赛事名称、轮次和赛况。';
+      if (omitNoteHint) omitNoteHint.textContent = '仅适用于赛事资料页。';
+    }
   }
   headerStyle.addEventListener('change', () => {
     updateHeaderStyle();
@@ -296,6 +311,14 @@
   function syncScopeOptions(kinds = exportUiKinds()) {
     if (nongshimDetailField) nongshimDetailField.hidden = !kinds.isNongshimLanes;
     syncTeamGridOptions(kinds.teamTieCount);
+    const canvas = document.getElementById('canvas');
+    const team = canvas.querySelector('.team-results');
+    showOption(showAffiliationNotes, null, window.GoViewerFlags?.getBasis?.() !== 'hidden' &&
+      canvas.querySelector('[data-player-id]') && canvas.querySelector('[data-match-id], [data-final-game-id]'));
+    showOption(showSeriesDates, showSeriesDatesHint, !team &&
+      Boolean(canvas.querySelector('.series-outcome-date, .series-game-date')));
+    showOption(showRoundNumber, showRoundNumberHint, !team || team.querySelector('[data-object-table="rounds"][data-object-id]'));
+    showOption(showMatchNumber, showMatchNumberHint, !team || team.querySelector('[data-match-id]'));
     if (!scopeField || !scopeSelect) return;
     scopeField.hidden = !((kinds.isGroupDouble || kinds.isLeague) && kinds.hasKnockout);
     const optAll = scopeSelect.querySelector('option[value="all"]');
@@ -785,7 +808,7 @@
     const scrollLeft = scroller.scrollLeft, scrollTop = scroller.scrollTop;
     const hideRoundNumber = !showRoundNumber?.checked;
     const hideMatchNumber = !showMatchNumber?.checked;
-    const displaySeriesDates = Boolean(showSeriesDates?.checked);
+    const displaySeriesDates = seriesDatesEnabled();
     const hideNongshimDetail = Boolean(canvas.querySelector('.nongshim-bracket[data-nongshim-layout="lanes"]'))
       && Boolean(showNongshimDetail && !showNongshimDetail.checked);
     const forceLight = Boolean(window.GoViewerPrefs?.get?.()?.exportLight);
@@ -1017,16 +1040,20 @@
       window.prepareBracketExport();
     }
   }
+  function pngSize(snap) {
+    const requested = Math.max(1, Math.min(3, Number(exportScale?.value) || 2));
+    const maxPixels = requested >= 3 ? 40000000 : 24000000;
+    const scale = Math.min(requested, 16384 / Math.max(snap.width, snap.height), Math.sqrt(maxPixels / (snap.width * snap.height)));
+    return {scale, width:Math.ceil(snap.width * scale), height:Math.ceil(snap.height * scale)};
+  }
   async function rasterize(snap) {
     const fontCss = await embeddedFontCss(snap.fontFamilies || []);
     const svgForRaster = fontCss ? snap.svg.replace('</title>', `</title><defs><style>${fontCss}</style></defs>`) : snap.svg;
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgForRaster);
     await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('图片生成失败，请改用 SVG 导出。')); });
-    const requested = Math.max(1, Math.min(3, Number(exportScale?.value) || 2));
-    const maxPixels = requested >= 3 ? 40000000 : 24000000;
-    const scale = Math.min(requested, 16384 / Math.max(snap.width, snap.height), Math.sqrt(maxPixels / (snap.width * snap.height)));
-    const canvas = document.createElement('canvas'); canvas.width = Math.ceil(snap.width * scale); canvas.height = Math.ceil(snap.height * scale);
+    const {scale,width,height} = pngSize(snap);
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('浏览器无法生成 PNG，请使用 SVG 导出。');
     ctx.scale(scale, scale); ctx.drawImage(image, 0, 0);
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG 生成失败，请使用 SVG 导出。')), 'image/png'));
@@ -1063,71 +1090,256 @@
     }
     return exportFlagsTask;
   }
-  async function exportImage(type) {
-    if (document.body.dataset.spoiler === 'hidden' || busy) return; busy = true; pngButton.disabled = svgButton.disabled = headerStyle.disabled = true;
-    if (omitNote) omitNote.disabled = true;
-    if (showAffiliationNotes) showAffiliationNotes.disabled = true;
-    if (showRoundNumber) showRoundNumber.disabled = true;
-    if (showMatchNumber) showMatchNumber.disabled = true;
-    if (showSeriesDates) showSeriesDates.disabled = true;
-    if (showNongshimDetail) showNongshimDetail.disabled = true;
-    if (teamGridSelect) teamGridSelect.disabled = true;
-    if (exportOrientation) exportOrientation.disabled = true;
-    if (exportScale) exportScale.disabled = true;
-    if (scopeSelect) scopeSelect.disabled = true;
-    status.textContent = '正在生成完整对阵图…';
+  const frames = window.GoViewerExportFrames;
+  const field = id => document.getElementById('export'+id);
+  const frameSelect = field('Frame'), preview = field('Preview'), viewport = field('Viewport');
+  const allPages = field('All'), zoom = field('Zoom');
+  const frameKey = 'go_bracket_export_frame_v1';
+  let revision = 0, pageIndex = 0, previewTimer, previewUrl, sheetTask, rendering = Promise.resolve();
+  let currentPages = [], cachedImage, preferred = 'original';
+  const perFrameScale = {original:exportScale.value};
+  try {
+    preferred = localStorage.getItem(frameKey) || 'original';
+    const savedRanks = localStorage.getItem(frameKey+'_ranks');
+    field('FrameRanks').checked = savedRanks === null
+      ? document.documentElement.hasAttribute('data-rank-events') : savedRanks === '1';
+    for (const key of Object.keys(frames.formats)) {
+      const val = localStorage.getItem(SCALE_KEY+'_'+key);
+      if (['1','2','3'].includes(val)) perFrameScale[key] = val;
+    }
+  } catch (_) {}
+  const canShow = () => dialog.open && document.body.dataset.spoiler !== 'hidden';
+  const selectedFrame = () => frames.formats[frameSelect.value];
+  function updateFrameHint() {
+    const mobile = ['portrait','landscape'].includes(frameSelect.value);
+    field('PaginateField').hidden = !mobile;
+    const suggested = window.matchMedia('(max-width: 600px) and (orientation: portrait)').matches
+      ? '手机竖屏' : window.matchMedia('(max-height: 520px) and (orientation: landscape)').matches ? '手机横屏' : '电脑宽屏';
+    field('FrameHint').textContent = !selectedFrame() ? '保留原有布局。当前屏幕推荐「'+suggested+'」。'
+      : mobile && !field('Paginate').checked ? '整张签表从左到右，保留完整晋级连线。'
+      : '从左到右晋级，按签表大小自动分图。';
+  }
+  function configureFrame() {
+    const profile = selectedFrame();
+    field('FrameDetails').hidden = !profile;
+    updateFrameHint();
+    orientationField.hidden = Boolean(profile) || Boolean(document.querySelector('#canvas .team-results'))
+      || document.getElementById('orientationToggleGroup')?.hidden !== false;
+    const oldScale = perFrameScale[frameSelect.value];
+    exportScale.value = oldScale || String(profile?.scale || 2);
+    updateScaleHint();
+    const webOption = headerStyle.querySelector('option[value="web"]');
+    webOption.textContent = profile ? '附赛事资料页' : '网页版标题';
+    updateHeaderStyle();
+  }
+  function resetImage() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    preview.hidden = true;
+    preview.removeAttribute('src');
+    delete preview.dataset.frame;
+    field('Dimensions').textContent = '';
+    field('PreviewState').hidden = false;
+    field('PreviewState').textContent = '正在生成预览…';
+    zoom.disabled = true;
+    cachedImage = null;
+  }
+  function resetZoom() {
+    viewport.classList.remove('is-zoomed');
+    zoom.setAttribute('aria-pressed','false');
+    zoom.textContent = '查看原大';
+    viewport.scrollTo(0,0);
+  }
+  function invalidate() {
+    ++revision;
+    clearTimeout(previewTimer);
+    resetImage();
+    resetZoom();
+    sheetTask = null;
+    currentPages = [];
+    pageIndex = 0;
+    field('AllField').hidden = field('Pages').hidden = true;
+    field('Page').textContent = '';
+  }
+  async function sheets() {
+    const id = revision;
+    if (!sheetTask) {
+      // Original exports briefly switch the live layout. Serialize those
+      // captures even when a user changes settings or closes the dialog.
+      sheetTask = rendering.then(async () => {
+        if (!canShow() || id !== revision) return [];
+        const numbered = showRoundNumber?.checked || showMatchNumber?.checked;
+        await Promise.all([document.fonts.ready,loadExportFlags(),numbered ? window.GoNumbering?.ensureLoaded() : null]);
+        if (!canShow() || id !== revision) return [];
+        if (numbered) window.GoNumbering?.decorate(document);
+        if (!selectedFrame()) return [await snapshot()];
+        const context = window.getBracketExportContext();
+        const canvas = document.getElementById('canvas');
+        await window.GoViewerFlags?.loadHistories?.();
+        if (useFlagImages) await embedVisibleFlags();
+        const notes = showAffiliationNotes?.checked ? await affiliationNotes(context.data,canvas) : [];
+        if (!canShow() || id !== revision) return [];
+        const light = window.GoViewerPrefs?.get?.()?.exportLight;
+        if (light) document.body.classList.add('export-force-light');
+        try {
+          return frames.render(context,frameSelect.value,{
+            paginate:field('Paginate').checked,
+            notes, web:headerStyle.value === 'web',omitNote:omitNote?.checked,
+            ranks:field('FrameRanks').checked, gameDates:field('FrameDates').checked,
+            roundNumber:showRoundNumber?.checked, matchNumber:showMatchNumber?.checked,
+            seriesDates:seriesDatesEnabled()
+          });
+        } finally {
+          if (light) document.body.classList.remove('export-force-light');
+        }
+      });
+      rendering = sheetTask.catch(()=>{});
+    }
+    const pages = await sheetTask;
+    if (!canShow() || id !== revision) return [];
+    currentPages = pages;
+    return pages;
+  }
+  function pngFor(snap) {
+    if (cachedImage?.snap !== snap) cachedImage = {snap,blob:rasterize(snap)};
+    return cachedImage.blob;
+  }
+  async function showPreview() {
+    const id = revision, index = pageIndex;
+    const valid = () => canShow() && id === revision && index === pageIndex;
     try {
-      await Promise.all([
-        loadExportFlags(),
-        (showRoundNumber?.checked || showMatchNumber?.checked)
-          ? window.GoNumbering?.ensureLoaded() : null,
-      ]);
-      if (showRoundNumber?.checked || showMatchNumber?.checked) window.GoNumbering?.decorate(document);
-      const snap = await snapshot();
-      let blob;
-      if (type === 'png') blob = await rasterize(snap);
-      else {
-        const titleCss = await embeddedFontCss([snap.fontFamilies?.[1]]);
-        const svg = titleCss ? snap.svg.replace('</title>', `</title><defs><style>${titleCss}</style></defs>`) : snap.svg;
-        blob = new Blob([svg], {type:'image/svg+xml;charset=utf-8'});
+      const pages = await sheets();
+      if (!valid() || !pages.length) return;
+      const snap = pages[index], {width,height} = pngSize(snap);
+      field('Dimensions').textContent = `PNG  ${width} × ${height}`;
+      field('AllField').hidden = field('Pages').hidden = pages.length < 2;
+      field('Page').textContent = snap.label || '';
+      field('Prev').disabled = !index;
+      field('Next').disabled = index === pages.length-1;
+      const blob = await pngFor(snap);
+      if (!valid()) return;
+      previewUrl = URL.createObjectURL(blob);
+      preview.src = previewUrl;
+      await preview.decode();
+      if (!valid()) return;
+      preview.dataset.frame = frameSelect.value;
+      preview.hidden = false;
+      field('PreviewState').hidden = true;
+      zoom.disabled = false;
+    } catch (error) {
+      if (!valid()) return;
+      field('PreviewState').textContent = publicMode ? '预览失败，请重试。' : error.message;
+      sheetTask = cachedImage = null;
+    }
+  }
+  function schedule() {
+    invalidate();
+    if (canShow()) previewTimer = setTimeout(showPreview,180);
+  }
+  function changePage(delta) {
+    if (busy || !currentPages[pageIndex+delta]) return;
+    pageIndex += delta;
+    resetZoom();
+    resetImage();
+    showPreview();
+  }
+  field('Prev').onclick = () => changePage(-1);
+  field('Next').onclick = () => changePage(1);
+  zoom.onclick = () => {
+    if (viewport.classList.contains('is-zoomed')) return resetZoom();
+    viewport.classList.add('is-zoomed');
+    zoom.setAttribute('aria-pressed','true');
+    zoom.textContent = '适合屏幕';
+  };
+  frameSelect.addEventListener('change',()=>{
+    preferred = frameSelect.value;
+    try { localStorage.setItem(frameKey,preferred); } catch (_) {}
+    configureFrame();
+  });
+  dialog.addEventListener('change',e=>{
+    if (e.target === allPages) return;
+    if (e.target === field('Paginate')) updateFrameHint();
+    if (e.target === field('FrameRanks')) {
+      try { localStorage.setItem(frameKey+'_ranks',e.target.checked?'1':'0'); } catch (_) {}
+    }
+    status.textContent = dialog.dataset.roundLabel || '';
+    schedule();
+  });
+  dialog.addEventListener('close',invalidate);
+  new MutationObserver(()=>{
+    if (dialog.open && !canShow()) dialog.close();
+  }).observe(document.body,{attributes:true,attributeFilter:['data-spoiler']});
+  async function exportImage(type) {
+    if (!canShow() || busy) return;
+    busy = true;
+    const controls = [...dialog.querySelectorAll('select,input,#btnExportPng,#btnExportSvg')].filter(el=>!el.disabled);
+    controls.forEach(el=>{ el.disabled=true; });
+    const id = revision;
+    status.textContent = '正在生成' + dialog.dataset.viewName + '…';
+    try {
+      const pages = await sheets();
+      if (!pages.length || !canShow()) return;
+      const files = [], selected = allPages.checked ? pages : [pages[pageIndex]];
+      for (const snap of selected) {
+        if (id !== revision || !canShow()) return;
+        if (selected.length > 1) status.textContent = `正在生成 ${files.length+1} / ${selected.length}`;
+        let blob;
+        if (type === 'png') blob = snap === pages[pageIndex] ? await pngFor(snap) : await rasterize(snap);
+        else {
+          const titleCss = await embeddedFontCss([snap.fontFamilies?.[1]]);
+          const svg = titleCss ? snap.svg.replace('</title>', `</title><defs><style>${titleCss}</style></defs>`) : snap.svg;
+          blob = new Blob([svg], {type:'image/svg+xml;charset=utf-8'});
+        }
+        files.push({blob,name:snap.filename+'.'+type});
       }
-      if (document.body.dataset.spoiler === 'hidden') return;
-      download(blob, snap.filename + '.' + type);
-      status.textContent = `已生成 ${type.toUpperCase()}，请在浏览器下载列表查看。`;
-    } catch (error) { status.textContent = window.GoStatsDataClient?.isPublic ? '导出失败，请稍后重试。' : error.message; }
-    finally {
-      busy = false; pngButton.disabled = svgButton.disabled = headerStyle.disabled = false;
-      if (showAffiliationNotes) showAffiliationNotes.disabled = false;
-      if (showRoundNumber) showRoundNumber.disabled = false;
-      if (showMatchNumber) showMatchNumber.disabled = false;
-      if (showSeriesDates) showSeriesDates.disabled = false;
-      if (showNongshimDetail) showNongshimDetail.disabled = false;
-      if (teamGridSelect) teamGridSelect.disabled = false;
-      if (exportOrientation) exportOrientation.disabled = false;
-      if (exportScale) exportScale.disabled = false;
-      if (scopeSelect) scopeSelect.disabled = false;
+      const zip = files.length > 1;
+      const data = zip ? await frames.archive(files) : files[0].blob;
+      if (id !== revision || !canShow()) return;
+      download(data,zip ? pages[0].filename.replace(/_\d+$/,'')+'_'+type+'.zip' : files[0].name);
+      status.textContent = zip ? `已打包 ${files.length} 张 ${type.toUpperCase()}。` : `已生成 ${type.toUpperCase()}。`;
+    } catch (error) {
+      sheetTask = cachedImage = null;
+      status.textContent = publicMode ? '导出失败，请稍后重试。' : error.message;
+    } finally {
+      busy = false;
+      controls.forEach(el=>{ el.disabled=false; });
       updateHeaderStyle();
     }
   }
   window.GoViewerOpenExport = () => {
     const exportBtn = document.getElementById('btnExportBracket');
     const canvas = document.getElementById('canvas');
-    if (exportBtn?.hidden || (canvas?.dataset.mainList === 'true' && !canvas.querySelector('.round-col, .draw-board'))) return;
+    if (document.body.dataset.spoiler === 'hidden' || exportBtn?.hidden ||
+      (canvas?.dataset.mainList === 'true' && !canvas.querySelector('.round-col, .draw-board'))) return;
     window.GoViewerTable?.hide();
     const kinds = exportUiKinds();
+    const viewName = exportBtn.dataset.viewName || '对阵图';
+    dialog.dataset.viewName = viewName;
+    field('DialogTitle').textContent = '导出' + viewName;
+    preview.alt = viewName + '预览';
+    const team = canvas.querySelector('.team-results');
+    const round = team?.querySelector('.team-standing h3, .team-round .team-view-title')?.textContent.trim();
+    dialog.dataset.roundLabel = round || '';
+    const caption = [viewName, round].filter(Boolean).join(' · ');
+    preview.closest('.bracket-preview').setAttribute('aria-label', caption + '预览');
     syncScopeOptions(kinds);
-    const orientGroup = document.getElementById('orientationToggleGroup');
-    if (orientationField) orientationField.hidden = !orientGroup || orientGroup.hidden;
+    const tree = window.getBracketExportContext()?.exportTree;
+    const available = tree?.rounds.some(r => r.matches.length) && !kinds.isGroupDouble && !kinds.isLeague &&
+      !canvas.querySelector('.team-results,.nongshim-bracket,.prelim-overview,.ryusei-ladder-groups');
+    field('FrameField').hidden = field('FrameHint').hidden = !available;
+    frameSelect.value = available && Object.hasOwn(frames.formats,preferred) ? preferred : 'original';
+    field('FrameDates').checked = canvas.classList.contains('show-game-dates');
+    field('Paginate').checked = false;
+    allPages.checked = true;
+    configureFrame();
     status.textContent = kinds.isLeague
       ? (kinds.hasKnockout ? '导出全部循环圈分组与淘汰赛。' : '导出全部循环圈分组。')
       : kinds.isGroupDouble
       ? (kinds.hasKnockout ? '导出小组双败与淘汰赛。' : '导出小组双败阶段。')
-      : document.querySelector('#canvas .nongshim-bracket')
-      ? '导出当前农心杯对阵图。'
-      : document.querySelector('#canvas .team-results')
-      ? '导出当前团体赛视图。'
-      : '导出当前对阵图。';
+      : dialog.dataset.roundLabel;
     dialog.showModal();
+    dialog.querySelector('.export-options').scrollTop = 0;
+    schedule();
   };
   pngButton.onclick = () => exportImage('png'); svgButton.onclick = () => exportImage('svg');
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });

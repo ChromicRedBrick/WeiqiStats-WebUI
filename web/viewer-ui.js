@@ -473,7 +473,9 @@
         const tone = outcomes[i] ? ' is-' + outcomes[i] : '';
         const flag = root.GoViewerFlags?.html(player, match, {hydratedList: true}) || '';
         const name = flag + `<span>${model.escape(player.name_zh || player.id)}${model.matchRankHtml(match, player, 'games')}</span>`;
-        content = links
+        content = player.event_only
+          ? `<span class="table-player${tone}">${name}</span>`
+          : links
           ? `<a class="annual-player-link${tone}" href="player.html?id=${encodeURIComponent(player.id)}">${name}</a>`
           : `<button type="button" class="table-player${tone}" data-table-player="${model.escape(player.id)}">${name}</button>`;
       }

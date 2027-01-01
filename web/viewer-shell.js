@@ -291,12 +291,14 @@
       <span><kbd>Enter</kbd> 执行</span>
       <span><kbd>Esc</kbd> 关闭</span>
       <span class="command-count" id="commandCount" role="status" aria-live="polite"></span>
+      <button type="button" class="btn btn-small" id="commandRetry" hidden>重试</button>
     </div>
   </dialog>`);
     const dialog = document.getElementById('commandDialog');
     const input = document.getElementById('commandInput');
     const list = document.getElementById('commandList');
     const count = document.getElementById('commandCount');
+    const retryButton = document.getElementById('commandRetry');
     const trigger = document.getElementById('btnCommand');
     if (!dialog || !input || !list || !trigger) return;
     let items = [], active = -1, lastFocus = null, explicitSelection = false, enterQuery = null, composing = false;
@@ -722,6 +724,7 @@
               contextTask ||= loadContext();
               const [matches, catalog] = await contextTask;
               if (token !== remoteToken) return;
+              remoteSearchFailed ||= matches.status === 'rejected' || catalog.status === 'rejected';
               remoteMatches = matches.value?.items || [];
               const cat = catalog.value || {};
               const eds = Array.isArray(cat.editions) && cat.editions.length ? cat.editions : [];
@@ -816,8 +819,18 @@
       const emptyHint = window.GoStatsDataClient?.isPublic
         ? '试试棋手姓名、赛事简称、年份，或输入“试下”“设置”。'
         : '试试姓名、赛事简称、年份，或输入“试下”“待核”“设置”。';
-      list.innerHTML = markup || `<div class="command-empty"><strong>没有匹配的结果</strong><p>${emptyHint}</p></div>`;
-      if (count) count.textContent = remoteQuery === searchQuery(query) && remoteSearchFailed ? '部分搜索失败，按 Enter 重试' : `${items.length} 项`;
+      const pending = Boolean(pendingRemoteSearch || remoteContextPending);
+      const failed = !pending && !!remoteQuery && remoteQuery === searchQuery(query) && remoteSearchFailed;
+      list.setAttribute('aria-busy', String(pending));
+      list.innerHTML = markup || (pending || failed
+        ? `<div class="command-empty"><strong>${pending ? '正在搜索…' : '搜索未完成'}</strong></div>`
+        : `<div class="command-empty"><strong>没有匹配的结果</strong><p>${emptyHint}</p></div>`);
+      retryButton.hidden = !failed;
+      if (count) {
+        count.classList.toggle('sr-only', pending && !items.length);
+        count.textContent = failed ? '部分搜索失败，按 Enter 重试'
+          : pending ? '正在搜索…' : `${items.length} 项`;
+      }
       const selectedIndex = selected ? items.findIndex(item => {
         if (item.kind !== selected.kind) return false;
         if (item.kind === 'head-to-head') return item.playerAId === selected.playerAId && item.playerBId === selected.playerBId;
@@ -914,6 +927,18 @@
       try { item.run(); } catch (error) { console.error('命令执行失败', error); }
     }
 
+    function retrySearch(enter) {
+      remoteQuery = '';
+      remoteSearchFailed = false;
+      enterQuery = enter;
+      render(input.value);
+      startPendingSearch();
+    }
+    retryButton.addEventListener('click', () => {
+      input.focus();
+      retrySearch(null);
+    });
+
     function submit(retry = true) {
       const q = searchQuery(input.value);
       if (explicitSelection || !q) {
@@ -922,7 +947,6 @@
       }
       if (window.GoStatsDataClient && remoteQuery !== q) {
         enterQuery = q;
-        if (count) count.textContent = '正在搜索…';
         startPendingSearch();
         return;
       }
@@ -933,17 +957,10 @@
       else if (exact.length === 1 && (!window.GoStatsDataClient || remotePlayersConfirmed)) execute(exact[0]);
       else if (remoteContextPending) {
         enterQuery = q;
-        if (count) count.textContent = '正在搜索…';
       } else if (choices.length === 1 && choices[0].kind === 'command') execute(choices[0]);
       else if (remoteSearchFailed) {
-        if (retry) {
-          remoteQuery = '';
-          remoteSearchFailed = false;
-          render(input.value);
-          enterQuery = q;
-          if (count) count.textContent = '正在搜索…';
-          startPendingSearch();
-        } else if (count) count.textContent = '部分搜索失败，按 Enter 重试';
+        if (retry) retrySearch(q);
+        else if (count) count.textContent = '部分搜索失败，按 Enter 重试';
       } else if (count && choices.length) count.textContent = '请先选择一项';
     }
     const refresh = () => {
@@ -1276,7 +1293,12 @@
     let frame = 0;
     const scheduleSync = () => {
       if (frame || !button.isConnected) return;
-      frame = requestAnimationFrame(() => {frame = 0; sync();});
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        // 导出截图临时隐藏了展开控件，等屏幕布局恢复后再判断可见性。
+        if (document.body.classList.contains('export-capture')) return scheduleSync();
+        sync();
+      });
     };
     const observer = new MutationObserver(scheduleSync);
     observer.observe(content, {
@@ -1350,7 +1372,7 @@
     ['#h2hBody', '逐局与番棋记录', '包含逐局名单、筛选、交锋比分和番棋局数。'],
     ['#compareBody', '棋手对比结果', '排名、图表和汇总数值可能透露胜负。'],
     ['#ratingsContent', '等级分排行', '排名、分数和走势可能透露近期赛果。'],
-    ['#matchDialogBody', '对局资料', '包括胜者、比分、手数和文字附注。'],
+    ['#matchDialogBody', '对局资料', '包括胜者、比分、实数和判定。'],
     ['.player-opponents-page main', '交锋记录', '对手名单、排序和交手次数可能透露胜负。'],
     ['.sgf-info', '棋谱解说与变化', '解说、后续变化和资料可能直接透露结果。'],
   ];
@@ -1365,7 +1387,9 @@
   function resetSpoilerSection(target) {
     const gate = spoilerGates.get(target);
     if (!gate) return;
+    const unlocked = target.hasAttribute('data-spoiler-unlocked');
     target.removeAttribute('data-spoiler-unlocked');
+    if (unlocked && target.id === 'matchDialogBody') target.dispatchEvent(new Event('go:match-spoiler-toggle'));
     gate.button.setAttribute('aria-expanded', 'false');
     gate.button.textContent = '显示' + gate.label;
   }
@@ -1406,6 +1430,7 @@
         button.textContent = (open ? '隐藏' : '显示') + label;
         // Bracket connectors and responsive charts need their visible dimensions.
         if (open && target.id === 'viewport') target.dispatchEvent(new Event('go:bracket-revealed'));
+        if (target.id === 'matchDialogBody') target.dispatchEvent(new Event('go:match-spoiler-toggle'));
         if (open) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
         if (selector === '.sgf-info') {
           target.dispatchEvent(new CustomEvent('go:sgf-spoiler-toggle', {bubbles: true, detail: {unlocked: open}}));

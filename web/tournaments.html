@@ -339,8 +339,10 @@
       <div class="bracket-viewport" id="viewport">
         <div class="highlight-status-anchor" aria-live="polite">
           <div class="highlight-status-bar" id="highlightStatusBar" role="status" hidden>
-            <span class="highlight-status-label" id="highlightStatusText"></span>
-            <button class="btn btn-small" id="btnTrackProfile" type="button">棋手资料</button>
+            <a class="highlight-profile-link" id="btnTrackProfile">
+              <span class="highlight-status-label" id="highlightStatusText"></span>
+              <span class="btn btn-small">棋手资料</span>
+            </a>
             <button class="btn btn-small highlight-status-clear" id="btnHighlightStatusClear" type="button">清除高亮 <svg data-icon="x" class="chip-close-icon" aria-hidden="true"></svg></button>
           </div>
         </div>
@@ -427,16 +429,7 @@
     </main>
   </div>
 
-  <!-- Player Profile Drawer -->
-  <dialog class="drawer" id="playerDrawer" aria-labelledby="drawerPlayerName" aria-modal="true" role="dialog">
-    <div class="drawer-header">
-      <div class="drawer-title" id="drawerPlayerName">棋手名录</div>
-      <button class="close-btn" id="closeDrawerBtn" type="button" aria-label="关闭棋手资料">&times;</button>
-    </div>
-    <div class="drawer-body" id="drawerBody">
-      <!-- Player content -->
-    </div>
-  </dialog>
+
 
   <!-- App Core JavaScript Logic -->
   <dialog id="matchDialog" class="match-dialog" aria-labelledby="matchDialogTitle">
@@ -459,6 +452,22 @@
   <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportDialogTitle">
     <div class="modal-header"><h3 id="exportDialogTitle">导出对阵图</h3><button class="close-btn" type="button" id="closeExportDialog" aria-label="关闭导出"><svg data-icon="x" aria-hidden="true"></svg></button></div>
     <div class="modal-body">
+      <div class="export-options">
+      <label class="export-setting" id="exportFrameField" for="exportFrame">
+        <span>画幅</span>
+        <select id="exportFrame">
+          <option value="original">原图</option>
+          <option value="portrait">手机竖屏 · 9∶16</option>
+          <option value="landscape">手机横屏 · 19.5∶9</option>
+          <option value="desktop">电脑宽屏 · 16∶9</option>
+        </select>
+      </label>
+      <p class="export-setting-hint" id="exportFrameHint"></p>
+      <div id="exportFrameDetails" hidden>
+        <label class="export-check" id="exportPaginateField" hidden><input type="checkbox" id="exportPaginate">分图放大</label>
+        <label class="export-check"><input type="checkbox" id="exportFrameRanks">显示段位</label>
+        <label class="export-check"><input type="checkbox" id="exportFrameDates">显示单局日期</label>
+      </div>
       <div id="exportScopeField" hidden>
         <label class="export-setting" for="exportScope">
           <span>导出范围</span>
@@ -487,7 +496,7 @@
       </div>
       <div id="exportOrientationField">
         <label class="export-setting" for="exportOrientation">
-          <span>导出排布方向</span>
+          <span>晋级方向</span>
           <select id="exportOrientation" aria-describedby="exportOrientationHint">
             <option value="current">跟随当前视图</option>
             <option value="horizontal">横版（自左向右）</option>
@@ -529,8 +538,27 @@
         <span>显示番棋每局日期</span>
       </label>
       <p class="export-setting-hint" id="exportShowSeriesDatesHint">导出结果不显示番棋逐局日期。</p>
+      </div>
+      <section class="bracket-preview" aria-label="导出预览">
+        <div class="bracket-preview-bar">
+          <span id="exportDimensions" aria-live="polite"></span>
+          <button class="btn btn-sm" type="button" id="exportZoom" aria-pressed="false">查看原大</button>
+        </div>
+        <div id="exportViewport">
+          <img id="exportPreview" alt="对阵图预览" hidden>
+          <span id="exportPreviewState" role="status">正在生成预览…</span>
+        </div>
+        <div id="exportPages" hidden>
+          <button class="btn btn-sm" type="button" id="exportPrev">上一张</button>
+          <span id="exportPage" aria-live="polite"></span>
+          <button class="btn btn-sm" type="button" id="exportNext">下一张</button>
+        </div>
+      </section>
+    </div>
+    <div class="export-footer">
       <p id="exportStatus" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
+        <label class="export-check" id="exportAllField" hidden><input type="checkbox" id="exportAll" checked>全部打包</label>
         <button class="btn btn-gold" id="btnExportPng" type="button">下载 PNG</button>
         <button class="btn" id="btnExportSvg" type="button">下载 SVG</button>
       </div>
@@ -544,7 +572,7 @@
   <script src="viewer-model.js"></script>
   <script src="viewer-flags.js"></script>
   <script src="viewer-layout.js"></script>
-  <script src="viewer-drawer.js"></script>
+
 
   <script src="viewer-catalog.js"></script>
 
