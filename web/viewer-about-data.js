@@ -56,7 +56,7 @@
           timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
           hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
         }).format(date);
-        appendFact(publicMode ? '数据更新' : '资料更新时间', value + '（UTC+8）');
+        appendFact(publicMode ? '版本生成时间' : '资料生成时间', value + '（UTC+8）');
       }
       facts.hidden = false;
       status.textContent = '';

@@ -406,7 +406,7 @@
     const walkover = isWalkover(m);
     return won ? (walkover ? '不战胜' : '对手弃权胜') : (walkover ? '不战负' : '弃权负');
   };
-  const STATUS_LABELS = {scheduled:'待赛', decided:'有胜负', no_result:'无胜负', pending:'赛果待补'};
+  const STATUS_LABELS = {scheduled:'未开赛', decided:'有胜负', no_result:'无胜负', pending:'赛果待补'};
   const pendingLabel = () => isPublicMode() ? '待定' : '赛果待补';
   const matchStatus = m => isNoResult(m) ? 'no_result'
     : isDraw(m) || isForfeit(m) || m.winner?.id || m.winner_id || m.match_status === 'decided' ? 'decided'
@@ -416,7 +416,7 @@
     const status = matchStatus(m);
     if (isDraw(m)) return drawLabel(m);
     if (status === 'pending') return pendingLabel();
-    return {scheduled: '待赛', decided: '有胜负', no_result: '无胜负'}[status];
+    return STATUS_LABELS[status];
   };
   // Old snapshots may contain a winner even when the game is disputed.
   // Do not use the series winner as a substitute for a single game's evidence.
@@ -542,7 +542,7 @@
     if (isDraw(m)) return drawLabel(m);
     switch (matchStatus(m)) {
       case 'no_result': return '无胜负';
-      case 'scheduled': return '待赛';
+      case 'scheduled': return '未开赛';
       case 'pending': return pendingLabel();
     }
     const detail = m.result_detail;
@@ -781,7 +781,7 @@
       };
     });
   }
-  // 番棋已决出胜者时，尚未进行且不改写已定赛果的赛程占位局（scheduled）不再显示为待赛/省略号。
+  // 番棋已决出胜者时，尚未进行且不改写已定赛果的赛程占位局（scheduled）不再显示为未开赛/省略号。
   function effectiveSeriesGames(games, winner) {
     const list = games || [];
     if (!winner?.id || !list.some(g => matchStatus(g) !== 'scheduled')) return list;
@@ -828,7 +828,7 @@
       const won = samePlayer(g.winner, first);
       const disputed = conflictingWin(g);
       const known = participants(g).some(p => samePlayer(p, first)) && participants(g).some(p => samePlayer(p, g.winner));
-      const label = disputed ? '赛果待核' : isDraw(g) || status === 'no_result' ? matchResult(g) : status === 'scheduled' ? '待赛'
+      const label = disputed ? '赛果待核' : isDraw(g) || status === 'no_result' ? matchResult(g) : status === 'scheduled' ? '未开赛'
         : status === 'decided' && known ? (won ? '胜' : '负') : pendingLabel();
       const symbol = disputed ? '?' : label === '和棋' ? '和' : label === '无胜负' ? '—' : status === 'scheduled' ? '…'
         : status === 'decided' && known ? (won ? '○' : '×') : '?';
@@ -1727,7 +1727,7 @@
         return {key: 'loss', label: '负', detail: '双方判负'};
       const status = matchStatus(match);
       if (status === 'no_result') return {key: 'no_result', label: '无胜负', detail: ''};
-      if (status === 'scheduled') return {key: 'scheduled', label: '待赛', detail: ''};
+      if (status === 'scheduled') return {key: 'scheduled', label: '未开赛', detail: ''};
       if (status === 'pending') return {key: 'pending', label: pendingLabel(), detail: ''};
       const winner = side(match.winner_id, match.winner);
       const review = {key: 'review', label: '统计待核', detail: ''};

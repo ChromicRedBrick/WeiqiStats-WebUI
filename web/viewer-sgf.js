@@ -37,6 +37,7 @@
   let isPlaying = false, playTimer = null, playSpeed = 1000;
   let mainlineFollowConfirmed = false;
   let trialSession = null, trialHoverPoint = null;
+  const trialModifier = /Mac|iPhone|iPad|iPod/.test(window.navigator.platform || '') ? '⌘' : 'Ctrl';
   let pendingStudy = false;
 
   // 统一外壳状态：桌面可收起侧栏、单层浮层/抽屉、手机紧凑解说
@@ -900,8 +901,8 @@
         </div>
         <div class="sgf-controls sgf-trial-controls" role="group" aria-label="试下操作">
           <div class="sgf-control-group sgf-control-group--history">
-            <button class="btn" type="button" data-sgf-trial-action="undo" ${canUndo ? '' : 'disabled'} title="悔棋一步（Ctrl+Z）">${svgIcon('undo')}<span>悔棋</span></button>
-            <button class="btn" type="button" data-sgf-trial-action="redo" ${canRedo ? '' : 'disabled'} title="重做一步（Ctrl+Y）">${svgIcon('redo')}<span>重做</span></button>
+            <button class="btn" type="button" data-sgf-trial-action="undo" ${canUndo ? '' : 'disabled'} title="悔棋一步（${trialModifier}+Z）">${svgIcon('undo')}<span>悔棋</span></button>
+            <button class="btn" type="button" data-sgf-trial-action="redo" ${canRedo ? '' : 'disabled'} title="重做一步（${trialModifier}+Shift+Z）">${svgIcon('redo')}<span>重做</span></button>
             <button class="btn" type="button" data-sgf-trial-action="pass" title="当前行棋方停一手">${svgIcon('pass')}<span>停一手</span></button>
             <button class="btn" type="button" data-sgf-trial-action="reset" ${hasMoves ? '' : 'disabled'} title="清空试下，重置回研究起点">${svgIcon('reset')}<span>重置</span></button>
             <button class="btn${activeOverlay === 'settings' ? ' active' : ''}" type="button" data-sgf-open-layer="settings" aria-expanded="${activeOverlay === 'settings'}">${svgIcon('settings')}<span>设置</span></button>
@@ -2259,14 +2260,14 @@
     if (!navigator || !data?.sgf) return;
 
     if (trialSession) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      if (event.ctrlKey || event.metaKey) {
+        if (event.altKey || event.isComposing || target.isContentEditable ||
+            target.closest('input, textarea, select, [role="textbox"]')) return;
+        const key = event.key.toLowerCase();
+        if (key !== 'z' && key !== 'y') return;
         event.preventDefault();
-        trialUndo();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
-        event.preventDefault();
-        trialRedo();
+        if (key === 'y' || event.shiftKey) trialRedo();
+        else trialUndo();
         return;
       }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {

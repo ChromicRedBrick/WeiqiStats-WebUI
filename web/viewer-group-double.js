@@ -26,7 +26,7 @@
     if (winId) return M.winnerLabel(game) || '胜';
     const status = M.matchStatus(game);
     if (status === 'no_result') return '无胜负';
-    if (status === 'scheduled') return '待赛';
+    if (status === 'scheduled') return '未开赛';
     return '';
   }
 

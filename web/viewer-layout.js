@@ -398,6 +398,15 @@
       const stageSlots = stages.slice(0, -1).map(stage =>
         new Map(stage.map(node => [node.id, node.draw_order - 1])));
       const ordered = stages.map(stage => stage.slice().sort((a,b) => a.draw_order - b.draw_order));
+      if (options.indexedPrelimBye && stages.length === 2 && ordered[1].length === 1) {
+        const slots = stageSlots[0], target = ordered[1][0];
+        if (!slots.size || target.draw_order !== 1 || slots.size !== ordered[0].length
+            || new Set(slots.values()).size !== slots.size
+            || [...slots.values()].some(pos => pos !== 0 && pos !== 1)
+            || edges.length !== slots.size || new Set(edges.map(e=>e.sourceId)).size !== slots.size
+            || edges.some(e => !slots.has(e.sourceId) || e.targetId !== target.id || e.kind !== 'winner')) return null;
+        return {stages: ordered, hasByeFirstRound: true, r0Slots: slots, byeCompact: false};
+      }
       if (stages.length >= 3 && ordered.at(-1).length === 1
           && stageSlots.every((slots,i) => slots.size === stages[i].length
             && [...slots.values()].every(pos => Number.isInteger(pos) && pos >= 0

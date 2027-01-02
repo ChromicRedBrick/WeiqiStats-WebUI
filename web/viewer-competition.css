@@ -108,10 +108,26 @@ body[data-view-mode] .round-col.team-results {
   color: var(--table-body-text);
   font: inherit;
   font-weight: 400;
-  cursor: pointer;
 }
 
-.team-player:hover {
+body:not(.edit-mode, .export-capture, [data-spoiler="hidden"]) .team-tie-footer {
+  cursor: pointer;
+}
+body:not(.edit-mode, .export-capture, [data-spoiler="hidden"]) .team-tie-footer:hover .series-outcomes {
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+}
+button.team-player { cursor: pointer; }
+body:not(.export-capture) button.team-player { min-height: 24px; }
+body:not(.export-capture) :is(button.team-player, .team-lineup-detail):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  body:not(.export-capture) :is(button.team-player, .team-tie-footer) { min-height: 44px; }
+  body:not(.export-capture) .team-tie-footer { display: flex; align-items: center; justify-content: center; }
+}
+button.team-player:is(:hover, :focus-visible) {
   text-decoration: underline;
 }
 
@@ -378,15 +394,10 @@ body[data-view-mode] .round-col.team-results {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
 }
 .team-lineup-player .team-player-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
 }
 .team-lineup-player .current-rank-label { flex-shrink: 0; }
@@ -429,7 +440,6 @@ body:not(.export-capture) .team-results[data-team-lineup] .team-round > .team-vi
 .team-lineup-player .team-player, .team-lineup-player .team-player-name {
   white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip;
 }
-.team-lineup-player .team-player { flex: 0 1 auto; }
 .team-lineup-player-inner { justify-content: flex-start; }
 .team-lineup-no-score {
   display: grid;
@@ -1941,7 +1951,7 @@ body[data-view-mode] .round-col.league-results {
 .gsl-qualifiers {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.35rem;
@@ -1951,6 +1961,7 @@ body[data-view-mode] .round-col.league-results {
 .gsl-qual-chip {
   display: inline-flex;
   flex: 0 0 auto;
+  max-width: 100%;
   align-items: center;
   gap: 0.25rem;
   padding: 0.14rem 0.45rem;
@@ -1970,7 +1981,10 @@ body[data-view-mode] .round-col.league-results {
   height: 0.625rem;
 }
 
-.gsl-qual-name,
+.gsl-qual-name {
+  min-width: 0;
+}
+
 .gsl-seed-mark,
 .gsl-adv-tag,
 .gsl-win-tag {
@@ -2193,8 +2207,6 @@ body[data-view-mode] .round-col.league-results {
 .gsl-player-name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-secondary);
 }

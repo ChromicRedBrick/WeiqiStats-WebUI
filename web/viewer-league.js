@@ -320,7 +320,7 @@
       return `<button type="button" class="league-game league-${result.kind}${withOpponent ? ' league-round-game' : ''}${showDate ? ' league-game-with-date' : ''}" data-match-id="${esc(g.id)}" aria-label="${esc(label)}" title="${esc(label)}"><span class="league-result">${color ? `<i class="stone-icon stone-${color}" aria-hidden="true"></i>` : ''}<span>${result.label}</span>${ownRank}</span>${withOpponent ? `<span class="league-opponent">${opponentName}</span>` : ''}${showDate ? `<time class="league-game-date" datetime="${esc(date)}">${esc(date)}</time>` : ''}</button>`;
     };
     const summary = r => r.rankOnly ? '对局未录' : `${r.win}胜 ${r.loss}负${r.draw ? ` ${r.draw}和` : ''}`;
-    const remaining = r => [r['no-result'] ? `${r['no-result']}无胜负` : '', r.scheduled ? `${r.scheduled}${window.GO_STATS_DATA_MODE === 'public' ? '未开赛' : '待赛'}` : '', r.pending ? `${r.pending}${window.GO_STATS_DATA_MODE === 'public' ? '待定' : '待补'}` : '', r.bye ? `${r.bye}轮空` : ''].filter(Boolean).join(' · ');
+    const remaining = r => [r['no-result'] ? `${r['no-result']}无胜负` : '', r.scheduled ? `${r.scheduled}未开赛` : '', r.pending ? `${r.pending}${window.GO_STATS_DATA_MODE === 'public' ? '待定' : '待补'}` : '', r.bye ? `${r.bye}轮空` : ''].filter(Boolean).join(' · ');
     const partialOfficial = group.hasOfficialRanks && !group.hasCompleteOfficialRanks;
     const sortNote = state.sort === 'name'
       ? `棋手按姓名排列；${group.noRank ? '' : partialOfficial ? '仅显示已确认名次。' : '数字为战绩名次。'}格内胜负以所在行棋手为准。`

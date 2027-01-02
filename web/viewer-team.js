@@ -11,7 +11,7 @@
   const STAGE_GAP_DAYS = 10;
 
   function teamPlayerLabel(player, label) {
-    return player.event_only
+    return !player.id || player.event_only
       ? `<span class="team-player">${label}</span>`
       : `<button class="team-player" type="button" data-player-id="${esc(player.id)}">${label}</button>`;
   }
@@ -22,7 +22,7 @@
     return isRelayCompetition(data) && Boolean(ties?.length)
       && ties.every(tie => (tie.boards?.length || 0) <= 1);
   };
-  const isScheduledRound = r => !r.matches?.length && /^待赛(?:[｜|]|$)/.test(r.schedule_note || '');
+  const isScheduledRound = r => !r.matches?.length && /^(?:未开赛|待赛)(?:[｜|]|$)/.test(r.schedule_note || '');
   const isDateArchive = r => /赛段未载|来源未记?载赛段|赛果记录/.test(r.round_name || '')
     || /^(?:循环赛｜)?(?:常规赛|季后赛)$/.test(r.round_name || '');
   const standingsLabels = {regular: '常规赛', final_championship: '总决赛争冠组', final_placement: '总决赛排位组'};
@@ -373,7 +373,19 @@
     return '';
   }
 
-  const relayStatus = g => g.isDraw ? M.matchResult(g.match) : g.isNoResult ? '无胜负' : g.isScheduled ? '待赛' : pendingText();
+  const relayStatus = g => g.teamResultOnly ? g.conciseResult
+    : g.isDraw ? M.matchResult(g.match) : g.isNoResult ? '无胜负' : g.isScheduled ? '未开赛' : pendingText();
+
+  // Only an isolated, numbered relay game may carry a point without a personal record.
+  function relayTeamResult(tie, round, team1, team2) {
+    if (!team1?.id || !team2?.id || team1.id === team2.id || !Array.isArray(tie.boards) || tie.boards.length
+        || !round || round.matches?.length || isScheduledRound(round) || !Number.isInteger(tie.tie_number)
+        || tie.tie_number <= 0 || !String(round.round_name || '').endsWith('｜第' + tie.tie_number + '局')
+        || !/^\d{4}-\d{2}-\d{2}$/.test(round.date_range || '')) return null;
+    const winner = tie.score_1 === 1 && tie.score_2 === 0 ? team1
+      : tie.score_2 === 1 && tie.score_1 === 0 ? team2 : null;
+    return winner && winner.id === tie.winner_team_id ? winner : null;
+  }
 
   function formatNongshimResult(g) {
     if (!g) return {text: '—', html: '<span>—</span>'};
@@ -452,25 +464,31 @@
     const streaks = [];
     const colorWins = {black: 0, white: 0};
     let streakId = 0;
+    let lastUnassigned = 0;
 
     for (const tie of ties) {
       const board = tie.boards?.[0];
       const tieNumber = Number(tie.tie_number || games.length + 1);
       if (!board) {
-        if (!tie.winner_team_id) {
-          const team1 = teamsById.get(tie.team_1_id) || null;
-          const team2 = teamsById.get(tie.team_2_id) || null;
-          const scheduledGame = {
-            tieNumber, tie, match: null, team1, team2, player1: null, player2: null,
-            winnerTeam: null, loserTeam: null, winnerPlayer: null, loserPlayer: null,
-            date: '', color: '', conciseResult: '待赛', movesCount: null, hasSgf: false,
-            isNoResult: false, isPending: false, isScheduled: true, isDecided: false,
-            streak: 0, streakId: 0, streakStart: false, streakLength: 0, endsStreak: 0,
-            isFinalDecider: false, isChampionStreak: false
-          };
-          scheduledGame.tooltip = gameTooltip(scheduledGame);
-          games.push(scheduledGame);
-        }
+        const team1 = teamsById.get(tie.team_1_id) || null;
+        const team2 = teamsById.get(tie.team_2_id) || null;
+        const round = nonPrelim.find(r => r.id === tie.round_id);
+        const winnerTeam = relayTeamResult(tie, round, team1, team2);
+        if (tie.winner_team_id && !winnerTeam) continue;
+        const teamResultOnly = Boolean(winnerTeam);
+        if (teamResultOnly) lastUnassigned = tieNumber;
+        const entry = {
+          tieNumber, tie, match: null, team1, team2, player1: null, player2: null,
+          winnerTeam, loserTeam: winnerTeam ? (winnerTeam === team1 ? team2 : team1) : null,
+          winnerPlayer: null, loserPlayer: null, teamResultOnly,
+          date: teamResultOnly ? round.date_range : '', color: '', movesCount: null, hasSgf: false,
+          conciseResult: teamResultOnly ? M.regionDisplayText(winnerTeam.name_zh) + '胜' : '未开赛',
+          isNoResult: false, isPending: false, isScheduled: !teamResultOnly, isDecided: false,
+          streak: 0, streakId: 0, streakStart: false, streakLength: 0, endsStreak: 0,
+          isFinalDecider: false, isChampionStreak: false
+        };
+        entry.tooltip = gameTooltip(entry);
+        games.push(entry);
         continue;
       }
       const match = matchesById.get(board.id) || {id: board.id};
@@ -532,7 +550,7 @@
         isFinalDecider: false, isChampionStreak: false
       };
 
-      const prevStreak = streaks.at(-1);
+      const prevStreak = !lastUnassigned || streaks.at(-1)?.to > lastUnassigned ? streaks.at(-1) : null;
       if (prevStreak && winPlayerId && prevStreak.player?.id === winPlayerId) {
         prevStreak.to = tieNumber;
         prevStreak.games.push(game);
@@ -564,7 +582,7 @@
 
     const championTeam = teams.find(t => t.finish_rank === 1) || null;
     const completed = Boolean(championTeam);
-    const lastDecided = [...games].reverse().find(g => g.isDecided) || null;
+    const lastDecided = [...games].reverse().find(g => g.isDecided && (!lastUnassigned || g.tieNumber > lastUnassigned)) || null;
     if (completed && championTeam && lastDecided && lastDecided.winnerTeam?.id === championTeam.id) {
       lastDecided.isFinalDecider = true;
       const champStreak = streaks.find(s => s.id === lastDecided.streakId);
@@ -574,7 +592,7 @@
       }
     }
 
-    const activeChampion = !completed && streaks.length ? streaks[streaks.length - 1] : null;
+    const activeChampion = !completed && lastDecided && streaks.length ? streaks[streaks.length - 1] : null;
     if (activeChampion) activeChampion.isLive = true;
     let longestStreak = null;
     let longestStreaks = [];
@@ -634,8 +652,8 @@
       });
       stage.players = players;
       stage.columns = columns;
-      const last = [...stage.games].reverse().find(g => g.isDecided);
-      carryWinner = last ? {player: last.winnerPlayer, team: last.winnerTeam} : carryWinner;
+      const last = [...stage.games].reverse().find(g => g.isDecided || g.teamResultOnly);
+      if (last) carryWinner = last.isDecided ? {player: last.winnerPlayer, team: last.winnerTeam} : null;
     }
     const tailCol = activeChampion ? gridCol++ : null;
 
@@ -670,7 +688,7 @@
     // An ordinal is only known through the contiguous, documented games from game 1.
     let nextAppearanceGame = 1;
     for (const g of games) {
-      if (g.isDecided) {
+      if (g.isDecided || g.teamResultOnly) {
         if (g.winnerTeam && teamStats.has(g.winnerTeam.id)) {
           teamStats.get(g.winnerTeam.id).wins++;
           const ws = ensurePlayerStat(g.winnerTeam.id, g.winnerPlayer);
@@ -678,6 +696,7 @@
         }
         if (g.loserTeam && teamStats.has(g.loserTeam.id)) {
           teamStats.get(g.loserTeam.id).losses++;
+          if (g.teamResultOnly) teamStats.get(g.loserTeam.id).unassignedLoss = true;
           const ls = ensurePlayerStat(g.loserTeam.id, g.loserPlayer);
           if (ls) {
             ls.played = true;
@@ -725,7 +744,7 @@
       }
       entry.eliminatedCount = entry.order.filter(s => s.losses > 0).length;
       entry.totalMembers = entry.order.length;
-      entry.remaining = entry.rosterSource === 'members' ? Math.max(0, entry.totalMembers - entry.eliminatedCount) : null;
+      entry.remaining = entry.rosterSource === 'members' && !entry.unassignedLoss ? Math.max(0, entry.totalMembers - entry.eliminatedCount) : null;
       entry.allEliminated = entry.rosterSource === 'members' && entry.totalMembers > 0 && entry.remaining === 0;
       entry.eliminatedAtGame = entry.allEliminated
         ? (Math.max(0, ...entry.order.map(s => s.eliminatedAt || 0)) || null)
@@ -745,7 +764,7 @@
 
     return {
       tournament_id: data.tournament?.id,
-      teams: teamSummary, games, stages, streaks, championTeam, completed,
+      teams: teamSummary, games, stages, streaks, championTeam, completed, hasUnassigned: Boolean(lastUnassigned),
       activeChampion, longestStreak, longestStreaks, colorWins, tailCol
     };
   }
@@ -807,16 +826,16 @@
       });
       if (uniqueTops.length === 1) {
         const top = uniqueTops[0];
-        kpis.push(`<span class="nongshim-kpi" data-nongshim-player="${esc(top.player?.id || '')}">最长连胜 ${relayFlag(model, flag, top.player, top.games[0]?.match, top.team)}<strong>${esc(top.player?.name_zh || '—')}</strong> ${maxLen}连胜</span>`);
+        kpis.push(`<span class="nongshim-kpi" data-nongshim-player="${esc(top.player?.id || '')}">${model.hasUnassigned ? '已知' : ''}最长连胜 ${relayFlag(model, flag, top.player, top.games[0]?.match, top.team)}<strong>${esc(top.player?.name_zh || '—')}</strong> ${maxLen}连胜</span>`);
       } else {
         const playersHtml = uniqueTops.map(s =>
           `<span class="nongshim-kpi-player" data-nongshim-player="${esc(s.player?.id || '')}">${relayFlag(model, flag, s.player, s.games[0]?.match, s.team)}<strong>${esc(s.player?.name_zh || '—')}</strong></span>`
         ).join('');
-        kpis.push(`<span class="nongshim-kpi is-tied">最长连胜 ${playersHtml}<span class="nongshim-kpi-tie">（并列）</span>${maxLen}连胜</span>`);
+        kpis.push(`<span class="nongshim-kpi is-tied">${model.hasUnassigned ? '已知' : ''}最长连胜 ${playersHtml}<span class="nongshim-kpi-tie">（并列）</span>${maxLen}连胜</span>`);
       }
     }
     if (model.colorWins.black + model.colorWins.white > 0) {
-      kpis.push(`<span class="nongshim-kpi">${stoneHtml('black')}黑胜 ${model.colorWins.black}${stoneHtml('white')}白胜 ${model.colorWins.white}</span>`);
+      kpis.push(`<span class="nongshim-kpi">${model.hasUnassigned ? '已知执色 · ' : ''}${stoneHtml('black')}黑胜 ${model.colorWins.black}${stoneHtml('white')}白胜 ${model.colorWins.white}</span>`);
     }
     return `<header class="nongshim-summary">
       <div class="nongshim-header">
@@ -852,7 +871,7 @@
           ${idxBadge}${playerBtn(stat.player, 'nongshim-roster-player')}${roleTag}
         </li>`;
       }).join('');
-      const leftHtml = t.rosterSource === 'members'
+      const leftHtml = t.unassignedLoss ? '' : t.rosterSource === 'members'
         ? `<span class="nongshim-team-left"><span class="nongshim-left-label">剩</span><strong class="nongshim-left-num">${t.remaining}</strong><span class="nongshim-left-total">/ ${t.totalMembers}</span></span>`
         : `<span class="nongshim-team-left"><span class="nongshim-left-label">已淘汰 ${t.eliminatedCount} 人</span></span>`;
       const outBadge = t.allEliminated && t.eliminatedAtGame
@@ -948,24 +967,24 @@
 
     for (const g of model.games) {
       const c = g.gridCol;
-      parts.push(`<button type="button" class="nongshim-lane-game${g.isScheduled ? ' is-scheduled' : ''}${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" title="${esc(g.tooltip)}" aria-label="${esc(g.tooltip)}" style="grid-row:2;grid-column:${c}"><strong>第${g.tieNumber}局${g.hasSgf ? '<span class="nongshim-sgf-tag">谱</span>' : ''}</strong>${g.date ? `<small>${esc(shortDate(g.date))}</small>` : g.isScheduled ? '<small>待赛</small>' : ''}</button>`);
+      parts.push(`<button type="button" class="nongshim-lane-game${g.isScheduled ? ' is-scheduled' : ''}${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" title="${esc(g.tooltip)}" aria-label="${esc(g.tooltip)}" style="grid-row:2;grid-column:${c}"><strong>第${g.tieNumber}局${g.hasSgf ? '<span class="nongshim-sgf-tag">谱</span>' : ''}</strong>${g.date ? `<small>${esc(shortDate(g.date))}</small>` : g.isScheduled ? '<small>未开赛</small>' : ''}</button>`);
       if (g.isScheduled) {
         const endRow = 3 + Math.max(1, model.teams.length);
-        parts.push(`<div class="nongshim-lane-scheduled${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:3/${endRow}"><span>第${g.tieNumber}局 · 待赛</span></div>`);
+        parts.push(`<div class="nongshim-lane-scheduled${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:3/${endRow}"><span>第${g.tieNumber}局 · 未开赛</span></div>`);
         continue;
       }
       if (!g.isDecided) {
         const t1 = g.team1 ? teamById.get(g.team1.id) : null;
         const t2 = g.team2 ? teamById.get(g.team2.id) : null;
-        const label = g.isPending ? (isPublicMode() ? '待定' : '待补') : relayStatus(g);
+        const label = g.isPending ? (isPublicMode() ? '待定' : '待补') : esc(relayStatus(g));
         if (t1 && t2 && t1.gridRow !== t2.gridRow) {
           parts.push(`<div class="nongshim-lane-conn is-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}" style="grid-column:${c};grid-row:${Math.min(t1.gridRow, t2.gridRow)}/${Math.max(t1.gridRow, t2.gridRow) + 1}" aria-hidden="true"></div>`);
         }
         if (t1) {
-          parts.push(`<div class="nongshim-lane-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}"${g.player1?.id ? ` data-nongshim-player="${esc(g.player1.id)}"` : ''} title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:${t1.gridRow}">${label}</div>`);
+          parts.push(`<div class="nongshim-lane-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}"${g.player1?.id ? ` data-nongshim-player="${esc(g.player1.id)}"` : ''} title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:${t1.gridRow}">${g.teamResultOnly ? (g.winnerTeam === g.team1 ? '胜' : '负') : label}</div>`);
         }
         if (t2) {
-          parts.push(`<div class="nongshim-lane-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}"${g.player2?.id ? ` data-nongshim-player="${esc(g.player2.id)}"` : ''} title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:${t2.gridRow}">${label}</div>`);
+          parts.push(`<div class="nongshim-lane-void${selClass(g.tieNumber)}" data-nongshim-game="${g.tieNumber}"${g.player2?.id ? ` data-nongshim-player="${esc(g.player2.id)}"` : ''} title="${esc(g.tooltip)}" style="grid-column:${c};grid-row:${t2.gridRow}">${g.teamResultOnly ? (g.winnerTeam === g.team2 ? '胜' : '负') : label}</div>`);
         }
         continue;
       }
@@ -1051,7 +1070,7 @@
         if (!g.isDecided) {
           const kifu = g.hasSgf
             ? `<button type="button" class="nongshim-kifu-btn" data-sgf-match-id="${esc(g.match.id)}" aria-label="第${g.tieNumber}局有棋谱，点击查看">有</button>`
-            : '<span class="nongshim-kifu-none">无</span>';
+            : g.teamResultOnly ? '<span class="nongshim-kifu-none">—</span>' : '<span class="nongshim-kifu-none">无</span>';
           const res = formatNongshimResult(g);
           rows.push(`<tr class="nongshim-detail-row ${g.isScheduled ? 'is-scheduled' : 'is-void'}${zebra}${sel}" data-nongshim-game="${g.tieNumber}"${g.match?.id ? ` data-match-id="${esc(g.match.id)}"` : ''}>
             <td class="nongshim-detail-num">第${g.tieNumber}局</td>
@@ -1220,7 +1239,7 @@
     } else {
       const teamsHtml = model.teams.map(t => {
         const rankTag = t.team.finish_rank ? rankLabels[t.team.finish_rank] || `第${t.team.finish_rank}名` : '';
-        const remainText = !model.completed
+        const remainText = !model.completed && !t.unassignedLoss
           ? (t.rosterSource === 'members' ? `剩 ${t.remaining}/${t.totalMembers}` : `淘汰 ${t.eliminatedCount}人`)
           : '';
         const scoreText = remainText ? `${t.wins}胜${t.losses}负 · ${remainText}` : `${t.wins}胜${t.losses}负`;
@@ -1515,7 +1534,7 @@
     };
     const button = (action, text, disabled = false) => `<button type="button" class="btn" data-team-action="${action}"${disabled ? ' disabled' : ''}>${text}</button>`;
     const pager = kind => '<div class="team-pagination team-controls" data-team-pager="' + kind + '"></div>';
-    block.innerHTML = `<nav class="team-nav" aria-label="团体赛视图">${nongshimMode ? button('bracket', '对阵图') : ''}${button('overview', '赛季总览')}${hasTeamDetail ? button('teams', '队伍总览') : ''}${button('round', relayMode ? '逐局赛果' : '逐轮赛果', !s.rounds.length)}${s.schedule.length ? button('schedule', '待赛赛程') : ''}</nav>`;
+    block.innerHTML = `<nav class="team-nav" aria-label="团体赛视图">${nongshimMode ? button('bracket', '对阵图') : ''}${button('overview', '赛季总览')}${hasTeamDetail ? button('teams', '队伍总览') : ''}${button('round', relayMode ? '逐局赛果' : '逐轮赛果', !s.rounds.length)}${s.schedule.length ? button('schedule', '未开赛轮次') : ''}</nav>`;
     block.querySelector(`[data-team-action="${state.view}"]`)?.setAttribute('aria-current', 'page');
     const completed = s.counts.decided + s.counts.draw + s.counts.no_result;
     if (state.view === 'bracket' && nongshimMode) {
@@ -1536,10 +1555,10 @@
         for (const g of r.matches) appendGame(games, g, M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id) || '对局');
       }
     } else if (state.view === 'schedule' && s.schedule.length) {
-      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">待赛赛程</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id))}</td><td>${esc(r.date_range || '—')}</td><td>待赛</td></tr>`).join('')}</tbody></table></div></section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h2 class="team-view-title">未开赛轮次</h2><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次</th><th>计划日期</th><th>状态</th></tr></thead><tbody>${s.schedule.map(r => `<tr><td>${esc(M.roundLabelForDisplay(r, data.tournament?.id, data.edition?.id))}</td><td>${esc(r.date_range || '—')}</td><td>未开赛</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'overview') {
       const stats = [['赛段', s.rounds.length], [fieldCoverage ? '场次' : '已录场次', recordedTies(s.ties.length)], [fieldCoverage ? '对局' : '已录对局', s.games.length], ['已录赛果', completed],
-        [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ...(s.counts.draw ? [['和棋', s.counts.draw]] : []), ['无胜负', s.counts.no_result], ['待赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
+        [fieldCoverage ? '出场棋手' : '已录棋手', s.players.length], ['有胜负', s.counts.decided], ...(s.counts.draw ? [['和棋', s.counts.draw]] : []), ['无胜负', s.counts.no_result], ['未开赛', s.counts.scheduled], ...(!isPublicMode() ? [['赛果待补', s.counts.pending]] : []), ['已有棋谱', s.counts.sgf]];
       const activeStats = stats.filter(([, value]) => value !== 0 && value !== '—');
       const zeroStats = stats.filter(([, value]) => value === 0 || value === '—');
       block.insertAdjacentHTML('beforeend', `<h2 class="team-view-title">赛季总览</h2><div class="team-season-stats">${(activeStats.length ? activeStats : stats).map(([label, value]) => `<div class="${value === 0 || value === '—' ? 'is-zero' : ''}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
@@ -1607,7 +1626,7 @@
         ${s.teams.length ? `<div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>名次</th><th>队伍</th>${latest.length ? `<th>${winsLabel}</th><th>${wmsgGroup ? '已录胜局' : '胜局'}</th>` : ''}<th>${wmsgGroup ? '实赛胜 / 平 / 负' : s.ties.some(s.isPartialScore) ? '已录场胜 / 平 / 负' : '场胜 / 平 / 负'}</th>${showBoardWins ? `<th>${boardScoreLabel(data.edition, s)}</th>` : ''}${showCaptainWins ? '<th>主将胜</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p>暂无队伍积分榜数据。</p>'}
         </section>`);
       const page = Math.min(state.playerPage, Math.max(0, Math.ceil(s.players.length / PAGE_SIZE) - 1)); state.playerPage = page;
-      block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th>${s.counts.draw ? '<th>和</th>' : ''}<th>无胜负</th><th>待赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td>${teamPlayerLabel(r.player, `${esc(r.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, r.player, 'events')}`)}</td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>${s.counts.draw ? `<td>${r.draws}</td>` : ''}<td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);
+      block.insertAdjacentHTML('beforeend', `<section class="team-player-stats"><h3>棋手战绩</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>棋手</th><th>对局</th><th>胜</th><th>负</th>${s.counts.draw ? '<th>和</th>' : ''}<th>无胜负</th><th>未开赛 / 待补</th><th>胜率</th></tr></thead><tbody>${s.players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => `<tr><td>${teamPlayerLabel(r.player, `${esc(r.player.name_zh || '—')}${M.eventRankHtml(s.gamesByPlayer, r.player, 'events')}`)}</td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>${s.counts.draw ? `<td>${r.draws}</td>` : ''}<td>${r.noResult}</td><td>${r.pending}</td><td>${r.wins + r.losses ? (100 * r.wins / (r.wins + r.losses)).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div><p class="team-scope-note">胜率按已分胜负的对局计算。</p>${pager('player')}</section>`);
       block.insertAdjacentHTML('beforeend', `<section class="team-round-directory"><h3>轮次目录</h3><div class="team-table-scroll"><table class="team-board-table"><thead><tr><th>轮次 / 赛段</th><th>日期</th><th>已录场次</th><th>已录对局</th><th>已录赛果</th></tr></thead><tbody>${s.rounds.map(r => `<tr><td><button type="button" class="team-round-link" data-team-round="${esc(r.id)}">${esc(M.hideRoundParticipantCount(r.round_name) || '—')}</button></td><td>${esc(r.date_range || '—')}</td><td>${recordedTies(s.ties.filter(t => t.round_id === r.id).length)}</td><td>${r.matches.length}</td><td>${r.matches.filter(M.hasResult).length}</td></tr>`).join('')}</tbody></table></div></section>`);
     } else if (state.view === 'teams' && hasTeamDetail) {
       block.insertAdjacentHTML('beforeend', renderTeamDirectory({data, s}));
@@ -1632,7 +1651,7 @@
         const isIncompleteTie = !isScheduledTie && !tie.winner_team_id && !s.isDraw(tie)
           && (tie.boards || []).some(b => M.matchStatus(s.matches.get(b.id) || {}) === 'pending')
           && knownScoreTotal < (tie.boards || []).length;
-        const note = isScheduledTie ? (isPublicMode() ? '未开赛' : '待赛') : s.isPartialScore(tie) ? (tie.winner_team_id ? `${knownScoreTotal > 0 ? '局分已录 · ' : ''}胜方：${teamName(tie.winner_team_id)}` : (isPublicMode() ? '局分已录 · 场胜待定' : '局分已录 · 场胜待核')) : isIncompleteTie ? pendingText() : s.isDraw(tie) ? '平局' : tie.score_1 === tie.score_2 && tie.winner_team_id
+        const note = isScheduledTie ? '未开赛' : s.isPartialScore(tie) ? (tie.winner_team_id ? `${knownScoreTotal > 0 ? '局分已录 · ' : ''}胜方：${teamName(tie.winner_team_id)}` : (isPublicMode() ? '局分已录 · 场胜待定' : '局分已录 · 场胜待核')) : isIncompleteTie ? pendingText() : s.isDraw(tie) ? '平局' : tie.score_1 === tie.score_2 && tie.winner_team_id
           ? `${(data.tournament.id === 'cwql' || (data.tournament.id === 'kb' && Number(data.edition.year) >= 2026)) ? '主将胜' : '胜方'}：${teamName(tie.winner_team_id)}` : '';
         const boards = tie.boards || [];
         const firstDate = s.matches.get(boards[0]?.id)?.date;
@@ -1666,7 +1685,7 @@
             const unit = M.teamBoardUnit(data.edition, b);
             const board = b.board_number ? `${b.board_number}${unit}` : b.displayOrder || '';
             const captain = b.is_captain === true;
-            const label = `${board ? (unit ? '第' : '序号') + board : ''}${captain ? '主将' : ''}：${g && (M.isDraw(g) || status === 'no_result') ? M.matchResult(g) : status === 'scheduled' ? '待赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
+            const label = `${board ? (unit ? '第' : '序号') + board : ''}${captain ? '主将' : ''}：${g && (M.isDraw(g) || status === 'no_result') ? M.matchResult(g) : status === 'scheduled' ? '未开赛' : status === 'pending' ? pendingText() : symbol === '○' ? '左侧队伍胜' : symbol === '×' ? '左侧队伍负' : pendingText()}`;
             const useText = typeof document !== 'undefined' && document.body?.dataset?.seriesMarkStyle === 'text';
             const markHtml = (symbol === '○' || symbol === '×')
               ? (useText
@@ -1686,7 +1705,8 @@
         toggle.onclick = () => {if (open) state.expanded.delete(tie.id); else state.expanded.add(tie.id); rerender();};
         article.querySelector('.team-lineup-header').append(toggle);
         article.addEventListener('click', event => {
-          if (!window.GoViewerUI.mobile.matches || document.body.matches('.edit-mode, [data-spoiler="hidden"]')) return;
+          if (document.body.matches('.edit-mode, .export-capture, [data-spoiler="hidden"]')) return;
+          if (!window.GoViewerUI.mobile.matches && !event.target.closest('.team-tie-footer')) return;
           if (event.target.closest('button, a, input, select, summary, [role="button"]')) return;
           if (!open || event.target.closest('.team-lineup-header')) {
             toggle.focus({preventScroll: true});
