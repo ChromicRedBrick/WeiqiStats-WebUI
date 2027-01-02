@@ -50,7 +50,7 @@
     const id = key => ids[key] ? ` id="${escape(ids[key])}"` : '';
     const button = (key, target, text, disabled = false, current = false) =>
       `<button type="button"${id(key)} class="${escape(classes.button || 'btn')}${current ? ' is-current' : ''}" data-pager-control="${key}" data-page="${target}"${disabled ? ' disabled' : ''}${current ? ' aria-current="page"' : ''}>${escape(text)}</button>`;
-    const jump = `<input type="number"${id('jump')} data-pager-control="jump" min="1" max="${pages}" value="${page}" aria-label="${escape(labels.jump || '跳转到指定页')}">`;
+    const jump = `<input type="number"${id('jump')} data-pager-control="jump" inputmode="numeric" enterkeyhint="go" min="1" max="${pages}" value="${page}" aria-label="${escape(labels.jump || '跳转到指定页')}">`;
     const select = pageSizes?.length
       ? `<label class="${escape(classes.size || '')}">每页 <select${id('size')} data-pager-control="size" aria-label="${escape(labels.size || '每页条数')}">${pageSizes.map(size => `<option value="${size}"${size === pageSize ? ' selected' : ''}>${size}</option>`).join('')}</select>${escape(labels.sizeSuffix || '')}</label>` : '';
     const prev = button('prev', page - 1, labels.prev || '上一页', !previous);
@@ -70,20 +70,25 @@
     } else if (mode === 'jump') {
       container.innerHTML = select + prev
         + `<form class="${escape(classes.jump || '')}"><label>第 ${jump} / ${pages} 页</label></form>`
-        + following + info;
+        + following + (labels.info ? info : '');
     } else {
       container.innerHTML = prev + info + following + select;
     }
     const jumpInput = container.querySelector('[data-pager-control="jump"]');
     const jumpTo = () => {
+      if (!Number.isInteger(jumpInput.valueAsNumber)) {
+        jumpInput.value = page;
+        return;
+      }
       const target = pageState({page: jumpInput.value, pages}).page;
       jumpInput.value = target;
-      options.onPageChange(target);
+      if (target !== page) options.onPageChange(target);
     };
     const form = jumpInput?.form;
     if (form) {
       form.noValidate = true;
       form.onsubmit = event => { event.preventDefault(); jumpTo(); };
+      jumpInput.onblur = () => { jumpInput.value = page; };
     } else if (jumpInput) {
       jumpInput.onchange = jumpTo;
     }
@@ -464,7 +469,7 @@
     return `<span class="table-flag" data-stone="${color}">${color === 'black' ? '黑' : '白'}</span>`;
   }
 
-  function matchPlayers(match, players, colors, {links = false, winner = root.GoViewerModel.winnerId(match)} = {}) {
+  function matchPlayers(match, players, colors, {links = false, winner = root.GoViewerModel.winnerId(match), teams} = {}) {
     const model = root.GoViewerModel;
     const outcomes = model.matchPlayerOutcomes(players, winner);
     return players.map((player, i) => {
@@ -479,7 +484,9 @@
           ? `<a class="annual-player-link${tone}" href="player.html?id=${encodeURIComponent(player.id)}">${name}</a>`
           : `<button type="button" class="table-player${tone}" data-table-player="${model.escape(player.id)}">${name}</button>`;
       }
-      return `<td role="cell" class="match-player-${i ? 'second' : 'first'}" data-label="棋手${i ? '二' : '一'}">${content}${stone(colors[i])}</td>`;
+      const team = teams?.[player?.id];
+      const affiliation = team?.name_zh ? `<span class="match-team" data-team-id="${escape(team.id)}">${escape(model.regionDisplayText(team.name_zh))}</span>` : '';
+      return `<td role="cell" class="match-player-${i ? 'second' : 'first'}" data-label="棋手${i ? '二' : '一'}">${content}${stone(colors[i])}${affiliation}</td>`;
     }).join('');
   }
 

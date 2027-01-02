@@ -357,20 +357,26 @@
       return matchNames(match).join(' / ');
     }
 
+    const comparisonCommands = [
+      {section: 'nav', label: '对手交锋', icon: 'person', keywords: '对手 交锋 head-to-head', run: () => { location.href = window.GoViewerSpoiler.href('head-to-head.html'); }},
+      {section: 'nav', label: '多棋手对比', icon: 'users', keywords: '棋手对比 多人对比 compare', run: () => { location.href = window.GoViewerSpoiler.href('compare.html'); }},
+    ];
     function commandDefinitions() {
       if (standalone) return [
         {section: 'nav', label: '赛事资料', icon: 'calendar', keywords: '赛事 目录', run: () => { location.href = 'tournaments.html'; }},
         {section: 'nav', label: '年度对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
         {section: 'nav', label: '人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
-        {section: 'nav', label: '对手交锋', icon: 'person', keywords: '对手 交锋', run: () => { location.href = 'head-to-head.html'; }},
+        ...comparisonCommands,
         {section: 'nav', label: '等级分', icon: 'trophy', keywords: '等级分 榜单', run: () => { location.href = 'ratings.html'; }},
         settingsCommand,
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '隐藏晋级、战绩等结果线索', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},
       ];
       const isPublic = window.GO_STATS_DATA_MODE === 'public';
+      const exportButton = document.getElementById('btnExportBracket');
       const definitions = [
         {section: 'nav', id: 'annual', label: '打开年度对局', meta: '按年份倒序浏览历史对局', icon: 'calendar', keywords: '年度 历史 对局 列表 annual games', run: () => { location.href = 'annual.html'; }},
         {section: 'nav', id: 'people', label: '打开人物档案', meta: isPublic ? '检索与筛选人物档案' : '检索、筛选与管理人物档案', icon: 'person', keywords: '人物 棋手 档案 people players', run: () => { location.href = 'players.html'; }},
+        ...comparisonCommands,
         {section: 'nav', id: 'ratings', label: '打开等级分', meta: '榜单、对比与走势', icon: 'trophy', keywords: '等级分 榜单 排名 对比 走势 ratings ranking', run: () => { location.href = 'ratings.html'; }},
         ...(!isPublic ? [
           {section: 'nav', id: 'review', label: (window.GoViewerReview && window.GoViewerReview.commandLabel) || '核查队列', meta: '连续核查、记录结论与撤销', icon: 'review', keywords: '核查 问题 review issue', run: () => click('btnReview'), element: 'btnReview'},
@@ -386,7 +392,7 @@
           : []),
         ...(!document.getElementById('btnViewDraw')?.hidden && !isDraw() ? [{section: 'view', id: 'presentation-draw', label: '切换为抽签展板式对阵', meta: '按比赛日与原始签位自下而上展示', icon: 'bracket', keywords: '抽签 展板 签位 draw', run: () => click('btnViewDraw')}] : []),
         ...(!document.getElementById('orientationToggleGroup')?.hidden ? [{section: 'view', id: 'orientation', label: isVertical() ? '切换为横版对阵' : '切换为竖版对阵', meta: `当前：${isVertical() ? '竖版（自上而下）' : '横版（自左向右）'}`, icon: 'bracket', keywords: '横版 竖版 方向 orientation horizontal vertical', run: () => click(isVertical() ? 'btnOrientHorizontal' : 'btnOrientVertical')}] : []),
-        ...(!document.getElementById('btnExportBracket')?.hidden ? [{section: 'view', id: 'export', label: '导出对阵图', meta: '导出 PNG 或 SVG', icon: 'download', keywords: '导出 图片 svg png export', run: () => click('btnExportBracket')}] : []),
+        ...(!spoilerHidden() && canUse('btnExportBracket') ? [{section: 'view', id: 'export', label: exportButton.textContent.trim(), meta: '导出 PNG 或 SVG', icon: 'download', keywords: '导出 对阵图 图片 svg png export', run: () => click('btnExportBracket')}] : []),
         {section: 'view', id: 'sidebar-toggle', label: window.GoViewerSidebar?.isCollapsed?.() ? '展开赛事目录' : '收起赛事目录', meta: `${isMac ? '⌘B' : 'Ctrl+B'} · 切换左侧列表显示`, icon: 'sidebar', keywords: '侧栏 目录 折叠 收起 展开 sidebar collapse', run: () => window.GoViewerSidebar?.toggle?.()},
         settingsCommand,
         {section: 'view', id: 'spoiler-toggle', label: document.body.dataset.spoiler === 'hidden' ? '关闭防剧透模式（显示赛果）' : '开启防剧透模式（隐藏赛果）', meta: '隐藏晋级、战绩等结果线索', icon: 'eye', keywords: '防剧透 剧透 隐藏 赛果 spoiler', run: () => window.GoViewerSpoiler?.toggle?.()},

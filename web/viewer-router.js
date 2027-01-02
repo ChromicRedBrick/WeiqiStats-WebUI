@@ -6,7 +6,7 @@
   const VALID_ORIENTS = ['horizontal', 'vertical'];
   const VALID_SCOPES = ['main', 'prelim', 'side_event', 'unclassified'];
   const VALID_VIEWS = ['chart', 'table'];
-  const TABLE_PARAMS = ['q', 'tournament', 'filter_ed', 'round', 'round_dim', 'status', 'sgf', 'from', 'to', 'unknown', 'sort', 'page'];
+  const TABLE_PARAMS = ['q', 'tournament', 'filter_ed', 'round', 'team', 'round_dim', 'status', 'sgf', 'from', 'to', 'unknown', 'sort', 'page'];
 
   function read(search) {
     const params = new URLSearchParams(typeof search === 'string' ? search : window.location.search);

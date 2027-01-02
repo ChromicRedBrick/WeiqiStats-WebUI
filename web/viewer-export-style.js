@@ -87,11 +87,15 @@
       }
     }
   }
-  async function embedTitleFont(svg) {
-    const display = getComputedStyle(document.body).getPropertyValue('--font-display').trim();
-    const css = display ? await embeddedFontCss([display]) : '';
+  // Use the same fonts that sized the live labels, including the body text and figures.
+  async function embedSvgFonts(svg, stacks) {
+    if (!stacks) {
+      const body = getComputedStyle(document.body);
+      stacks = [body.fontFamily, ...['--font-ui', '--font-display', '--font-mono'].map(key => body.getPropertyValue(key))];
+    }
+    const css = await embeddedFontCss(stacks);
     return css ? svg.replace(/<svg\b[^>]*>/, tag => tag + `<defs><style>${css}</style></defs>`) : svg;
   }
 
-  window.GoViewerExportStyle = {copyElementStyle, embeddedFontCss, embedTitleFont};
+  window.GoViewerExportStyle = {copyElementStyle, embeddedFontCss, embedSvgFonts};
 })();

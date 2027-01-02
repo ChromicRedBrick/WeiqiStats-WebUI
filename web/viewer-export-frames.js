@@ -1,19 +1,14 @@
-/* Fixed-aspect exports. Work on a separate graph so pagination never edits
+/* Fixed-aspect exports. Work on a separate graph so layout never edits
  * the viewer's match objects or fits a live canvas to the output size. */
 (function (root) {
   'use strict';
   const formats = {
-    portrait: {label:'手机竖屏', width:360, height:640, scale:3, columns:2, pad:12, gap:22, row:21, pitch:48, heading:32, footer:30},
-    landscape: {label:'手机横屏', width:780, height:360, scale:3, columns:4, pad:15, gap:22, row:23, pitch:54, heading:34, footer:27},
-    desktop: {label:'电脑宽屏', width:1280, height:720, scale:2, columns:5, pad:21, gap:34, row:26, pitch:62, heading:54, footer:36},
+    portrait: {label:'手机竖屏', ratio:[9,16], units:40, scale:3, pad:12, gap:22, row:21, pitch:48, heading:32, footer:21},
+    landscape: {label:'手机横屏', ratio:[13,6], units:60, scale:3, pad:15, gap:22, row:23, pitch:54, heading:34, footer:21},
+    desktop: {label:'电脑宽屏', ratio:[16,9], units:80, scale:2, pad:21, gap:34, row:26, pitch:62, heading:54, footer:36},
   };
   const date = value => String(value || '').replace(/(?:^|\D)\d{4}-(\d\d)-(\d\d).*/, '$1.$2');
   const roundName = value => String(value || '').replace(/^本[赛賽]\s*[｜|]\s*/, '');
-  function indexLabel(n) {
-    let label = '';
-    for (; n >= 0; n = Math.floor(n / 26) - 1) label = String.fromCharCode(65 + n % 26) + label;
-    return label;
-  }
 
   function graph(tree, model, data) {
     const byId = new Map();
@@ -82,149 +77,104 @@
 
   // Fit the tree separately from the title and footer. Portrait tables use
   // a second line per player to avoid squeezing five rounds into tiny cells.
-  function sheetMetrics(format, stages, options) {
+  function sheetMetrics(format, stages) {
     const base = formats[format];
-    if (format === 'desktop' || options.paginate) return base;
     const stacked = format === 'portrait' && stages.length >= 3;
-    return {...base, whole:true, stacked, footer:21,
-      ...(stacked ? {pad:8, gap:14, row:29, pitch:63, heading:37} : {})};
+    return stacked ? {...base, stacked, pad:8, gap:14, row:29, pitch:63, heading:37} : base;
   }
 
-  // Pack complete branches. One slot in a 24-player draw can have zero, one
-  // or two feeders. Distances follow required heights, not the round number.
+  // One continuous tree per export. Measure each branch from its leaves
+  // before fitting the whole tree into the space between title and notes.
   function layout(stages, format, headerHeight, options) {
-    const f = sheetMetrics(format,stages,options), portrait = format === 'portrait', desktop = format === 'desktop';
-    const area = f.height - f.footer - headerHeight;
-    const pages = [];
-    function section(cols) {
-      const compact = !portrait && cols.length > 1 && cols[0].nodes.length >= (desktop && cols.length < 5 ? 12 : 6)
-        && cols[0].nodes.every(n => n.winner && n.people.filter(p => p.id === n.winner).length === 1 && !n.game.isSeries);
-      const roots = [];
-      for (const c of cols) {
-        for (const n of c.nodes) {
-          n.single = compact && c === cols[0];
-          n.children = f.whole ? n.from : n.from.filter(a => cols.includes(a.stage) && a.stage.i === c.i - 1);
-          const legs = n.game.isSeries ? n.game.subgames?.length || 0 : 0;
-          n.hasDate = options.gameDates && !legs && !n.bye && Boolean(n.game.date);
-          n.outcomeRows = legs ? Math.ceil(legs / (options.seriesDates ? 4 : 8)) : 0;
-          n.award = Boolean(c.final && options.champion && options.champion === n.winner && !n.to && !n.bye);
-          n.extra = n.outcomeRows * (options.seriesDates ? 38 : f.row) +
-            (n.award ? f.row+6 : 0) + ((options.matchNumber && !n.bye) || n.hasDate ? 15 : 0);
-          const pitch = n.single ? (desktop ? 32 : f.whole ? 27 : 29) : f.pitch;
-          n.span = Math.max(pitch + n.extra, n.children.reduce((sum, child) => sum + child.span, 0));
-          if (!n.to || (!f.whole && (!cols.includes(n.to.stage) || n.to.stage.i !== c.i+1))) roots.push(n);
-        }
-      }
-      return {cols, roots, compact, heading:f.heading + (options.roundNumber ? 14 : 0)};
-    }
-    function pack(cols, paired = false) {
-      if (!cols.length) return;
-      const parts = paired ? [section(cols.slice(2)), section(cols.slice(0,2))] : [section(cols)];
-      const cost = part => part.heading + part.roots.reduce((sum, n) => sum + n.span, 0);
-      if (parts.reduce((sum, p) => sum + cost(p), 0) <= area) {
-        pages.push({parts});
-      } else if (paired) {
-        pack(cols.slice(2)); pack(cols.slice(0,2));
-      } else {
-        const part = parts[0];
-        if (cols.length > 1 && part.roots.some(n => n.span + part.heading > area)) {
-          const cut = Math.ceil(cols.length / 2);
-          pack(cols.slice(cut)); pack(cols.slice(0,cut));
-          return;
-        }
-        // Keep equal branches together (e.g. two sets of four last-16 games).
-        const count = Math.ceil((cost(part)-part.heading) / (area-part.heading));
-        const limit = Math.ceil(part.roots.length/count);
-        let height = area, group;
-        for (const n of part.roots) {
-          if (!group || height + n.span > area || group.roots.length >= limit) {
-            group = {...part, roots:[]};
-            pages.push({parts:[group]});
-            height = part.heading;
-          }
-          group.roots.push(n);
-          height += n.span;
-        }
+    const f = sheetMetrics(format,stages), desktop = format === 'desktop';
+    const compact = format !== 'portrait' && stages.length > 1
+      && stages[0].nodes.length >= (desktop && stages.length < 5 ? 12 : 6)
+      && stages[0].nodes.every(n => n.winner && n.people.filter(p => p.id === n.winner).length === 1 && !n.game.isSeries);
+    const roots = [];
+    for (const stage of stages) {
+      for (const n of stage.nodes) {
+        n.single = compact && stage === stages[0];
+        const legs = n.game.isSeries ? n.game.subgames?.length || 0 : 0;
+        n.hasDate = options.gameDates && !legs && !n.bye && Boolean(n.game.date);
+        n.outcomeRows = legs ? Math.ceil(legs / (options.seriesDates ? 4 : 8)) : 0;
+        n.award = Boolean(stage.final && options.champion && options.champion === n.winner && !n.to && !n.bye);
+        n.extra = n.outcomeRows * (options.seriesDates ? 38 : f.row) +
+          (n.award ? f.row+6 : 0) + ((options.matchNumber && !n.bye) || n.hasDate ? 15 : 0);
+        const pitch = n.single ? (desktop ? 32 : 27) : f.pitch;
+        n.span = Math.max(pitch+n.extra,n.from.reduce((sum,child)=>sum+child.span,0));
+        if (!n.to) roots.push(n);
       }
     }
-    if (f.whole && stages.length) {
-      const part = section(stages);
-      const height = part.heading + part.roots.reduce((sum,n)=>sum+n.span,0);
-      const colWidth = f.stacked ? 104 : 151;
-      const width = stages.length*colWidth + (stages.length-1)*f.gap + (part.compact ? 130 : 0);
-      const scale = Math.min(1,area/height,(f.width-2*f.pad)/width);
-      pages.push({parts:[part],scale});
+    const heading = f.heading + (options.roundNumber ? 14 : 0);
+    const total = roots.reduce((sum,n)=>sum+n.span,0);
+    const count = stages.length;
+    const needed = count*(f.stacked ? 104 : 151) + (count-1)*f.gap + (compact ? 130 : 0);
+    // Frame sizes are minima. Grow both axes in whole aspect-ratio units
+    // to keep names, lines and scores at their natural size when zoomed.
+    const [rw,rh] = f.ratio;
+    const fixed = headerHeight + heading + f.footer;
+    const minUnits = Math.ceil(Math.max(f.units,(needed+2*f.pad)/rw,(fixed+total)/rh));
+    const notes = options.wrapNotes?.(minUnits*rw-2*f.pad) || {height:0,lines:[]};
+    const units = Math.max(minUnits,Math.ceil((fixed+total+notes.height)/rh));
+    const width = units*rw, height = units*rh;
+    const top = headerHeight;
+    const ratio = (height-fixed-notes.height)/(total || 1);
+    const inset = count === 1 ? Math.max(f.pad,(width - (desktop ? 360 : 236))/2) : f.pad;
+    const room = width - inset * 2 - (count-1) * f.gap;
+    const bonus = desktop ? 132 : count >= 4 ? 102 : 62;
+    const first = compact ? Math.min(room/count+bonus,room*.59) : room/count;
+    const rest = count === 1 ? first : (room-first)/(count-1);
+    const columns = stages.map((stage,i)=>({
+      stage, x:inset+(i ? first+f.gap+(i-1)*(rest+f.gap) : 0), width:i ? rest : first
+    }));
+    const nodes = [];
+    function place(n, y, height) {
+      const col = columns.find(c=>c.stage===n.stage);
+      // Keep the separator on the branch axis, shifting only to fit details.
+      n.row = f.stacked ? Math.min(37,(height-n.extra-5)/2) : f.row;
+      const half = n.single ? n.row/2 : n.row;
+      const offset = n.from.length ? Math.max(0,n.extra+half+3-height/2) : n.extra/2;
+      Object.assign(n,{x:col.x,width:col.width,y:y+height/2-offset});
+      nodes.push(n);
+      const weight = n.from.reduce((sum,a)=>sum+a.span,0);
+      for (const child of n.from) {
+        const span = height*child.span/weight;
+        place(child,y,span);
+        if (child.single && !child.extra && !n.extra && n.from.length===2) {
+          child.y = n.y+(child.branch-.5)*f.row;
+        }
+        y += span;
+      }
     }
-    let end = f.whole ? 0 : stages.length;
-    const capacity = portrait ? 4 : f.columns;
-    while (end) {
-      const start = end <= capacity ? 0 : end - (desktop ? 4 : 3);
-      pack(stages.slice(start,end), portrait && end-start > 2);
-      end = start;
+    let y = top+heading;
+    for (const n of roots) {
+      place(n,y,n.span*ratio);
+      y += n.span*ratio;
     }
+    return {columns,nodes,top,heading,width,height,notes};
+  }
 
-    for (const page of pages) {
-      const scale = page.scale || 1;
-      const width = (f.width-2*f.pad)/scale+2*f.pad;
-      let y = headerHeight/scale;
-      const free = area/scale - page.parts.reduce((sum, p) => sum + p.heading, 0);
-      const total = page.parts.flatMap(p => p.roots).reduce((sum, n) => sum + n.span, 0);
-      const ratio = free / (total || 1);
-      for (const part of page.parts) {
-        part.top = y;
-        y += part.heading;
-        part.nodes = [];
-        const {cols, compact} = part;
-        const inset = cols.length === 1 ? Math.max(f.pad,(width - (desktop ? 360 : 236))/2) : f.pad;
-        const room = width - inset * 2 - (cols.length - 1) * f.gap;
-        const bonus = desktop ? 132 : cols.length >= 4 ? 102 : 62;
-        const first = compact ? Math.min(room / cols.length + bonus, room * .59) : room / cols.length;
-        const rest = cols.length === 1 ? first : (room - first) / (cols.length - 1);
-        part.columns = cols.map((stage, i) => ({
-          stage, x:inset + (i ? first + f.gap + (i - 1) * (rest + f.gap) : 0), width:i ? rest : first
-        }));
-        function place(n, top, height) {
-          const col = part.columns.find(c => c.stage === n.stage);
-          // Centre the full table when it stands alone. In the tree the row
-          // separator is the anchor, so shift it only to fit the details.
-          // Later rounds can give the two lines a little more breathing room.
-          n.row = f.stacked ? Math.min(37,(height-n.extra-5)/2) : f.row;
-          const half = n.single ? n.row/2 : n.row;
-          const offset = n.children.length
-            ? Math.max(0, n.extra + half + 3 - height / 2) : n.extra / 2;
-          Object.assign(n,{part, x:col.x, width:col.width, y:top + height / 2 - offset});
-          part.nodes.push(n);
-          const weight = n.children.reduce((sum, a) => sum + a.span, 0);
-          for (const child of n.children) {
-            const span = height * child.span / weight;
-            place(child, top, span);
-            if (child.single && !child.extra && !n.extra && n.children.length === 2) {
-              child.y = n.y + (child.branch - .5) * f.row;
-            }
-            top += span;
-          }
+  function fitNotes(notes, width, size, measure) {
+    const lines = [];
+    for (const value of notes) {
+      let row = '';
+      for (const ch of value) {
+        if (ch === '\n' || measure(row+ch,size)>width) {
+          if (row) lines.push(row);
+          row = '';
         }
-        for (const n of part.roots) {
-          place(n, y, n.span * ratio);
-          y += n.span * ratio;
-        }
+        if (ch !== '\n') row += ch;
       }
+      if (row) lines.push(row);
     }
-    let index = 0;
-    for (const stage of stages) for (const n of stage.nodes) {
-      if (n.to && !n.to.children.includes(n)) {
-        n.label = indexLabel(index++);
-        n.part.linked = n.to.part.linked = true;
-      }
-    }
-    return pages;
+    return {lines,size,height:lines.length ? 10+lines.length*size*1.5 : 0};
   }
 
   function render(context, format, options) {
     const M = root.GoViewerModel, F = root.GoViewerFlags, esc = M.escape;
     const stages = graph(context.exportTree,M,context.scope === 'main' && context.data).filter(stage => stage.nodes.length);
-    const f = sheetMetrics(format,stages,options), desktop = format === 'desktop', portrait = format === 'portrait';
-    const {width:W, height:H, pad} = f;
+    const f = sheetMetrics(format,stages), desktop = format === 'desktop', portrait = format === 'portrait';
+    const {pad} = f;
     const palette = getComputedStyle(document.body);
     const token = k => palette.getPropertyValue('--' + k).trim();
     const ink = token('text-main'), muted = token('text-secondary'), paper = token('bg-secondary');
@@ -254,10 +204,19 @@
     }
     const results = [['冠军',context.champion],['亚军',context.runner],[context.scoreLabel || '决赛总比分',context.score]]
       .filter(([,v])=>v && v !== '—' && v !== '待定').map(([k,v])=>k+'：'+v).join('　');
-    const headHeight = desktop ? (results ? 94 : 78) : f.whole ? 52 : portrait ? 58 : 56;
-    const pages = layout(stages, format, headHeight, {...options,champion:badges && champion});
-    if (!pages.length) throw new Error('当前赛段没有可导出的对阵。');
-    const pageNotes = [...options.notes];
+    if (!stages.length) throw new Error('当前赛段没有可导出的对阵。');
+    const headHeight = desktop ? (results ? 94 : 78) : 52;
+    const details = [];
+    if (options.web) {
+      // The other frames already show dates and rules in the title.
+      if (portrait && results && context.period) details.push(context.period);
+      if (portrait && context.rules) details.push(context.rules);
+      if (!options.omitNote && context.data.edition.notes) details.push(context.data.edition.notes);
+    }
+    const wrapNotes = width=>fitNotes([...details,...options.notes],width,
+      desktop ? 12 : 10,(str,size)=>metric(str,size,false,font));
+    const tree = layout(stages,format,headHeight,{...options,champion:badges && champion,wrapNotes});
+    const {width:W,height:H,notes} = tree;
     const numbered = (table, id) => root.GoNumbering?.numberFor(table,id) || '';
     const title = [context.year,context.shortName,context.editionNumber != null ? '第'+context.editionNumber+'届' : '',
       context.prelimGroup || (context.scope === 'prelim' ? '预选赛' : ''), f.label].filter(Boolean).join('_').replace(/[<>:"/\\|?*\x00-\x1f\s]+/g,'_');
@@ -276,17 +235,12 @@
       const fit = actual*fitted/size > maxWidth ? ` textLength="${maxWidth}" lengthAdjust="spacingAndGlyphs"` : '';
       add(`<text x="${x}" y="${y+fitted*.36}" font-family="${esc(face)}" font-size="${fitted}" font-weight="${bold?700:400}" fill="${color}" text-anchor="${anchor}"${fit}>${esc(str)}</text>`);
     }
-    const dense = f.whole && pages[0].scale < .87;
+    const dense = !desktop && W > f.units*f.ratio[0];
     const size = desktop ? 12 : f.stacked ? 16 : dense ? 15 : portrait ? 12.5 : 13;
     const stoneWidth = desktop ? 19 : 15;
-    function marker(x,y,key) {
-      text(x,y,key,10,11,true,muted,'middle');
-    }
     function player(n,p,x,y,w,plaque = false,details = null) {
       if (!p) return;
       const won = !n.bye && p.id && p.id === n.winner;
-      const source = !plaque && n.from.find(a => a.label && a.winner === p.id);
-      if (source) marker(x-7,y,source.label);
       const end = x+w-4;
       x += desktop ? 7 : 5;
       content.innerHTML = F.html(p,n.game);
@@ -415,7 +369,6 @@
           }
         });
       }
-      if (n.label) marker(x+w+7,y,n.label);
       let lower = top+ht;
       if (n.outcomeRows) lower = outcomes(n,lower);
       if (n.award) {
@@ -432,141 +385,73 @@
       }
       add('</g>');
     }
-    function drawPart(part) {
-      for (const {stage,x,width} of part.columns) {
-        const y = part.top + f.heading*.5;
+    function drawTree(tree) {
+      for (const {stage,x,width} of tree.columns) {
+        const y = tree.top + f.heading*.5;
         text(x+2,y,stage.name,desktop?13:dense?16:12.5,width-4,true);
         if (options.roundNumber) text(x+2,y+f.heading*.43+3,numbered('rounds',stage.round.id),10,width,false,muted);
-        path(`M${x} ${part.top+part.heading-(desktop?10:5)}h${width}`,rule,1);
+        path(`M${x} ${tree.top+tree.heading-(desktop?10:5)}h${width}`,rule,1);
       }
-      for (const n of part.nodes) {
-        if (!n.children.length) continue;
+      for (const n of tree.nodes) {
+        if (!n.from.length) continue;
         const mid = n.x - f.gap/2;
         add('<g class="bracket-feeders">');
-        for (const a of n.children) {
+        for (const a of n.from) {
           const r = Math.sign(n.y-a.y)*Math.min(Math.abs(n.y-a.y)/2,3);
           const d = `M${a.x+a.width} ${a.y}H${mid-Math.abs(r)}Q${mid} ${a.y} ${mid} ${a.y+r}V${n.y-r}Q${mid} ${n.y} ${mid+Math.abs(r)} ${n.y}`;
           path(d,hot(a)?strong:line,hot(a)?2.3:dense?1.35:1.1);
         }
-        const lit = n.children.some(hot);
+        const lit = n.from.some(hot);
         path(`M${mid} ${n.y}H${n.x}`,lit?strong:line,lit?2.3:dense?1.35:1.1);
         add('</g>');
       }
-      part.nodes.forEach(card);
+      tree.nodes.forEach(card);
     }
-    // Extra notes get their own sheet rather than displacing the lower games.
-    if (options.web) {
-      const detail = [context.period,context.rules,!options.omitNote && context.data.edition.notes].filter(Boolean);
-      if (detail.length) pageNotes.unshift(...detail);
+    const first = stages[0], last = stages.at(-1);
+    const label = first===last ? first.name : first.name+' → '+last.name;
+    add(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><title>${esc(heading+' · '+label)}</title>`);
+    add(`<defs><radialGradient id="black" cx="38%" cy="28%"><stop stop-color="${blackShine}"/><stop offset="1" stop-color="${blackFill}"/></radialGradient><radialGradient id="white" cx="39%" cy="32%" r="72%"><stop stop-color="${whiteShine}"/><stop offset="1" stop-color="${whiteShade}"/></radialGradient></defs>`);
+    rect(0,0,W,H,bg);
+    rect(0,0,W,headHeight,paper);
+    path(`M0 ${headHeight}H${W}`);
+    const available = W-pad*2;
+    const status = [context.unofficialEdition && '非正式',context.statusText].filter(Boolean).join(' · ');
+    const infoSize = desktop ? 11.5 : 10.5;
+    const statusW = status ? metric(status,infoSize,false,font)+13 : 0;
+    const metaY = headHeight-(desktop?20:15);
+    const period = [context.period,!portrait && context.rules].filter(Boolean).join('  ·  ');
+    const wide = !desktop && !portrait;
+    const titleWidth = wide && results ? available*.56 : available;
+    text(pad,desktop?28:17,heading,desktop?20:portrait?14:16,titleWidth,true,ink,'start',titleFont);
+    if (results) text(wide?W-pad:pad,wide?17:portrait?metaY:52,results,infoSize,
+      wide?available-titleWidth-10:available,false,muted,wide?'end':'start');
+    if (status && (!portrait || !results)) {
+      rect(pad,metaY-infoSize*.82,statusW,infoSize*1.64,bg,rule,.7);
+      text(pad+statusW/2,metaY,status,infoSize,statusW-8,false,muted,'middle');
     }
-    const lines = [];
-    const noteSize = desktop?17:14;
-    for (const value of pageNotes) {
-      let row = '';
-      for (const ch of value) {
-        if (ch === '\n' || metric(row+ch,noteSize,false,font) > W-pad*2) {
-          lines.push(row); row = '';
-        }
-        if (ch !== '\n') row += ch;
-      }
-      if (row) lines.push(row);
+    const offset = statusW ? statusW+9 : 0;
+    if (!portrait || !results) text(pad+offset,metaY,period,infoSize,available-offset,false,muted);
+    drawTree(tree);
+    const bottom = H-f.footer;
+    if (notes.lines.length) {
+      const top = bottom-notes.height;
+      add('<g class="bracket-notes">');
+      path(`M${pad} ${top}H${W-pad}`);
+      notes.lines.forEach((row,j)=>text(pad,top+5+(j+.5)*notes.size*1.5,row,notes.size,available,false,muted));
+      add('</g>');
     }
-    const perPage = Math.max(1,Math.floor((H-headHeight-f.footer-42)/(noteSize*1.7)));
-    while (lines.length) pages.push({noteLines:lines.splice(0,perPage)});
-    return pages.map((page,i) => {
-      template.length = 0;
-      const first = page.parts?.at(-1).cols[0], last = page.parts?.[0].cols.at(-1);
-      const partTitle = !first ? '赛事资料' : first===last ? first.name : first.name+' → '+last.name;
-      const label = [pages.length > 1 && (i+1)+' / '+pages.length,partTitle].filter(Boolean).join('   ');
-      add(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><title>${esc(heading+' · '+label)}</title>`);
-      add(`<defs><radialGradient id="black" cx="38%" cy="28%"><stop stop-color="${blackShine}"/><stop offset="1" stop-color="${blackFill}"/></radialGradient><radialGradient id="white" cx="39%" cy="32%" r="72%"><stop stop-color="${whiteShine}"/><stop offset="1" stop-color="${whiteShade}"/></radialGradient></defs>`);
-      rect(0,0,W,H,bg);
-      rect(0,0,W,headHeight,paper);
-      path(`M0 ${headHeight}H${W}`);
-      const available = W-pad*2;
-      const status = [context.unofficialEdition && '非正式',context.statusText].filter(Boolean).join(' · ');
-      const infoSize = desktop ? 11.5 : 10.5;
-      const statusW = status ? metric(status,infoSize,false,font)+13 : 0;
-      const metaY = headHeight-(desktop?20:15);
-      const period = [context.period,!portrait && context.rules].filter(Boolean).join('  ·  ');
-      const wide = !desktop && !portrait;
-      const titleWidth = wide && results ? available*.56 : available;
-      text(pad,desktop?28:17,heading,desktop?20:portrait?14:16,titleWidth,true,ink,'start',titleFont);
-      if (results) text(wide?W-pad:pad,wide?17:portrait?metaY:52,results,infoSize,
-        wide?available-titleWidth-10:available,false,muted,wide?'end':'start');
-      if (status && (!portrait || !results)) {
-        rect(pad,metaY-infoSize*.82,statusW,infoSize*1.64,bg,rule,.7);
-        text(pad+statusW/2,metaY,status,infoSize,statusW-8,false,muted,'middle');
-      }
-      const offset = statusW ? statusW+9 : 0;
-      if (!portrait || !results) text(pad+offset,metaY,period,infoSize,available-offset,false,muted);
-      if (page.parts) {
-        const scale = page.scale || 1;
-        add(`<g transform="translate(${pad*(1-scale)} 0) scale(${scale})">`);
-        page.parts.forEach(drawPart);
-        add('</g>');
-      }
-      else page.noteLines.forEach((row,j) => text(pad,headHeight+25+j*noteSize*1.7,row,noteSize,W-pad*2));
-      const bottom = H-f.footer;
-      path(`M${pad} ${bottom}H${W-pad}`);
-      const mid = bottom+f.footer/2;
-      const footer = [pages.length>1 && (i+1)+' / '+pages.length,
-        page.parts?.some(p => p.linked) && '相同字母对应晋级签位'].filter(Boolean).join('　');
-      text(pad,mid,footer,desktop?12:10.5,W*.55,false,muted);
-      const brand = root.GoViewerExportWatermark.BRAND_TEXT;
-      const size = desktop?15:11.5;
-      const logoX = W-pad-metric(brand,size,true,titleFont)-size*1.6;
-      add(`<g class="export-brand-mark" transform="translate(${logoX} ${mid-.72*size}) scale(${size/22})"><path fill="${muted}" d="M11.315 10.908A8.5 8.5 0 1 1 21.092 20.685A9.4 9.4 0 0 0 11.315 10.908Z"/><circle cx="11.7" cy="20.3" r="6.7" fill="none" stroke="${muted}" stroke-width="2.2"/></g>`);
-      text(W-pad,mid,brand,size,W*.42,true,muted,'end',titleFont);
-      add('</svg>');
-      return {width:W,height:H,svg:template.join(''),fontFamilies:[font,titleFont],label,
-        filename:title+(pages.length>1?'_'+String(i+1).padStart(2,'0'):'')};
-    });
+    path(`M${pad} ${bottom}H${W-pad}`);
+    const mid = bottom+f.footer/2;
+    const brand = root.GoViewerExportWatermark.BRAND_TEXT;
+    const brandSize = desktop?15:11.5;
+    const logoX = W-pad-metric(brand,brandSize,true,titleFont)-brandSize*1.6;
+    add(`<g class="export-brand-mark" transform="translate(${logoX} ${mid-.72*brandSize}) scale(${brandSize/22})"><path fill="${muted}" d="M11.315 10.908A8.5 8.5 0 1 1 21.092 20.685A9.4 9.4 0 0 0 11.315 10.908Z"/><circle cx="11.7" cy="20.3" r="6.7" fill="none" stroke="${muted}" stroke-width="2.2"/></g>`);
+    text(W-pad,mid,brand,brandSize,W*.42,true,muted,'end',titleFont);
+    add('</svg>');
+    return {width:W,height:H,svg:template.join(''),fontFamilies:[font,titleFont],filename:title};
   }
 
-  // A single download also works on browsers which block automatic sequences.
-  // Store each already rendered file using the ZIP "store" method, UTF-8 names.
-  async function archive(files) {
-    const encoder = new TextEncoder(), data = [], directory = [];
-    let offset = 0, length = 0;
-    const crc = Uint32Array.from({length:256}, (_,i) => {
-      for (let bit=0;bit<8;bit++) i = (i>>>1) ^ (i&1 ? 0xedb88320 : 0);
-      return i;
-    });
-    for (const {name,blob} of files) {
-      const filename = encoder.encode(name);
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      let checksum = 0xffffffff;
-      for (const b of bytes) checksum = (checksum>>>8) ^ crc[(checksum ^ b)&255];
-      const header = new DataView(new ArrayBuffer(30));
-      header.setUint32(0,0x04034b50,true);
-      header.setUint16(4,20,true);
-      header.setUint16(6,0x800,true);
-      header.setUint16(12,33,true);
-      header.setUint32(14,~checksum,true);
-      header.setUint32(18,bytes.length,true);
-      header.setUint32(22,bytes.length,true);
-      header.setUint16(26,filename.length,true);
-      const record = new DataView(new ArrayBuffer(46));
-      record.setUint32(0,0x02014b50,true);
-      record.setUint16(4,20,true);
-      new Uint8Array(record.buffer,6,26).set(new Uint8Array(header.buffer,4));
-      record.setUint32(42,offset,true);
-      data.push(header,filename,blob);
-      directory.push(record,filename);
-      offset += 30 + filename.length + bytes.length;
-      length += 46 + filename.length;
-    }
-    if (offset+length > 0xffffffff || files.length > 65535) throw new Error('文件过大，请分张下载。');
-    const end = new DataView(new ArrayBuffer(22));
-    end.setUint32(0,0x06054b50,true);
-    end.setUint16(8,files.length,true);
-    end.setUint16(10,files.length,true);
-    end.setUint32(12,length,true);
-    end.setUint32(16,offset,true);
-    return new Blob([...data,...directory,end],{type:'application/zip'});
-  }
-  const api = {formats, sheetMetrics, graph, layout, render, archive};
+  const api = {formats, sheetMetrics, graph, layout, render};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GoViewerExportFrames = api;
 })(typeof window === 'undefined' ? globalThis : window);

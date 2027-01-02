@@ -2861,12 +2861,9 @@ body:not([data-result-color="on"]) .player-row.loser {
 .finals-champion-name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   color: var(--text-main);
   font-size: var(--text-base);
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .finals-champion-label {
@@ -3305,11 +3302,12 @@ body[data-view-mode="wiki"] .series-mark-text.is-win {
   height: 0.5625rem;
 }
 
-.series-game-winner-name {
+/* Wrap before positioning the brackets so the game rows and connectors share the same height. */
+.series-game-winner-name,
+.finals-champion-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .series-game-winner-empty {
@@ -4679,6 +4677,28 @@ body:not(.edit-mode) .wiki-details-caption:focus-within {
   font-size: var(--text-xs);
 }
 
+.match-pager {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.match-pager label { white-space: nowrap; }
+.match-pager input[type="number"] {
+  width: 6ch;
+  min-height: 2rem;
+  padding-inline: var(--space-1);
+  text-align: center;
+  font: inherit;
+  appearance: textfield;
+}
+.match-pager input::-webkit-inner-spin-button,
+.match-pager input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+@media (max-width: 760px) {
+  .match-pager { padding-inline: 0; gap: var(--space-1); }
+  .match-pager .btn { padding-inline: var(--space-2); }
+  .match-pager .btn, .match-pager input[type="number"] { min-height: 44px; }
+}
+
 .match-located {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -5163,15 +5183,16 @@ html:not([data-player-flag-basis="hidden"]) .player-picker-input.has-flag {
 }
 
 .prelim-summary-qual strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--accent);
   font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .prelim-summary-final {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--text-muted);
   font-size: var(--text-2xs);
 }
@@ -6424,7 +6445,7 @@ html:not([data-player-flag-basis="hidden"]) .player-picker-input.has-flag {
   gap: var(--space-2);
   background: var(--bg-tertiary);
 }
-.bracket-preview-bar, #exportPages, .export-footer {
+.bracket-preview-bar, .export-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6433,7 +6454,6 @@ html:not([data-player-flag-basis="hidden"]) .player-picker-input.has-flag {
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
-#exportPages { justify-content: center; }
 #exportViewport {
   min-height: 0;
   flex: 1;
@@ -6457,7 +6477,6 @@ html:not([data-player-flag-basis="hidden"]) .player-picker-input.has-flag {
   padding: var(--space-3) var(--space-4);
 }
 .export-footer .dialog-actions { align-items: center; margin-inline-start: auto; }
-.export-footer .export-check { margin: 0; }
 @media (max-width: 760px) and (orientation: portrait) {
   #exportDialog .modal-body {
     grid-template-columns: minmax(0, 1fr);
@@ -7735,9 +7754,9 @@ html:not([data-player-flag-basis="hidden"]) .batch-table .player-picker-input.ha
 
 .prelim-player-name,
 .main-list-player-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .prelim-player:hover,
@@ -8943,7 +8962,10 @@ html:not([data-rank-games]) [data-rank-scope="games"] {
 
 @media not all and (max-width: 760px) {
   /* 年份及检索栏与正文共用阅读宽度，保留通栏底色和吸顶定位。 */
-  html:not([data-ui-width]) :is(.annual-page, .players-toolbar-card) {
+  html:not([data-ui-width]) .annual-page {
+    --context-width: min(100%, calc(96rem * var(--bracket-scale)));
+  }
+  html:not([data-ui-width]) .players-toolbar-card {
     --context-width: clamp(calc(66rem * var(--bracket-scale)), 70%, calc(96rem * var(--bracket-scale)));
   }
   html[data-ui-width] :is(.annual-page, .players-toolbar-card) {
@@ -8959,7 +8981,10 @@ html:not([data-rank-games]) [data-rank-scope="games"] {
   }
 
   /* 1. 流体独立页与表格视图：默认保底 66rem（竖屏/中屏铺满）并封顶 96rem（4K 舒适阅读）；用户手动调宽时放开上下限 */
-  html:not([data-ui-width]) body :is(.annual-main, .h2h-main, .player-page-main, .players-main, .ratings-page-main, .compare-main) {
+  html:not([data-ui-width]) body .annual-main {
+    max-width: var(--context-width);
+  }
+  html:not([data-ui-width]) body :is(.h2h-main, .player-page-main, .players-main, .ratings-page-main, .compare-main) {
     max-width: min(100%, clamp(calc(66rem * var(--bracket-scale)), 70%, calc(96rem * var(--bracket-scale))));
   }
 
@@ -8973,6 +8998,15 @@ html:not([data-rank-games]) [data-rank-scope="games"] {
     margin-inline: auto;
   }
 
+  html:not([data-ui-width]) body:not(.export-capture) .table-view:has(#tableTeamField:not([hidden])) {
+    max-width: min(100%, calc(96rem * var(--bracket-scale)));
+  }
+  :is(#matchesTable, #annualTable) :is(.match-compact, .annual-date-cell) {
+    white-space: nowrap;
+  }
+  :is(#matchesTable, #annualTable) .match-event {
+    overflow-wrap: anywhere;
+  }
   html[data-ui-width] body:not(.export-capture) .table-view {
     max-width: min(100%, max(calc(36rem * var(--bracket-scale)), var(--ui-content-vw, 70vw)));
     width: 100%;
@@ -10375,6 +10409,12 @@ body:has(dialog[open], .modal-overlay.open, .ratings-fullscreen-modal.open, .hea
   color: var(--text-muted);
   cursor: pointer;
 }
+.favorites-head h2 { margin-inline-end: auto; }
+@media (pointer: coarse) {
+  .favorites-dialog button { min-width: 44px; min-height: 44px; }
+}
+.favorites-head .favorites-undo { color: var(--accent); }
+.favorites-dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .favorites-close { display: grid; place-items: center; width: 2rem; }
 .favorites-dialog button:hover { color: var(--accent); background: var(--accent-soft); }
 .favorites-content { overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem; }

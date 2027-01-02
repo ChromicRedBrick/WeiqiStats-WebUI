@@ -33,6 +33,9 @@
     const index = items.findIndex(item => item.type === entry.type && item.id === entry.id);
     if (index < 0) items.push(entry);
     else items.splice(index, 1);
+    return save(items);
+  }
+  function save(items) {
     try { localStorage.setItem(key, JSON.stringify(items)); }
     catch { return false; }
     window.dispatchEvent(new Event('go:favorites'));
@@ -87,7 +90,8 @@
     }
     return 'tournaments.html?' + p;
   }
-  function show() {
+  function show(event) {
+    const trigger = event.currentTarget;
     const dialog = document.createElement('dialog');
     dialog.className = 'favorites-dialog';
     dialog.setAttribute('aria-label', '我的收藏');
@@ -96,9 +100,39 @@
     close.setAttribute('aria-label', '关闭');
     close.innerHTML = window.GoViewerIcons.svg('x', {size: 20});
     close.onclick = () => dialog.close();
-    head.append(node('h2', '我的收藏'), close);
+    const undo = node('button', '撤销', 'favorites-undo');
+    undo.hidden = true;
+    undo.setAttribute('aria-label', '撤销取消收藏');
+    const removed = [];
+    let timer;
+    function updateUndo() {
+      clearTimeout(timer);
+      undo.hidden = !removed.length;
+      if (!undo.hidden) timer = setTimeout(() => {
+        removed.length = 0;
+        if (document.activeElement === undo) close.focus();
+        undo.hidden = true;
+      }, 6000);
+    }
+    head.append(node('h2', '我的收藏'), undo, close);
     const content = node('div', '', 'favorites-content');
     dialog.append(head, content);
+    const actions = () => [...content.querySelectorAll('.favorite-row button')];
+    undo.onclick = () => {
+      const last = removed.at(-1);
+      if (!last) return;
+      const items = read();
+      const {entry, index, position} = last;
+      if (!items) { undo.textContent = '重试撤销'; return; }
+      if (!items.some(i => i.type === entry.type && i.id === entry.id)) {
+        items.splice(index, 0, entry);
+        if (!save(items)) { undo.textContent = '重试撤销'; updateUndo(); return; }
+      }
+      removed.pop();
+      undo.textContent = '撤销';
+      updateUndo();
+      (actions()[position] || close).focus();
+    };
     function render() {
       content.replaceChildren();
       for (const [type, title] of Object.entries(labels)) {
@@ -115,8 +149,19 @@
           a.href = href(item) + (masked ? '&spoiler=1' : '');
           const remove = node('button', '取消收藏');
           remove.onclick = () => {
-            if (!toggle(item)) remove.textContent = '取消失败';
-            else close.focus();
+            if (!remove.isConnected) return;
+            const position = actions().indexOf(remove);
+            const items = read();
+            const index = items?.findIndex(i => i.type === type && i.id === item.id);
+            if (!items) { remove.textContent = '取消失败'; return; }
+            if (index < 0) { render(); return; }
+            const [entry] = items.splice(index, 1);
+            if (!save(items)) { remove.textContent = '取消失败'; return; }
+            removed.push({entry, index, position});
+            undo.textContent = '撤销';
+            updateUndo();
+            const buttons = actions();
+            (buttons[position] || buttons.at(-1) || close).focus();
           };
           row.append(a, remove);
           content.append(row);
@@ -131,9 +176,19 @@
     }
     render();
     window.addEventListener('go:favorites', render);
+    // 拖动选中文本后在弹窗外松开鼠标时，不误关弹窗。
+    const outside = e => {
+      const r = dialog.getBoundingClientRect();
+      return e.target === dialog && (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom);
+    };
+    let backdrop = false;
+    dialog.onpointerdown = e => { backdrop = outside(e); };
+    dialog.onclick = e => { if (backdrop && outside(e)) dialog.close(); };
     dialog.onclose = () => {
+      clearTimeout(timer);
       window.removeEventListener('go:favorites', render);
       dialog.remove();
+      if (trigger.isConnected) trigger.focus({preventScroll: true});
     };
     document.body.append(dialog);
     dialog.showModal();

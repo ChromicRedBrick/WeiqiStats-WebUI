@@ -1,6 +1,5 @@
 /* Self-contained bracket snapshots, including file:// use. */
 (function () {
-  const embeddedFontUrlCache = new Map();
   function blobToDataUrl(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -8,60 +7,6 @@
       reader.onerror = () => reject(reader.error || new Error('asset read failed'));
       reader.readAsDataURL(blob);
     });
-  }
-  async function embeddedFontCss(familyStacks) {
-    const active = new Set();
-    for (const stack of familyStacks || []) {
-      for (const raw of String(stack || '').split(',')) {
-        const name = raw.trim().replace(/^["']|["']$/g, '');
-        if (name) active.add(name);
-      }
-    }
-    if (!active.size) return '';
-    const seen = new Set();
-    const rules = [];
-    for (const sheet of [...document.styleSheets]) {
-      let cssRules;
-      try { cssRules = sheet.cssRules; } catch { continue; }
-      if (!cssRules) continue;
-      for (const rule of [...cssRules]) {
-        if (rule.type !== CSSRule.FONT_FACE_RULE) continue;
-        const family = String(rule.style.getPropertyValue('font-family') || '').trim().replace(/^["']|["']$/g, '');
-        if (!family || !active.has(family)) continue;
-        const srcText = rule.style.getPropertyValue('src') || '';
-        const match = /url\(\s*(['"]?)([^'")]+)\1\s*\)/.exec(srcText);
-        if (!match) continue;
-        let resolvedUrl;
-        try { resolvedUrl = new URL(match[2], sheet.href || location.href).href; } catch { continue; }
-        const weight = rule.style.getPropertyValue('font-weight').trim() || 'normal';
-        const style = rule.style.getPropertyValue('font-style').trim() || 'normal';
-        const dedupKey = `${family}|${weight}|${style}|${resolvedUrl}`;
-        if (seen.has(dedupKey)) continue;
-        seen.add(dedupKey);
-        try {
-          if (!embeddedFontUrlCache.has(resolvedUrl)) {
-            embeddedFontUrlCache.set(resolvedUrl, (async () => {
-              const resp = await fetch(resolvedUrl);
-              if (!resp.ok) return '';
-              const rawData = await blobToDataUrl(await resp.blob());
-              const mime = /\.woff2(?:[?#]|$)/i.test(resolvedUrl) ? 'font/woff2'
-                : /\.woff(?:[?#]|$)/i.test(resolvedUrl) ? 'font/woff'
-                : 'application/font-woff2';
-              return rawData.replace(/^data:[^;]*;/, `data:${mime};`);
-            })().catch(() => ''));
-          }
-          const dataUrl = await embeddedFontUrlCache.get(resolvedUrl);
-          if (!dataUrl) continue;
-          const safeFamily = family.replace(/["<>]/g, '');
-          const format = /\.woff2(?:[?#]|$)/i.test(resolvedUrl) ? ' format("woff2")'
-            : /\.woff(?:[?#]|$)/i.test(resolvedUrl) ? ' format("woff")' : '';
-          rules.push(`@font-face{font-family:"${safeFamily}";src:url("${dataUrl}")${format};font-weight:${weight};font-style:${style};}`);
-        } catch {
-          // 离线或跨域读取失败时回退系统字体，不阻断导出。
-        }
-      }
-    }
-    return rules.join('');
   }
   async function affiliationNotes(data, canvas) {
     const flags = window.GoViewerFlags;
@@ -144,7 +89,7 @@
     return [...notes.values()];
   }
   if (!document.getElementById('exportDialog')) return;
-  const {copyElementStyle} = window.GoViewerExportStyle;
+  const {copyElementStyle, embedSvgFonts} = window.GoViewerExportStyle;
   const escape = window.GoViewerModel.escape;
   const dialog = document.getElementById('exportDialog'), status = document.getElementById('exportStatus');
   const pngButton = document.getElementById('btnExportPng'), svgButton = document.getElementById('btnExportSvg');
@@ -205,7 +150,8 @@
     const saved = localStorage.getItem(HEADER_STYLE_KEY);
     if (saved === 'compact' || saved === 'web') headerStyle.value = saved;
     if (omitNote) omitNote.checked = localStorage.getItem(OMIT_NOTE_KEY) === '1';
-    if (scopeSelect && localStorage.getItem(SCOPE_KEY) === 'knockout') scopeSelect.value = 'knockout';
+    const savedScope = localStorage.getItem(SCOPE_KEY);
+    if (scopeSelect && ['groups','knockout'].includes(savedScope)) scopeSelect.value = savedScope;
     const savedOrient = localStorage.getItem(ORIENTATION_KEY);
     if (exportOrientation && (savedOrient === 'current' || savedOrient === 'horizontal' || savedOrient === 'vertical')) {
       exportOrientation.value = savedOrient;
@@ -246,8 +192,8 @@
       : '仅适用于网页版标题。';
     if (document.getElementById('exportFrame').value !== 'original') {
       document.getElementById('exportHeaderStyleHint').textContent = isWeb
-        ? '将赛期、规则和说明另排一页。' : '显示赛事名称、轮次和赛况。';
-      if (omitNoteHint) omitNoteHint.textContent = '仅适用于赛事资料页。';
+        ? '在同一张图中附上赛期、规则和赛事说明。' : '显示赛事名称、轮次和赛况。';
+      if (omitNoteHint) omitNoteHint.textContent = '保留赛期和规则，省略赛事说明。';
     }
   }
   headerStyle.addEventListener('change', () => {
@@ -322,13 +268,16 @@
     if (!scopeField || !scopeSelect) return;
     scopeField.hidden = !((kinds.isGroupDouble || kinds.isLeague) && kinds.hasKnockout);
     const optAll = scopeSelect.querySelector('option[value="all"]');
+    const optGroups = scopeSelect.querySelector('option[value="groups"]');
     const optKo = scopeSelect.querySelector('option[value="knockout"]');
     const scopeHint = document.getElementById('exportScopeHint');
+    optGroups.textContent = kinds.isGroupDouble ? '仅双败小组赛' : '仅循环圈分组';
     if (kinds.isGroupDouble) {
       if (optAll) optAll.textContent = '完整赛程（小组双败 + 淘汰赛）';
       if (optKo) optKo.textContent = '仅单败淘汰赛段';
       if (scopeHint) {
-        scopeHint.textContent = scopeSelect.value === 'knockout'
+        scopeHint.textContent = scopeSelect.value === 'groups' ? '所有双败小组合并在一张图中。'
+          : scopeSelect.value === 'knockout'
           ? '仅导出单败淘汰赛段，并保留首轮小组来源角标。'
           : '上方按小组双败网格排列，下方接单败淘汰树。';
       }
@@ -336,7 +285,8 @@
       if (optAll) optAll.textContent = '循环圈分组与淘汰赛';
       if (optKo) optKo.textContent = '仅淘汰赛';
       if (scopeHint) {
-        scopeHint.textContent = scopeSelect.value === 'knockout'
+        scopeHint.textContent = scopeSelect.value === 'groups' ? '全部循环圈分组合并在一张图中。'
+          : scopeSelect.value === 'knockout'
           ? '仅导出淘汰赛及名次赛部分。'
           : '全部循环圈分组自上而下排列。';
       }
@@ -385,9 +335,13 @@
     else [...source.children].forEach((child, i) => copyStyled(child, copy.children[i]));
     // 双败赛程中的日期在静态图里不带“详情”；让日期宽度随导出字体自适应。
     if (source.matches('.league-double-detail')) Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', whiteSpace: 'nowrap'});
-    if (source.matches('.finals-champion-name, .series-game-winner-name')) {
-      Object.assign(copy.style, {width: 'auto', flex: '1 1 auto', minWidth: '0', maxWidth: 'none'});
-    } else if (source.matches('.finals-champion-label, .finals-award-badge, .finals-runner-label, .series-mark-text, .origin-group-badge, .drop-ref-badge, .group-double-kicker, .group-double-title, .group-double-meta, .gsl-group-badge, .gsl-adv-tag, .gsl-win-tag, .gsl-qual-chip, .gsl-seed-mark, .double-lane-label, .stage-bridge-label')) {
+    if (source.matches('.finals-champion-name, .series-game-winner-name, .gsl-qual-name, .gsl-player-name, .player-name, .prelim-player-name, .main-list-player-name, .prelim-summary-final, .prelim-summary-qual strong')) {
+      // Keep the wrapping chosen before connector layout. Never restore a one-line width in the clone.
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%',
+        whiteSpace: 'normal', overflowWrap: 'anywhere', overflow: 'visible', textOverflow: 'clip'});
+    } else if (source.matches('.league-player, .gsl-qual-chip, .prelim-player, .main-list-player')) {
+      Object.assign(copy.style, {width: 'auto', height: 'auto'});
+    } else if (source.matches('.finals-champion-label, .finals-award-badge, .finals-runner-label, .series-mark-text, .origin-group-badge, .drop-ref-badge, .group-double-kicker, .group-double-title, .group-double-meta, .gsl-group-badge, .gsl-adv-tag, .gsl-win-tag, .gsl-seed-mark, .double-lane-label, .stage-bridge-label')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', whiteSpace: 'nowrap'});
     } else if (source.matches('.group-double-header')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none'});
@@ -397,7 +351,7 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', maxWidth: 'none'});
     } else if (source.matches('.gsl-extra-btn')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', whiteSpace: 'nowrap'});
-    } else if (source.matches('.gsl-qual-name, .gsl-match-label, .gsl-match-res')) {
+    } else if (source.matches('.gsl-match-label, .gsl-match-res')) {
       Object.assign(copy.style, {width: 'auto', whiteSpace: 'nowrap'});
     } else if (source.matches('.nongshim-teams-strip')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
@@ -411,7 +365,7 @@
       Object.assign(copy.style, {height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.nongshim-lane-bar')) {
       Object.assign(copy.style, {minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.wiki-pname, .player-name, .player-outcome, .match-date, .match-code, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label, .gsl-player-name')) {
+    } else if (source.matches('.wiki-pname, .player-outcome, .match-date, .match-code, .finals-score, .series-game-result, .series-game-date, .series-game-num, .wiki-date-label')) {
       copy.style.width = 'auto';
     }
     if (source.matches('.nongshim-detail-card, .nongshim-detail')) {
@@ -421,8 +375,13 @@
       Object.assign(copy.style, {width: '100%', height: 'auto', minHeight: '0'});
       copy.style.gridTemplateColumns = source.style.gridTemplateColumns;
     }
-    if (source.matches('.team-ties-grid, .team-games-grid')) {
+    if (source.matches('.team-ties-grid, .team-games-grid, .team-directory-grid')) {
       Object.assign(copy.style, {height: 'auto', minHeight: '0', maxHeight: 'none', gridTemplateRows: 'auto', gridAutoRows: 'auto'});
+    } else if (source.matches('.team-card, .team-card .team-table-scroll, .team-roster-table :is(thead, tbody, tr, th, td), .team-member-cell')) {
+      // A roster row, its card and the grid track must all grow when a name or role wraps.
+      Object.assign(copy.style, {width: 'auto', height: 'auto'});
+    } else if (source.matches('.team-roster-table')) {
+      copy.style.width = '100%';
     } else if (source.matches('.team-lineup-header')) {
       Object.assign(copy.style, {width: '100%', height: 'auto', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-tie, .team-lineup thead, .team-lineup tbody, .team-lineup tr, .team-lineup th, .team-lineup td')) {
@@ -431,9 +390,13 @@
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
     } else if (source.matches('.team-lineup-player .team-player')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '1 1 auto', minWidth: '0', maxWidth: '100%', minHeight: '0', maxHeight: 'none'});
+    } else if (source.matches('.team-player, .team-member-role')) {
+      // Buttons and plain labels in both team tables need the exported font's intrinsic width.
+      Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: '100%',
+        whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'left'});
     } else if (source.matches('.team-player-name')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', flex: '0 1 auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none'});
-    } else if (source.matches('.team-lineup-detail, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .historical-rank-label, .team-member-role')) {
+    } else if (source.matches('.team-lineup-detail, .team-lineup-date, .team-lineup-score-num, .current-rank-label, .historical-rank-label')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minWidth: '0', maxWidth: 'none', minHeight: '0', maxHeight: 'none', whiteSpace: 'nowrap'});
     } else if (source.matches('.team-lineup-score')) {
       Object.assign(copy.style, {width: 'auto', height: 'auto', minHeight: '0', maxHeight: 'none', marginLeft: 'auto', whiteSpace: 'nowrap'});
@@ -646,7 +609,7 @@
       const teamView = teamBlock.dataset.teamView || '';
       if (teamView === 'overview') return '赛季总览';
       if (teamView === 'teams') return '队伍总览';
-      if (teamView === 'schedule') return '待赛赛程';
+      if (teamView === 'schedule') return '未开赛轮次';
       if (teamView === 'round') {
         const roundTitle = teamBlock.querySelector('.team-round .team-view-title')?.textContent?.trim();
         return roundTitle || '逐轮赛果';
@@ -775,14 +738,13 @@
 
   // Inline styles, removed controls and font fallback can change the clone's
   // height. Measure it outside the viewer's CSS, as it appears in foreignObject.
-  function fitRelaySnapshot(wrapper, crop, padding) {
+  function fitSnapshotHeight(wrapper, crop, padding, content) {
     const host = document.createElement('div');
     Object.assign(host.style, {all: 'initial', position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
     host.attachShadow({mode: 'closed'}).append(wrapper);
     document.body.append(host);
     try {
       const top = crop.getBoundingClientRect().top;
-      const content = crop.querySelectorAll('.nongshim-bracket, .nongshim-lanes, .nongshim-detail, .nongshim-team-card');
       const bottom = Math.max(...Array.from(content, el => el.getBoundingClientRect().bottom));
       crop.style.height = Math.ceil(bottom - top + padding) + 'px';
       wrapper.style.height = 'auto';
@@ -842,13 +804,16 @@
       await frame(); window.prepareBracketExport();
       if (useFlagImages) await embedVisibleFlags();
       await window.GoViewerFlags?.loadHistories?.();
-      const notes = showAffiliationNotes?.checked ? await affiliationNotes(context.data, canvas) : [];
+      const groupsOnly = !scopeField.hidden && scopeSelect.value === 'groups';
+      const groupSelector = '.group-double-section, .league-results';
+      const notes = showAffiliationNotes?.checked
+        ? await affiliationNotes(context.data, groupsOnly ? canvas.querySelector(groupSelector) : canvas) : [];
       const canvasWidth = Math.ceil(Math.max(canvas.scrollWidth, canvas.offsetWidth));
       const canvasHeight = Math.ceil(Math.max(canvas.scrollHeight, canvas.offsetHeight));
       const origin = canvas.getBoundingClientRect(), zoom = 1;
       // Layout containers can be as tall as the viewport; crop to painted bracket content.
       const boxes = [...canvas.querySelectorAll('.round-header, .wiki-round-pill, .wiki-date-label, .match-card, .wiki-match-table, .wiki-r1-block-table, .wiki-third-title, .finals-container, .finals-champion, .wiki-finals-champion, .third-place-container, .series-node, .draw-date-group, .draw-final-plaque, .draw-champion-box, .draw-final-matchup, .draw-third-unit, .team-results, .team-results .team-tie, .team-results .team-board-table, .nongshim-bracket, .nongshim-summary, .nongshim-teams-strip, .nongshim-lanes, .nongshim-detail, .nongshim-stage, .nongshim-ladder-table, .nongshim-streak-table, .league-results, .league-table, .league-final-games .series-game-row, .group-double-section, .stage-bridge, .gsl-card, .double-lane-divider, .ryusei-ladder-groups')]
-        .filter(el => getComputedStyle(el).display !== 'none')
+        .filter(el => (!groupsOnly || el.closest(groupSelector)) && getComputedStyle(el).display !== 'none')
         .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
       const overview = canvas.querySelector('.prelim-overview, .prelim-summary-grid');
       if (overview) boxes.push(overview.getBoundingClientRect());
@@ -858,6 +823,10 @@
       const bottom = Math.ceil(Math.max(...boxes.map(r => (r.bottom - origin.top) / zoom)));
       const padding = 24, width = right - left + padding * 2, height = bottom - top + padding * 2;
       const copy = canvas.cloneNode(true); copyStyled(canvas, copy);
+      if (groupsOnly) {
+        copy.querySelectorAll('.stage-bridge,.stage-knockout,.league-knockout,.league-final-games,.svg-connectors')
+          .forEach(el=>el.remove());
+      }
       if (isDraw) {
         // Let text use its full intrinsic size when the SVG image uses fallback fonts.
         for (const name of copy.querySelectorAll('.draw-slip-name')) {
@@ -897,7 +866,8 @@
       copy.querySelectorAll('.gsl-card-svg').forEach(el => el.setAttribute('xmlns', 'http://www.w3.org/2000/svg'));
       const isWiki = context.mode === 'wiki';
       const knockoutOnly = Boolean(leagueExport?.knockoutOnly || groupDoubleExport?.knockoutOnly);
-      const viewTag = exportViewTag(canvas, context, {isDraw, knockoutOnly});
+      const viewTag = groupsOnly ? (groupDoubleExport ? '双败小组赛' : '循环圈分组')
+        : exportViewTag(canvas, context, {isDraw, knockoutOnly});
       const modeTag = isDraw ? '抽签展板式' : (isWiki ? '维基版' : '现代版') + (context.orientation === 'vertical' ? '_竖版' : '');
       const palette = getComputedStyle(document.body);
       const background = palette.getPropertyValue('--canvas-bg').trim() || (isWiki || isDraw ? '#ffffff' : '#17191f');
@@ -1011,7 +981,10 @@
       const crop = document.createElement('div');
       Object.assign(crop.style, {width: width + 'px', height: height + 'px', position: 'relative', overflow: 'hidden'});
       crop.append(copy); wrapper.append(header, crop, footer);
-      if (nongshimLanesExport) totalHeight = fitRelaySnapshot(wrapper, crop, padding);
+      const flowContent = crop.querySelectorAll(nongshimLanesExport
+        ? '.nongshim-bracket, .nongshim-lanes, .nongshim-detail, .nongshim-team-card'
+        : '.team-directory-grid, .team-player-stats, .team-round-directory');
+      if (flowContent.length) totalHeight = fitSnapshotHeight(wrapper, crop, padding, flowContent);
       const serialized = new XMLSerializer().serializeToString(wrapper);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalHeight}" viewBox="0 0 ${width} ${totalHeight}">
         <title>${escape([context.title, prelimLabel].filter(Boolean).join(' '))}</title><rect width="100%" height="100%" fill="${background}"/>
@@ -1046,11 +1019,15 @@
     const scale = Math.min(requested, 16384 / Math.max(snap.width, snap.height), Math.sqrt(maxPixels / (snap.width * snap.height)));
     return {scale, width:Math.ceil(snap.width * scale), height:Math.ceil(snap.height * scale)};
   }
+  // Preview, PNG and standalone SVG must use the same font metrics, including body text.
+  async function embedSnapshotFonts(snap) {
+    if (!snap) return null;
+    snap.svg = await embedSvgFonts(snap.svg, snap.fontFamilies);
+    return snap;
+  }
   async function rasterize(snap) {
-    const fontCss = await embeddedFontCss(snap.fontFamilies || []);
-    const svgForRaster = fontCss ? snap.svg.replace('</title>', `</title><defs><style>${fontCss}</style></defs>`) : snap.svg;
     const image = new Image();
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgForRaster);
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(snap.svg);
     await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('图片生成失败，请改用 SVG 导出。')); });
     const {scale,width,height} = pngSize(snap);
     const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
@@ -1093,10 +1070,11 @@
   const frames = window.GoViewerExportFrames;
   const field = id => document.getElementById('export'+id);
   const frameSelect = field('Frame'), preview = field('Preview'), viewport = field('Viewport');
-  const allPages = field('All'), zoom = field('Zoom');
+  const zoom = field('Zoom');
+  const zoomLabel = zoom.textContent;
   const frameKey = 'go_bracket_export_frame_v1';
-  let revision = 0, pageIndex = 0, previewTimer, previewUrl, sheetTask, rendering = Promise.resolve();
-  let currentPages = [], cachedImage, preferred = 'original';
+  let revision = 0, previewTimer, previewUrl, snapshotTask, rendering = Promise.resolve();
+  let cachedImage, preferred = 'original';
   const perFrameScale = {original:exportScale.value};
   try {
     preferred = localStorage.getItem(frameKey) || 'original';
@@ -1111,13 +1089,10 @@
   const canShow = () => dialog.open && document.body.dataset.spoiler !== 'hidden';
   const selectedFrame = () => frames.formats[frameSelect.value];
   function updateFrameHint() {
-    const mobile = ['portrait','landscape'].includes(frameSelect.value);
-    field('PaginateField').hidden = !mobile;
     const suggested = window.matchMedia('(max-width: 600px) and (orientation: portrait)').matches
       ? '手机竖屏' : window.matchMedia('(max-height: 520px) and (orientation: landscape)').matches ? '手机横屏' : '电脑宽屏';
     field('FrameHint').textContent = !selectedFrame() ? '保留原有布局。当前屏幕推荐「'+suggested+'」。'
-      : mobile && !field('Paginate').checked ? '整张签表从左到右，保留完整晋级连线。'
-      : '从左到右晋级，按签表大小自动分图。';
+      : '完整签表导出为一张图，尺寸随轮次和对局数量增加。';
   }
   function configureFrame() {
     const profile = selectedFrame();
@@ -1129,7 +1104,7 @@
     exportScale.value = oldScale || String(profile?.scale || 2);
     updateScaleHint();
     const webOption = headerStyle.querySelector('option[value="web"]');
-    webOption.textContent = profile ? '附赛事资料页' : '网页版标题';
+    webOption.textContent = profile ? '附赛事资料' : '网页版标题';
     updateHeaderStyle();
   }
   function resetImage() {
@@ -1147,7 +1122,7 @@
   function resetZoom() {
     viewport.classList.remove('is-zoomed');
     zoom.setAttribute('aria-pressed','false');
-    zoom.textContent = '查看原大';
+    zoom.textContent = zoomLabel;
     viewport.scrollTo(0,0);
   }
   function invalidate() {
@@ -1155,35 +1130,30 @@
     clearTimeout(previewTimer);
     resetImage();
     resetZoom();
-    sheetTask = null;
-    currentPages = [];
-    pageIndex = 0;
-    field('AllField').hidden = field('Pages').hidden = true;
-    field('Page').textContent = '';
+    snapshotTask = null;
   }
-  async function sheets() {
+  async function exportSnapshot() {
     const id = revision;
-    if (!sheetTask) {
+    if (!snapshotTask) {
       // Original exports briefly switch the live layout. Serialize those
       // captures even when a user changes settings or closes the dialog.
-      sheetTask = rendering.then(async () => {
-        if (!canShow() || id !== revision) return [];
+      snapshotTask = rendering.then(async () => {
+        if (!canShow() || id !== revision) return null;
         const numbered = showRoundNumber?.checked || showMatchNumber?.checked;
         await Promise.all([document.fonts.ready,loadExportFlags(),numbered ? window.GoNumbering?.ensureLoaded() : null]);
-        if (!canShow() || id !== revision) return [];
+        if (!canShow() || id !== revision) return null;
         if (numbered) window.GoNumbering?.decorate(document);
-        if (!selectedFrame()) return [await snapshot()];
+        if (!selectedFrame()) return snapshot();
         const context = window.getBracketExportContext();
         const canvas = document.getElementById('canvas');
         await window.GoViewerFlags?.loadHistories?.();
         if (useFlagImages) await embedVisibleFlags();
         const notes = showAffiliationNotes?.checked ? await affiliationNotes(context.data,canvas) : [];
-        if (!canShow() || id !== revision) return [];
+        if (!canShow() || id !== revision) return null;
         const light = window.GoViewerPrefs?.get?.()?.exportLight;
         if (light) document.body.classList.add('export-force-light');
         try {
           return frames.render(context,frameSelect.value,{
-            paginate:field('Paginate').checked,
             notes, web:headerStyle.value === 'web',omitNote:omitNote?.checked,
             ranks:field('FrameRanks').checked, gameDates:field('FrameDates').checked,
             roundNumber:showRoundNumber?.checked, matchNumber:showMatchNumber?.checked,
@@ -1192,30 +1162,24 @@
         } finally {
           if (light) document.body.classList.remove('export-force-light');
         }
-      });
-      rendering = sheetTask.catch(()=>{});
+      }).then(embedSnapshotFonts);
+      rendering = snapshotTask.catch(()=>{});
     }
-    const pages = await sheetTask;
-    if (!canShow() || id !== revision) return [];
-    currentPages = pages;
-    return pages;
+    const snap = await snapshotTask;
+    return canShow() && id === revision ? snap : null;
   }
   function pngFor(snap) {
     if (cachedImage?.snap !== snap) cachedImage = {snap,blob:rasterize(snap)};
     return cachedImage.blob;
   }
   async function showPreview() {
-    const id = revision, index = pageIndex;
-    const valid = () => canShow() && id === revision && index === pageIndex;
+    const id = revision;
+    const valid = () => canShow() && id === revision;
     try {
-      const pages = await sheets();
-      if (!valid() || !pages.length) return;
-      const snap = pages[index], {width,height} = pngSize(snap);
+      const snap = await exportSnapshot();
+      if (!valid() || !snap) return;
+      const {width,height} = pngSize(snap);
       field('Dimensions').textContent = `PNG  ${width} × ${height}`;
-      field('AllField').hidden = field('Pages').hidden = pages.length < 2;
-      field('Page').textContent = snap.label || '';
-      field('Prev').disabled = !index;
-      field('Next').disabled = index === pages.length-1;
       const blob = await pngFor(snap);
       if (!valid()) return;
       previewUrl = URL.createObjectURL(blob);
@@ -1229,22 +1193,13 @@
     } catch (error) {
       if (!valid()) return;
       field('PreviewState').textContent = publicMode ? '预览失败，请重试。' : error.message;
-      sheetTask = cachedImage = null;
+      snapshotTask = cachedImage = null;
     }
   }
   function schedule() {
     invalidate();
     if (canShow()) previewTimer = setTimeout(showPreview,180);
   }
-  function changePage(delta) {
-    if (busy || !currentPages[pageIndex+delta]) return;
-    pageIndex += delta;
-    resetZoom();
-    resetImage();
-    showPreview();
-  }
-  field('Prev').onclick = () => changePage(-1);
-  field('Next').onclick = () => changePage(1);
   zoom.onclick = () => {
     if (viewport.classList.contains('is-zoomed')) return resetZoom();
     viewport.classList.add('is-zoomed');
@@ -1257,8 +1212,6 @@
     configureFrame();
   });
   dialog.addEventListener('change',e=>{
-    if (e.target === allPages) return;
-    if (e.target === field('Paginate')) updateFrameHint();
     if (e.target === field('FrameRanks')) {
       try { localStorage.setItem(frameKey+'_ranks',e.target.checked?'1':'0'); } catch (_) {}
     }
@@ -1277,28 +1230,15 @@
     const id = revision;
     status.textContent = '正在生成' + dialog.dataset.viewName + '…';
     try {
-      const pages = await sheets();
-      if (!pages.length || !canShow()) return;
-      const files = [], selected = allPages.checked ? pages : [pages[pageIndex]];
-      for (const snap of selected) {
-        if (id !== revision || !canShow()) return;
-        if (selected.length > 1) status.textContent = `正在生成 ${files.length+1} / ${selected.length}`;
-        let blob;
-        if (type === 'png') blob = snap === pages[pageIndex] ? await pngFor(snap) : await rasterize(snap);
-        else {
-          const titleCss = await embeddedFontCss([snap.fontFamilies?.[1]]);
-          const svg = titleCss ? snap.svg.replace('</title>', `</title><defs><style>${titleCss}</style></defs>`) : snap.svg;
-          blob = new Blob([svg], {type:'image/svg+xml;charset=utf-8'});
-        }
-        files.push({blob,name:snap.filename+'.'+type});
-      }
-      const zip = files.length > 1;
-      const data = zip ? await frames.archive(files) : files[0].blob;
+      const snap = await exportSnapshot();
+      if (!snap) return;
+      const blob = type === 'png' ? await pngFor(snap)
+        : new Blob([snap.svg], {type:'image/svg+xml;charset=utf-8'});
       if (id !== revision || !canShow()) return;
-      download(data,zip ? pages[0].filename.replace(/_\d+$/,'')+'_'+type+'.zip' : files[0].name);
-      status.textContent = zip ? `已打包 ${files.length} 张 ${type.toUpperCase()}。` : `已生成 ${type.toUpperCase()}。`;
+      download(blob,snap.filename+'.'+type);
+      status.textContent = `已生成 ${type.toUpperCase()}。`;
     } catch (error) {
-      sheetTask = cachedImage = null;
+      snapshotTask = cachedImage = null;
       status.textContent = publicMode ? '导出失败，请稍后重试。' : error.message;
     } finally {
       busy = false;
@@ -1329,13 +1269,9 @@
     field('FrameField').hidden = field('FrameHint').hidden = !available;
     frameSelect.value = available && Object.hasOwn(frames.formats,preferred) ? preferred : 'original';
     field('FrameDates').checked = canvas.classList.contains('show-game-dates');
-    field('Paginate').checked = false;
-    allPages.checked = true;
     configureFrame();
-    status.textContent = kinds.isLeague
-      ? (kinds.hasKnockout ? '导出全部循环圈分组与淘汰赛。' : '导出全部循环圈分组。')
-      : kinds.isGroupDouble
-      ? (kinds.hasKnockout ? '导出小组双败与淘汰赛。' : '导出小组双败阶段。')
+    status.textContent = !scopeField.hidden ? ''
+      : kinds.isLeague ? '导出全部循环圈分组。' : kinds.isGroupDouble ? '导出小组双败阶段。'
       : dialog.dataset.roundLabel;
     dialog.showModal();
     dialog.querySelector('.export-options').scrollTop = 0;

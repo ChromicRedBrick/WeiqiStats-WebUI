@@ -140,6 +140,8 @@
     align-items: center;
     gap: 4px;
   }
+  #matchesTable td:has(> .match-team) { flex-wrap: wrap; }
+  #matchesTable .match-team { flex-basis: 100%; max-width: 100%; }
   :is(#annualTable, #matchesTable) .table-flag[data-stone] {
     order: -1;
     flex: none;
@@ -183,11 +185,13 @@
     background: var(--accent-soft);
     z-index: -1;
   }
-  #matchesTable .mobile-board { display: inline; }
+  #matchesTable .mobile-board { display: inline-block; white-space: nowrap; }
+  #matchesTable .match-round.match-compact { word-break: keep-all; }
   #matchesTable td.match-board { display: none; }
   #tableView[data-table-scope="edition"] #matchesTable tr:has(.match-event:not(.match-compilation)) {
     & .match-event { display: none; }
     & .match-round { grid-area: 1 / 1; color: var(--text-main); font-weight: 600; }
+    & .match-round.match-compact:has(.mobile-board) { grid-column: 1 / -1; margin-inline-end: 7em; }
     & .match-player-first, & .match-player-second { grid-row: 2; }
     & .match-result, & td.table-actions { grid-row: 3; }
   }

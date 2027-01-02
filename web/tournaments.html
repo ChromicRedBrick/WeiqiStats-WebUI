@@ -375,13 +375,14 @@
           <label class="table-filter-cross">赛事<select id="tableTournament"><option value="">全部赛事</option></select></label>
           <label class="table-filter-cross">届次<select id="tableEdition"><option value="">全部届次</option></select></label>
           <label>轮次<select id="tableRound"><option value="">全部轮次</option></select></label>
+          <label id="tableTeamField" hidden>队伍<select id="tableTeam"><option value="">全部队伍</option></select></label>
           <label>赛段维度<select id="tableRoundDim"><option value="">全部赛段</option></select></label>
           <label class="table-player-filter">棋手<input type="search" id="tablePlayer" placeholder="姓名或其他写法" autocomplete="off"></label>
           <label>状态<select id="tableStatus">
             <option value="">全部状态</option>
             <option value="decided">有胜负</option>
             <option value="no_result">无胜负</option>
-            <option value="scheduled">待赛</option>
+            <option value="scheduled">未开赛</option>
 
           </select></label>
           <label>排序<select id="tableSort">
@@ -409,11 +410,7 @@
             <tbody role="rowgroup" id="matchesTableBody"></tbody>
           </table>
         </div>
-        <div class="table-pager">
-          <button class="btn" id="tablePrev" type="button">上一页</button>
-          <span id="tablePageInfo"></span>
-          <button class="btn" id="tableNext" type="button">下一页</button>
-        </div>
+        <div class="table-pager match-pager" id="tablePager" hidden></div>
       </section>
       <footer class="site-footer site-footer--workspace" aria-label="站点信息">
         <div class="site-footer-inner">
@@ -464,7 +461,6 @@
       </label>
       <p class="export-setting-hint" id="exportFrameHint"></p>
       <div id="exportFrameDetails" hidden>
-        <label class="export-check" id="exportPaginateField" hidden><input type="checkbox" id="exportPaginate">分图放大</label>
         <label class="export-check"><input type="checkbox" id="exportFrameRanks">显示段位</label>
         <label class="export-check"><input type="checkbox" id="exportFrameDates">显示单局日期</label>
       </div>
@@ -473,6 +469,7 @@
           <span>导出范围</span>
           <select id="exportScope" aria-describedby="exportScopeHint">
             <option value="all">循环圈分组与淘汰赛</option>
+            <option value="groups">仅循环圈分组</option>
             <option value="knockout">仅淘汰赛</option>
           </select>
         </label>
@@ -542,23 +539,17 @@
       <section class="bracket-preview" aria-label="导出预览">
         <div class="bracket-preview-bar">
           <span id="exportDimensions" aria-live="polite"></span>
-          <button class="btn btn-sm" type="button" id="exportZoom" aria-pressed="false">查看原大</button>
+          <button class="btn btn-sm" type="button" id="exportZoom" aria-pressed="false">按实际大小查看</button>
         </div>
         <div id="exportViewport">
           <img id="exportPreview" alt="对阵图预览" hidden>
           <span id="exportPreviewState" role="status">正在生成预览…</span>
-        </div>
-        <div id="exportPages" hidden>
-          <button class="btn btn-sm" type="button" id="exportPrev">上一张</button>
-          <span id="exportPage" aria-live="polite"></span>
-          <button class="btn btn-sm" type="button" id="exportNext">下一张</button>
         </div>
       </section>
     </div>
     <div class="export-footer">
       <p id="exportStatus" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
-        <label class="export-check" id="exportAllField" hidden><input type="checkbox" id="exportAll" checked>全部打包</label>
         <button class="btn btn-gold" id="btnExportPng" type="button">下载 PNG</button>
         <button class="btn" id="btnExportSvg" type="button">下载 SVG</button>
       </div>
