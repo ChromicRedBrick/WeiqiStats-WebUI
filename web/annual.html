@@ -105,7 +105,7 @@
             <option value="CHN">中国</option>
             <option value="KOR">韩国</option>
             <option value="JPN">日本</option>
-            <option value="TPE">中国台北</option>
+            <option value="TPE">中国台湾</option>
             <option value="USA">美国</option>
             <option value="EUR">欧洲</option>
           </select>
@@ -129,6 +129,15 @@
           </select>
         </label>
         <label>
+          <span>中国等级分</span>
+          <select id="annualCwaRating">
+            <option value="all">全部</option>
+            <option value="rated">等级分对局</option>
+            <option value="unrated">非等级分对局</option>
+            <option value="unknown">未标注</option>
+          </select>
+        </label>
+        <label>
           <span>排序</span>
           <select id="annualSort">
             <option value="date_desc">日期：新→旧</option>
@@ -149,7 +158,7 @@
         </label>
         <label class="annual-check">
           <input type="checkbox" id="annualShowScheduled">
-          <span>显示待赛</span>
+          <span>显示未开赛</span>
         </label>
       </div>
     </section>
@@ -175,11 +184,7 @@
           <tbody role="rowgroup" id="annualTableBody"></tbody>
         </table>
       </div>
-      <div class="table-pager annual-pager" id="annualPager">
-        <button type="button" class="btn" id="annualPrev" disabled>上一页</button>
-        <span id="annualPageInfo">第 1 / 1 页</span>
-        <button type="button" class="btn" id="annualNext" disabled>下一页</button>
-      </div>
+      <div class="table-pager annual-pager match-pager" id="annualPager" hidden></div>
     </section>
   </main>
 

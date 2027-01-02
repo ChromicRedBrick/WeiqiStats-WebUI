@@ -222,7 +222,7 @@
     document.body.append(frame);
     if (forceLight) document.body.classList.add('export-force-light');
 
-    let snapshot, width, height, fontFamilies, bg;
+    let snapshot, width, height, bg;
     try {
       await nextFrame();
       const missingWidth = Math.max(0, ...[...frame.querySelectorAll('.h2h-table-wrap')]
@@ -234,10 +234,6 @@
 
       const bodyStyle = getComputedStyle(document.body);
       bg = bodyStyle.getPropertyValue('--bg-primary').trim() || bodyStyle.backgroundColor || 'rgb(246, 245, 242)';
-      fontFamilies = [
-        bodyStyle.getPropertyValue('--font-ui').trim() || bodyStyle.fontFamily,
-        bodyStyle.getPropertyValue('--font-display').trim(),
-      ].filter(Boolean);
 
       const frameWidth = Math.max(frame.scrollWidth, frame.offsetWidth);
       const watermark = window.GoViewerExportWatermark?.createHtmlFooter?.({
@@ -267,16 +263,13 @@
     await inlineImages(snapshot);
     if (!isCurrent()) return false;
 
-    const fontCss = window.GoViewerExportStyle?.embeddedFontCss
-      ? await window.GoViewerExportStyle.embeddedFontCss(fontFamilies)
-      : '';
     const html = new XMLSerializer().serializeToString(snapshot);
-    const defs = fontCss ? `<defs><style>${fontCss}</style></defs>` : '';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
-      + `<title>${window.GoViewerModel.escape(`${nameA} 对 ${nameB} 对手交锋`)}</title>${defs}`
+    const rawSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
+      + `<title>${window.GoViewerModel.escape(`${nameA} 对 ${nameB} 对手交锋`)}</title>`
       + `<rect width="100%" height="100%" fill="${bg}"/>`
       + `<foreignObject x="0" y="0" width="${width}" height="${height}">${html}</foreignObject></svg>`;
 
+    const svg = await window.GoViewerExportStyle.embedSvgFonts(rawSvg);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     await new Promise((resolve, reject) => {

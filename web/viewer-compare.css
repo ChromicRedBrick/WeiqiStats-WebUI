@@ -124,6 +124,11 @@ body.compare-page {
 .compare-export-frame h1 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .compare-export-frame .compare-table-scroll { overflow: visible; max-width: none; }
 .compare-export-frame .compare-card { min-width: 0; }
+.compare-export-frame .compare-leader-card,
+.compare-export-frame .compare-leader-card .compare-leader-player > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .compare-export-frame .compare-dumbbell-list { display: grid; }
 
 .compare-main {

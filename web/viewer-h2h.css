@@ -1045,6 +1045,12 @@ a.h2h-trend-link { color: var(--accent); font-size: var(--text-xs); font-weight:
   font-size: var(--text-xl);
 }
 
+.h2h-export-header h1,
+.h2h-export-frame :is(.h2h-game-player, .h2h-color-label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .h2h-export-frame .h2h-score-numbers {
   font-size: var(--text-2xl);
   gap: var(--space-3);

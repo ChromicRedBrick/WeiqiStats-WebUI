@@ -349,6 +349,7 @@
       pill.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
 
+    updateFilterLabel();
     const hasActiveFilters = Boolean(f.q || f.country || f.kiin || (state.editMode && f.status) || f.sort !== 'default');
     els.resetBtn.hidden = !hasActiveFilters;
     els.emptyResetBtn.hidden = !hasActiveFilters;
@@ -582,6 +583,14 @@
     return playersEditor;
   }
 
+  function updateFilterLabel() {
+    const toggle = document.getElementById('playersFilterToggle');
+    const f = state.filters;
+    const count = window.GoViewerUI.mobile.matches && toggle.getAttribute('aria-expanded') === 'false'
+      ? [f.country, f.kiin, state.editMode && f.status].filter(Boolean).length : 0;
+    toggle.querySelector('span').textContent = count ? '筛选 · ' + count : '筛选';
+  }
+
   /* ---------- 事件绑定与启动 ---------- */
   function bindEvents() {
     const toggle = document.getElementById('playersFilterToggle');
@@ -589,6 +598,7 @@
     const setFiltersOpen = open => {
       els.toolbar.querySelector('.players-filter-panel').hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
+      updateFilterLabel();
     };
     const matchLayout = () => {
       if (narrow.matches) toggle.dataset.mobileDisclosure = 'players-filters';

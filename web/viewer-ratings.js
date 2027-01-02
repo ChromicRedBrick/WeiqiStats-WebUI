@@ -25,7 +25,7 @@ let rankingPage = 1;
 const ratingPageSizes = [50, 100];
 let rankingLimit = ratingPageSizes[0];
 const rankingState = {system: '', month: null, search: '', validOnly: true, region: '', sort: {key: 'rank', direction: 1}};
-const rankingRegions = [['CHN', '中国'], ['KOR', '韩国'], ['JPN', '日本'], ['TPE', '中国台北']];
+const rankingRegions = [['CHN', '中国'], ['KOR', '韩国'], ['JPN', '日本'], ['TPE', '中国台湾']];
 let rankingData = null;
 let rankingComplete = false;
 let rankingViewEvents = null;
@@ -174,13 +174,13 @@ function bindTableSort(table, sort, render) {
   });
 }
 
-function renderRatingsPager(pager, {page, limit, total}, update) {
+function renderRatingsPager(pager, {page, limit, total, filtered = false}, update) {
   const ranking = pager.id === 'rankingPager';
   window.GoViewerUI.pager.render(pager, {
     page, pageSize: limit, total, pageSizes: ratingPageSizes, mode: 'jump',
     ids: {prev: ranking ? 'btnRankPrev' : 'btnComparePrev', next: ranking ? 'btnRankNext' : 'btnCompareNext'},
     classes: {button: 'btn btn-sm', info: 'pager-info'},
-    labels: {jump: '跳转页码', info: (_page, _pages, total) => '共 ' + total + ' 条'},
+    labels: {jump: '跳转页码', info: (_page, _pages, total) => (filtered ? '筛选结果 ' : '共 ') + total + ' 条'},
     onPageChange(target) { update(target, limit); },
     onPageSizeChange(size) { update(1, size); },
   });
@@ -1247,6 +1247,9 @@ function renderComparisonTable() {
   const {limit, sort} = compareTableState;
   document.getElementById('compareSort').value = sort.key ? sort.key + ':' + sort.direction : '';
   const rows = comparisonRows();
+  const search = document.getElementById('txtCompareSearch');
+  const hasSearch = !!compareTableState.search.trim();
+  const hasCategory = document.getElementById('selCompareCategory').value !== 'all';
   const page = compareTableState.page = Math.max(1, Math.min(compareTableState.page, Math.ceil(rows.length / limit)));
   const offset = (page - 1) * limit;
   const exportButton = document.getElementById('btnExportCompareCsv');
@@ -1283,6 +1286,26 @@ function renderComparisonTable() {
     </table>
   `;
 
+  const empty = tableWrap.querySelector('.ratings-empty-cell');
+  if (empty) {
+    const addClear = (label, action) => {
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'btn btn-sm';
+      clear.textContent = label;
+      clear.onclick = action;
+      empty.append(' ', clear);
+    };
+    if (hasSearch) addClear('清除搜索', () => {
+      search.value = '';
+      search.dispatchEvent(new Event('input', {bubbles:true}));
+      search.focus();
+    });
+    if (hasCategory) addClear('清除分类', () => {
+      selectComparisonCategory('all');
+      search.focus();
+    });
+  }
   for (const row of tableWrap.querySelectorAll('tr')) {
     if (row.cells.length === 1) row.cells[0].colSpan = 2 + comparisonMetrics.filter((_, i) => showComparisonColumn(i)).length;
     else [...row.cells].forEach((cell, index) => {
@@ -1296,7 +1319,7 @@ function renderComparisonTable() {
     compareTableState.page = 1;
     renderComparisonTable();
   });
-  renderRatingsPager(document.getElementById('comparePager'), {page, limit, total: rows.length}, (page, limit) => {
+  renderRatingsPager(document.getElementById('comparePager'), {page, limit, total: rows.length, filtered: hasSearch || hasCategory}, (page, limit) => {
     compareTableState.page = page;
     compareTableState.limit = limit;
     renderComparisonTable();
@@ -1475,8 +1498,8 @@ function trendSummary() {
     const [a,b]=columns.map(c=>c.player.player_id);
     const link = a && b && a!==b ? `<a class="stat-h2h-link" href="head-to-head.html?a=${encodeURIComponent(a)}&amp;b=${encodeURIComponent(b)}" target="_blank" rel="noopener noreferrer">查看历史交锋 →</a>` : '';
     roster.firstElementChild?.insertAdjacentHTML('afterend',`<div class="trend-extra trend-gap">
-      <small>${dates?'采样分差':'同期分差'}${latest?' · '+trendDate(trendKey(latest)):''}</small>
-      <b>${latest ? trendScore(Math.abs(latest.diff)):'—'}</b>
+      <small>${dates?'采样分差':'同期分差'}</small>
+      <span class="trend-gap-value"><b>${latest ? trendScore(Math.abs(latest.diff)):'—'}</b>${latest ? `<time>${trendDate(trendKey(latest))}</time>` : ''}</span>
       <small>${latest?esc(lead):'区间内无共同记录'}</small>${link}</div>`);
   }
   const plot = currentViewType==='chart';
@@ -1502,8 +1525,9 @@ function trendRows() {
   const single = columns.length===1, diff = currentChartMode==='two-diff';
   const rank = currentChartMode==='multi-rank';
   const colors = window.GoViewerRatingsChart.getPlayerColors(columns.map(c=>c.player));
+  const dashes = window.GoViewerRatingsChart.getPlayerDashes(colors, currentChartMode);
   const labels = single ? ['等级分','增减','排名'] : visible.map(c=>
-    `<i style="--line:${colors.get(c.player)}"></i>${esc(c.player.player_clean)}`);
+    `<i style="--line:${colors.get(c.player)}" class="${dashes.get(c.player)?'dashed':''}"></i>${esc(c.player.player_clean)}`);
   if (visible.length>1) labels.push(visible.length>2?'极差':rank?'名次差':'分差');
   trendEl('trendDetailHeading').textContent = dates?'日期明细':'逐月明细';
   trendEl('trendDetailCount').textContent = keys.length+(dates?' 个日期':' 个月');
@@ -1553,8 +1577,9 @@ function syncTrendPin() {
       '<span>分差 '+trendSigned(d?.diff)+'</span>';
   } else {
     const isRank=currentChartMode==='multi-rank';
+    const dashes=window.GoViewerRatingsChart.getPlayerDashes(colors, currentChartMode);
     legend.innerHTML=players.map((p,i)=>`<button type="button" data-series="${i}" aria-pressed="${trendIndex.visible.includes(columns[i])}"
-      title="点击切换显示，按住 Alt 点击仅显示此人">${sample(colors.get(p),isRank)}${esc(p.player_clean)}
+      title="点击切换显示，按住 Alt 点击仅显示此人">${sample(colors.get(p),!!dashes.get(p))}${esc(p.player_clean)}
       <b>${isRank?trendRank(values[i].rank):trendScore(values[i].score)}</b></button>`).join('');
     if (columns.length===2 && trendIndex.visible.length===2) {
       const nums=values.map(v=>isRank?v.rank:v.score);
@@ -2547,6 +2572,11 @@ async function runPlayerTrend() {
       };
     }
 
+    // 只使用同一期的完整分差记录。保留真实的零分差。
+    if (Array.isArray(chartData.diff_series)) {
+      chartData = {...chartData, diff_series: chartData.diff_series.filter(d =>
+        Number.isFinite(d.diff) && Number.isFinite(d.p1_rating) && Number.isFinite(d.p2_rating))};
+    }
     const sameSystem = currentChartData?.system_id === chartData.system_id;
     if (chartData.time_scale === 'date') {
       chartData.months = dateTimeline(chartData.players.flatMap(player => player.history || []));

@@ -5,6 +5,7 @@ html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
 }
 #ratingsContent:has(#trendStudio) {padding:10px 0 24px}
 #trendStudio {
+  container: trend / inline-size;
   --rule: 1px solid var(--border-color);
   min-width: 0;
   font-variant-numeric: tabular-nums;
@@ -48,6 +49,8 @@ html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
 #trendActiveChipsList .chip-color-dot {background:var(--chip-color); width:11px; height:11px; border-radius:50%}
 #trendActiveChipsList[data-layout="many"] :is(.trend-latest b,.chip-name) {font-size:var(--text-lg)}
 #trendStudio .trend-gap b, #trendStudio .trend-extreme b {font-size:var(--text-xl)}
+#trendStudio .trend-gap-value {display:flex; align-items:baseline; justify-content:center; flex-wrap:wrap; gap:0 8px}
+#trendStudio .trend-gap-value time {white-space:nowrap; font-weight:500}
 .trend-extremes {padding-left:20px}
 .trend-extremes>small {padding-left:12px}
 .trend-extremes>div {display:grid; grid-template-columns:repeat(4,1fr); margin-top:4px}
@@ -71,7 +74,7 @@ html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
 #trendWorkspace .ratings-chart-controls-left {display:contents}
 #goratingsDiffAlignWrap {order:2}
 #trendWorkspace .ratings-chart-controls-right {
-  margin-left:auto; order:1; flex-shrink:0; min-height:38px;
+  margin-left:auto; order:1; max-width:100%; min-height:38px;
   display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0;
 }
 #trendWorkspace #chartControlsBar :is(.btn,.view-toggle-btn,select) {
@@ -100,7 +103,7 @@ html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
 #trendLegend button[aria-pressed=false] {opacity:.55; text-decoration:line-through}
 #trendLegend b {font-size:var(--text-md)}
 #trendLegend i,#trendRows th i {display:inline-block; width:20px; border-top:3px solid var(--line)}
-#trendLegend i.dashed {border-top-style:dashed}
+#trendLegend i.dashed,#trendRows th i.dashed {border-top-style:dashed}
 #trendWorkspace .ratings-trend-plot {padding:0 12px}
 #trendWorkspace #trendChartWrap, #trendWorkspace #trendChartWrap>.ratings-chart-svg-wrap {
   padding:0; margin:0; min-height:0; max-height:none; height:auto; min-width:0; overflow:visible;
@@ -108,7 +111,7 @@ html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
 #trendWorkspace #trendChartWrap svg.ratings-chart-svg {display:block; min-width:0; max-height:none; width:100%; height:auto}
 #trendChartWrap .chart-title,#trendChartWrap .chart-legend {display:none}
 #trendChartWrap :is(.chart-axis text,.chart-axis-label) {font-size:var(--text-xs); fill:var(--text-muted)}
-#trendChartWrap .ratings-chart-tooltip {pointer-events:none; z-index:calc(var(--z-raised) + 3); max-width:100%}
+#trendChartWrap .ratings-chart-tooltip {pointer-events:none; z-index:calc(var(--z-raised) + 3); width:max-content; min-width:0; max-width:min(280px, 100%); overflow-wrap:anywhere}
 #trendStudio #trendInteractionHint {
   padding:9px 14px; border:0; border-top:1px solid var(--border-subtle);
   margin:0; font-size:var(--text-sm); background:none; color:var(--text-muted)
@@ -152,12 +155,12 @@ html:not([data-ui-width]) #ratingsPageMain:has(#trendStudio) {
 #trendWorkspace:not(.is-single) #trendRows table {max-width:1120px; margin:auto}
 #trendWorkspace:not(.is-single) #trendRows td {min-width:110px}
 
-@media not all and (max-width: 1150px) {
+#trendWorkspace.is-single #trendRows {height:310px}
+@container trend (min-width: 68rem) {
   #trendWorkspace.is-single {grid-template-columns:minmax(0,1fr) clamp(334px,26%,390px)}
   #trendWorkspace.is-single #trendRows {height:0; flex:1 1 0px; max-height:none}
 }
-@media (max-width: 1150px) {
-  #trendWorkspace.is-single #trendRows {height:310px}
+@container trend (width < 68rem) {
   .trend-extremes {padding-left:8px}
   .trend-extreme {padding:4px}
   .trend-extreme em {display:none}

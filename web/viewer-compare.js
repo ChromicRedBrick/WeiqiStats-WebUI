@@ -349,7 +349,7 @@
 
   function renderRegions(players) {
     const wrap = $('compareRegionWrap');
-    const codes = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台北'};
+    const codes = {CHN: '中国', KOR: '韩国', JPN: '日本', TPE: '中国台湾'};
     if (wrap) {
       const hasMainArena = players.some(p => p.main_arena && codes[p.main_arena.code]);
       const head = `<tr><th>棋手</th>${Object.values(codes).map(label => `<th class="col-num">对${label}</th>`).join('')}${hasMainArena ? '<th>主战场</th>' : ''}</tr>`;

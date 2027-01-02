@@ -459,6 +459,29 @@ function cyclePlayerColor(player, players) {
   return false;
 }
 
+function colorDistance(a, b) {
+  const rgb = c => /^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).match(/../g).map(h => parseInt(h, 16)) : null;
+  const first = rgb(a), second = rgb(b);
+  return first && second ? Math.hypot(...first.map((v, i) => v - second[i])) : 0;
+}
+
+// 图例、明细和曲线均使用隐藏前的完整色表，按棋手标识稳定分配线型。
+const PAIR_DISTANCE = 120;
+function playerDashes(colors, mode) {
+  const lines = new Map([...colors.keys()].map(key => [key, mode === 'multi-rank' ? '4 3' : '']));
+  if (colors.size === 2 && mode !== 'two-diff' && colorDistance(...colors.values()) < PAIR_DISTANCE) {
+    const [first, second] = [...colors.keys()].sort();
+    lines.set(first, '');
+    lines.set(second, '6 4');
+  }
+  return lines;
+}
+
+function getPlayerDashes(colors, mode) {
+  const lines = playerDashes(new Map([...colors].filter(([, c]) => c).map(([p,c]) => [playerColorKey(p),c])), mode);
+  return new Map([...colors.keys()].map(p => [p, lines.get(playerColorKey(p))]));
+}
+
 function buildPlayerColorMap(players, palette) {
   const colors = Array.isArray(palette) && palette.length > 0 ? palette : PALETTE;
   const registry = loadPlayerColorRegistry();
@@ -474,7 +497,8 @@ function buildPlayerColorMap(players, palette) {
   // 先保留本图已有的色位，再给新棋手或撞色的棋手分配色位。
   for (const key of keys) {
     const index = registry.get(key);
-    if (!Number.isInteger(index) || index < 0 || index >= colors.length || used.has(index)) continue;
+    if (!Number.isInteger(index) || index < 0 || index >= colors.length) continue;
+    if (used.has(index) && keys.length !== 2) continue;
     map.set(key, colors[index]);
     used.add(index);
   }
@@ -482,15 +506,8 @@ function buildPlayerColorMap(players, palette) {
     if (map.has(key)) continue;
     // 优先使用主题、琥珀、紫、灰，保留用户手动换色后的色位。
     const candidates = [0, 2, 3, 7, 6, 1, 5, 8, 4, 9].filter(i => i < colors.length);
-    const distinct = i => {
-      if (used.has(i)) return false;
-      const rgb = c => /^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).match(/../g).map(h => parseInt(h, 16)) : null;
-      const a = rgb(colors[i]);
-      return [...used].every(k => {
-        const b = rgb(colors[k]);
-        return !a || !b || Math.hypot(...a.map((v, n) => v - b[n])) > 60;
-      });
-    };
+    const minimum = keys.length === 2 ? PAIR_DISTANCE : 60;
+    const distinct = i => !used.has(i) && [...used].every(k => colorDistance(colors[i], colors[k]) >= minimum);
     const index = candidates.find(i => distinct(i) && !remembered.has(i))
       ?? candidates.find(distinct) ?? candidates.find(i => !used.has(i))
       ?? stableHash(key) % colors.length;
@@ -859,6 +876,29 @@ function buildSplinePath(pts, clampSegment = false) {
   return d;
 }
 
+async function downloadChart(renderer, filename, format) {
+  await document.fonts.ready;
+  const built = renderer._buildExportableSvg();
+  if (!built) return null;
+  built.svgString = await window.GoViewerExportStyle.embedSvgFonts(built.svgString);
+  if (format === 'svg') {
+    const blob = new Blob([built.svgString], {type: 'image/svg+xml;charset=utf-8'});
+    triggerDownloadBlob(blob, `${filename}.svg`);
+    return built;
+  }
+  const scale = 2;
+  const blob = await svgStringToPngBlob(built.svgString, built.width, built.height, scale);
+  if (!blob) return null;
+  triggerDownloadBlob(blob, `${filename}.png`);
+  renderer._lastExportInfo = {
+    width: Math.round(built.width * scale),
+    height: Math.round(built.height * scale),
+    size: blob.size,
+    filename: `${filename}.png`
+  };
+  return renderer._lastExportInfo;
+}
+
 class RatingChartRenderer {
   constructor(container, options = {}) {
     this.container = container;
@@ -1040,6 +1080,7 @@ class RatingChartRenderer {
     const showPoints = this.options.showPoints !== false;
     const colors = getThemeColors(this.options.theme);
     const colorMap = buildPlayerColorMap(allPlayers, colors.series);
+    const dashes = playerDashes(colorMap, mode);
     if (this.options.workspace) {
       const color = player => colorMap.get(playerColorKey(player)) || colors.primaryLine;
       if (players.length === 1) colors.rankLine = colors.primaryLine = color(players[0]);
@@ -1658,7 +1699,7 @@ class RatingChartRenderer {
       const p2 = players[1];
 
       const diffPoints = [];
-      if (isDateAxis && Array.isArray(this.data.diff_series) && this.data.diff_series.length > 0) {
+      if (isDateAxis && Array.isArray(this.data.diff_series)) {
         this.data.diff_series.forEach(d => {
           if (!inAxis(d)) return;
           if (d.diff !== undefined && d.diff !== null && d.p1_rating !== undefined && d.p2_rating !== undefined) {
@@ -2294,7 +2335,7 @@ class RatingChartRenderer {
           emptyNotes.push(`${player.player_clean}：所选范围内无有效等级分记录`);
           return;
         }
-        legendItems.push({label: player.player_clean, color, key, hidden: this._hiddenSeries.has(key)});
+        legendItems.push({label: player.player_clean, color, key, dash: dashes.get(key), hidden: this._hiddenSeries.has(key)});
       });
       notes.push(...emptyNotes);
 
@@ -2316,6 +2357,7 @@ class RatingChartRenderer {
           pathEl.setAttribute('d', pathD);
           pathEl.setAttribute('fill', 'none');
           pathEl.setAttribute('stroke', color);
+          if (dashes.get(key)) pathEl.setAttribute('stroke-dasharray', dashes.get(key));
           pathEl.setAttribute('stroke-width', this.options.lineWidth);
           svg.appendChild(pathEl);
         });
@@ -2372,6 +2414,7 @@ class RatingChartRenderer {
           itemWrap.points.push({ x: p.x, y: p.y, color });
           itemWrap.details.push({
             label: player.player_clean,
+            dash: dashes.get(key),
             value: p.h.rank ? `${p.h.public_rating.toFixed(1)} (第${p.h.rank}名)` : `${p.h.public_rating.toFixed(1)}分`,
             color
           });
@@ -2474,7 +2517,7 @@ class RatingChartRenderer {
           emptyNotes.push(`${player.player_clean}：所选范围内无排名记录`);
           return;
         }
-        legendItems.push({label: player.player_clean, color, key, hidden: this._hiddenSeries.has(key)});
+        legendItems.push({label: player.player_clean, color, key, dash: dashes.get(key), hidden: this._hiddenSeries.has(key)});
       });
       notes.push(...emptyNotes);
 
@@ -2496,7 +2539,7 @@ class RatingChartRenderer {
           pathEl.setAttribute('d', pathD);
           pathEl.setAttribute('fill', 'none');
           pathEl.setAttribute('stroke', color);
-          pathEl.setAttribute('stroke-dasharray', '4 3');
+          if (dashes.get(key)) pathEl.setAttribute('stroke-dasharray', dashes.get(key));
           pathEl.setAttribute('stroke-width', this.options.lineWidth);
           svg.appendChild(pathEl);
         });
@@ -2554,6 +2597,7 @@ class RatingChartRenderer {
           itemWrap.points.push({ x: p.x, y: p.y, color });
           itemWrap.details.push({
             label: player.player_clean,
+            dash: dashes.get(key),
             value: `第 ${p.h.rank} 名${p.h.public_rating ? ' (' + p.h.public_rating.toFixed(1) + '分)' : ''}`,
             color
           });
@@ -2689,12 +2733,19 @@ class RatingChartRenderer {
       const toggleable = Boolean(item.key);
       g.style.cursor = toggleable ? 'pointer' : 'default';
 
-      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      dot.setAttribute('cx', curX + 5);
-      dot.setAttribute('cy', curY - 4);
-      dot.setAttribute('r', '4.5');
-      dot.setAttribute('fill', item.color);
-      g.appendChild(dot);
+      const marker = document.createElementNS('http://www.w3.org/2000/svg', item.dash == null ? 'circle' : 'path');
+      if (item.dash == null) {
+        marker.setAttribute('cx', curX + 5);
+        marker.setAttribute('cy', curY - 4);
+        marker.setAttribute('r', '4.5');
+        marker.setAttribute('fill', item.color);
+      } else {
+        marker.setAttribute('d', `M${curX} ${curY - 4}h11`);
+        marker.setAttribute('stroke', item.color);
+        marker.setAttribute('stroke-width', '3');
+        if (item.dash) marker.setAttribute('stroke-dasharray', '4 3');
+      }
+      g.appendChild(marker);
 
       const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       txt.setAttribute('class', 'chart-legend-text');
@@ -2928,7 +2979,8 @@ class RatingChartRenderer {
       nearest.details.forEach(item => {
         html += `
           <div class="tooltip-row">
-            <span class="tooltip-bullet" style="background-color: ${item.color};"></span>
+            ${item.dash == null ? `<span class="tooltip-bullet" style="background-color: ${item.color};"></span>`
+              : `<span class="tooltip-line" style="border-top: 3px ${item.dash ? 'dashed' : 'solid'} ${item.color}"></span>`}
             <span class="tooltip-label">${escapeXml(item.label)}:</span>
             <strong class="tooltip-value" style="color:${item.color}">${escapeXml(item.value)}</strong>
           </div>
@@ -2938,13 +2990,24 @@ class RatingChartRenderer {
       tooltip.style.display = 'block';
 
       const wrapRect = wrap.getBoundingClientRect();
-      let left = (nearest.x / svg.viewBox.baseVal.width) * wrapRect.width + 16;
-      let top = viewportY == null ? 24 : viewportY - wrapRect.top - 24;
-      if (left + 220 > wrapRect.width) {
-        left = (nearest.x / svg.viewBox.baseVal.width) * wrapRect.width - 230;
-      }
-      tooltip.style.left = `${Math.max(8, left)}px`;
-      tooltip.style.top = `${Math.max(8, top)}px`;
+      // Use the actual SVG scale and the measured readout, including zoom and long names.
+      const point = new DOMPoint(nearest.x, 0).matrixTransform(svg.getScreenCTM());
+      const leftEdge = Math.max(8, wrapRect.left + 4);
+      const rightEdge = Math.min(innerWidth - 8, wrapRect.right - 4);
+      const roomLeft = point.x - 14 - leftEdge;
+      const roomRight = rightEdge - point.x - 14;
+      tooltip.style.minWidth = '0';
+      tooltip.style.maxWidth = Math.min(280, Math.max(0, roomLeft, roomRight)) + 'px';
+      tooltip.style.left = '0';
+      tooltip.style.maxHeight = Math.max(0, innerHeight - 16) + 'px';
+      tooltip.style.overflow = 'hidden';
+      const box = tooltip.getBoundingClientRect();
+      const left = roomRight >= box.width || roomRight >= roomLeft
+        ? point.x + 14 : point.x - 14 - box.width;
+      const bottom = Math.min(innerHeight - 8, wrapRect.bottom) - box.height;
+      const top = Math.min(bottom, Math.max(wrapRect.top, (viewportY ?? wrapRect.top + 48) - 24));
+      tooltip.style.left = (Math.max(leftEdge, Math.min(left, rightEdge - box.width)) - wrapRect.left) + 'px';
+      tooltip.style.top = (Math.max(8, top) - wrapRect.top) + 'px';
 
       live.textContent = `${headerText}：${nearest.details.map(item => `${item.label} ${item.value}`).join('；')}`;
     };
@@ -3249,16 +3312,59 @@ class RatingChartRenderer {
     modal.querySelector('#btnFsClose').focus();
   }
 
+  // The workspace hides the SVG title and legend. Measure the actual export
+  // outside that workspace, including any extra rows needed for long names.
+  _measureExport(clone, width, height) {
+    const host = document.createElement('div');
+    Object.assign(host.style, {position: 'fixed', left: '-100000px', top: '0', visibility: 'hidden'});
+    host.attachShadow({mode: 'closed'}).append(clone);
+    document.body.append(host);
+    try {
+      const items = [...clone.querySelectorAll('.chart-legend-item')];
+      const rows = [];
+      for (const item of items) {
+        const box = item.getBBox();
+        let row = rows.at(-1);
+        if (!row || row.width + 18 + box.width > width - 32) {
+          row = {items: [], width: 0, height: 0};
+          rows.push(row);
+        }
+        if (row.items.length) row.width += 18;
+        row.items.push({item, box, x: row.width});
+        row.width += box.width;
+        row.height = Math.max(row.height, box.height);
+      }
+      const plotTop = Number(this.svg.querySelector('.chart-overlay')?.getAttribute('y') || 0);
+      let bottom = Math.min(plotTop - 14, ...[...clone.querySelectorAll('.chart-axis-label')].map(el => el.getBBox().y - 5));
+      for (const row of rows.reverse()) {
+        bottom -= row.height;
+        for (const {item, box, x} of row.items) {
+          const left = (width - row.width) / 2 + x;
+          item.setAttribute('transform', `translate(${left - box.x} ${bottom - box.y})`);
+        }
+        bottom -= 5;
+      }
+      for (const label of [...clone.querySelectorAll('.chart-title, .chart-subtitle')].reverse()) {
+        label.setAttribute('x', width / 2);
+        label.setAttribute('text-anchor', 'middle');
+        label.setAttribute('y', 0);
+        const box = label.getBBox();
+        bottom -= box.height;
+        label.setAttribute('y', bottom - box.y);
+        bottom -= 4;
+      }
+      return computeTightSvgViewBox(clone, width, height, 12);
+    } finally {
+      host.remove();
+    }
+  }
+
   _buildExportableSvg() {
     if (!this.svg) return null;
     const vb = this.svg.viewBox?.baseVal;
     const baseW = (vb && vb.width) ? vb.width : 1000;
     const baseH = (vb && vb.height) ? vb.height : 560;
-    const box = computeTightSvgViewBox(this.svg, baseW, baseH, 12);
     const subtitle = this.options.exportSubtitle;
-    const {vx, vw} = box;
-    const vy = box.vy - (subtitle ? 21 : 0);
-    const vh = box.vh + (subtitle ? 21 : 0);
 
     const clone = this.svg.cloneNode(true);
     clone.querySelectorAll('.chart-fixed, .chart-crosshair, .chart-halo-group, .chart-overlay, .chart-brush-rect').forEach(el => el.remove());
@@ -3267,10 +3373,20 @@ class RatingChartRenderer {
     clone.querySelector('rect[fill="transparent"]')?.remove();
 
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.style.fontFamily = getComputedStyle(this.svg).fontFamily;
+    const themeColors = getThemeColors(this.options.theme);
+    if (subtitle) {
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('class', 'chart-subtitle');
+      text.setAttribute('font-size', '12');
+      text.setAttribute('fill', themeColors.textMuted);
+      text.textContent = subtitle;
+      clone.appendChild(text);
+    }
+    const {vx, vy, vw, vh} = this._measureExport(clone, baseW, baseH);
     clone.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
     clone.setAttribute('width', String(vw));
     clone.setAttribute('height', String(vh));
-    clone.style.fontFamily = 'system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif';
 
     const bgRect = clone.querySelector('.chart-bg-rect') || clone.querySelector('rect');
     if (bgRect) {
@@ -3279,23 +3395,6 @@ class RatingChartRenderer {
       bgRect.setAttribute('width', String(vw));
       bgRect.setAttribute('height', String(vh));
       bgRect.setAttribute('rx', '0');
-    }
-    const themeColors = getThemeColors(this.options.theme);
-    if (subtitle) {
-      const title = clone.querySelector('.chart-title');
-      if (title) {
-        title.setAttribute('x', vx + vw / 2);
-        title.setAttribute('y', vy + 18);
-        title.setAttribute('text-anchor', 'middle');
-      }
-      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      text.setAttribute('x', vx + vw / 2);
-      text.setAttribute('y', vy + (title ? 36 : 17));
-      text.setAttribute('text-anchor', 'middle');
-      text.setAttribute('font-size', '12');
-      text.setAttribute('fill', themeColors.textMuted);
-      text.textContent = subtitle;
-      clone.appendChild(text);
     }
 
     let finalVh = vh;
@@ -3316,30 +3415,11 @@ class RatingChartRenderer {
   }
 
   async exportSvg(filename = 'rating_chart') {
-    const built = this._buildExportableSvg();
-    if (!built) return null;
-    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
-    const blob = new Blob([built.svgString], { type: 'image/svg+xml;charset=utf-8' });
-    triggerDownloadBlob(blob, `${filename}.svg`);
-    return built;
+    return downloadChart(this, filename, 'svg');
   }
 
   async exportPng(filename = 'rating_chart') {
-    const built = this._buildExportableSvg();
-    if (!built) return null;
-    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
-    const scale = 2; // 2x 高清
-    const blob = await svgStringToPngBlob(built.svgString, built.width, built.height, scale);
-    if (!blob) return null;
-    triggerDownloadBlob(blob, `${filename}.png`);
-    const meta = {
-      width: Math.round(built.width * scale),
-      height: Math.round(built.height * scale),
-      size: blob.size,
-      filename: `${filename}.png`
-    };
-    this._lastExportInfo = meta;
-    return meta;
+    return downloadChart(this, filename, 'png');
   }
 }
 
@@ -3532,7 +3612,11 @@ class ComparisonChartRenderer {
     const falling = downList.slice().sort((a, b) => a.rating_diff - b.rating_diff).slice(0, topN);
     const rows = Math.max(rising.length, falling.length);
     const height = Math.max(142, 84 + rows * 34);
-    const svg = this._canvas(card, 920, height, `涨幅与跌幅各取前 ${topN} 位`);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = '650 12px ' + getComputedStyle(this.container).fontFamily;
+    const nameWidth = Math.max(142, ...[...rising, ...falling].map(row => Math.ceil(ctx.measureText(row.player_clean).width) + 12));
+    const columnWidth = 460 + nameWidth - 142;
+    const svg = this._canvas(card, columnWidth * 2, height, `涨幅与跌幅各取前 ${topN} 位`);
     const extent = [...rising, ...falling].reduce((max, row) => Math.max(max, Math.abs(row.rating_diff)), 1);
     const ticks = buildNiceLinearTicks(0, extent, 3);
     const scale = value => Math.abs(value) / ticks.at(-1) * 219;
@@ -3542,8 +3626,8 @@ class ComparisonChartRenderer {
     for (const [index, items, color, direction, name] of [
       [0, rising, colors.up, 1, '涨幅'], [1, falling, colors.down, -1, '跌幅']
     ]) {
-      const left = 22 + index * 460;
-      const start = left + 142;
+      const left = 22 + index * columnWidth;
+      const start = left + nameWidth;
       this._text(svg, left, 25, `${name} Top ${topN}`, {'text-anchor': 'start', fill: color, 'font-weight': 700, 'font-size': 15});
       ticks.forEach(tick => {
         const x = start + scale(tick);
@@ -3555,7 +3639,7 @@ class ComparisonChartRenderer {
         const y = top + i * 34 + 15;
         const width = scale(row.rating_diff);
         const group = this._svgEl('g');
-        group.appendChild(this._svgEl('rect', {x: left - 3, y: y - 14, width: 432, height: 32, fill: 'transparent'}));
+        group.appendChild(this._svgEl('rect', {x: left - 3, y: y - 14, width: columnWidth - 28, height: 32, fill: 'transparent'}));
         group.appendChild(this._svgEl('rect', {class: 'compare-mover-bar', x: start, y: y - 8, width, height: 14, rx: 3, fill: color}));
         this._text(group, left, y - 1, row.player_clean, {'text-anchor': 'start', fill: colors.text, 'font-weight': 650});
         const context = [
@@ -3719,7 +3803,7 @@ class ComparisonChartRenderer {
     return card;
   }
 
-  _buildExportSvg() {
+  _buildExportableSvg() {
     const svgs = [...this.container.querySelectorAll('svg[data-compare-chart]')];
     if (!svgs.length) return null;
     const colors = this._colors();
@@ -3735,7 +3819,7 @@ class ComparisonChartRenderer {
     const width = Math.max(...rows.map(rowWidth)) + padding * 2;
     const height = heading + rows.reduce((sum, row) => sum + Math.max(...row.map(panel => panel.height)) + gap, 0) + padding;
     const composite = this._svgEl('svg', {xmlns: 'http://www.w3.org/2000/svg', viewBox: `0 0 ${width} ${height}`, width, height, fill: colors.textMuted});
-    composite.style.fontFamily = 'system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif';
+    composite.style.fontFamily = getComputedStyle(svgs[0]).fontFamily;
     const bgRect = this._svgEl('rect', {width, height, fill: colors.bg});
     composite.appendChild(bgRect);
     const data = this.compareData;
@@ -3774,30 +3858,11 @@ class ComparisonChartRenderer {
   }
 
   async exportSvg(filename = 'compare_charts') {
-    const built = this._buildExportSvg();
-    if (!built) return null;
-    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
-    const blob = new Blob([built.svgString], { type: 'image/svg+xml;charset=utf-8' });
-    triggerDownloadBlob(blob, `${filename}.svg`);
-    return built;
+    return downloadChart(this, filename, 'svg');
   }
 
   async exportPng(filename = 'compare_charts') {
-    const built = this._buildExportSvg();
-    if (!built) return null;
-    if (window.GoViewerExportStyle?.embedTitleFont) built.svgString = await window.GoViewerExportStyle.embedTitleFont(built.svgString);
-    const scale = 2;
-    const blob = await svgStringToPngBlob(built.svgString, built.width, built.height, scale);
-    if (!blob) return null;
-    triggerDownloadBlob(blob, `${filename}.png`);
-    const meta = {
-      width: Math.round(built.width * scale),
-      height: Math.round(built.height * scale),
-      size: blob.size,
-      filename: `${filename}.png`
-    };
-    this._lastExportInfo = meta;
-    return meta;
+    return downloadChart(this, filename, 'png');
   }
 }
 
@@ -3813,6 +3878,7 @@ window.GoViewerRatingsChart = {
   plotTimeKey,
   buildSplinePath,
   getPlayerColors,
+  getPlayerDashes,
   cyclePlayerColor,
   iconSvg
 };

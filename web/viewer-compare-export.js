@@ -189,7 +189,7 @@
     const html = new XMLSerializer().serializeToString(snapshot);
     const rawSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height
       + '"><foreignObject width="100%" height="100%">' + html + '</foreignObject></svg>';
-    const svg = await window.GoViewerExportStyle.embedTitleFont(rawSvg);
+    const svg = await window.GoViewerExportStyle.embedSvgFonts(rawSvg);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     await image.decode();

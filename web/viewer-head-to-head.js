@@ -395,7 +395,7 @@
     const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const special = [
       ['no_result', '无胜负', '局'], ['other_results', '和棋', '局'], ['forfeits', '含弃权／不战', '局'],
-      ['scheduled', '待赛', '局'],
+      ['scheduled', '未开赛', '局'],
       ...(!isPublic ? [['pending', '赛果待补', '局'], ['review', '统计待核', '条']] : []),
     ].filter(([key]) => summary[key] > 0).map(([key, label, unit]) =>
       `<li data-special="${key}">${label} ${number(summary[key])} ${unit}</li>`).join('');
@@ -591,7 +591,10 @@
 
     const isOpen = dom.filterBody.classList.contains('h2h-filters-open');
     dom.filterToggle.setAttribute('aria-expanded', String(isOpen));
-    dom.filterToggle.textContent = isOpen ? '收起筛选' : (pills.length ? `更多筛选 (${pills.length})` : '更多筛选');
+    // 手机端赛事选择随面板收起，其他条件已有可见标签或快捷键。
+    const count = window.GoViewerUI.mobile.matches
+      ? (state.tournament ? ' · 1' : '') : (pills.length ? ` (${pills.length})` : '');
+    dom.filterToggle.textContent = isOpen ? '收起筛选' : '更多筛选' + count;
 
     if (!dom.activePills) return;
     if (!pills.length) {
@@ -684,7 +687,7 @@
     const isPublic = Boolean(window.GoStatsDataClient && window.GoStatsDataClient.isPublic);
     const detail = [
       summary.draws ? number(summary.draws) + ' 场战平' : '',
-      summary.scheduled ? number(summary.scheduled) + (isPublic ? ' 场未开赛' : ' 场待赛') : '',
+      summary.scheduled ? number(summary.scheduled) + ' 场未开赛' : '',
       summary.in_progress ? number(summary.in_progress) + ' 场进行中' : '',
       summary.unresolved ? number(summary.unresolved) + (isPublic ? ' 场待定' : ' 场胜负待核') : '',
     ].filter(Boolean).join(' · ');
@@ -704,13 +707,13 @@
     const winner = entry.winner_side === 'a' ? a : entry.winner_side === 'b' ? b : '';
     const pairedScore = Number.isInteger(entry.left_score) && Number.isInteger(entry.right_score);
     const oldScore = Object.hasOwn(entry, 'left_score') ? '' : entry.declared_score;
-    const seriesLabels = {draw: '战平', scheduled: isPublic ? '未开赛' : '待赛', in_progress: '进行中'};
+    const seriesLabels = {draw: '战平', scheduled: '未开赛', in_progress: '进行中'};
     const status = entry.winner_confirmed && winner ? winner + ' 胜' : (seriesLabels[entry.series_outcome] || (isPublic ? '待定' : '胜负待核'));
     const gamesLink = 'tournaments.html?ed=' + encodeURIComponent(entry.edition_id);
     const sample = entry.sample_match_id ? '&amp;match=' + encodeURIComponent(entry.sample_match_id) : '';
     const rounds = Array.isArray(entry.game_results) ? entry.game_results : [];
     const gameLabels = {left_win: a + '胜', right_win: b + '胜', draw: '和棋', no_result: '无胜负',
-      scheduled: isPublic ? '未开赛' : '待赛', pending: isPublic ? '待定' : '赛果待补', unknown: isPublic ? '待定' : '待核'};
+      scheduled: '未开赛', pending: isPublic ? '待定' : '赛果待补', unknown: isPublic ? '待定' : '待核'};
     const gameSides = {left_win: 'a', right_win: 'b'};
 
     const sequence = rounds.map(g => {
@@ -723,7 +726,7 @@
     const subtitle = [M.hideRoundParticipantCount(M.matchListLabels(entry, entry.round_name).round),
       entry.finals_type, entry.date_label].filter(Boolean).join(' · ');
     const scoreHelp = pairedScore ? a + ' ' + entry.left_score + ' 比 ' + entry.right_score + ' ' + b
-      : oldScore || (entry.series_outcome === 'scheduled' ? (isPublic ? '未开赛' : '待赛')
+      : oldScore || (entry.series_outcome === 'scheduled' ? '未开赛'
         : entry.series_outcome === 'in_progress' ? '番棋进行中' : (isPublic ? '总比分待定' : '总比分待核'));
 
     return `<article class="h2h-series" data-series-id="${E(entry.series_id)}">
@@ -1004,6 +1007,7 @@
     });
     viewTabs = window.GoViewerUI.tabs(dom.tabs, {onActivate: tab => switchView(tab.dataset.view)});
     viewTabs.set(dom.tabs.querySelector('[data-view="' + state.view + '"]'));
+    window.GoViewerUI.mobile.addEventListener('change', () => syncFilterPills(String(new Date().getFullYear() - 2)));
     dom.filterToggle.addEventListener('click', () => {
       dom.filterBody.classList.toggle('h2h-filters-open');
       syncFilterPills(String(new Date().getFullYear() - 2));
